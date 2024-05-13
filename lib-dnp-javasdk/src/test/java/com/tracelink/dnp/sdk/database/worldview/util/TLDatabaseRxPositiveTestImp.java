@@ -12,6 +12,7 @@ import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
 //import com.tracelink.wv.client.utils.MetricUtil;
+import com.tracelink.wv.client.utils.MetricUtil;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.model.misc.Metadata;
@@ -49,7 +50,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     public static ReadResult MOCKING_QUERY_RESULT;
     public static String MOCKING_GET_SCHEMA;
     private boolean enableMetrics = false;
-//    private MetricUtil metricUtil;
+    private MetricUtil metricUtil;
 
     public TLDatabaseRxPositiveTestImp() {
         MOCKING_WRITE_RESULT = WriteResult.builder().withEntry(randomWriteResultEntry()).build();
@@ -183,7 +184,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
         return null;
     }
 
-//    @Override
+    @Override
     public void withMetricClient(MetricClient metricClient) {
        // this.metricUtil = null;
         this.enableMetrics = false;

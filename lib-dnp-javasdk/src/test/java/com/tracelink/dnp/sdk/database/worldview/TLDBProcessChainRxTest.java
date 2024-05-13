@@ -151,6 +151,7 @@ public class TLDBProcessChainRxTest {
         delegator = spy(delegator);
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
         clientRx = new TLDBProcessorChainRxBase(delegator);
+        PowerMockito.mockStatic(DefaultMetricRegistry.class);
         doReturn(null).when(DefaultMetricRegistry.instance(any(ModuleContext.class)));
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         Whitebox.setInternalState(clientRx, "moduleContext", ModuleContext.builder().build());

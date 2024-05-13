@@ -133,6 +133,8 @@ public class TLDBProcessChainRxTest {
     public void before() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
+        PowerMockito.mockStatic(DefaultMetricRegistry.class);
+        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(null);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
 
         dbConfig = DbConfig.builder()
@@ -151,8 +153,6 @@ public class TLDBProcessChainRxTest {
         delegator = spy(delegator);
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
         clientRx = new TLDBProcessorChainRxBase(delegator);
-        PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        doReturn(null).when(DefaultMetricRegistry.instance(any(ModuleContext.class)));
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         Whitebox.setInternalState(clientRx, "moduleContext", ModuleContext.builder().build());
         clientRx = spy(clientRx);

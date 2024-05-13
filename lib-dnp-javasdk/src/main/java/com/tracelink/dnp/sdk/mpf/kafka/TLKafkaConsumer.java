@@ -67,13 +67,6 @@ public interface TLKafkaConsumer {
     Single<Boolean> isMessageConsumptionPaused();
 
     /**
-     * Checks if message consumption should be paused for back pressure if batch processing is enabled.
-     *
-     * @return True if a batch processing consumer should be paused for backPressure. False otherwise
-     */
-    boolean isMessageConsumptionPausedForBackPressure();
-
-    /**
      * Processes messages polled from sqs
      *
      * @param mpfSqsMessages message details to send

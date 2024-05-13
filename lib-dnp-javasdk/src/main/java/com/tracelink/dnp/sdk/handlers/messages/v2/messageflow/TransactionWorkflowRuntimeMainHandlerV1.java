@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
@@ -50,6 +51,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             DnpContextRx context, SingleMessage<TLJsonObject> message) {
         context.log().debug("TRANSACTION WORKFLOW RUNTIME for {}", message.getMessageProcessingId());
         TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        setTransactionIdIfObjectIsPrepopulated(message);
         return Single.just(message.getPayload())
                 .flatMap(requestObject -> StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                             ? Single.just(requestObject)
@@ -99,7 +101,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     private TLJsonObject populateExistingObjectFromRequestFields(
             DnpContextRx context, JsonObject existingObject, TLJsonObject requestObject) {
-        context.log().debug("Updating existing json object: {}, with request object {}");
+        context.log().debug("Updating existing json object: {}, with request object {}", existingObject, requestObject);
         TLJsonObject fullObject = TLJsonObject.of(existingObject.getMap());
         fullObject.put(JsonAttributes.TRANSACTION_DETAILS,
                 TLJsonObject.of(
@@ -217,6 +219,23 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             transaction.put(JsonAttributes.ID, UUID.randomUUID().toString());
         }
         context.log().debug("TWF Object type name: {}", objectType);
+    }
+
+    /**
+     * If the transaction is being SUBMITTED from a PENDING_START or PAUSED, the transactionObjectId will not be
+     * populated from MPF but it will refer to an object that exists so it needs to be populated from the pieces
+     * on the header values.
+     *
+     * @param message request message
+     */
+    private void setTransactionIdIfObjectIsPrepopulated(SingleMessage<TLJsonObject> message) {
+        String guid = message.getPayload().getString(JsonAttributes.ID);
+        String objectType = message.getPayload().getString(JsonAttributes.SCHEMA_ID);
+        if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
+                && StringUtils.isNotEmpty(guid) && StringUtils.isNotEmpty(objectType)) {
+            String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(guid, objectType);
+            ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(keyRelative);
+        }
     }
 
     /**

@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -55,6 +56,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
@@ -101,6 +103,8 @@ public class TLDBProcessChainTest {
     public void before() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
+        PowerMockito.mockStatic(DefaultMetricRegistry.class);
+        doReturn(null).when(DefaultMetricRegistry.instance(any(ModuleContext.class)));
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
 
         dbConfig = DbConfig.builder()

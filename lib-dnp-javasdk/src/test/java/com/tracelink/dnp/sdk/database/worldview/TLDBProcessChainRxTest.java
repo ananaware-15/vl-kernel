@@ -103,7 +103,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 
-@PrepareForTest(SubTypeUtils.class)
+@PrepareForTest({SubTypeUtils.class,DefaultMetricRegistry.class})
 @RunWith(PowerMockRunner.class)
 public class TLDBProcessChainRxTest {
 

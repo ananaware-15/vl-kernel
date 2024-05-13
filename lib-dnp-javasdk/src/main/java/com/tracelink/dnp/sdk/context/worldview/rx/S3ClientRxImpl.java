@@ -1611,8 +1611,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     .withToState(new WorkflowState()
                                             .withBaseState(originalJsonObject
                                                     .getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                            .withSubState(originalJsonObject.
-                                                    getString(JsonAttributes.WORKFLOW_SUB_STATE)))
+                                            .withSubState(originalJsonObject
+                                                    .getString(JsonAttributes.WORKFLOW_SUB_STATE)))
                                     .withFromState(new WorkflowState()
                                             .withBaseState(originalJsonObject
                                                     .getString(JsonAttributes.WORKFLOW_BASE_STATE))

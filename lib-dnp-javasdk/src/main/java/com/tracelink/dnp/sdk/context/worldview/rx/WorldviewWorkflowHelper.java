@@ -38,6 +38,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.Transit
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -2517,5 +2518,17 @@ public class WorldviewWorkflowHelper {
      */
     public static boolean isTransactionWorkflow(JsonObject jsonObject) {
         return jsonObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS) != null;
+    }
+
+    /**
+     * Builds an S3 keyRelative for a transaction object based on its guid and object type.
+     *
+     * @param guid       ID on header
+     * @param objectType schemaId on header
+     * @return keyRelative for transaction object in S3
+     */
+    public static String buildTransactionObjectKeyRelative(String guid, String objectType) {
+        return String.join("/", S3ClientOwner.TRACELINK_TWF.toString(),
+                StringUtils.substring(guid, 0, 2), "objectType=" + objectType, "id=" + guid);
     }
 }

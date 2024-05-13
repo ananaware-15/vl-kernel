@@ -1635,6 +1635,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
                         }
                     } else {
+                        contextLogger.info("TRANSACTION WORKFLOW: After ownerCheck, condition: " + condition);
+
                         return Single.just(originalJsonObject);
                     }
                 })
@@ -1861,6 +1863,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 })
                 .flatMap(result -> {
+                    contextLogger.info("TRANSACTION WORKFLOW: pre-transition processing with condition: "
+                            + condition);
                     if (isWorkflowObject.get()) {
                         return getModeledObjectInternal(s3TypeEnum, keyRelative)
                                 .flatMap(writtenJsonObject -> {

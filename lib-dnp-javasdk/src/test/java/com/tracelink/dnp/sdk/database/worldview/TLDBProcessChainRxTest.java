@@ -134,8 +134,10 @@ public class TLDBProcessChainRxTest {
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(null);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
+        DefaultMetricRegistry metricClient = spy(DefaultMetricRegistry.class);
+        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricClient);
+
 
         dbConfig = DbConfig.builder()
                 .setAppName(APP_NAME)

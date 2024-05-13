@@ -653,6 +653,9 @@ public class WorldviewWorkflowHelper {
                                                     WorkflowWorldviewAdapter workflowWorldviewAdapter,
                                                     RedisClient redisClient, String subWorkflowObjectType,
                                                     WorkflowData workflowData) {
+        context.log().info("TRANSACTION WORKFLOW: Got to process transition");
+        context.log().info("TRANSACTION WORKFLOW: Should process transition: "
+                + shouldProcessTransition(condition, bypassWorkflow));
 
         if (!shouldProcessTransition(condition, bypassWorkflow)) {
             return Single.just(false);
@@ -777,6 +780,9 @@ public class WorldviewWorkflowHelper {
     public static Single<Boolean> startTransition(
             CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType,
             String workflowProcessingType, WorkflowData workflowData) {
+
+        context.log().info("TRANSACTION WORKFLOW: Starting transition");
+
         Timer.Sample timerMeasure = Timer.start();
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context, subWorkflowObjectType, workflowData))
@@ -798,6 +804,9 @@ public class WorldviewWorkflowHelper {
      * @return Completable Status of publishing the transition
      */
     private static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
+
+        context.log().info("TRANSACTION WORKFLOW: Got to invokeTransitionMessage");
+
         WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
                         .withTransitionDateTimeMillis(Instant.now().toEpochMilli())

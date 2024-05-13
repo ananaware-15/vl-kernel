@@ -116,7 +116,7 @@ public class TLDBProcessChainRxTest {
     private DbConfig dbConfig;
     private TLDBDelegator delegator;
     private TLDBProcessorChainRxBase clientRx;
-    private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxPositiveTestImp());
+    private TLDatabaseRx internalTLDB = PowerMockito.mock(TLDatabaseRxPositiveTestImp.class);
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
     private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
     private TLCustomizationCache tlCustomizationCache;
@@ -136,7 +136,7 @@ public class TLDBProcessChainRxTest {
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
         DefaultMetricRegistry metricClient = PowerMockito.mock(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(null);
+        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricClient);
 
 
         dbConfig = DbConfig.builder()

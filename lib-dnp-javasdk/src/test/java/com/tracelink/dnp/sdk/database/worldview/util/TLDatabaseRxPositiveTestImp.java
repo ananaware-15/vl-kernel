@@ -50,7 +50,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     public static ReadResult MOCKING_QUERY_RESULT;
     public static String MOCKING_GET_SCHEMA;
     private boolean enableMetrics = false;
-    private MetricUtil metricUtil;
+    private MetricUtil metricUtil = null;
 
     public TLDatabaseRxPositiveTestImp() {
         MOCKING_WRITE_RESULT = WriteResult.builder().withEntry(randomWriteResultEntry()).build();
@@ -101,6 +101,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
 
         MOCKING_GET_SCHEMA = ResourceUtils
                 .loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        this.enableMetrics = false;
     }
 
     @Override

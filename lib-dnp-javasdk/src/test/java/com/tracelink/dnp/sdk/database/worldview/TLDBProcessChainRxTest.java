@@ -34,6 +34,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -150,6 +151,7 @@ public class TLDBProcessChainRxTest {
         delegator = spy(delegator);
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
         clientRx = new TLDBProcessorChainRxBase(delegator);
+        doReturn(null).when(DefaultMetricRegistry.instance(any(ModuleContext.class)));
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         Whitebox.setInternalState(clientRx, "moduleContext", ModuleContext.builder().build());
         clientRx = spy(clientRx);

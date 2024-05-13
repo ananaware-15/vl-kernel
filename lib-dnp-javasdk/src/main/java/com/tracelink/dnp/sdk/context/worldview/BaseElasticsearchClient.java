@@ -782,10 +782,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return idToIndexMap;
     }
 
-    protected void parseQuery(SearchSourceBuilder searchSourceBuilder,
-                              String query,
-                              String subTypeNameToSubstitute,
-                              boolean isSortQuery) throws IOException, BadRequestException {
+    protected void parseSortAggregationQuery(SearchSourceBuilder searchSourceBuilder,
+                                             String query,
+                                             String subTypeNameToSubstitute,
+                                             boolean isSortQuery) throws IOException, BadRequestException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
 
         if (isSortQuery) {

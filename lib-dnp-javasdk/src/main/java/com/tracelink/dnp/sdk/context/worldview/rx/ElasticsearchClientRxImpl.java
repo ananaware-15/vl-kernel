@@ -42,7 +42,6 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.ElasticsearchException;
@@ -527,14 +526,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }).map((searchSourceBuilder) -> {
                     var sortingQuery = queryObject.getSortingQuery();
                     if (sortingQuery != null) {
-                        parseQuery(searchSourceBuilder, sortingQuery,
+                        parseSortAggregationQuery(searchSourceBuilder, sortingQuery,
                                 subTypeNameToSubstitute, true);
                     }
 
                     // Add aggregation query
                     var aggregationQuery = queryObject.getAggregationQuery();
                     if (aggregationQuery != null) {
-                        parseQuery(searchSourceBuilder, aggregationQuery,
+                        parseSortAggregationQuery(searchSourceBuilder, aggregationQuery,
                                 subTypeNameToSubstitute, false);
                     }
 

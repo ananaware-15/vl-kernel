@@ -239,21 +239,21 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE,  elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, false, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
-//        String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
-//        GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
-//        assertTrue(restHighLevelClient.indices().exists(mutableIndexGetRequest, RequestOptions.DEFAULT));
-//
-//        String mutableIndexAltName = "alt_" + mutableIndexName;
-//        GetIndexRequest mutableIndexAltGetRequest = new GetIndexRequest(mutableIndexAltName);
-//        assertTrue(restHighLevelClient.indices().exists(mutableIndexAltGetRequest, RequestOptions.DEFAULT));
-//
-//        String writeOnceIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "-000001";
-//        GetIndexRequest writeOnceIndexGetRequest = new GetIndexRequest(writeOnceIndexName);
-//        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexGetRequest, RequestOptions.DEFAULT));
-//
-//        String writeOnceIndexAltName = "alt_" + writeOnceIndexName;
-//        GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
-//        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
+        String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
+        GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
+        assertTrue(restHighLevelClient.indices().exists(mutableIndexGetRequest, RequestOptions.DEFAULT));
+
+        String mutableIndexAltName = "alt_" + mutableIndexName;
+        GetIndexRequest mutableIndexAltGetRequest = new GetIndexRequest(mutableIndexAltName);
+        assertTrue(restHighLevelClient.indices().exists(mutableIndexAltGetRequest, RequestOptions.DEFAULT));
+
+        String writeOnceIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "-000001";
+        GetIndexRequest writeOnceIndexGetRequest = new GetIndexRequest(writeOnceIndexName);
+        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexGetRequest, RequestOptions.DEFAULT));
+
+        String writeOnceIndexAltName = "alt_" + writeOnceIndexName;
+        GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
+        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
 
         schemaValidator = loadSchemaValidator();
 

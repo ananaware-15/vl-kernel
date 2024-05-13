@@ -1604,6 +1604,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(this.dnpContextRx,
                         originalJsonObject, this.redisClient, bypassWorkflow)
                 .flatMap(subWorkflowVersionOwner -> {
+                    condition.withId(originalJsonObject.getString("id"))
+                            .withData(new Data()
+                                    .withObjectType(originalJsonObject.getString(JsonAttributes.OBJECT_TYPE))
+                                    .withPayloadRef(originalJsonObject.toString())
+                                    .withToState(new WorkflowState()
+                                            .withBaseState(originalJsonObject
+                                                    .getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                            .withSubState(originalJsonObject
+                                                    .getString(JsonAttributes.WORKFLOW_SUB_STATE)))
+                                    .withFromState(new WorkflowState()
+                                            .withBaseState(originalJsonObject
+                                                    .getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                            .withSubState(originalJsonObject
+                                                    .getString(JsonAttributes.WORKFLOW_SUB_STATE))));
                     condition.getAdditionalProperties().put(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
                     Pair<String, String> subWorkflowAndVersion = Pair.of(
                             subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle());
@@ -1625,21 +1639,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 })
                 .flatMap(jsonObject -> {
-                    if (WorldviewWorkflowHelper.isTransactionWorkflow(jsonObject)) {
-                        condition.withId(jsonObject.getString("id"))
-                                .withData(new Data()
-                                        .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
-                                        .withPayloadRef(jsonObject.toString())
-                                        .withToState(new WorkflowState()
-                                                .withBaseState(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                                .withSubState(jsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE)))
-                                        .withFromState(new WorkflowState()
-                                                .withBaseState(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                                .withSubState(jsonObject
-                                                        .getString(JsonAttributes.WORKFLOW_SUB_STATE))));
-                    }
-                    return Single.just(jsonObject);
-                }).flatMap(jsonObject -> {
                     String fullKey = generateKey(s3TypeEnum, keyRelative);
                     String schemaId = getSchemaIdFromJsonObject(jsonObject);
                     String subType = getSubtypeFromJsonObject(jsonObject);

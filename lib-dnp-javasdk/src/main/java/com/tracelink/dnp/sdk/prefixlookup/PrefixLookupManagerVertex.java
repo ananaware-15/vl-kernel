@@ -31,6 +31,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
@@ -60,6 +62,9 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     public static final String OWNER_KEY_WILD = "ownerKeyWild";
     public static final String PROM_KEY = "promKey";
     public static final String PROM_KEY_WILD = "promKeyWild";
+    private Pattern messageHandlerPrefixPattern =
+            Pattern.compile("^([A-Za-z0-9-.]*):([A-Za-z0-9-.]*:[A-Za-z0-9-.]*:[A-Za-z0-9-.]*"
+                    + ":[A-Za-z0-9-.]*:[A-Za-z0-9-.]*:)$", Pattern.CASE_INSENSITIVE);
 
     private final String host;
     private final int port;
@@ -443,7 +448,10 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                         throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH,
                                 prefixKeys.get(isOwnerPrometheus ? PROM_KEY : OWNER_KEY));
                     }
-
+                    Matcher matcher = messageHandlerPrefixPattern.matcher(prefix);
+                    if (matcher.find()) {
+                        prefix = matcher.group(2);
+                    }
                     return Pair.of(prefix, ownerId);
                 });
 
@@ -531,6 +539,10 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                     } else {
                         prefix = moduleContextPrefix;
                         ownerId = defaultErrorMessageHandlerOwner;
+                    }
+                    Matcher matcher = messageHandlerPrefixPattern.matcher(prefix);
+                    if (matcher.find()) {
+                        prefix = matcher.group(2);
                     }
                     return Pair.of(prefix, ownerId);
                 });

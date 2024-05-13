@@ -150,6 +150,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(Completable.complete());
         when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete());
+        when(WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(any(), any())).thenReturn(TRANSACTION_ID);
 
         Message message = new Message()
                 .withMessageProcessingId("mockProcessingId")

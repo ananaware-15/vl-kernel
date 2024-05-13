@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
@@ -94,7 +95,7 @@ public class TLDBProcessChainTest {
     private DbConfig dbConfig;
     private TLDBDelegator delegator;
     private TLDBProcessorChainBase client;
-    private TLDatabaseRx internalTLDB = PowerMockito.mock( TLDatabaseRxPositiveTestImp.class);
+    private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxPositiveTestImp());
     private DnpContext dnpContext = spy(DnpContext.class);
     private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
     private TLCustomizationCache tlCustomizationCache;
@@ -107,12 +108,11 @@ public class TLDBProcessChainTest {
     public void before() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
-        PowerMockito.mockStatic(DefaultMetricRegistry.class);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
-        DefaultMetricRegistry metricClient = PowerMockito.mock(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricClient);
+//        PowerMockito.mockStatic(DefaultMetricRegistry.class);
+//        DefaultMetricRegistry metricClient = PowerMockito.mock(DefaultMetricRegistry.class);
+//        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricClient);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
-
         dbConfig = DbConfig.builder()
                 .setAppName(APP_NAME)
                 .setDataspace(DATASPACE)

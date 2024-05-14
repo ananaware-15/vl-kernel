@@ -12,6 +12,7 @@ import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
+import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -265,9 +266,14 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         TransactionProcessStatus.SUCCESS))) {
             return processEndTransactionWorkflow(transaction, context, deciderMessage, message);
         } else {
-            return Single.just(deciderMessage
-                    .withMessageService(message.getPayloadWrapper().getMessageService())
-                    .withMessageType(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE));
+            String objectId = message.getPayloadWrapper().getTransactionObjectId();
+            return context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, objectId, transaction)
+                    .map(putObjectResponse -> {
+                        context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
+                        return deciderMessage
+                                .withMessageService(message.getPayloadWrapper().getMessageService())
+                                .withMessageType(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE);
+            });
         }
     }
 
@@ -308,20 +314,26 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                         + workflowData); // Log workflow data retrieval
                                 return WorldviewWorkflowHelper.invokeTransitionMessage(entry.getValue(), context)
                                         .andThen(Single.just(deciderMessage
-                                                .withMessageService(workflowData.getEndMessageFlowService())
-                                                .withMessageType(workflowData.getPauseMessageFlowTypeFqn())));
+                                                .withMessageService(getMessageService(message, workflowData))
+                                                .withMessageType(getMessageType(workflowData))));
                             });
-                })
-                .doOnSuccess(decider -> {
-                    // Persist transaction object and log success
-                    String objectId = message.getPayloadWrapper().getTransactionObjectId();
-                    context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, objectId, transaction);
-                    context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
                 })
                 .doOnError(error -> {
                     // Log errors to help with debugging and traceability
                     context.log().error("Failed in end transaction workflow: ", error.getMessage());
                 });
+    }
+
+    private static String getMessageType(WorkflowData workflowData) {
+        return StringUtils.isNotEmpty(workflowData.getEndMessageFlowTypeFqn())
+                ? workflowData.getPauseMessageFlowTypeFqn()
+                : MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
+    }
+
+    private static String getMessageService(SingleMessage<TLJsonObject> message, WorkflowData workflowData) {
+        return StringUtils.isNotEmpty(workflowData.getEndMessageFlowService())
+                ? workflowData.getEndMessageFlowService()
+                : message.getPayloadWrapper().getMessageService();
     }
 
 }

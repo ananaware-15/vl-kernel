@@ -38,12 +38,12 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.common.schema.SchemaManager;
+import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import com.tracelink.wv.utils.util.json.JsonAttributes;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.Timer;
@@ -1635,8 +1635,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
                         }
                     } else {
-                        contextLogger.info("TRANSACTION WORKFLOW: After ownerCheck, condition: " + condition);
-
                         return Single.just(originalJsonObject);
                     }
                 })
@@ -1863,8 +1861,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 })
                 .flatMap(result -> {
-                    contextLogger.info("TRANSACTION WORKFLOW: pre-transition processing with condition: "
-                            + condition);
                     if (isWorkflowObject.get()) {
                         return getModeledObjectInternal(s3TypeEnum, keyRelative)
                                 .flatMap(writtenJsonObject -> {

@@ -1614,9 +1614,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             .withSubState(originalJsonObject
                                                     .getString(JsonAttributes.WORKFLOW_SUB_STATE)))
                                     .withFromState(new WorkflowState()
-                                            .withBaseState(originalJsonObject
+                                            .withBaseState(objectFromStore
                                                     .getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                            .withSubState(originalJsonObject
+                                            .withSubState(objectFromStore
                                                     .getString(JsonAttributes.WORKFLOW_SUB_STATE))));
                     condition.getAdditionalProperties().put(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
                     Pair<String, String> subWorkflowAndVersion = Pair.of(

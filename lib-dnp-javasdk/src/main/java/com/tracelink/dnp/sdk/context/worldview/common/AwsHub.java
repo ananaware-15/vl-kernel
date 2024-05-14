@@ -205,13 +205,15 @@ public class AwsHub implements SchemaRepoObserver {
 
     @Override
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
-        logger.info("New schemas detected, refreshing SchemaValidator...");
+        logger.info("usharma calling update appName {} newItems {}", appName, newItems);
         refreshSchemas(repo, appName);
         loadElasticsearchMappings(repo, appName);
     }
 
     @Override
     public void remove(SchemasRepo repo, String appName) {
+        List<String> mapping = repo.getESMappingsForApp(appName);
+        logger.info("usharma calling remove mapping {} ", mapping);
     }
 
     private void loadElasticsearchMappings(SchemasRepo repo, String appName) {

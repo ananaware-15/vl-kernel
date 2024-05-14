@@ -562,6 +562,8 @@ public class MPFController {
             TLMessageHandlersRepo messageHandlersRepo, String messageType) {
         return Observable.fromIterable(messageHandlerFQNs.entrySet())
                 .map(messageHandlerFQN -> {
+                    messageAdapter.getMessageLogger().debug("Looking up message processor for FQN {}",
+                            messageHandlerFQN.getKey());
                     Optional<TLMessageProcessor> messageProcessorOptional =
                             messageHandlersRepo.getMessageHandler(messageHandlerFQN.getKey());
                     if (messageProcessorOptional.isEmpty()) {

@@ -386,6 +386,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                 DEFAULT_DECIDER_MESSAGE_TYPE);
 
         List<String> values = List.of(key, wildCardKey);
+        logger.debug("Retrieving message handler routes");
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH + owner, values, logger)
                 .map(results -> setMsgHandlerPrefixWithOwner(results, owner, key, wildCardKey, isDecider))
                 .onErrorResumeNext(err -> redisClient.rxGetMultiHashFieldValue(
@@ -423,6 +424,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                 isOwnerPrometheus);
 
         List<String> values = new ArrayList<>(prefixKeys.values());
+        logger.debug("Retrieving message handler routes from legacy table");
         return redisClient.rxGetMultiHashFieldValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH, values, logger)
                 .map(results -> {
                     String prefix;
@@ -477,6 +479,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, messageService, MPF_DECIDER_ERROR_MESSAGE_TYPE);
         List<String> values = List.of(key);
+        logger.debug("Retrieving error message handler routes");
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH + owner, values, logger)
                 .map(results -> {
                     String prefix;
@@ -526,6 +529,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
         Map<String, String> prefixKeys = getErrorMessagePrefixKeys(appName, owner, messageService, isOwnerPrometheus);
         List<String> values = new ArrayList<>(prefixKeys.values());
+        logger.debug("Retrieving error message handler routes from legacy table");
         return redisClient.rxGetMultiHashFieldValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH, values, logger)
                 .map(results -> {
                     String prefix;

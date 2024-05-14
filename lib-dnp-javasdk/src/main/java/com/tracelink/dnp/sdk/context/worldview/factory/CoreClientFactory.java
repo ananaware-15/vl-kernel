@@ -52,8 +52,7 @@ public interface CoreClientFactory {
                                                    AwsClientConfiguration awsClientConfiguration,
                                                    List<Class<?>> clientClasses,
                                                    boolean createNewClient) {
-        // Need to revert back to debug level once QA is done.
-        contextLogger.info("getRxClient loadClients:{} , createNewClient :{}", clientClasses, createNewClient);
+        contextLogger.debug("getRxClient loadClients:{} , createNewClient :{}", clientClasses, createNewClient);
         return clientClasses.stream()
                 .collect(Collectors.toMap(
                         clientClass -> clientClass,

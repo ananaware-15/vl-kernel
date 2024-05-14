@@ -114,13 +114,13 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.17.0-integration-TL-2189-local-tracing-SNAPSHOT</version>
+            <version>1.17.0-integration-TL-28912-no-logback-SNAPSHOT</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.56.0-integration-TL-28912-vertx-4.5.7-SNAPSHOT</version>
+            <version>4.55.0</version>
         </dependency>
 
         <dependency>
@@ -193,7 +193,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.75.0-integration-TL-28912-logback-1.5.6-SNAPSHOT</version>
+            <version>1.75.0-integration-TL-28912-no-logback-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>
@@ -205,7 +205,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.31.0-integration-TL-28912-logback-1.5.6-SNAPSHOT</version>
+            <version>1.31.0-integration-TL-28912-no-logback-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -227,7 +227,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-logging</artifactId>
-            <version>1.15.0-integration-TL-28912-logback-1.5.6-SNAPSHOT</version>
+            <version>1.14.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -239,7 +239,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
-            <version>1.13.0-integration-TL-2189-local-tracing-SNAPSHOT</version>
+            <version>1.13.0-integration-TL-28912-no-logback-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

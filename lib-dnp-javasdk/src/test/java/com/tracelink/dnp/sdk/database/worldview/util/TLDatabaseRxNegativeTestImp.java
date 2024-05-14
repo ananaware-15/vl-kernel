@@ -132,6 +132,6 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
 
     @Override
     public void withMetricClient(MetricClient metricClient) {
-        this.enableMetrics = false;
+        this.enableMetrics = true;
     }
 }

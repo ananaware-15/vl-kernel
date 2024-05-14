@@ -251,11 +251,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                    MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
-                    if (metricClient != null) {
-                        db.withMetricClient(metricClient);
-                    }
-                    return  wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                            enableMetrics(db);
+                            return  wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                             ContextUtils.getChildWriteContext(params.getRight())),
                             TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
@@ -265,6 +262,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 )
                 .flatMap(dw -> Single.just(dw.getWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private void enableMetrics(TLDatabaseRx db) {
+        MetricClient metricClient = DefaultMetricRegistry.instance(this.moduleContext);
+        if (metricClient != null) {
+            db.withMetricClient(metricClient);
+        }
     }
 
     Single<List<String>> getDocumentsAsStrings(TLDatabaseRx db,
@@ -360,11 +364,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                    MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
-                    if (metricClient != null) {
-                        db.withMetricClient(metricClient);
-                    }
-                    return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                            enableMetrics(db);
+                            return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
                             TLDBMetricRegistry.TLDBMetricsEnum.SAVE_ONE_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
@@ -588,11 +589,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                    MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
-                    if (metricClient != null) {
-                        db.withMetricClient(metricClient);
-                    }
-                    return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                            enableMetrics(db);
+                            return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
                             TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
@@ -617,11 +615,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                    MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
-                    if (metricClient != null) {
-                        db.withMetricClient(metricClient);
-                    }
-                    return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                            enableMetrics(db);
+                            return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
                             TLDBMetricRegistry.TLDBMetricsEnum.SAVE_MANY_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
@@ -706,11 +701,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                    MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
-                    if (metricClient != null) {
-                        db.withMetricClient(metricClient);
-                    }
-                    return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                            enableMetrics(db);
+                            return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
                             TLDBMetricRegistry.TLDBMetricsEnum.BATCH_WRITE_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewBatchWriteResultImpl(bwr, true))

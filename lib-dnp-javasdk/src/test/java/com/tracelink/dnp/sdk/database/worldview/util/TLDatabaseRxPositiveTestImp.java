@@ -187,8 +187,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
 
     @Override
     public void withMetricClient(MetricClient metricClient) {
-       // this.metricUtil = null;
-        this.enableMetrics = false;
+        this.enableMetrics = true;
 
     }
 

@@ -102,6 +102,29 @@ import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWra
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.DELETE;
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.INSERT;
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.SAVE;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.BATCH_WRITE_INVALIDATE_SCOPES;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.BATCH_WRITE_WV_CLIENT_SAVE_MANY;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_CREATE_BATCH;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_INVALIDATE_SCOPES;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_WV_CLIENT_SAVE_MANY;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_CREATE_BATCH;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_INVALIDATE_SCOPES;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_MANY_INVALIDATE_SCOPES;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_MANY_SAVE_BATCH;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_MANY_WV_CLIENT_SAVE_MANY;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_ONE_INVALIDATE_SCOPES;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_ONE_SAVE_BATCH;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_ONE_WV_CLIENT_SAVE_MANY;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_WITH_DB_REQUEST;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITHOUT_CACHE;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITH_CACHE;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITHOUT_CACHE_TIME;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITH_CACHE_TIME;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_WITH_DB_REQUEST;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_WITH_DB_REQUEST;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_MANY_WITH_DB_REQUEST;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_WITH_DB_REQUEST;
 import static com.tracelink.wv.common.util.DnpQueryUtils.getModifiedQuery;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
@@ -235,7 +258,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db,
             Triple<String, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return wrapInMetricsSingle(insertOneWithDbInternal(db,params),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_WITH_DB_REQUEST);
+                TOTAL_INSERT_ONE_WITH_DB_REQUEST);
     }
 
     private Single<WriteResult> insertOneWithDbInternal(
@@ -245,9 +268,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .createForObjectList(INSERT, List.of(params.getLeft()), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()),
-                                TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_INVALIDATE_SCOPES))
+                                INSERT_ONE_INVALIDATE_SCOPES))
                         .flatMap(batch -> wrapInMetricsSingle(batch.create(dw.objectsForUpdateAsJson).toSingle(),
-                                TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_CREATE_BATCH))
+                                INSERT_ONE_CREATE_BATCH))
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
@@ -255,7 +278,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                             return  wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
                                                     .toTLDBWriteBatch(),
                                             ContextUtils.getChildWriteContext(params.getRight())),
-                            TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY)
+                            INSERT_ONE_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                             .map(res -> (WriteResult) res)
                             .map(wr -> dw.setWriteResult(wr));
@@ -340,7 +363,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db,
             Triple<String, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return wrapInMetricsSingle(saveOneWithDbInternal(db,params),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_WITH_DB_REQUEST);
+                TOTAL_SAVE_ONE_WITH_DB_REQUEST);
 
     }
 
@@ -358,10 +381,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
         })
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()),
-                                TLDBMetricRegistry.TLDBMetricsEnum.SAVE_ONE_INVALIDATE_SCOPES))
+                                SAVE_ONE_INVALIDATE_SCOPES))
                         .flatMap(batch -> wrapInMetricsSingle(batch
                                 .save(dw.objectsForUpdateAsJson, writeOptions).toSingle(),
-                                TLDBMetricRegistry.TLDBMetricsEnum.SAVE_ONE_SAVE_BATCH))
+                                SAVE_ONE_SAVE_BATCH))
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
@@ -369,7 +392,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                             return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
                                                     .toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
-                            TLDBMetricRegistry.TLDBMetricsEnum.SAVE_ONE_WV_CLIENT_SAVE_MANY)
+                            SAVE_ONE_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                             .map(res -> (WriteResult) res)
                             .map(dw::setWriteResult);
@@ -405,13 +428,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<ReadResult> getOneWithDbOnly(
             TLDatabaseRx db, String key, com.tracelink.wv.common.model.context.ReadContext readContext) {
-        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITHOUT_CACHE_TIME)
+        return tldbMetricRegistry.getTimer(TOTAL_GET_ONE_WITHOUT_CACHE_TIME)
                 .record(() -> db.getOne(toEffectiveKey(key), ContextUtils.getChildReadContext(readContext))
                  .map(WorldviewReadResultImpl::new)
                  .map(res -> (ReadResult) res)
                  .onErrorResumeNext(throwable -> {
                      tldbMetricRegistry
-                             .getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITHOUT_CACHE)
+                             .getCounter(TOTAL_FAILED_GET_ONE_WITHOUT_CACHE)
                              .increment();
                      return TLDBDelegator.toSingleDnpException(throwable);
                  }));
@@ -462,10 +485,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
         var key = params.getLeft();
         var readContext = params.getRight();
         TLDBDataLoader loader = createDataLoader(db, readContext);
-        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITH_CACHE_TIME)
+        return tldbMetricRegistry.getTimer(TOTAL_GET_ONE_WITH_CACHE_TIME)
                 .record(() -> cacheAdapter.getWithLoader(toEffectiveKey(key), loader, defaultLogger, readContext)
                 .onErrorResumeNext(throwable -> {
-                    tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITH_CACHE)
+                    tldbMetricRegistry.getCounter(TOTAL_FAILED_GET_ONE_WITH_CACHE)
                             .increment();
                     // if memcached server has issues, fallback to DB
                     if (shouldFallbackToTLDB(throwable)) {
@@ -576,7 +599,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db,
             Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return wrapInMetricsSingle(insertManyWithDbInternal(db,params),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_WITH_DB_REQUEST);
+                TOTAL_INSERT_MANY_WITH_DB_REQUEST);
     }
 
     private Single<WriteResult> insertManyWithDbInternal(
@@ -585,9 +608,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(INSERT, params.getLeft(), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()),
-                                TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_INVALIDATE_SCOPES))
+                                INSERT_MANY_INVALIDATE_SCOPES))
                         .flatMap(batch -> wrapInMetricsSingle(batch.create(dw.objectsForUpdateAsJson).toSingle(),
-                                TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_CREATE_BATCH))
+                                INSERT_MANY_CREATE_BATCH))
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
@@ -595,7 +618,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                             return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
                                                     .toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
-                            TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_WV_CLIENT_SAVE_MANY)
+                            INSERT_MANY_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                             .map(res -> (WriteResult) res)
                             .map(dw::setWriteResult);
@@ -612,9 +635,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(SAVE, params.getLeft(), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()),
-                                TLDBMetricRegistry.TLDBMetricsEnum.SAVE_MANY_INVALIDATE_SCOPES))
+                                SAVE_MANY_INVALIDATE_SCOPES))
                         .flatMap(batch -> wrapInMetricsSingle(batch.save(dw.objectsForUpdateAsJson).toSingle(),
-                                TLDBMetricRegistry.TLDBMetricsEnum.SAVE_MANY_SAVE_BATCH))
+                                SAVE_MANY_SAVE_BATCH))
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
@@ -622,7 +645,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                             return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
                                                     .toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
-                            TLDBMetricRegistry.TLDBMetricsEnum.SAVE_MANY_WV_CLIENT_SAVE_MANY)
+                            SAVE_MANY_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                             .map(res -> (WriteResult) res)
                             .map(dw::setWriteResult);
@@ -636,7 +659,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db,
             Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return wrapInMetricsSingle(saveManyWithDbInternal(db,params),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_MANY_WITH_DB_REQUEST);
+                TOTAL_SAVE_MANY_WITH_DB_REQUEST);
     }
 
     private Single<WriteDataWrapper> loadDocumentsForDelete(TLDatabaseRx db,
@@ -692,7 +715,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db,
             Triple<WriteBatch, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return wrapInMetricsSingle(batchWriteWithDbInternal(db,params),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_WITH_DB_REQUEST);
+                TOTAL_BATCH_WRITE_WITH_DB_REQUEST);
     }
 
     private Single<BatchWriteResult> batchWriteWithDbInternal(
@@ -701,7 +724,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.fromCallable(() -> WriteDataWrapper.createForWriteBatch(BATCH, params.getLeft(), defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> wrapInMetricsSingle(invalidateScopes(db, dw, dw.batchForUpdate, params.getMiddle()),
-                        TLDBMetricRegistry.TLDBMetricsEnum.BATCH_WRITE_INVALIDATE_SCOPES)
+                        BATCH_WRITE_INVALIDATE_SCOPES)
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
@@ -709,7 +732,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                             return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
                                                     .toTLDBWriteBatch(),
                                             ContextUtils.getChildWriteContext(params.getRight())),
-                            TLDBMetricRegistry.TLDBMetricsEnum.BATCH_WRITE_WV_CLIENT_SAVE_MANY)
+                            BATCH_WRITE_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewBatchWriteResultImpl(bwr, true))
                             .map(dw::setBatchWriteResult);
                 }

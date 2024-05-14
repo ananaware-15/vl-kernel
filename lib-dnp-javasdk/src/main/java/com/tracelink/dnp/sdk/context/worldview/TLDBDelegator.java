@@ -231,6 +231,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     .observeOn(Schedulers.io())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
+                        enableMetrics(internalDatabase);
                         SchemasRepo.getInstance(vertx, logger).addListener(this);
                         logger.info("Registered Listener for DB {}", dbName);
                     })
@@ -274,7 +275,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                            enableMetrics(db);
+                            
                             return  wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
                                                     .toTLDBWriteBatch(),
                                             ContextUtils.getChildWriteContext(params.getRight())),
@@ -388,7 +389,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                            enableMetrics(db);
+                            
                             return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
                                                     .toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
@@ -614,7 +615,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                            enableMetrics(db);
+                            
                             return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
                                                     .toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
@@ -641,7 +642,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                            enableMetrics(db);
+                            
                             return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
                                                     .toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
@@ -728,7 +729,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                            enableMetrics(db);
+                            
                             return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
                                                     .toTLDBWriteBatch(),
                                             ContextUtils.getChildWriteContext(params.getRight())),

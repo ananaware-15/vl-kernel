@@ -108,7 +108,6 @@ public class TLDBProcessChainTest {
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
-        when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
         dbConfig = DbConfig.builder()
                 .setAppName(APP_NAME)
                 .setDataspace(DATASPACE)

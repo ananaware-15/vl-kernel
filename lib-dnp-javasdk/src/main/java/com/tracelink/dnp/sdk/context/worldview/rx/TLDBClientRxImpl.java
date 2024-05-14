@@ -193,7 +193,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             .toSingle()
                             .map(objType -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, objType))
                             .flatMap(subWorkflowObjectType ->
-                                    WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
+                                    WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
+                                            dnpContext,
                                             workflowTLDBAdapter, redisClient, subWorkflowObjectType, workflowData))
                             .map(pair -> result);
                 });
@@ -679,8 +680,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample ->
                         action.doAfterSuccess(success -> {
-                            recordRequestCount(metric);
-                            recordTimerMetricData(metric, sample);
+                            if (tldbMetricRegistry != null) {
+                                recordRequestCount(metric);
+                                recordTimerMetricData(metric, sample);
+                            }
                         })).observeOn(Schedulers.io());
     }
 

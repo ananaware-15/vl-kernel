@@ -72,6 +72,15 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
+     * Indicate if app startup has completed.
+     *
+     * @return true if app startup is complete, else false
+     */
+    public boolean isAppStartUpComplete() {
+        return appStartupComplete.get();
+    }
+
+    /**
      * Indicate if message consumption is enabled.
      *
      * @return messageConsumptionEnabled boolean
@@ -281,6 +290,16 @@ public class MPFMessagePipelineManagerRegistry {
         }
         messageToMemoryConsumed.put(key, payloadSize);
         return true;
+    }
+
+    /**
+     * Check if the message is present in messageToMemoryConsumed Map which means that message is throttled
+     *
+     * @param key   format 's3VersionId-applicationName'
+     * @return true if message was throttled and not opt out.
+     */
+    public boolean hasMessageBeenThrottled(String key) {
+        return messageToMemoryConsumed.containsKey(key);
     }
 
     /**

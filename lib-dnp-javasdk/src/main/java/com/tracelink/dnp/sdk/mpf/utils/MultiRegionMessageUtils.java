@@ -24,6 +24,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.AwsUtils;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Single;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -62,7 +63,7 @@ public class MultiRegionMessageUtils {
      * @return Optional of the originatingTLRegion of the last message stack entry.
      */
     public static Optional<String> getOriginatingTLRegionFromStack(List<MessageStackEntry> stack) {
-        return stack.isEmpty()
+        return CollectionUtils.isEmpty(stack)
                 ? Optional.empty()
                 : Optional.ofNullable(stack.get(stack.size() - 1).getOriginatingTLRegion());
     }

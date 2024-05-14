@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -10,7 +10,7 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -18,7 +18,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
@@ -58,8 +57,10 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 import java.net.URL;
 import java.util.concurrent.CompletableFuture;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.INVALID_VERSION_ID_SPECIFIED;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.KEY_RELATIVE_NOT_FOUND;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.NO_SUCH_KEY_EXCEPTION;
@@ -101,8 +102,6 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     private static PresignedGetObjectRequest presignedGetObjectRequest;
     private static ContextLogger logger;
     private static Vertx vertx;
-    private ArgumentCaptor<GetObjectRequest> getObjectRequestCaptor;
-    private ArgumentCaptor<GetObjectPresignRequest> presignGetObjectCaptor;
     private ArgumentCaptor<CopyObjectRequest> copyObjectCaptor;
     private static final String STATIC_BUCKET_NAME = "devkubvir-devtest03-dnp-static";
     private static final String TRANSFER_BUCKET_NAME = "devkubvir-devtest03-dnp-transfer";
@@ -153,19 +152,15 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         reset(s3Presigner);
         init();
 
-        getObjectRequestCaptor = ArgumentCaptor.forClass(GetObjectRequest.class);
-        presignGetObjectCaptor = ArgumentCaptor.forClass(GetObjectPresignRequest.class);
         copyObjectCaptor = ArgumentCaptor.forClass(CopyObjectRequest.class);
 
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
-
-        JsonObject moduleConfig = JsonObject.of(moduleContext.getConfigMap());
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
@@ -425,14 +420,14 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         mpfs3Client.doesObjectExistInTransfer(MPF_S3_URI, logger)
                 .test()
                 .awaitCount(1)
-                .assertValue(val -> val == false)
+                .assertValue(val -> !val)
                 .assertNoErrors();
 
         verify(s3AsyncClient, times(1)).getObjectAttributes(any(GetObjectAttributesRequest.class));
     }
 
     @Test
-    public void testCopyObjectFromUriAndGetContentLength() throws Exception {
+    public void testCopyObjectFromUriAndGetContentLength() {
         String srcKey = "static/key/in/s3/file";
         String destKey = "transfer/key/in/s3/file";
         mpfs3Client.copyObjectFromUriAndGetContentLength(S3TypeEnum.STATIC, srcKey, S3TypeEnum.TRANSFER, destKey)
@@ -446,6 +441,39 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         assertEquals(destKey, copyObjectCaptor.getValue().destinationKey());
         assertEquals(STATIC_BUCKET_NAME, copyObjectCaptor.getValue().sourceBucket());
         assertEquals(TRANSFER_BUCKET_NAME, copyObjectCaptor.getValue().destinationBucket());
+    }
+
+    @Test
+    public void testGetTransactionWorkflowObject() {
+        String transactionObjectId = getTransactionObjectId();
+        ArgumentCaptor<GetObjectRequest> getObjectCaptor = ArgumentCaptor.forClass(GetObjectRequest.class);
+        when(s3AsyncClient.getObject(getObjectCaptor.capture(), any(AsyncResponseTransformer.class)))
+                .thenReturn(CompletableFuture.completedFuture(GetObjectResponse.builder().build()));
+
+        mpfs3Client.getTransactionWorkflowObject(transactionObjectId, DATASPACE, APP_NAME, OWNER_ID)
+                .test()
+                .assertNoErrors();
+
+        verify(s3AsyncClient).getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class));
+
+        String expectedKey = String.join("/", S3TypeEnum.STATIC.toString().toLowerCase(), DATASPACE,
+                APP_NAME, PARTITION_BY_OWNER_ID + OWNER_ID, transactionObjectId);
+        GetObjectRequest request = getObjectCaptor.getValue();
+        assertEquals(STATIC_BUCKET_NAME, request.bucket());
+        assertEquals(expectedKey, request.key());
+    }
+
+    @Test
+    public void testGetTransactionWorkflowObjectError() {
+        String transactionObjectId = getTransactionObjectId();
+        when(s3AsyncClient.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
+                .thenReturn(CompletableFuture.failedFuture(S3Exception.builder().build()));
+
+        mpfs3Client.getTransactionWorkflowObject(transactionObjectId, DATASPACE, APP_NAME, OWNER_ID)
+                .test()
+                .assertError(err -> err instanceof S3Exception);
+
+        verify(s3AsyncClient).getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class));
     }
 
     private static final String MOCK_MPF_LEGACY_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"

@@ -140,6 +140,8 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 public abstract class BaseS3Client extends BaseWorldviewClient {
 
     public static final String PARTITION_BY_OWNER_ID = "ownerid=";
+
+    public static final String OWNER_ID_IN_PRESIGNEDURL = "ownerid%3D";
     public static final String TRANSITION_TO_OLD_PATH_TOKEN = "NTNv7j0TuYARvmNMmWXo6fKvM4o6nv/aUi9ryX38ZH+L1bkrnD1"
             + "ObOQ8JAUmHCBq7Iy7otZcyAagBLHVKvvYaIpmMuxmARQ97jUVG16Jkpkp1wXOPsrF9zwew6TpczyHkHgX5EuLg2Mew";
     public static final String OLD_PATH_ID = "6g8xa907";
@@ -590,7 +592,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
                                 byteArrayInputStream, metadata);
                     }
-                    byteArrayInputStream.close();
                     return Maybe.just(isModeledAndPutObjectResponsePair.getRight());
                 });
     }
@@ -846,18 +847,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     Optional<String> contentLengthInStr = httpResponse.headers()
                             .firstValue("Content-Length");
                     long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
-                    ByteArrayInputStream byteArrayInputStream = cloneInputStream(httpResponse.body());
-                    // set the ownerId in the metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    return putObjectAsInputStreamInternal(destinationS3Type,
-                            destinationKeyRelative,
-                            byteArrayInputStream,
-                            Utils.convertMetadataKeysToSnakeCase(metadata),
-                            isObjectModeled, sourcePresignedUrl, destinationS3Type,
-                            destinationKeyRelative,
-                            processNetworkId)
-                            .toSingle();
 
+                    try (ByteArrayInputStream byteArrayInputStream = cloneInputStream(httpResponse.body())) {
+                        // set the ownerId in the metadata
+                        Map<String, String> metadata = new HashMap<>();
+                        return putObjectAsInputStreamInternal(destinationS3Type,
+                                destinationKeyRelative,
+                                byteArrayInputStream,
+                                Utils.convertMetadataKeysToSnakeCase(metadata),
+                                isObjectModeled, sourcePresignedUrl, destinationS3Type,
+                                destinationKeyRelative,
+                                processNetworkId)
+                                .toSingle();
+                    }
                 });
     }
 
@@ -1713,10 +1715,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * For data - convert the input jsonString to a JsonObject and add it to "data" element
      *
      * @param metadata    metadata
-     * @param dataJsonStr data as json string
+     * @param jsonStr data as json string
      * @return a json object
      */
-    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String dataJsonStr) {
+    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String jsonStr) {
         // construct the json object
         JsonObject jsonObject = new JsonObject();
 
@@ -1750,15 +1752,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 }
             }
         });
-        var dataJson = JsonObject.fromJson(dataJsonStr)
+        var jsonFromStore = JsonObject.fromJson(jsonStr)
                 .orElseThrow(e -> {
                     contextLogger.error("PutModeledS3Object: failed to convert S3 object to json");
                     throw new InternalException("Failed to convert S3 data to json", e);
                 });
-        if (dataJson.containsKey(DATA_NODE) && dataJson.containsKey(SCHEMA_ID)) {
-            jsonObject.put(JsonAttributes.DATA, dataJson.getJsonObject(DATA_NODE));
+        if (jsonFromStore.containsKey(JsonAttributes.TRANSACTION_DETAILS)) {
+            jsonObject.put(JsonAttributes.TRANSACTION_DETAILS,
+                    jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
+        }
+        if (jsonFromStore.containsKey(DATA_NODE) && jsonFromStore.containsKey(SCHEMA_ID)) {
+            jsonObject.put(JsonAttributes.DATA, jsonFromStore.getJsonObject(DATA_NODE));
         } else {
-            jsonObject.put(JsonAttributes.DATA, dataJson);
+            jsonObject.put(JsonAttributes.DATA, jsonFromStore);
         }
         return jsonObject;
     }

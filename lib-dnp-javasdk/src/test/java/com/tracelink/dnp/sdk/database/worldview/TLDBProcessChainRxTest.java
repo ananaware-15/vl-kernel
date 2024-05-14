@@ -26,6 +26,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
@@ -33,6 +34,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -132,26 +134,28 @@ public class TLDBProcessChainRxTest {
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
-
         dbConfig = DbConfig.builder()
                 .setAppName(APP_NAME)
                 .setDataspace(DATASPACE)
                 .setDbName(DB_NAME)
                 .build();
-
+        ModuleContext moduleContext = ModuleContext.builder().build();
         delegator = TLDBDelegator.builder()
                 .withVertx(vertx)
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(contextLogger)
+                .withModuleContext(moduleContext)
                 .build();
+        delegator = spy(delegator);
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
         clientRx = new TLDBProcessorChainRxBase(delegator);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
-        Whitebox.setInternalState(clientRx, "moduleContext", ModuleContext.builder().build());
+        Whitebox.setInternalState(clientRx, "moduleContext", moduleContext);
         clientRx = spy(clientRx);
-
+        doNothing().when(delegator).recordRequestCount(any(TLDBMetricRegistry.TLDBMetricsEnum.class));
+        doNothing().when(delegator).recordTimerMetricData(any(TLDBMetricRegistry.TLDBMetricsEnum.class),any(Timer.Sample.class));
         doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();
         doReturn(spy(Headers.class)).when(dnpContext).headers();
         when(dnpContext.transport().events()).thenReturn(spy(EventClientRx.class));

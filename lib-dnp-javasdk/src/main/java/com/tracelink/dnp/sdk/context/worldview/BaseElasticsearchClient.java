@@ -774,13 +774,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected void parseQuery(SearchSourceBuilder searchSourceBuilder,
                               String query,
+                              String subTypeNameToSubstitute,
                               boolean isSortQuery) throws IOException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
+        String updatedQueryAfterSubstitution = ElasticsearchUtils
+                .performCommonCustomAttributeSubstitution(contextLogger,
+                dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
+                query);
+
         XContentParser parser = XContentFactory
                 .xContent(XContentType.JSON)
                 .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
                         null,
-                        query);
+                        updatedQueryAfterSubstitution);
         if (isSortQuery) {
             // To maintain API consistency with aggregation query, we require user to pass the sort field name
             // Prior to passing it to the builder, we have to skip the first three tokens
@@ -1029,11 +1035,70 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 // If the field is an array, validate each item in the array
                 JsonArray jsonArray = jsonObject.getJsonArray(field);
+                Boolean doesJsonArrayNotContainJsonObject = false;
                 for (int i = 0; i < jsonArray.size(); i++) {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
                         stripOffAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
                                 absoluteField,
                                 subtypeName);
+                    } else {
+                        doesJsonArrayNotContainJsonObject = true;
+                        break;
+                    }
+                }
+
+                if (doesJsonArrayNotContainJsonObject) {
+                    if (absoluteField.contains(".") && !storedFields.contains(absoluteField)) {
+                        Object currentValueOfField = jsonObject.getValue(field);
+                        jsonObject.putNull(field);
+
+                        /***
+                         * Custom Attributes from payload will always end up here,
+                         * Since the stored field set is created from es mapping which
+                         * has the custom attribute with process network id.
+                         * But the payload custom attribute does not have that!
+                         */
+                        if (field != null
+                                && field.startsWith(CUSTOM_ATTRIBUTE_PREFIX)) {
+                            try {
+                                String absoluteFieldFromPayloadWithoutLeafAttr =
+                                        absoluteField.split("\\." + field)[0];
+
+                                storedFields
+                                        .stream()
+                                        .filter(sf -> sf.endsWith(field))
+                                        .map(storedFieldFromEsMapping -> {
+                                            /***
+                                             * The above filter ensures that storedFieldFromEsMapping
+                                             * should contain the "." we require below and also
+                                             * is required for optimizing performance.
+                                             */
+                                            String[] storedFieldSplits =
+                                                    storedFieldFromEsMapping.split("\\.");
+                                            String leafAttributeFromEsMapping =
+                                                    storedFieldSplits[storedFieldSplits.length - 1];
+                                            String pathTillLeafNodeInEsMapping =
+                                                    storedFieldFromEsMapping
+                                                            .split("\\." + leafAttributeFromEsMapping)[0];
+
+                                            return Pair.of(pathTillLeafNodeInEsMapping,
+                                                    leafAttributeFromEsMapping);
+                                        })
+                                        .filter((pair) ->
+                                                pair.getLeft()
+                                                        .equals(absoluteFieldFromPayloadWithoutLeafAttr)
+                                                        && pair.getRight()
+                                                        .endsWith(subtypeName + "_" + field))
+                                        .findFirst()
+                                        .ifPresent(foundSubtype -> subTypeFieldModifications
+                                                .put(foundSubtype.getRight(),
+                                                        Pair.of(field,
+                                                                currentValueOfField)));
+                            } catch (Exception ex) {
+                                throw new InternalException(String.format("Something went wrong while performing "
+                                        + "payload strip off on field: %s", field), ex);
+                            }
+                        }
                     }
                 }
             } else {

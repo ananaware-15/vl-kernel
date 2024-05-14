@@ -34,6 +34,7 @@ public abstract class BaseWorldviewClient {
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
     public static final String SUBTYPE = "subType";
+    public static final String QUERY_ALL_SUBTYPE = "\\*";
     public static final String SCHEMA_IDS = "schemaIds";
     public static final String ID = "id";
     public static final String TIEBREAKER_ID = "tiebreakerId";
@@ -48,10 +49,14 @@ public abstract class BaseWorldviewClient {
     public static final String LAST_UPDATED_BY_USER_ID = "lastUpdatedByUserId";
     public static final String CREATION_DATE_TIME = "creationDateTime";
     public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
+    public static final String TRANSACTION_DETAILS = "transactionDetails";
     public static final String NAME = "name";
     public static final String ATTRIBUTES = "attributes";
     public static final String TYPE_DEF = "typedef";
     public static final String IS_DATA_MESH_FACT = "isDataMeshFact";
+
+    public static final String AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG =
+            "Operation can't be performed on the restricted folder for : ";
 
     public static final List<String> INTERNALLY_POPULATED_METADATA_FIELDS = List.of(
             OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PROCESS_NETWORK_ID,

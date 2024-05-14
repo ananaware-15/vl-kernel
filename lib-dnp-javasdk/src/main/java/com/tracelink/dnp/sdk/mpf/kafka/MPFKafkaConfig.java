@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2024. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -16,10 +16,13 @@ import java.util.Set;
 public class MPFKafkaConfig {
     private int consumerPollIntervalMs;
     private int consumerMaxPollRecords;
+    private int batchConsumerMaxPollRecords;
+    private int batchConsumerMaxConcurrentMessages;
     private int maxMessageProcessingTimeInMins;
     private String consumerGroupName;
     private Set<String> topicsToPoll;
     private String deadletterQueueTopicName;
+    private boolean isBatchProcessingEnabled;
 
     public String getDeadletterQueueTopicName() {
         return deadletterQueueTopicName;
@@ -45,6 +48,24 @@ public class MPFKafkaConfig {
 
     public MPFKafkaConfig withConsumerMaxPollRecords(int consumerMaxPollRecords) {
         this.consumerMaxPollRecords = consumerMaxPollRecords;
+        return this;
+    }
+
+    public int getBatchConsumerMaxPollRecords() {
+        return batchConsumerMaxPollRecords;
+    }
+
+    public MPFKafkaConfig withBatchConsumerMaxPollRecords(int batchConsumerMaxPollRecords) {
+        this.batchConsumerMaxPollRecords = batchConsumerMaxPollRecords;
+        return this;
+    }
+
+    public int getBatchConsumerMaxConcurrentMessages() {
+        return batchConsumerMaxConcurrentMessages;
+    }
+
+    public MPFKafkaConfig withBatchConsumerMaxConcurrentMessages(int batchConsumerMaxConcurrentMessages) {
+        this.batchConsumerMaxConcurrentMessages = batchConsumerMaxConcurrentMessages;
         return this;
     }
 
@@ -74,6 +95,15 @@ public class MPFKafkaConfig {
 
     public MPFKafkaConfig withTopicsToPoll(Set<String> topicsToPoll) {
         this.topicsToPoll = topicsToPoll;
+        return this;
+    }
+
+    public boolean isBatchProcessingEnabled() {
+        return isBatchProcessingEnabled;
+    }
+
+    public MPFKafkaConfig withBatchProcessingEnabled(boolean isBatchProcessing) {
+        this.isBatchProcessingEnabled = isBatchProcessing;
         return this;
     }
 

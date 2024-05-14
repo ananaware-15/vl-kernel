@@ -36,9 +36,11 @@ import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
@@ -50,6 +52,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
@@ -144,11 +147,19 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext) {
-        return insertOne(json, writeContext, bypassWorkflow());
+
+        return wrapInMetricsSingle(insertOneInternal(json, writeContext, bypassWorkflow()),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
     }
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
+
+        return wrapInMetricsSingle(insertOneInternal(json, writeContext, bypassWorkflow),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
+    }
+
+    private Single<WriteResult> insertOneInternal(String json, WriteContext writeContext, boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         CommonConditionV1 condition = new CommonConditionV1();
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
@@ -182,7 +193,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             .toSingle()
                             .map(objType -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, objType))
                             .flatMap(subWorkflowObjectType ->
-                                    WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
+                                    WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
+                                            dnpContext,
                                             workflowTLDBAdapter, redisClient, subWorkflowObjectType, workflowData))
                             .map(pair -> result);
                 });
@@ -190,9 +202,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getOne(String key, ReadContext readContext) {
-        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE).get().increment();
+        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE).increment();
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_TIME)
-                .get()
                 .record(() -> dbRx.getOne(key, packContext(readContext)));
     }
 
@@ -213,11 +224,16 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> saveOne(String json, WriteContext writeContext) {
-        return saveOne(json, writeContext, bypassWorkflow());
+        return wrapInMetricsSingle(saveOne(json, writeContext, bypassWorkflow()),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
     }
 
-    @Override
     public Single<WriteResult> saveOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
+        return wrapInMetricsSingle(saveOneInternal(json, writeContext, bypassWorkflow),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
+    }
+
+    private Single<WriteResult> saveOneInternal(String json, WriteContext writeContext, boolean bypassWorkflow) {
         CommonConditionV1 condition = new CommonConditionV1();
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
@@ -296,11 +312,20 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> insertMany(List<String> jsons, WriteContext writeContext) {
-        return insertMany(jsons, writeContext, bypassWorkflow());
+
+        return wrapInMetricsSingle(insertMany(jsons, writeContext, bypassWorkflow()),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST);
     }
 
     @Override
     public Single<WriteResult> insertMany(List<String> jsons, WriteContext writeContext, boolean bypassWorkflow) {
+
+        return wrapInMetricsSingle(insertManyInternal(jsons, writeContext, bypassWorkflow),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST);
+    }
+
+    private Single<WriteResult> insertManyInternal(List<String> jsons, WriteContext writeContext,
+                                                   boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
@@ -327,11 +352,18 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> saveMany(List<String> jsons, WriteContext writeContext) {
-        return saveMany(jsons, writeContext, bypassWorkflow());
+        return wrapInMetricsSingle(saveManyInternal(jsons, writeContext, bypassWorkflow()),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_MANY_REQUEST);
     }
 
     @Override
     public Single<WriteResult> saveMany(List<String> jsons, WriteContext writeContext, boolean bypassWorkflow) {
+        return wrapInMetricsSingle(saveManyInternal(jsons, writeContext, bypassWorkflow),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_MANY_REQUEST);
+    }
+
+    private Single<WriteResult> saveManyInternal(List<String> jsons, WriteContext writeContext,
+                                                 boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
@@ -365,11 +397,18 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext) {
-        return batchWrite(batch, writeContext, bypassWorkflow());
+        return wrapInMetricsSingle(batchWriteInternal(batch, writeContext, bypassWorkflow()),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST);
     }
 
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
+        return wrapInMetricsSingle(batchWriteInternal(batch, writeContext, bypassWorkflow),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST);
+    }
+
+    private Single<BatchWriteResult> batchWriteInternal(WriteBatch batch, WriteContext writeContext,
+                                                        boolean bypassWorkflow) {
         dnpContext.log().debug("Reached Batch Write with byworkflow set to {}", bypassWorkflow);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
@@ -568,7 +607,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
                                 if (context.getDataMeshFactMessage() != null) {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                    .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
+                                                    .TOTAL_GENERATED_FACT_MESSAGE).increment();
                                     String factId = context.getDataMeshFactMessage().getId();
 
                                     var messageType = ProcessChainUtils.getDatameshFactMessageType(
@@ -577,14 +616,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                             .publishFact(messageType, context.getDataMeshFactMessage())
                                             .doOnError(e -> {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                        .TOTAL_FAILED_FACT_MESSAGE).get().increment();
+                                                        .TOTAL_FAILED_FACT_MESSAGE).increment();
                                                 contextPack.getContextLogger().error(
                                                         "DATA_MESH_PUBLISH: TLDBClientRxImpl: Failed to publish "
                                                                 + "fact message, factId: " + factId, e);
                                             })
                                             .doOnComplete(() -> {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                        .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
+                                                        .TOTAL_SUCCESS_FACT_MESSAGE).increment();
                                                 contextPack.getContextLogger().info(
                                                         "DATA_MESH_PUBLISH: TLDBClientRxImpl: Successfully "
                                                                 + "published fact message, factId: " + factId);
@@ -635,5 +674,25 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             }
 
         };
+    }
+
+    protected <T> Single<T> wrapInMetricsSingle(Single<T> action, TLDBMetricRegistry.TLDBMetricsEnum metric) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample ->
+                        action.doAfterSuccess(success -> {
+                            if (tldbMetricRegistry != null) {
+                                recordRequestCount(metric);
+                                recordTimerMetricData(metric, sample);
+                            }
+                        })).observeOn(Schedulers.io());
+    }
+
+    protected void recordTimerMetricData(TLDBMetricRegistry.TLDBMetricsEnum metricEnum, Timer.Sample sample) {
+        long time = sample.stop(tldbMetricRegistry.getTimer(metricEnum));
+        tldbMetricRegistry.getTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
+    }
+
+    protected void recordRequestCount(TLDBMetricRegistry.TLDBMetricsEnum metricEnum) {
+        tldbMetricRegistry.getCounter(metricEnum).increment();
     }
 }

@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2023. TraceLink Inc.
+ *  Copyright (C) 2024. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -19,7 +19,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -29,7 +29,9 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2Test;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -41,7 +43,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -67,7 +69,6 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -100,7 +101,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -136,6 +136,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private Message incomingMessage;
     private static MessageAdapterV2Impl spiedMessageAdapter;
     private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor;
+    private TLDeciderTest handler;
     private static TLMessagePipelineManager pipelineManager;
 
     @TLMessageHandler(
@@ -208,13 +209,13 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         Vertx vertx = Vertx.vertx();
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
 
-        TLDeciderTest handler = new TLDeciderTest();
+        handler = new TLDeciderTest();
         pipelineManager = mock(TLMessagePipelineManager.class);
         PowerMockito.when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
         PowerMockito.when(pipelineManager.getContextLogger()).thenReturn(UnitTestUtils.createUnitTestLogger(getClass()));
@@ -345,6 +346,27 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(List.of(outgoingMessage));
 
         verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
+        assertEquals(1, DefaultMetricRegistry.instance(moduleContext)
+                .timer(handler.getClass().getCanonicalName(), MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER,
+                        Pair.of(MetricUtils.MESSAGE_SIZE_TAG, DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET)).count(), 0.0);
+    }
+
+    @Test
+    public void testProcessMessageFailure() {
+        outgoingMessage.setTotalMessageSize(1000L * 10000L);
+        String expectedBucket = "1.0 MB - 10.0 MB";
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        doReturn(Single.error(new MPFBadRequestException("Mock processing error")))
+                .when(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageV2.class), any(MPFS3Helper.class));
+        spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
+                .test()
+                .awaitCount(1)
+                .assertError(MPFBadRequestException.class);
+
+        verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
+        assertEquals(1, DefaultMetricRegistry.instance(moduleContext)
+                .timer(handler.getClass().getCanonicalName(), MetricUtils.PROCESS_MESSAGE_ERROR_TIMER,
+                        Pair.of(MetricUtils.MESSAGE_SIZE_TAG, expectedBucket)).count(), 0.0);
     }
 
     @Test

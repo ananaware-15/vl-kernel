@@ -206,7 +206,6 @@ public abstract class TLDBClientBase {
         contextLogger.debug("TLDBDelegator prepareToGetCustomization: there are {} type of requests to process.",
                 map.size());
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PREPARE_TO_GET_CUSTOMIZATION_TIME)
-                .get()
                 .record(() -> Single.just(map)
                         .flatMap(jsonMap -> {
                             for (FactGenerator.Action type : jsonMap.keySet()) {
@@ -245,7 +244,7 @@ public abstract class TLDBClientBase {
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             contextLogger.debug("ProcessorChain-createRequest: processing jsonNode: {}", jsonNode);
-            tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_REQUEST).get().increment();
+            tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_REQUEST).increment();
             // get payload node for delta calculation
             JsonNode payloadNode = ProcessChainUtils.getDataNode(jsonNode);
             contextLogger.debug("ProcessorChain-createRequest: processing payloadNode: {}", payloadNode);
@@ -307,7 +306,7 @@ public abstract class TLDBClientBase {
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             contextLogger.debug("ProcessorChain-updateRequest: processing jsonNode: {}", jsonNode);
-            tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_UPDATE_REQUEST).get().increment();
+            tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_UPDATE_REQUEST).increment();
             JsonNode payloadNode = ProcessChainUtils.getDataNode(jsonNode);
             contextLogger.debug("ProcessorChain-updateRequest: processing payloadNode: {}", payloadNode);
             PipelineRequestContext pipelineRequestContext = new PipelineRequestContext();
@@ -359,7 +358,7 @@ public abstract class TLDBClientBase {
                                         Map<String, PipelineRequestContext> primaryKeyMap) {
 
         for (String key : keys) {
-            tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_DELETE_REQUEST).get().increment();
+            tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_DELETE_REQUEST).increment();
             // get schemaId from primaryKey
             String[] split = key.split("#");
             String schemaId = toEffectiveSchemaId(split[0]);
@@ -403,7 +402,6 @@ public abstract class TLDBClientBase {
                 primaryKeyMap.size());
 
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_STORED_DATA_FROM_DB_TIME)
-                .get()
                 .record(() -> {
                     // only when there are update and delete requests, need to get data from TLDB
                     if (primaryKeyMap.size() != 0) {
@@ -529,7 +527,6 @@ public abstract class TLDBClientBase {
         ContextLogger contextLogger = packContext.getContextLogger();
         String effectiveSolutionId = PropertiesUtils.isLocal() ? "" : solutionId;
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_AND_PROCESS_CUSTOMIZATION_TIME)
-                .get()
                 .record(() ->
                         getCustomization(effectiveSolutionId,
                                 contextMap.entrySet().stream().flatMap(entry -> entry.getValue().stream()
@@ -627,7 +624,6 @@ public abstract class TLDBClientBase {
 
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum
                 .TOTAL_HANDLE_CUSTOMIZATION_THROUGH_PROCESSOR_CHAIN_TIME)
-                .get()
                 .record(() -> Single.just(contextPack)
                         .flatMap(p -> {
                             int size = contextPack.getPipelineRequestContextList().size();
@@ -642,7 +638,7 @@ public abstract class TLDBClientBase {
 
     protected Single<PipelineRequestContextPack> publishFactMessage(
             PipelineRequestContextPack pipelineRequestContextPack) {
-        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PUBLISH_FACT_MESSAGE_TIME).get()
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PUBLISH_FACT_MESSAGE_TIME)
                 .record(() -> Single.just(pipelineRequestContextPack)
                         .flatMap(this::sendFactMessageRequest));
     }
@@ -650,30 +646,30 @@ public abstract class TLDBClientBase {
     protected void markPassToMetric(Map<FactGenerator.Action, List<String>> dataMap) {
         if (dataMap.containsKey(FactGenerator.Action.CREATE)) {
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PASSED_INSERT_REQUEST)
-                    .get().increment(dataMap.get(FactGenerator.Action.CREATE).size());
+                    .increment(dataMap.get(FactGenerator.Action.CREATE).size());
         }
         if (dataMap.containsKey(FactGenerator.Action.UPDATE)) {
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PASSED_UPDATE_REQUEST)
-                    .get().increment(dataMap.get(FactGenerator.Action.UPDATE).size());
+                    .increment(dataMap.get(FactGenerator.Action.UPDATE).size());
         }
         if (dataMap.containsKey(FactGenerator.Action.DELETE)) {
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PASSED_DELETE_REQUEST)
-                    .get().increment(dataMap.get(FactGenerator.Action.DELETE).size());
+                    .increment(dataMap.get(FactGenerator.Action.DELETE).size());
         }
     }
 
     protected void markFailureToMetric(Map<FactGenerator.Action, List<String>> dataMap) {
         if (dataMap.containsKey(FactGenerator.Action.CREATE)) {
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_INSERT_REQUEST)
-                    .get().increment(dataMap.get(FactGenerator.Action.CREATE).size());
+                    .increment(dataMap.get(FactGenerator.Action.CREATE).size());
         }
         if (dataMap.containsKey(FactGenerator.Action.UPDATE)) {
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_UPDATE_REQUEST)
-                    .get().increment(dataMap.get(FactGenerator.Action.UPDATE).size());
+                    .increment(dataMap.get(FactGenerator.Action.UPDATE).size());
         }
         if (dataMap.containsKey(FactGenerator.Action.DELETE)) {
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_DELETE_REQUEST)
-                    .get().increment(dataMap.get(FactGenerator.Action.DELETE).size());
+                    .increment(dataMap.get(FactGenerator.Action.DELETE).size());
         }
     }
 

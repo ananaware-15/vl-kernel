@@ -44,6 +44,7 @@ import com.tracelink.dnp.sdk.context.worldview.NoOpCacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
@@ -208,7 +209,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 })
                 .flatMap(ctx -> createWorldviewClient(builder.getVertx(), this.headers,
                         builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
-                        this.redisClient))
+                        this.redisClient, builder.getS3ClientOwner()))
                 .map(wv -> {
                     this.worldviewClient = wv;
                     return this;
@@ -291,7 +292,8 @@ public class DnpContextRxImpl implements DnpContextRx {
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
-            RedisClient redisClient) {
+            RedisClient redisClient,
+            S3ClientOwner s3ClientOwner) {
 
         final String metric = "wvClientInit";
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -305,7 +307,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                         Pair.of(WorldviewClientRxImpl.builder()
                                         .withMemcached(memcachedClientRx)
                                         .withS3(getS3(vertx, moduleContext, tokenClient, redisClient,
-                                                getS3CacheAdapter(memcachedClientRx, moduleContext), this, isLinking))
+                                                getS3CacheAdapter(memcachedClientRx, moduleContext),
+                                                this, isLinking, s3ClientOwner))
                                         .withElasticsearch(getElasticsearch(vertx,
                                                 headers.event(),
                                                 logger,
@@ -480,7 +483,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                                     RedisClient redisClient,
                                     S3ClientRxCacheAdapter cacheAdapter,
                                     DnpContextRx dnpContextRx,
-                                    boolean isLinking) {
+                                    boolean isLinking,
+                                    S3ClientOwner s3ClientOwner) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
                 .withDnpContextRx(dnpContextRx)
@@ -494,6 +498,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withRedisClient(redisClient)
                 .withEventClientRx(dnpContextRx.transport().events())
                 .withCacheAdapter(cacheAdapter)
+                .withS3ClientOwner(s3ClientOwner)
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         isLinking,
                         moduleContext.getLinkingOff(),

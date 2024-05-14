@@ -1,33 +1,35 @@
 package com.tracelink.dnp.sdk.context.translate.js;
 
-import com.oracle.truffle.api.strings.TruffleString;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.polyglot.TLProxyObject;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.vertx.core.json.JsonObject;
-import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Optional;
 
 @JsClass(displayName = "TranslateClient")
 public class TranslateClientJs {
 
     private final TranslateClient delegate;
+    private final PolyglotInterop interop;
 
     /**
      * Construct TranslateClientJs.
      *
      * @param delegate - TranslateClient delegate
+     * @param interop  - PolyglotInterop
      */
-    public TranslateClientJs(TranslateClient delegate) {
+    public TranslateClientJs(TranslateClient delegate, PolyglotInterop interop) {
         this.delegate = delegate;
+        this.interop = interop;
     }
 
     /**
@@ -47,7 +49,7 @@ public class TranslateClientJs {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Value translate(String... keys) {
-        return toGuestObject(delegate.translate(keys));
+        return interop.toGuestObject(delegate.translate(keys));
     }
 
     /**
@@ -86,7 +88,7 @@ public class TranslateClientJs {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Value translate(JsonObject payload, String... keys) {
-        return toGuestObject(delegate.translate(payload.getMap(), keys));
+        return interop.toGuestObject(delegate.translate(getMap(payload), keys));
     }
 
     /**
@@ -113,7 +115,7 @@ public class TranslateClientJs {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Value translate(String language, String... keys) {
-        return toGuestObject(delegate.translate(language, keys));
+        return interop.toGuestObject(delegate.translate(language, keys));
     }
 
     /**
@@ -154,7 +156,7 @@ public class TranslateClientJs {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Value translate(String language, String locale, JsonObject payload, String... keys) {
-        return toGuestObject(delegate.translate(language, locale, payload.getMap(), keys));
+        return interop.toGuestObject(delegate.translate(language, locale, getMap(payload), keys));
     }
 
     /**
@@ -188,7 +190,7 @@ public class TranslateClientJs {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Value translate(String solutionId, String language, String... keys) {
-        return toGuestObject(delegate.translate(solutionId, language, keys));
+        return interop.toGuestObject(delegate.translate(solutionId, language, keys));
     }
 
     /**
@@ -239,17 +241,10 @@ public class TranslateClientJs {
                            String locale,
                            JsonObject payload,
                            String... keys) {
-        return toGuestObject(delegate.translate(solutionId, language, locale, payload.getMap(), keys));
+        return interop.toGuestObject(delegate.translate(solutionId, language, locale, getMap(payload), keys));
     }
 
-    private static Value toGuestObject(Map<String, String> result) {
-        Map<String, Object> data = result.entrySet().stream()
-                .map(entry -> Pair.of(entry.getKey(), toTruffleString(entry.getValue())))
-                .collect(Collectors.toMap(Pair::getKey, Pair::getValue));
-        return Value.asValue(new TLProxyObject(data));
-    }
-
-    private static TruffleString toTruffleString(String str) {
-        return TruffleString.fromJavaStringUncached(str, TruffleString.Encoding.UTF_8);
+    private static Map<String, Object> getMap(JsonObject payload) {
+        return Optional.ofNullable(payload).map(JsonObject::getMap).orElseGet(Maps::newHashMap);
     }
 }

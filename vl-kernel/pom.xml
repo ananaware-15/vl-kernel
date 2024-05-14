@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.tracelink</groupId>
         <artifactId>vl-kernel-sdk</artifactId>
-        <version>4.43.0-SNAPSHOT</version>
+        <version>4.44.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>vl-kernel</artifactId>
@@ -26,7 +26,8 @@
         <docker.cmd>
             JVM_MAX_HEAP_PERCENT="${JVM_MAX_HEAP_PERCENT:=50.0}"; \
             java -Djava.net.preferIPv4Stack=true $JAVA_JVM_ARGS \
-            -XX:+UseG1GC -XX:NativeMemoryTracking=summary -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
+            -XX:+UseG1GC -XX:NativeMemoryTracking=summary \
+            -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp -XX:+CrashOnOutOfMemoryError \
             -XX:+UseContainerSupport -XX:InitialRAMPercentage=20.0 -XX:MaxRAMPercentage=$JVM_MAX_HEAP_PERCENT \
             -Xlog:gc*=info,safepoint=info:file=/tmp/gc.log:time,uptime:filecount=10,filesize=20m \
             -XX:G1HeapRegionSize=2m -XX:+UseStringDeduplication -XX:MaxGCPauseMillis=400 \

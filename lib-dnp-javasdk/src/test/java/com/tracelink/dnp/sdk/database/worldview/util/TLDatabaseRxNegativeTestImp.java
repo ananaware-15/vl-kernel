@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -40,7 +41,7 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     public static String INVALID_TRANSITION = "Invalid transition";
     public static String TRANSITION_FAILED = "The event saved changes to your object and transitioned, "
             + "but post-transition events failed.";
-
+    private boolean enableMetrics = false;
     @Override
     public Single<WriteResult> insertOne(String s, WriteContext writeContext) {
         return Single.error(new InternalServerErrorException(INSERT_ONE_ERROR_MSG));
@@ -125,5 +126,10 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     @Override
     public SchemaManager getSchemaManager() {
         return null;
+    }
+
+    @Override
+    public void withMetricClient(MetricClient metricClient) {
+        this.enableMetrics = true;
     }
 }

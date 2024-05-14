@@ -1,26 +1,167 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.base.Stopwatch;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonArray;
+import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Single;
+import io.vertx.core.json.JsonObject;
+import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
+import org.apache.commons.lang3.tuple.Pair;
+import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 
 public class PolyglotInteropTest extends PolyglotTestBase {
 
+    private static final String FILENAME = "interop-tests.js";
+
     public PolyglotInteropTest() {
-        super(BASE_ROOT_DIRECTORY);
+        super(BASE_ROOT_DIRECTORY.resolve("polyglot/interop"));
+    }
+
+    @Test
+    public void testMapAccess() throws IOException {
+        String func = "testMapAccess";
+        Map<Object, Object> map = Map.of(
+                "foo", "bar",
+                9, true);
+
+        runTest(func,
+                ctx -> Pair.of(new TestMapContext(ctx, logger, map), new TestEvent()),
+                json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
+                        .map(resp -> {
+                            assertThat(resp.containsKey("mapJson"), is(true));
+                            assertThat(resp.get("mapJson").toString(), containsString("\"foo\":\"bar\""));
+                            assertThat(resp.get("mapJson").toString(), containsString("\"9\":true"));
+                            return resp;
+                        }));
+
+        String[] expected = map.entrySet().stream()
+                .map(entry -> String.format("%s = %s", entry.getKey(), entry.getValue()))
+                .toArray(String[]::new);
+        ArgumentCaptor<String> infoMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger, Mockito.times(map.size())).info(infoMsg.capture());
+        assertThat(infoMsg.getAllValues(), containsInAnyOrder(expected));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void testJavaScriptNative() throws IOException {
+        String func = "testJavaScriptNative";
+        int docCount = 5;
+        int valCount = 10;
+        TestJavaScriptNativeEventData eventData = new TestJavaScriptNativeEventData(docCount, valCount, "native-");
+
+        runTest(func,
+                ctx -> Pair.of(new TestJavaScriptNativeContext(ctx, logger), new TestJavaScriptNativeEvent(eventData)),
+                json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
+                        .map(resp -> {
+                            List<Integer> arrayMap = IntStream.range(0, valCount)
+                                    .filter(i -> i % 2 == 0)
+                                    .map(i -> i + 100)
+                                    .boxed().collect(Collectors.toList());
+                            String arrayStr = arrayMap.stream().map(String::valueOf).collect(Collectors.joining("-"));
+
+                            assertThat(resp.get("arrayMap"), is(arrayMap));
+                            assertThat(resp.get("arrayStr"), is(arrayStr));
+                            assertThat((List<String>) resp.get("objKeys"),
+                                    containsInAnyOrder("id", "documents", "values", "documentMap", "forEach"));
+                            assertThat(resp.get("hasOwnId"), is(eventData.getId()));
+                            return resp;
+                        }));
+
+        ArgumentCaptor<String> infoMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger, Mockito.times(docCount * 3)).info(infoMsg.capture());
+        List<String> allLogs = infoMsg.getAllValues();
+
+        List<String> docLogs = allLogs.stream().filter(str -> str.startsWith("doc")).collect(Collectors.toList());
+        assertThat(docLogs.size(), is(docCount));
+        for (int i = 0; i < docCount; i++) {
+            var doc = eventData.getDocuments().get(i);
+            assertThat(docLogs.get(i),
+                    is(String.format("doc = %d | %s | %s", doc.getIdx(), doc.getName(), doc.getId())));
+        }
+
+        List<String> itrLogs = allLogs.stream().filter(str -> str.startsWith("itr")).collect(Collectors.toList());
+        assertThat(itrLogs.size(), is(docCount));
+        itrLogs.forEach(log -> {
+            String[] parts = log.split("=");
+            JsonArray jsonArray = JsonArray.fromJson(parts[1].trim()).get();
+            String id = jsonArray.getString(0);
+            var logDoc = jsonArray.getJsonObject(1).mapTo(TestJavaScriptNativeEventDataDoc.class).get();
+            var mapDoc = eventData.getDocumentMap().get(id);
+            assertNotNull("No document with ID " + id, mapDoc);
+            assertThat(logDoc, is(mapDoc));
+        });
+
+        List<String> mapLogs = allLogs.stream().filter(str -> str.startsWith("map")).collect(Collectors.toList());
+        assertThat(mapLogs.size(), is(docCount));
+        mapLogs.forEach(log -> {
+            String[] baseParts = log.split("=");
+            String[] mapParts = baseParts[1].split(">");
+            String id = mapParts[0].trim();
+            var logDoc = Json.decodeValue(mapParts[1].trim(), TestJavaScriptNativeEventDataDoc.class).get();
+            var mapDoc = eventData.getDocumentMap().get(id);
+            assertNotNull("No document with ID " + id, mapDoc);
+            assertThat(logDoc, is(mapDoc));
+        });
+    }
+
+    @Test
+    public void testJsonStringify() throws IOException {
+        String func = "testJsonStringify";
+        JsonObject eventData = new JsonObject(
+                ResourceUtils.loadResource("/polyglot/interop/json-stringify-data.json", getClass()));
+
+        runTest(func,
+                ctx -> Pair.of(new TestContext(ctx, logger), new TestJsonStringifyEvent(eventData.getMap())),
+                json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
+                        .map(resp -> {
+                            assertTrue(resp.containsKey("stringify"));
+
+                            JsonObject jsObj = new JsonObject(resp.get("stringify").toString());
+                            assertThat(jsObj.getInteger("schemaVersion"), is(1));
+                            assertThat(jsObj.getString("id"), is("u792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d"));
+
+                            JsonObject data = jsObj.getJsonObject("data");
+                            assertThat(data, is(notNullValue()));
+                            assertThat(data.getLong("firstTriggerTimestamp"), is(1713951799812L));
+
+                            assertTrue(resp.containsKey("stringify2"));
+                            var statusResponses = new JsonObject(resp.get("stringify2").toString())
+                                    .getJsonObject("data")
+                                    .getJsonObject("complianceReportRecord")
+                                    .getJsonArray("complianceReportsQueryStatusRequestResponse");
+                            assertThat(statusResponses, is(notNullValue()));
+                            assertThat(statusResponses.size(), is(1));
+                            return resp;
+                        }));
     }
 
     @Test
@@ -37,7 +178,6 @@ public class PolyglotInteropTest extends PolyglotTestBase {
     }
 
     private Map<String, Stopwatch> testPerformance(Language language) {
-        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         String json = ResourceUtils.loadResource("/data/tldb/response/dataModel.json", getClass());
 
         PolyglotEngine engine = PolyglotEngine.builder()
@@ -92,5 +232,182 @@ public class PolyglotInteropTest extends PolyglotTestBase {
                 "toGuestObject", toGuestObjectStopwatch,
                 "fullRun", runStopwatch
         );
+    }
+
+    private void runTest(String functionName,
+                         Function<PolyglotContext, Pair<TestContext, TestEvent>> getTestParams,
+                         Function<String, Single<?>> chain) throws IOException {
+        int timeout = 60000;
+        try (PolyglotEngine engine = createEngine()) {
+            try (PolyglotContext context = engine.newContext()) {
+                PolyglotSource source = createSource(rootDirectory.resolve(FILENAME));
+                PolyglotExecutor executor = createExecutor();
+                var params = getTestParams.apply(context);
+                executor.execute(context, source, logger, timeout, functionName, params.getLeft(), params.getRight())
+                        .flatMap(chain::apply)
+                        .test()
+                        .awaitCount(1)
+                        .assertNoErrors();
+            }
+        }
+    }
+
+    @PolyglotHostObject
+    public static class TestContext {
+        protected final ContextLogger logger;
+        protected final PolyglotInterop interop;
+
+        private TestContext(PolyglotContext context, ContextLogger logger) {
+            this.logger = logger;
+            this.interop = PolyglotInterop.builder()
+                    .withContext(context)
+                    .withLanguage(Language.JavaScript)
+                    .withLogger(logger)
+                    .build();
+        }
+
+        @HostAccess.Export
+        public void log(String message) {
+            logger.info(message);
+        }
+    }
+
+    @PolyglotHostObject
+    public static class TestMapContext extends TestContext {
+        private final Map<Object, Object> map;
+
+        private TestMapContext(PolyglotContext context, ContextLogger logger, Map<Object, Object> map) {
+            super(context, logger);
+            this.map = map;
+        }
+
+        @HostAccess.Export
+        public Value getMap() {
+            return interop.toGuestObject(map);
+        }
+    }
+
+    @PolyglotHostObject
+    public static class TestJavaScriptNativeContext extends TestContext {
+
+        private TestJavaScriptNativeContext(PolyglotContext context, ContextLogger logger) {
+            super(context, logger);
+        }
+    }
+
+    public static class TestEvent {
+    }
+
+    public static class TestJavaScriptNativeEvent extends TestEvent {
+        private final TestJavaScriptNativeEventData data;
+
+        public TestJavaScriptNativeEvent(TestJavaScriptNativeEventData data) {
+            this.data = data;
+        }
+
+        public TestJavaScriptNativeEventData getData() {
+            return data;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static class TestJavaScriptNativeEventData {
+        private final String id = uuid();
+        private final List<TestJavaScriptNativeEventDataDoc> documents;
+        private final List<Integer> values;
+        private final Map<String, TestJavaScriptNativeEventDataDoc> documentMap;
+
+        public TestJavaScriptNativeEventData(int docCount, int valCount, String prefix) {
+            this.documents = IntStream.range(0, docCount)
+                    .mapToObj(i -> new TestJavaScriptNativeEventDataDoc(i, prefix + i))
+                    .collect(Collectors.toList());
+            this.values = IntStream.range(0, valCount).boxed().collect(Collectors.toList());
+            this.documentMap = this.documents.stream()
+                    .map(doc -> Pair.of(doc.id, doc))
+                    .collect(Collectors.toMap(Pair::getKey, Pair::getValue));
+        }
+
+        public String getId() {
+            return id;
+        }
+
+        public List<TestJavaScriptNativeEventDataDoc> getDocuments() {
+            return documents;
+        }
+
+        public List<Integer> getValues() {
+            return values;
+        }
+
+        public Map<String, TestJavaScriptNativeEventDataDoc> getDocumentMap() {
+            return documentMap;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static class TestJavaScriptNativeEventDataDoc {
+        private final String id = uuid();
+        private final int idx;
+        private final String name;
+
+        public TestJavaScriptNativeEventDataDoc() {
+            this(-1, null);
+        }
+
+        public TestJavaScriptNativeEventDataDoc(int idx, String name) {
+            this.idx = idx;
+            this.name = name;
+        }
+
+        public String getId() {
+            return id;
+        }
+
+        public int getIdx() {
+            return idx;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+
+            if (other == null || getClass() != other.getClass()) {
+                return false;
+            }
+
+            TestJavaScriptNativeEventDataDoc that = (TestJavaScriptNativeEventDataDoc) other;
+            return new EqualsBuilder()
+                    .append(idx, that.idx)
+                    .append(id, that.id)
+                    .append(name, that.name)
+                    .isEquals();
+        }
+
+        @Override
+        public int hashCode() {
+            return new HashCodeBuilder(17, 37)
+                    .append(id)
+                    .append(idx)
+                    .append(name)
+                    .toHashCode();
+        }
+    }
+
+    public static class TestJsonStringifyEvent extends TestEvent {
+        private final Object payload;
+
+        public TestJsonStringifyEvent(Object payload) {
+            this.payload = payload;
+        }
+
+        public Object getPayload() {
+            return payload;
+        }
     }
 }

@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
+import com.tracelink.dnp.sdk.polyglot.CancellationToken;
+import com.tracelink.dnp.sdk.polyglot.CancellationTokenSource;
 import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
@@ -19,32 +21,39 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.mockito.internal.util.reflection.Whitebox;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -101,46 +110,6 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
         assertThat(debugMsg.getValue(), startsWith("*** Enter handleEvent|" ));
         assertThat(JsonObject.fromJson(evt).get(), is(JsonObject.mapFrom(testEvent).get()));
-    }
-
-    @Test
-    public void testInterop() {
-        PolyglotSource source = createCachedSource("interop.js");
-        PolyglotExecutor executor = createExecutor();
-
-        int docCount = 5;
-        int valCount = 10;
-        InteropTestData testData = new InteropTestData(docCount, valCount, "testInterop-");
-        InteropTestEvent testEvent = new InteropTestEvent(testData);
-        TestContext testContext = new TestContext(logger);
-        executor.execute(context, source, logger, 0, FUNC, testContext, testEvent)
-                .flatMap(resp -> Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).toSingle())
-                .map(resp -> {
-                    List<Integer> arrayMap = IntStream.range(0, valCount)
-                            .filter(i -> i % 2 == 0)
-                            .map(i -> i + 100)
-                            .boxed().collect(Collectors.toList());
-                    String arrayStr = arrayMap.stream().map(String::valueOf).collect(Collectors.joining("-"));
-
-                    assertThat(resp.get("arrayMap"), is(arrayMap));
-                    assertThat(resp.get("arrayStr"), is(arrayStr));
-                    assertThat((List<String>) resp.get("objKeys"), containsInAnyOrder("id", "documents", "values"));
-                    assertThat(resp.get("hasOwnId"), is(testData.getId()));
-                    return resp;
-                })
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(logger, Mockito.times(6)).debug(debugMsg.capture());
-        List<String> logs = debugMsg.getAllValues();
-        assertThat(logs.get(0), is("*** Enter handleEvent"));
-        for (int i = 0; i < docCount; i++) {
-            SimpleTestEvent doc = testData.getDocuments().get(i);
-            assertThat(logs.get(i + 1),
-                    is(String.format("doc = %d | %s | %s", doc.getIdx(), doc.getName(), doc.getId())));
-        }
     }
 
     @Test
@@ -289,6 +258,43 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(logger).debug(debugMsg.capture());
         assertThat(debugMsg.getValue(), startsWith("*** Enter handleEvent|"));
+    }
+
+    @Test
+    public void testCancel() {
+        PolyglotSource source = createCachedSource("async-cancel.js");
+        PolyglotExecutor executor = createExecutor();
+
+        SimpleTestEvent testEvent = new SimpleTestEvent(1, "testCancel");
+        TestContext testContext = new TestContext(logger, context, testEvent);
+
+        AtomicReference<CancellationToken> tokenRef = new AtomicReference<>();
+        executor.execute(context, source, logger, 0, FUNC, testContext, testEvent)
+                .doOnError(Throwable::printStackTrace)
+                .doOnEvent((ign, ex) -> tokenRef.set(CancellationTokenSource.getToken()))
+                .test()
+                .awaitCount(1)
+                .assertError(PolyglotException.class);
+
+        CancellationToken token = tokenRef.get();
+        assertThat(token, is(notNullValue()));
+        assertThat(token.isCancelled(), is(true));
+        CompletableFuture<?> future = (CompletableFuture<?>) Whitebox.getInternalState(token, "future");
+        assertThat(future.isCompletedExceptionally(), is(true));
+        try {
+            future.join();
+            fail("future.join() should have thrown exception");
+        } catch (CompletionException cex) {
+            Throwable cause = cex.getCause();
+            assertThat(cause, is(instanceOf(PolyglotException.class)));
+            assertThat(cause.getMessage(), containsString("com.oracle.truffle.api.dsl.UnsupportedSpecializationException"));
+        }
+
+        ArgumentCaptor<String> errMsg = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Throwable> errEx = ArgumentCaptor.forClass(Throwable.class);
+        Mockito.verify(logger).error(errMsg.capture(), errEx.capture());
+        assertThat(errMsg.getValue(), is("Failed to resolve/reject JavaScript Promise"));
+        assertThat(errEx.getValue(), is(instanceOf(PolyglotException.class)));
     }
 
     private void testAsyncSuccess(String filename) {
@@ -440,6 +446,19 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
             return context.getInterop().toAsyncObject(work.delay(500, TimeUnit.MILLISECONDS));
         }
+
+        @HostAccess.Export
+        public Map<String, String> getMap() {
+            return Map.of("key", "value");
+        }
+
+        @HostAccess.Export
+        public Value sleep(long ms) {
+            Completable work = Completable.complete()
+                    .delay(ms, TimeUnit.MILLISECONDS)
+                    .observeOn(Schedulers.io());
+            return context.getInterop().toAsyncEmpty(work);
+        }
     }
 
     @PolyglotHostObject
@@ -516,44 +535,6 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
         public String getName() {
             return name;
-        }
-    }
-
-    public static class InteropTestData {
-        private final String id;
-        private final List<SimpleTestEvent> documents;
-        private final List<Integer> values;
-
-        InteropTestData(int docCount, int valCount, String prefix) {
-            this.id = uuid();
-            this.documents = IntStream.range(0, docCount)
-                    .mapToObj(i -> new SimpleTestEvent(i, prefix + i))
-                    .collect(Collectors.toList());
-            this.values = IntStream.range(0, valCount).boxed().collect(Collectors.toList());
-        }
-
-        public String getId() {
-            return id;
-        }
-
-        public List<SimpleTestEvent> getDocuments() {
-            return documents;
-        }
-
-        public List<Integer> getValues() {
-            return values;
-        }
-    }
-
-    public static class InteropTestEvent {
-        private final InteropTestData data;
-
-        InteropTestEvent(InteropTestData data) {
-            this.data = data;
-        }
-
-        public InteropTestData getData() {
-            return data;
         }
     }
 

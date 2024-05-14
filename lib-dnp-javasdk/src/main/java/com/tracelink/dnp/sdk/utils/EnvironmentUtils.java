@@ -45,6 +45,8 @@ public class EnvironmentUtils {
 
     private static final String DEPLOYMENT_NAME =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEPLOYMENT_NAME", StringUtils.EMPTY);
+    private static final String CLUSTER_NAME =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("CLUSTER", "local");
 
     /**
      * Gets the default number of retries for exception thrown by app-config not found in redis
@@ -69,6 +71,15 @@ public class EnvironmentUtils {
      */
     public static String getNamespace() {
         return com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getNamespace();
+    }
+
+    /**
+     * Get the current cluster (e.g. devkubvir).
+     *
+     * @return Cluster
+     */
+    public static String getCluster() {
+        return CLUSTER_NAME;
     }
 
     /**

@@ -1,67 +1,94 @@
 package com.tracelink.dnp.sdk.polyglot;
 
-import com.oracle.truffle.api.strings.TruffleString;
-import io.vertx.core.json.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.vertx.core.json.EncodeException;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyArray;
+import org.graalvm.polyglot.proxy.ProxyExecutable;
 import org.graalvm.polyglot.proxy.ProxyHashMap;
-import org.graalvm.polyglot.proxy.ProxyIterator;
 import org.graalvm.polyglot.proxy.ProxyObject;
 
-import java.util.AbstractMap;
-import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 public class TLProxyObject implements ProxyObject, ProxyHashMap {
 
-    private final Map<String, Object> values;
+    private static final String FOREACH = "forEach";
+    private final Map<Object, Object> backingMap;
+    private final ProxyHashMap hash;
 
-    public TLProxyObject(Map<String, Object> values) {
-        this.values = values;
+    /**
+     * Create a new TLProxyObject from the given map.
+     *
+     * @param values - Map to use as base for TLProxyObject
+     * @return new TLProxyObject
+     */
+    public static TLProxyObject fromMap(Map<?, ?> values) {
+        Map<Object, Object> map = values.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        return new TLProxyObject(map);
+    }
+
+    private TLProxyObject(Map<Object, Object> backingMap) {
+        this.backingMap = backingMap;
+        this.hash = ProxyHashMap.from(backingMap);
+    }
+
+    /**
+     * Convert to a JsonObject.  Used by the unit tests.
+     *
+     * @return JsonObject
+     */
+    public JsonObject asJsonObject() {
+        return JsonObject.mapFrom(backingMap)
+                .orElseThrow(ex -> new EncodeException("Failed to convert to JsonObject", ex));
     }
 
     @Override
     public Object getMember(String key) {
-        return values.get(key);
+        if (FOREACH.equals(key)) {
+            return (ProxyExecutable) (args) -> {
+                if (args.length == 0) {
+                    throw new IllegalArgumentException();
+                }
+                Value callback = args[0];
+                backingMap.forEach((bmKey, bmVal) -> callback.execute(bmVal, bmKey, this));
+                return null;
+            };
+        } else {
+            return backingMap.get(key);
+        }
     }
 
     @Override
     public Object getMemberKeys() {
-        return new ProxyArray() {
-            private final Object[] keys = values.keySet().toArray();
-
-            public void set(long index, Value value) {
-                throw new UnsupportedOperationException();
-            }
-
-            public long getSize() {
-                return keys.length;
-            }
-
-            public Object get(long index) {
-                if (index < 0 || index > Integer.MAX_VALUE) {
-                    throw new ArrayIndexOutOfBoundsException();
-                }
-                return keys[(int) index];
-            }
-        };
+        List<Object> keys = backingMap.keySet().stream()
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .collect(Collectors.toList());
+        keys.add(FOREACH);
+        return ProxyArray.fromList(keys);
     }
 
     @Override
     public boolean hasMember(String key) {
-        return values.containsKey(key);
+        return backingMap.containsKey(key) || FOREACH.equals(key);
     }
 
     @Override
     public void putMember(String key, Value value) {
-        values.put(key, value.isHostObject() ? value.asHostObject() : value);
+        if (FOREACH.equals(key)) {
+            throw new UnsupportedOperationException("Cannot overwrite method " + FOREACH);
+        }
+        backingMap.put(key, value.isHostObject() ? value.asHostObject() : value);
     }
 
     @Override
     public boolean removeMember(String key) {
-        if (values.containsKey(key)) {
-            values.remove(key);
+        if (backingMap.containsKey(key)) {
+            backingMap.remove(key);
             return true;
         } else {
             return false;
@@ -70,92 +97,36 @@ public class TLProxyObject implements ProxyObject, ProxyHashMap {
 
     @Override
     public String toString() {
-        return Json.encode(values);
+        return backingMap.toString();
     }
 
     @Override
     public long getHashSize() {
-        return values.size();
+        return hash.getHashSize();
     }
 
     @Override
     public boolean hasHashEntry(Value key) {
-        return values.containsKey(key.asString());
+        return hash.hasHashEntry(key);
     }
 
     @Override
     public Object getHashValue(Value key) {
-        return values.get(key.asString());
+        return hash.getHashValue(key);
     }
 
     @Override
     public void putHashEntry(Value key, Value value) {
-        values.put(key.asString(), value.isHostObject() ? value.asHostObject() : value);
+        hash.putHashEntry(key, value);
     }
 
     @Override
     public boolean removeHashEntry(Value key) {
-        String theKey = key.asString();
-        if (values.containsKey(theKey)) {
-            values.remove(theKey);
-            return true;
-        } else {
-            return false;
-        }
+        return hash.removeHashEntry(key);
     }
 
     @Override
     public Object getHashEntriesIterator() {
-        Iterator<Map.Entry<String, Object>> entryIterator = values.entrySet().iterator();
-        return new ProxyIterator() {
-            @Override
-            public boolean hasNext() {
-                return entryIterator.hasNext();
-            }
-
-            @Override
-            public Object getNext() throws NoSuchElementException, UnsupportedOperationException {
-                return new ProxyEntryImpl(entryIterator.next());
-            }
-        };
-    }
-
-    private class ProxyEntryImpl implements ProxyArray {
-
-        private final Map.Entry<Object, Object> mapEntry;
-
-        ProxyEntryImpl(Map.Entry<String, Object> mapEntry) {
-            this.mapEntry = new AbstractMap.SimpleEntry<>(
-                    TruffleString.fromJavaStringUncached(mapEntry.getKey(), TruffleString.Encoding.UTF_8),
-                    mapEntry.getValue());
-        }
-
-        @Override
-        public Object get(long index) {
-            if (index == 0L) {
-                return mapEntry.getKey();
-            } else if (index == 1L) {
-                return mapEntry.getValue();
-            } else {
-                throw new ArrayIndexOutOfBoundsException();
-            }
-        }
-
-        @Override
-        public void set(long index, Value value) {
-            if (index == 0L) {
-                throw new UnsupportedOperationException();
-            } else if (index == 1L) {
-                TLProxyObject.this.values.put(mapEntry.getKey().toString(),
-                        value.isHostObject() ? value.asHostObject() : value);
-            } else {
-                throw new ArrayIndexOutOfBoundsException();
-            }
-        }
-
-        @Override
-        public long getSize() {
-            return 2;
-        }
+        return hash.getHashEntriesIterator();
     }
 }

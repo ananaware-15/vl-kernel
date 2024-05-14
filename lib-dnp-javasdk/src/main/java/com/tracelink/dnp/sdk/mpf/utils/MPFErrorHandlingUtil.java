@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -21,7 +22,6 @@ import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
@@ -35,6 +35,8 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
@@ -45,6 +47,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.reactivestreams.Publisher;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import javax.annotation.Nonnull;
 import java.time.Instant;
@@ -72,12 +75,12 @@ public class MPFErrorHandlingUtil {
     public static final String MPF_FACT_ERROR_MESSAGE_TYPE = "environment-manager:mpf-notification-error-message:v1";
     public static final String IS_RETRYABLE_BY_DEFAULT = "isRetryableByDefault";
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
-    private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
-    private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
-    private static Set<Class> NON_RETRYABLE_EXCEPTIONS;
+    private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
+    private static final String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
+    public static final String PAYLOAD_TRANSACTION_DETAILS = "payload.transactionDetails";
+    public static final String PROCESS_STATUS = "processStatus";
+    private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;
-
-    public static final String TL_17660_ERROR_RETRY = "TL_17660_OutOfPodErrorRetry";
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
         return String.format("%s:%s:%s", appName, ERROR_MESSAGE_TYPE_LOGICAL_NAME, ERROR_MESSAGE_TYPE_VERSION);
@@ -95,12 +98,10 @@ public class MPFErrorHandlingUtil {
     /**
      * Apply exponential backoff for encountered exceptions.
      *
-     * @param logger        ContextLogger
      * @param moduleContext Module Context to retrieve app config
      * @return Publisher to control retry
      */
-    public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunctionV2(ContextLogger logger,
-                                                                                 ModuleContext moduleContext) {
+    public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunctionV2(ModuleContext moduleContext) {
         return errors -> {
             ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                     .withExponentialDelay(EnvironmentUtils.getMessageBackoffMs(), 1.5)
@@ -143,7 +144,7 @@ public class MPFErrorHandlingUtil {
      */
     private static boolean isExceptionInList(Throwable throwable, boolean checkNonRetryableList) {
         var exceptionFound = false;
-        Class clazz = throwable.getClass();
+        Class<?> clazz = throwable.getClass();
         while (clazz != null) {
             if (checkNonRetryableList) {
                 if (NON_RETRYABLE_EXCEPTIONS.contains(clazz)) {
@@ -161,6 +162,16 @@ public class MPFErrorHandlingUtil {
         return exceptionFound;
     }
 
+    /**
+     * Returns true if the throwable is a throttling S3Exception
+     *
+     * @param exception Exception to check if it is for s3 throttling.
+     * @return True if exception is a S3 throttling exception. False, otherwise.
+     */
+    public static boolean isS3ThrottlingException(Throwable exception) {
+        return exception instanceof S3Exception && ((S3Exception) exception).isThrottlingException();
+    }
+
     public static boolean isErrorMessageType(String messageType, String appName) {
         return messageType != null && messageType.equals(getErrorMessageTypeFQN(appName));
     }
@@ -170,7 +181,7 @@ public class MPFErrorHandlingUtil {
      *
      * @return Set of Exception Classes that should be retried when encountered.
      */
-    private static Set<Class> getRetryableExceptions() {
+    private static Set<Class<?>> getRetryableExceptions() {
         return EnvironmentUtils.getMpfRetryableExceptions().stream()
                 .map(MPFErrorHandlingUtil::getClassFromString)
                 .filter(Optional::isPresent)
@@ -192,7 +203,7 @@ public class MPFErrorHandlingUtil {
      *
      * @return Set of Exception Classes that should be retried when encountered.
      */
-    private static Set<Class> getNonRetryableExceptions(ModuleContext moduleContext) {
+    private static Set<Class<?>> getNonRetryableExceptions(ModuleContext moduleContext) {
         return Arrays.stream(split(MapUtils.getString(moduleContext.getConfigMap(),
                         MPF_NON_RETRYABLE_EXCEPTIONS, DEFAULT_NON_RETRYABLE_EXCEPTIONS), ","))
                 .map(MPFErrorHandlingUtil::getClassFromString)
@@ -207,8 +218,8 @@ public class MPFErrorHandlingUtil {
      * @param className Class name to get java Class from
      * @return Optional Class
      */
-    private static Optional<Class> getClassFromString(String className) {
-        Optional<Class> clazz = Optional.empty();
+    private static Optional<Class<?>> getClassFromString(String className) {
+        Optional<Class<?>> clazz = Optional.empty();
         try {
             clazz = Optional.of(Class.forName(className));
         } catch (ClassNotFoundException e) {
@@ -235,49 +246,162 @@ public class MPFErrorHandlingUtil {
                                                                   ModuleContext moduleContext,
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
+        if (isS3ThrottlingException(err)) {
+            return Single.error(err);
+        }
         return Single.fromCallable(() -> {
             messageV2.getContextLogger().info("Handling error from message with key: {}",
                     messageV2.getMessage().getS3MessageKey(), err);
             return messageV2.getMessage().withStack(messageInErrorMessageStack);
         }).flatMap(messageInError -> unwrapMessageIfOutbound(messageInError, mpfS3Helper, messageV2.getContextLogger()))
-        .flatMap(messageInError -> {
-            if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
-                return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
-            } else if (null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY,
-                    false, getDnpContextRx(messageV2)) && !shouldFailImmediately(err, moduleContext)
-                    && CollectionUtils.isEmpty(messageInError.getStack())) {
-                return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
-            } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
-                return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
-                        moduleContext);
+        .flatMap(messageInError ->
+                getErrorResponseMessage(messageV2, moduleContext, disableTranslate, err, mpfS3Helper, messageInError)
+                        .flatMap(errorResponseMessage -> updateWorkflowStatusIfNeeded(messageInError, mpfS3Helper,
+                        moduleContext, err, messageV2.getContextLogger())
+                                .toSingleDefault(errorResponseMessage)))
+        .flatMap(errorResponseMessage ->
+                handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
+        .map(errorResponseMessage -> {
+            Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
+                    messageV2.getMessage().getDestinationTLRegion());
+            messageV2.getContextLogger().debug("Handling error from message with originating region {} and "
+                            + "destination region {}", message.getOriginatingTLRegion(),
+                    message.getDestinationTLRegion());
+            return message;
+        })
+        .flatMap(errorResponseMessage -> {
+            if (MultiRegionMessageUtils
+                    .isOutgoingMessageMultiRegion(errorResponseMessage)) {
+                messageV2.getContextLogger().debug("Message is multi-region, updating the history "
+                        + "with outbound message");
+                return createOutboundMessageForError(messageV2, errorResponseMessage, moduleContext,
+                        disableTranslate, mpfS3Helper);
             } else {
-                return Single.error(err);
+                messageV2.getContextLogger().debug("Message is not multi-region, no updates "
+                        + "to pre-signed urls and payload needed.");
+                return Single.just(errorResponseMessage);
             }
-        }).flatMap(errorResponseMessage -> handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
-                .map(errorResponseMessage -> {
-                    Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
-                            messageV2.getMessage().getDestinationTLRegion());
-                    messageV2.getContextLogger().debug("Handling error from message with originating region {} and "
-                                    + "destination region {}", message.getOriginatingTLRegion(),
-                            message.getDestinationTLRegion());
-                    return message;
-                })
-                .flatMap(errorResponseMessage -> {
-                    if (MultiRegionMessageUtils
-                            .isOutgoingMessageMultiRegion(errorResponseMessage)) {
-                        messageV2.getContextLogger().debug("Message is multi-region, updating the history "
-                                + "with outbound message");
-                        return createOutboundMessageForError(messageV2, errorResponseMessage, moduleContext,
-                                disableTranslate, mpfS3Helper);
+        })
+        .map(errorResponseMessage -> setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
+                messageV2.getMessage()))
+        .map(List::of);
+    }
+
+    /**
+     * Get the error response message to be published.
+     *
+     * @param messageV2         Intermediate message that caused the error
+     * @param moduleContext     Module context for handler
+     * @param disableTranslate  Disable translate for handler
+     * @param err               encountered Throwable
+     * @param mpfS3Helper       MPF s3 helper
+     * @param messageInError    Message that caused the error
+     * @return  Single of error message response
+     */
+    private static Single<Message> getErrorResponseMessage(MPFIntermediateMessageV2 messageV2,
+                                                           ModuleContext moduleContext,
+                                                           boolean disableTranslate,
+                                                           Throwable err,
+                                                           MPFS3Helper mpfS3Helper,
+                                                           Message messageInError) {
+        if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
+            return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
+        } else if (!shouldFailImmediately(err, moduleContext)
+                && CollectionUtils.isEmpty(messageInError.getStack())) {
+            return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
+        } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
+            return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
+                    moduleContext);
+        } else {
+            return Single.error(err);
+        }
+    }
+
+    /**
+     * Check if the message in error has an associated transaction workflow object. If it does, update the processStatus
+     * to the appropriate error case.
+     *
+     * @param messageInError    Message that encountered an error
+     * @param mpfS3Helper       MPF S3 Helper
+     * @param moduleContext     Module Context
+     * @param error             Encountered Error
+     * @param logger            Context Logger
+     * @return Completable
+     */
+    private static Completable updateWorkflowStatusIfNeeded(Message messageInError, MPFS3Helper mpfS3Helper,
+                                                                ModuleContext moduleContext, Throwable error,
+                                                                ContextLogger logger) {
+        return Single.fromCallable(() -> StringUtils.isNotBlank(messageInError.getTransactionObjectId()))
+                .flatMapCompletable(isTransactionWorkflow -> {
+                    if (isTransactionWorkflow) {
+                        return getAndUpdateWorkflowStatus(messageInError, mpfS3Helper, moduleContext, error, logger);
                     } else {
-                        messageV2.getContextLogger().debug("Message is not multi-region, no updates "
-                                + "to pre-signed urls and payload needed.");
-                        return Single.just(errorResponseMessage);
+                        return Completable.complete();
                     }
-                })
-                .map(errorResponseMessage -> setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
-                        messageV2.getMessage()))
-                .map(List::of);
+                });
+    }
+
+    /**
+     * Get the associated transaction workflow object and update its processStatus.
+     *
+     * @param messageInError    Message that encountered an error
+     * @param mpfS3Helper       MPF S3 Helper
+     * @param moduleContext     Module Context
+     * @param error             Encountered Error
+     * @param logger            Context Logger
+     * @return Completable
+     */
+    private static Completable getAndUpdateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
+                                                              ModuleContext moduleContext, Throwable error,
+                                                              ContextLogger logger) {
+        return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getAppName())
+                .flatMapCompletable(workflowObject -> updateWorkflowStatus(messageInError, mpfS3Helper, moduleContext,
+                        error, workflowObject)
+                ).onErrorComplete(err -> {
+                    logger.error("Error updating transactionWorkflow object with "
+                            + "transactionWorkflowId: " + messageInError.getTransactionObjectId(), err);
+                    return true;
+                });
+    }
+
+    /**
+     * Update the associated transaction workflow object.
+     *
+     * @param messageInError    Message that encountered an error
+     * @param mpfS3Helper       MPF S3 Helper
+     * @param moduleContext     Module Context
+     * @param error             Encountered Error
+     * @param workflowObject    Object to update
+     * @return Completable
+     */
+    private static Completable updateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
+                                                    ModuleContext moduleContext, Throwable error,
+                                                    JsonObject workflowObject) {
+        JsonObject transactionDetails = workflowObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class);
+
+        TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
+        if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
+            return Completable.complete();
+        }
+
+        transactionDetails.put(PROCESS_STATUS, status);
+        return mpfS3Helper.saveTransactionWorkflowObject(messageInError, moduleContext.getAppName(), workflowObject);
+    }
+
+    /**
+     * Get the correct workflow status based on error type and number of retries.
+     *
+     * @param messageInError    Message that resulted in error
+     * @param moduleContext     Module Context
+     * @param error             Encountered error
+     * @return TransactionProcessStatus
+     */
+    private static TransactionProcessStatus getWorkflowStatus(Message messageInError, ModuleContext moduleContext,
+                                                              Throwable error) {
+        return !shouldFailImmediately(error, moduleContext)
+                && messageInError.getCurrentRetryCount() < messageInError.getRetrialConfiguration().getMaxRetryCount()
+                ? TransactionProcessStatus.ERROR_RETRYABLE
+                : TransactionProcessStatus.ERROR_FATAL;
     }
 
     /**
@@ -580,9 +704,7 @@ public class MPFErrorHandlingUtil {
             messageV2.getContextLogger()
                     .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
                             originalRequestMessage.getS3MessageFile());
-            return  null != messageV2.getContext()
-                    && FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
-                    getDnpContextRx(messageV2)) && !shouldFailImmediately(err, moduleContext)
+            return  !shouldFailImmediately(err, moduleContext)
                     ? handleRetryForError(messageV2, messageV2.getMessage(), err, disableTranslate, mpfS3Helper)
                     : Single.error(err);
         }
@@ -784,7 +906,7 @@ public class MPFErrorHandlingUtil {
                                             translateClient,
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
-                                            originalRequestMessage.getMessageFlow(),
+                                            originalRequestMessage.getTransactionObjectId(),
                                             originalRequestMessage.getRetrialConfiguration())
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
@@ -854,11 +976,5 @@ public class MPFErrorHandlingUtil {
             }
         }
         return messageError;
-    }
-
-    protected static DnpContextRx getDnpContextRx(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return mpfIntermediateMessage.getContext() instanceof DnpContextRx
-                ? ((DnpContextRx) mpfIntermediateMessage.getContext())
-                : ((DnpContextJs) mpfIntermediateMessage.getContext()).contextRx();
     }
 }

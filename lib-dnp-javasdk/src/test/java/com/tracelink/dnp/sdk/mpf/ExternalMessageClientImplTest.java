@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.mpf;
 
+import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.authorization.exception.TokenValidationException;
@@ -19,8 +20,10 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
@@ -30,6 +33,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -137,6 +141,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .thenReturn(Completable.complete());
         when(messageClientRx.publishFactAdminBase(anyString(), any(TLObject.class), any(AdminMessageOptions.class),
                 any(EventClientRx.class))).thenReturn(Completable.complete());
+        when(messageClientRx.publishFactBaseUnsafe(anyString(), anyString())).thenReturn(Completable.complete());
         when(messageClientRx.sendRequestAdminBase(anyString(), anyString(), any(TLObject.class),
                 any(AdminMessageOptions.class), any(EventClientRx.class)))
                 .thenReturn(Completable.complete());
@@ -425,6 +430,35 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     }
 
     @Test
+    public void testPublishDatameshFactMessage() {
+        String onBehalfOfApplication = "onBehalfOfApplicationRef";
+        String businessObjectName = "businessObjectNameRef";
+        int businessObjectVersion = 1;
+        String objectId = "objectIdRef";
+        String reasonForChange = "reasonForChangeRef";
+        String factGeneratorAction = "UPDATE";
+        String originalPayload = "{\"originalPayloadRef\":\"originalPayloadRef\"}";
+        String updatedPayload = "{\"updatedPayloadRef\":\"updatedPayloadRef\"}";
+        FactGeneratorUtils.FactGenerator factGenerator = FactGeneratorUtils.FactGenerator.builder()
+                .withOnBehalfOfApplication(onBehalfOfApplication)
+                .withBusinessObjectName(businessObjectName)
+                .withBusinessObjectVersion(businessObjectVersion)
+                .withObjectId(objectId)
+                .withReasonForChange(reasonForChange)
+                .withFactGeneratorAction(factGeneratorAction)
+                .withOriginalPayload(originalPayload)
+                .withUpdatedPayload(updatedPayload)
+                .build();
+
+        String messageType = "test:message:v1";
+
+        createClient()
+                .flatMapCompletable(client -> client.publishDataMeshFactUnsafe(header, factGenerator, messageType))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void testTimerPublishFact() {
         MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
         TLAuthzTokenFactory tlAuthzTokenFactory = mockAndGetAuthZTokenFactory();
@@ -586,8 +620,17 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     }
 
     private Single<ExternalMessageClient> createClient() {
+        PrefixLookupManagerVertex prefixLookupManagerVertex = Mockito.mock(PrefixLookupManagerVertex.class);
+        Mockito.when(prefixLookupManagerVertex.initializeRedisClient()).thenReturn(Single.just(prefixLookupManagerVertex));
+
+        MPFContextReqsCarrier carrier = new MPFContextReqsCarrier(
+                VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
+                prefixLookupManagerVertex,
+                new PolicyVerifier(vertx),
+                null);
+
         return Single.just(new ExternalMessageClientImpl())
-                .flatMap(ExternalMessageClientImpl::initialize);
+                .flatMap(client -> client.initialize(prefixLookupManagerVertex, carrier));
     }
 
     private DnpContextRx getContextFromClient(ExternalMessageClient client) {

@@ -310,12 +310,19 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     return WorldviewWorkflowHelper.getWorkflowData(
                                     context, entry.getKey().getLeft(), entry.getKey().getMiddle(), redisClient)
                             .flatMap(workflowData -> {
-                                context.log().debug("Workflow data retrieved: "
-                                        + workflowData); // Log workflow data retrieval
+                                context.log().debug("Workflow data retrieved: " + workflowData);
                                 return WorldviewWorkflowHelper.invokeTransitionMessage(entry.getValue(), context)
-                                        .andThen(Single.just(deciderMessage
-                                                .withMessageService(getMessageService(message, workflowData))
-                                                .withMessageType(getMessageType(workflowData))));
+                                        .andThen(Single.defer(() -> {
+                                            String messageService = getMessageService(message, workflowData);
+                                            String messageType = getMessageType(workflowData);
+
+                                            // Log the message service and type
+                                            context.log().debug("Message Service: {}", messageService);
+                                            context.log().debug("Message Type: {}", messageType);
+                                            return Single.just(deciderMessage
+                                                    .withMessageService(messageService)
+                                                    .withMessageType(messageType));
+                                        }));
                             });
                 })
                 .doOnError(error -> {

@@ -338,7 +338,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
 
     private static String getMessageType(WorkflowData workflowData) {
         return StringUtils.isNotEmpty(workflowData.getEndMessageFlowTypeFqn())
-                ? workflowData.getPauseMessageFlowTypeFqn()
+                ? workflowData.getEndMessageFlowTypeFqn()
                 : MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
     }
 

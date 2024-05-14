@@ -268,18 +268,21 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.fromCallable(() -> WriteDataWrapper
                         .createForObjectList(INSERT, List.of(params.getLeft()), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()),
-                                INSERT_ONE_INVALIDATE_SCOPES))
-                        .flatMap(batch -> wrapInMetricsSingle(batch.create(dw.objectsForUpdateAsJson).toSingle(),
-                                INSERT_ONE_CREATE_BATCH))
+                        .flatMap(batch -> {
+                            var action = invalidateScopes(db, dw, batch, params.getMiddle());
+                            return wrapInMetricsSingle(action, INSERT_ONE_INVALIDATE_SCOPES);
+                        })
+                        .flatMap(batch -> {
+                            var action = batch.create(dw.objectsForUpdateAsJson).toSingle();
+                            return wrapInMetricsSingle(action,
+                                    INSERT_ONE_CREATE_BATCH);
+                        })
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                            
-                            return  wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
-                                                    .toTLDBWriteBatch(),
-                                            ContextUtils.getChildWriteContext(params.getRight())),
-                            INSERT_ONE_WV_CLIENT_SAVE_MANY)
+                    var action = db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                            ContextUtils.getChildWriteContext(params.getRight()));
+                    return  wrapInMetricsSingle(action, INSERT_ONE_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                             .map(res -> (WriteResult) res)
                             .map(wr -> dw.setWriteResult(wr));
@@ -363,8 +366,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<WriteResult> saveOneWithDb(
             TLDatabaseRx db,
             Triple<String, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return wrapInMetricsSingle(saveOneWithDbInternal(db,params),
-                TOTAL_SAVE_ONE_WITH_DB_REQUEST);
+        var action = saveOneWithDbInternal(db,params);
+        return wrapInMetricsSingle(action, TOTAL_SAVE_ONE_WITH_DB_REQUEST);
 
     }
 
@@ -381,18 +384,21 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return dataWrapper;
         })
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()),
-                                SAVE_ONE_INVALIDATE_SCOPES))
-                        .flatMap(batch -> wrapInMetricsSingle(batch
-                                .save(dw.objectsForUpdateAsJson, writeOptions).toSingle(),
-                                SAVE_ONE_SAVE_BATCH))
+                        .flatMap(batch -> {
+                            var action = invalidateScopes(db, dw, batch, params.getMiddle());
+                            return  wrapInMetricsSingle(action, SAVE_ONE_INVALIDATE_SCOPES);
+                        })
+                        .flatMap(batch -> {
+                            var action = batch.save(dw.objectsForUpdateAsJson, writeOptions).toSingle();
+                            return wrapInMetricsSingle(action,
+                                    SAVE_ONE_SAVE_BATCH);
+                        })
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                            
-                            return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
-                                                    .toTLDBWriteBatch(),
-                                    ContextUtils.getChildWriteContext(params.getRight())),
+                    var action = db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                            ContextUtils.getChildWriteContext(params.getRight()));
+                    return wrapInMetricsSingle(action,
                             SAVE_ONE_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                             .map(res -> (WriteResult) res)
@@ -599,7 +605,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<WriteResult> insertManyWithDb(
             TLDatabaseRx db,
             Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return wrapInMetricsSingle(insertManyWithDbInternal(db,params),
+        var action = insertManyWithDbInternal(db,params);
+        return wrapInMetricsSingle(action,
                 TOTAL_INSERT_MANY_WITH_DB_REQUEST);
     }
 
@@ -608,18 +615,20 @@ public class TLDBDelegator implements SchemaRepoObserver {
             Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(INSERT, params.getLeft(), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()),
-                                INSERT_MANY_INVALIDATE_SCOPES))
-                        .flatMap(batch -> wrapInMetricsSingle(batch.create(dw.objectsForUpdateAsJson).toSingle(),
-                                INSERT_MANY_CREATE_BATCH))
+                        .flatMap(batch -> {
+                            var action = invalidateScopes(db, dw, batch, params.getMiddle());
+                            return wrapInMetricsSingle(action, INSERT_MANY_INVALIDATE_SCOPES);
+                        })
+                        .flatMap(batch -> {
+                            var action = batch.create(dw.objectsForUpdateAsJson).toSingle();
+                            return wrapInMetricsSingle(action, INSERT_MANY_CREATE_BATCH);
+                        })
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                            
-                            return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
-                                                    .toTLDBWriteBatch(),
-                                    ContextUtils.getChildWriteContext(params.getRight())),
-                            INSERT_MANY_WV_CLIENT_SAVE_MANY)
+                            var action = db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                                    ContextUtils.getChildWriteContext(params.getRight()));
+                            return wrapInMetricsSingle(action, INSERT_MANY_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                             .map(res -> (WriteResult) res)
                             .map(dw::setWriteResult);
@@ -635,21 +644,24 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(SAVE, params.getLeft(), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()),
-                                SAVE_MANY_INVALIDATE_SCOPES))
-                        .flatMap(batch -> wrapInMetricsSingle(batch.save(dw.objectsForUpdateAsJson).toSingle(),
-                                SAVE_MANY_SAVE_BATCH))
+                        .flatMap(batch -> {
+                            var action = invalidateScopes(db, dw, batch, params.getMiddle());
+                            return wrapInMetricsSingle(action, SAVE_MANY_INVALIDATE_SCOPES);
+                        })
+                        .flatMap(batch -> {
+                            var action = batch.save(dw.objectsForUpdateAsJson).toSingle();
+                            return wrapInMetricsSingle(action, SAVE_MANY_SAVE_BATCH);
+                        })
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
-                            
-                            return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
-                                                    .toTLDBWriteBatch(),
-                                    ContextUtils.getChildWriteContext(params.getRight())),
-                            SAVE_MANY_WV_CLIENT_SAVE_MANY)
-                            .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
-                            .map(res -> (WriteResult) res)
-                            .map(dw::setWriteResult);
+                    var action = db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                            ContextUtils.getChildWriteContext(params.getRight()));
+                    return wrapInMetricsSingle(action,
+                    SAVE_MANY_WV_CLIENT_SAVE_MANY)
+                    .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
+                    .map(res -> (WriteResult) res)
+                    .map(dw::setWriteResult);
                 }
                 )
                 .flatMap(dw -> Single.just(dw.getWriteResult()))
@@ -659,8 +671,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<WriteResult> saveManyWithDb(
             TLDatabaseRx db,
             Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return wrapInMetricsSingle(saveManyWithDbInternal(db,params),
-                TOTAL_SAVE_MANY_WITH_DB_REQUEST);
+        var action = saveManyWithDbInternal(db,params);
+        return wrapInMetricsSingle(action, TOTAL_SAVE_MANY_WITH_DB_REQUEST);
     }
 
     private Single<WriteDataWrapper> loadDocumentsForDelete(TLDatabaseRx db,
@@ -715,8 +727,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<BatchWriteResult> batchWriteWithDb(
             TLDatabaseRx db,
             Triple<WriteBatch, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return wrapInMetricsSingle(batchWriteWithDbInternal(db,params),
-                TOTAL_BATCH_WRITE_WITH_DB_REQUEST);
+        var action = batchWriteWithDbInternal(db,params);
+        return wrapInMetricsSingle(action, TOTAL_BATCH_WRITE_WITH_DB_REQUEST);
     }
 
     private Single<BatchWriteResult> batchWriteWithDbInternal(
@@ -724,18 +736,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
             Triple<WriteBatch, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForWriteBatch(BATCH, params.getLeft(), defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
-                .flatMap(dw -> wrapInMetricsSingle(invalidateScopes(db, dw, dw.batchForUpdate, params.getMiddle()),
-                        BATCH_WRITE_INVALIDATE_SCOPES)
-                        .map(dw::setWorkingBatch)
+                .flatMap(dw -> {
+                    var action = invalidateScopes(db, dw, dw.batchForUpdate, params.getMiddle());
+                    return  wrapInMetricsSingle(action, BATCH_WRITE_INVALIDATE_SCOPES).map(dw::setWorkingBatch);
+                }
                 )
                 .flatMap(dw -> {
-                            
-                            return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch)
-                                                    .toTLDBWriteBatch(),
-                                            ContextUtils.getChildWriteContext(params.getRight())),
-                            BATCH_WRITE_WV_CLIENT_SAVE_MANY)
-                            .map(bwr -> new WorldviewBatchWriteResultImpl(bwr, true))
-                            .map(dw::setBatchWriteResult);
+                    var action = db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                            ContextUtils.getChildWriteContext(params.getRight()));
+                    return wrapInMetricsSingle(action, BATCH_WRITE_WV_CLIENT_SAVE_MANY)
+                    .map(bwr -> new WorldviewBatchWriteResultImpl(bwr, true))
+                    .map(dw::setBatchWriteResult);
                 }
                 )
                 .flatMap(dw -> Single.just(dw.getBatchWriteResult()))

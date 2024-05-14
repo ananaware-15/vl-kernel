@@ -82,8 +82,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
-@RunWith(PowerMockRunner.class)
-@PrepareForTest( { DefaultMetricRegistry.class })
+
 public class TLDBProcessChainTest {
 
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());

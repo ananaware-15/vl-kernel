@@ -11,7 +11,6 @@ import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
-//import com.tracelink.wv.client.utils.MetricUtil;
 import com.tracelink.wv.client.utils.MetricUtil;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;

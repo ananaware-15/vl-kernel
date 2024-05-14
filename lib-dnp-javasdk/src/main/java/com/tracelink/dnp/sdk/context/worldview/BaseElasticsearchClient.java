@@ -1020,7 +1020,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param parentField  The name of the parent field, if any.
      * @return The validated JSON object with false attributes removed.
      */
-    private static JsonObject stripOffAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
+    protected static JsonObject stripOffAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
                                                             String parentField,
                                                             String basetypeName,
                                                             String subtypeName) {

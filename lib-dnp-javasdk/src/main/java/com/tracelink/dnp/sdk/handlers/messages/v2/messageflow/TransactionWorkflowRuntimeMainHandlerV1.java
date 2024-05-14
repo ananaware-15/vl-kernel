@@ -11,7 +11,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
-import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -144,8 +143,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             beginTransactionWorkflow(context, message, transaction);
             modifiedDeciderMessage = Single.just(deciderMessage);
         } else if (StringUtils.equals(TransactionProcessStatus.SUCCESS.value(), processStatus)) {
-            response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-            modifiedDeciderMessage = endTransactionWorkflow(transaction, context, deciderMessage, message);
+            context.log().debug("TWF ProcessStatus is SUCCESS, processing End TWF");
+            modifiedDeciderMessage = endTransactionWorkflow(transaction, context, response, deciderMessage, message);
         } else if (StringUtils.equals(TransactionProcessStatus.PAUSED.value(), processStatus)) {
             //TODO TL-30222 pause transaction workflow
             deciderMessage = new TLRequestMessageV2();
@@ -244,13 +243,14 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      *
      * @param transaction    workflow object
      * @param context        DNP Context
+     * @param response       TLDeciderReturn
      * @param deciderMessage Outgoing response
      * @param message        Message being processed
      * @return Modified TLRequestMessage
      */
     private Single<TLRequestMessageV2> endTransactionWorkflow(
-            TLJsonObject transaction, DnpContextRx context, TLRequestMessageV2 deciderMessage,
-            SingleMessage<TLJsonObject> message) {
+            TLJsonObject transaction, DnpContextRx context, TLDeciderReturnV2 response,
+            TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
         boolean isRequest = ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper())
                 .getMessage().getMessageClass().isRequest;
         TransactionProcessStatus requestStatus = TransactionProcessStatus
@@ -264,8 +264,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, message.getPayloadWrapper().getMessageType())
                 ||  (requestStatus.equals(TransactionProcessStatus.SUCCESS) && !existingStatus.equals(
                         TransactionProcessStatus.SUCCESS))) {
-            return processEndTransactionWorkflow(transaction, context, deciderMessage, message);
+            return processEndTransactionWorkflow(transaction, context, response, deciderMessage, message);
         } else {
+            response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
             return context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, objectId, transaction)
                     .map(putObjectResponse -> {
@@ -280,15 +281,16 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     /**
      * Determines the end transaction workflow message type and service and publishes a fact to the "End" state.
      *
-     * @param transaction Workflow object
-     * @param context DNP Context
+     * @param transaction    Workflow object
+     * @param context        DNP Context
+     * @param response       TLDeciderReturn
      * @param deciderMessage Response message
-     * @param message request message
+     * @param message        request message
      * @return message type and service for next destination
      */
     private Single<TLRequestMessageV2> processEndTransactionWorkflow(
-            TLJsonObject transaction, DnpContextRx context, TLRequestMessageV2 deciderMessage,
-            SingleMessage<TLJsonObject> message) {
+            TLJsonObject transaction, DnpContextRx context, TLDeciderReturnV2 response,
+            TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
         return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(context, transaction, redisClient, false)
                 .map(subWorkflowVersionOwner -> {
                     context.log().info("Retrieved subWorkflow details: " + subWorkflowVersionOwner);
@@ -315,7 +317,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                         .andThen(Single.defer(() -> {
                                             String messageService = getMessageService(message, workflowData);
                                             String messageType = getMessageType(workflowData);
-
+                                            if (StringUtils.equals(
+                                                    MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, messageType)) {
+                                                response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+                                            }
                                             // Log the message service and type
                                             context.log().debug("Message Service: {}", messageService);
                                             context.log().debug("Message Type: {}", messageType);

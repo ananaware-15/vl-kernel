@@ -57,6 +57,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -535,18 +536,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public boolean hasCompletedTransactionWorkflow() {
-        //TODO TL-30225 Response from BTPA will not be TRANSACTION_RESPONSE and needs to be handled
-        // in every codeblock where this method is called with special logic.
-        if (StringUtils.isEmpty(incomingMessage.getPayload())
-                || (incomingMessage.getMessageClass().equals(MPFMessageClass.TRANSACTION_RESPONSE)
-                && StringUtils.equals(
-                MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, incomingMessage.getMessageType()))) {
-            return false;
-        }
-        TLJsonObject transaction = TLJsonObject.tlFromJson(incomingMessage.getPayload()).get();
-        String status = Optional.ofNullable(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS))
-                .orElse(new TLJsonObject()).getString(JsonAttributes.PROCESS_STATUS);
-        return StringUtils.equals(TransactionProcessStatus.SUCCESS.value(), status);
+        return StringUtils.equals(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, incomingMessage.getMessageType());
     }
 
     /**

@@ -22,6 +22,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.AbstractMap;
 import java.util.UUID;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_STATE;
@@ -273,7 +274,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
                         return deciderMessage
                                 .withMessageService(message.getPayloadWrapper().getMessageService())
-                                .withMessageType(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE);
+                                .withMessageType(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE);
                     });
         }
     }
@@ -318,7 +319,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                             String messageService = getMessageService(message, workflowData);
                                             String messageType = getMessageType(workflowData);
                                             if (StringUtils.equals(
-                                                    MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, messageType)) {
+                                                    MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, messageType)) {
                                                 response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
                                             }
                                             // Log the message service and type
@@ -339,7 +340,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private static String getMessageType(WorkflowData workflowData) {
         return StringUtils.isNotEmpty(workflowData.getEndMessageFlowTypeFqn())
                 ? workflowData.getEndMessageFlowTypeFqn()
-                : MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
+                : MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
     }
 
     private static String getMessageService(SingleMessage<TLJsonObject> message, WorkflowData workflowData) {

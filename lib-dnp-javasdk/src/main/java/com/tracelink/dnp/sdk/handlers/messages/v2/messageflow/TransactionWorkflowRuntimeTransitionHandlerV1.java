@@ -346,9 +346,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             DnpContextRx context, TLJsonObject transaction, WorkflowData workflow,
             List<CommonConditionV1> conditions, boolean isBeginTransition) {
         context.log().debug("List of condition results: {}", conditions.toString());
-
-        context.log().info("TRANSACTION WORKFLOW: List of condition results: {}", conditions.toString());
-
+        context.log().debug("TRANSACTION WORKFLOW: List of condition results: {}", conditions.toString());
         return 1 != conditions.size() ? pauseTransaction(context, transaction, workflow, conditions)
                 : findPerformedTransition(context, conditions.get(0), workflow, transaction)
                         .flatMap(result -> performTransition(context, transaction, conditions.get(0), isBeginTransition)

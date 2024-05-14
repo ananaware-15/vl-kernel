@@ -9,8 +9,8 @@
   "dataVersion": 0,
   "objectType": "tlqe:dnpUser",
   "tlqe:dnpUser": {
-    "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_ext_CustAttr": "cust",
-    "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_ext_CustAttrInt": 44,
+    "ext_CustAttr": "cust",
+    "ext_CustAttrInt": 44,
     "username": "pulpit",
     "age": 20,
     "high-school": "school1",

@@ -273,7 +273,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         return deciderMessage
                                 .withMessageService(message.getPayloadWrapper().getMessageService())
                                 .withMessageType(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE);
-            });
+                    });
         }
     }
 

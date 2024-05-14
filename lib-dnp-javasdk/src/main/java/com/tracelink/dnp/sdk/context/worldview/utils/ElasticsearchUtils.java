@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -220,8 +221,6 @@ public class ElasticsearchUtils {
                                                                      String mapping,
                                                                      Map<String, Object> mappingFromServer) {
 
-        contextLogger.info("Error in writing elasticsearch mapping with field limit exception handling "
-                + "this with fallback mechanism");
         return Try.of(() -> {
             GetSettingsResponse response = null;
             GetSettingsRequest getSettingsRequest = new GetSettingsRequest();
@@ -233,38 +232,13 @@ public class ElasticsearchUtils {
             if (ex.getMessage().contains("Limit of total fields")) {
                 contextLogger.info("Increasing Limit of total fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
-                response.getIndexToSettings().values().forEach((ObjectProcedure<? super Settings>) settings ->
-                        Try.of(() -> {
-                            int limit = settings.getAsInt("index.mapping.total_fields.limit", 1000);
-                            Settings.Builder settingsBuilder = Settings.builder();
-                            settingsBuilder.put("index.mapping.total_fields.limit", limit + 100);
-                            Settings newSettings = settingsBuilder.build();
-                            UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(newSettings,
-                                    BaseElasticsearchClient.getIndexAliasByTypeAndAction(type,
-                                            ElasticsearchActionType.WRITE));
-
-                            restHighLevelClient.indices().putSettings(updateSettingsRequest,
-                                    RequestOptions.DEFAULT);
-                            return updateTemplate(restHighLevelClient, mappingFromServer, type, newSettings);
-                        }));
-                return makeMappingRequest(type, mapping, restHighLevelClient, contextLogger);
+                return updateIndexSettings(restHighLevelClient, response ,type, mappingFromServer, mapping,
+                        contextLogger, true);
             } else if (ex.getMessage().contains("Limit of nested fields")) {
                 contextLogger.info("Increasing Limit of nested fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
-                response.getIndexToSettings().values().forEach((ObjectProcedure<? super Settings>) settings ->
-                        Try.of(() -> {
-                            int limit = settings.getAsInt("index.mapping.nested_fields.limit", 50);
-                            Settings.Builder settingsBuilder = Settings.builder()
-                                    .put("index.mapping.nested_fields.limit", limit + 10);
-                            Settings newSettings = settingsBuilder.build();
-                            UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(newSettings,
-                                    BaseElasticsearchClient
-                                            .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
-                            restHighLevelClient.indices().putSettings(updateSettingsRequest,
-                                    RequestOptions.DEFAULT);
-                            return updateTemplate(restHighLevelClient, mappingFromServer, type, newSettings);
-                        }));
-                return makeMappingRequest(type, mapping, restHighLevelClient, contextLogger);
+                return updateIndexSettings(restHighLevelClient, response ,type, mappingFromServer, mapping,
+                        contextLogger, false);
             } else {
                 contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
                 throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
@@ -273,6 +247,54 @@ public class ElasticsearchUtils {
             contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
             throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", exc);
         });
+    }
+
+    /**
+     * To update field limit value in index settings
+     * @param restHighLevelClient The ES Client used to fetch and update settings.
+     * @param response get settings response
+     * @param type elasticsearch index type
+     * @param mappingFromServer mappings
+     * @param mapping new mapping
+     * @param contextLogger logger
+     * @param isLimitTotal flag to identify which field limit to update
+     * @return response
+     */
+    public static AcknowledgedResponse updateIndexSettings(RestHighLevelClient restHighLevelClient,
+                                                   GetSettingsResponse response,
+                                                   ESIndexTypeEnum type,
+                                                   Map<String, Object> mappingFromServer,
+                                                   String mapping,
+                                                   ContextLogger contextLogger,
+                                                   boolean isLimitTotal) {
+        String settingType;
+        AtomicInteger limit = new AtomicInteger();
+        int defaultLimit;
+        int increaseBy;
+        if (isLimitTotal) {
+            settingType = "index.mapping.total_fields.limit";
+            defaultLimit = 1000;
+            increaseBy = 100;
+        } else {
+            increaseBy = 10;
+            defaultLimit = 50;
+            settingType = "index.mapping.nested_fields.limit";
+        }
+        response.getIndexToSettings().values().forEach((ObjectProcedure<? super Settings>) settings ->
+                Try.of(() -> {
+                    limit.set(settings.getAsInt(settingType, defaultLimit));
+                    Settings.Builder settingsBuilder = Settings.builder();
+                    settingsBuilder.put(settingType, limit.get() + increaseBy);
+                    Settings newSettings = settingsBuilder.build();
+                    UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(newSettings,
+                            BaseElasticsearchClient.getIndexAliasByTypeAndAction(type,
+                                    ElasticsearchActionType.WRITE));
+
+                    restHighLevelClient.indices().putSettings(updateSettingsRequest,
+                            RequestOptions.DEFAULT);
+                    return updateTemplate(restHighLevelClient, mappingFromServer, type, newSettings);
+                }));
+        return makeMappingRequest(type, mapping, restHighLevelClient, contextLogger);
     }
 
     /**

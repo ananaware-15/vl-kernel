@@ -188,7 +188,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
-            context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, objectId, transaction);
+            context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction);
         }
     }
 
@@ -269,7 +269,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         } else {
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
-            return context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, objectId, transaction)
+            return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
                     .map(putObjectResponse -> {
                         context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
                         return deciderMessage

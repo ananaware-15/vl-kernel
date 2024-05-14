@@ -108,6 +108,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -1604,6 +1605,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(this.dnpContextRx,
                         originalJsonObject, this.redisClient, bypassWorkflow)
                 .flatMap(subWorkflowVersionOwner -> {
+                    WorkflowState fromState;
+                    if (update) {
+                        fromState = new WorkflowState()
+                                .withBaseState(objectFromStore
+                                        .getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                .withSubState(objectFromStore
+                                        .getString(JsonAttributes.WORKFLOW_SUB_STATE));
+                    } else {
+                        fromState = new WorkflowState()
+                                .withBaseState(BEGIN_STATE);
+                    }
                     condition.withId(originalJsonObject.getString("id"))
                             .withData(new Data()
                                     .withObjectType(originalJsonObject.getString(JsonAttributes.OBJECT_TYPE))
@@ -1613,11 +1625,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                     .getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                             .withSubState(originalJsonObject
                                                     .getString(JsonAttributes.WORKFLOW_SUB_STATE)))
-                                    .withFromState(new WorkflowState()
-                                            .withBaseState(originalJsonObject
-                                                    .getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                            .withSubState(originalJsonObject
-                                                    .getString(JsonAttributes.WORKFLOW_SUB_STATE))));
+                                    .withFromState(fromState));
                     condition.getAdditionalProperties().put(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
                     Pair<String, String> subWorkflowAndVersion = Pair.of(
                             subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle());
@@ -1635,6 +1643,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
                         }
                     } else {
+                        contextLogger.debug("TRANSACTION WORKFLOW: After ownerCheck, condition: " + condition);
                         return Single.just(originalJsonObject);
                     }
                 })
@@ -1862,6 +1871,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 .flatMap(result -> {
                     if (isWorkflowObject.get()) {
+                        contextLogger.debug("TRANSACTION WORKFLOW: pre-transition processing with condition: "
+                                + condition);
                         return getModeledObjectInternal(s3TypeEnum, keyRelative)
                                 .flatMap(writtenJsonObject -> {
                                     workflowS3Adapter.setData(writtenJsonObject);

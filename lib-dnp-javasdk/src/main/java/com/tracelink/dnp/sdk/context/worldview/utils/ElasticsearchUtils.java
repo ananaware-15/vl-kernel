@@ -230,12 +230,12 @@ public class ElasticsearchUtils {
             response = restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
 
             if (ex.getMessage().contains("Limit of total fields")) {
-                contextLogger.info("Increasing Limit of total fields for index:{}", BaseElasticsearchClient
+                contextLogger.debug("Increasing Limit of total fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
                 return updateIndexSettings(restHighLevelClient, response ,type, mappingFromServer, mapping,
                         contextLogger, true);
             } else if (ex.getMessage().contains("Limit of nested fields")) {
-                contextLogger.info("Increasing Limit of nested fields for index:{}", BaseElasticsearchClient
+                contextLogger.debug("Increasing Limit of nested fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
                 return updateIndexSettings(restHighLevelClient, response ,type, mappingFromServer, mapping,
                         contextLogger, false);

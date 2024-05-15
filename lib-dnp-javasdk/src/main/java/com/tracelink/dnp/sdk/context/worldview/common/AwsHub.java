@@ -23,6 +23,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_SCHEMAS_KEY;
 
 public class AwsHub implements SchemaRepoObserver {
 
@@ -206,7 +211,7 @@ public class AwsHub implements SchemaRepoObserver {
     @Override
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
         logger.info("usharma calling update appName {} newItems {}", appName, newItems);
-        refreshSchemas(repo, appName);
+        refreshSchemas(newItems);
         loadElasticsearchMappings(repo, appName);
     }
 
@@ -229,6 +234,13 @@ public class AwsHub implements SchemaRepoObserver {
         }
     }
 
+    private boolean isSchemaValid(String schemaStr, SchemaType schemaType) {
+        if (schemaType.equals(SchemaType.S3) || schemaType.equals(SchemaType.TLDB)) {
+            return schemaStr.startsWith(TYPES_KEY) || schemaStr.startsWith(RELATIONSHIPS_KEY);
+        }
+        return schemaStr.startsWith(ES_SCHEMAS_KEY);
+    }
+
     private void refreshSchemas(SchemasRepo schemasRepo, String appName) {
         for (var schemaType: SchemaType.values()) {
             SchemaValidator schemaValidator = getSchemaValidator(schemaType);
@@ -246,23 +258,42 @@ public class AwsHub implements SchemaRepoObserver {
                 schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName);
             }
 
-            if (schemas.size() > 0) {
-                List<String> finalSchemas = schemas;
-                schemaValidator.toRegistryInfoList(schemas)
-                        .flatMap((schemasInfo -> Try.run(() -> schemaValidator.loadSchema(schemasInfo))))
-                        .onSuccess(() -> {
-                            logger.info("Loaded schemas into SchemaValidator : " + finalSchemas.size());
-                            schemaValidator.getAllSchemas()
-                                    .forEach(schema -> logger.info("id:" + schema.getSchemaId()
-                                            + ", version:" + schema.getSchemaVersion()));
-                        })
-                        .onFailure(throwable -> logger.error("Failed to initialize SchemaValidator", throwable))
-                        .get();
-                //Calling the get at the end to propagate the failure of the Try if the above logic fails.
-                //Normally is should be chained with other Trys.
-            } else {
-                logger.warn("No app schemas found to validate. Skipping registry.");
-            }
+            refreshSchemasHelper(schemaValidator, schemas);
+        }
+
+    }
+
+    private void refreshSchemas(Map<String,String> newItems) {
+        for (var schemaType: SchemaType.values()) {
+            SchemaValidator schemaValidator = getSchemaValidator(schemaType);
+
+            var schemas = newItems.entrySet().stream()
+                    .filter(entry -> isSchemaValid(entry.getKey(), schemaType))
+                    .map(Map.Entry::getValue)
+                    .collect(Collectors.toList());
+
+            refreshSchemasHelper(schemaValidator, schemas);
+        }
+    }
+
+    private void refreshSchemasHelper(SchemaValidator schemaValidator, List<String> schemas) {
+
+        if (schemas.size() > 0) {
+            List<String> finalSchemas = schemas;
+            schemaValidator.toRegistryInfoList(schemas)
+                    .flatMap((schemasInfo -> Try.run(() -> schemaValidator.loadSchema(schemasInfo))))
+                    .onSuccess(() -> {
+                        logger.info("Loaded schemas into SchemaValidator : " + finalSchemas.size());
+                        schemaValidator.getAllSchemas()
+                                .forEach(schema -> logger.info("id:" + schema.getSchemaId()
+                                        + ", version:" + schema.getSchemaVersion()));
+                    })
+                    .onFailure(throwable -> logger.error("Failed to initialize SchemaValidator", throwable))
+                    .get();
+            //Calling the get at the end to propagate the failure of the Try if the above logic fails.
+            //Normally is should be chained with other Trys.
+        } else {
+            logger.warn("No app schemas found to validate. Skipping registry.");
         }
     }
 

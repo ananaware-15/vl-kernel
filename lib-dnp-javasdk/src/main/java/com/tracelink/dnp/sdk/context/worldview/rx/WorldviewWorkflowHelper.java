@@ -800,7 +800,7 @@ public class WorldviewWorkflowHelper {
      * @return Completable Status of publishing the transition
      */
     public static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
-        context.log().info("TRANSACTION WORKFLOW: Got to invokeTransitionMessage");
+        context.log().debug("TRANSACTION WORKFLOW: Got to invokeTransitionMessage");
         WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
                         .withTransitionDateTimeMillis(Instant.now().toEpochMilli())

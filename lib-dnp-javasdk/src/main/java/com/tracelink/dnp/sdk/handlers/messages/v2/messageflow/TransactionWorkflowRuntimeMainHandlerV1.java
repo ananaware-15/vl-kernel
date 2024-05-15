@@ -309,7 +309,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     return new AbstractMap.SimpleEntry<>(subWorkflowVersionOwner, condition);
                 })
                 .flatMap(entry -> {
-                    context.log().info("Processing workflow transition for: " + entry.getKey()); // Log processing start
+                    context.log().debug("Processing workflow transition for: " + entry.getKey()); // Log processing start
                     return WorldviewWorkflowHelper.getWorkflowData(
                                     context, entry.getKey().getLeft(), entry.getKey().getMiddle(), redisClient)
                             .flatMap(workflowData -> {

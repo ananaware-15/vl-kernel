@@ -104,6 +104,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils.performCommonCustomAttributeSubstitution;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BATCH_PROCESSING;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -168,7 +169,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             if (err.getCause() != null && err.getCause().getMessage().contains("The security token included"
                     + " in the request is expired")) {
                 isRetryWithNewESClient.set(true);
-                contextLogger.error("OPENSEARCH: The security token is expired. Handle the token"
+                contextLogger.debug("OPENSEARCH: The security token is expired. Handle the token"
                         + " refresh or re-authentication here.", err);
                 return true; // Retry with a new client.
             }
@@ -464,30 +465,75 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     boolQueryBuilder.must(innerBoolQueryBuilder).must(typeAheadQueryBuilder);
                     return boolQueryBuilder;
                 }).map((boolQueryBuilder) -> {
+                    /***
+                     * Regex Explanation for include/exclude fields:
+                     *            a. Capture the attribute name till end of the string(signified by $).
+                     *            b. Custom attr are never top level: Ensure it starts with a .(Dot).
+                     *            c. To protect against customtypedef: Ensure doesn't have a .(Dot)
+                     *                                                  after the first .(Dot)
+                     */
+                    String includeExcludeCustomAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+[\\s]*$";
+                    // Escaped Regex (\\*) is not allowed in include/exclude. * is required.
+                    String subTypeNameForIncludeExcludeFields = subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)
+                            ? "*" : subTypeNameToSubstitute;
                     var includeFields = Optional.ofNullable(queryObject.getIncludeFields())
                             .orElse(new String[]{});
+                    var includeFieldsWithSubstitution = new ArrayList<String>(includeFields.length);
+                    for (int index = 0; index < includeFields.length; index++) {
+                        String transformedIncludeField = performCommonCustomAttributeSubstitution(contextLogger,
+                                includeExcludeCustomAttrRegex,
+                                dnpHeaderData.getProcessNetworkId(),
+                                subTypeNameForIncludeExcludeFields,
+                                includeFields[index], true);
+                        if (!transformedIncludeField.equals(includeFields[index])) {
+                            includeFieldsWithSubstitution.add(transformedIncludeField);
+                        }
+                        /***
+                         * Custom Type Def: base.ext_custTypeDef in request gets transformed to
+                         * base.PN_ext_sub_ext_custTypeDef - which doesnt hold effective on ES.
+                         * So we hold both values(transformed and non transformed) in excludeFieldsWithSubstitution.
+                         */
+                        includeFieldsWithSubstitution.add(includeFields[index]);
+                    }
                     var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID};
                     var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
                             .orElse(new String[]{});
                     var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
-
+                    var excludeFieldsWithSubstitution = new ArrayList<String>(excludeFields.length);
+                    for (int index = 0; index < excludeFields.length; index++) {
+                        String transformedExcludeField = performCommonCustomAttributeSubstitution(contextLogger,
+                                includeExcludeCustomAttrRegex,
+                                dnpHeaderData.getProcessNetworkId(),
+                                subTypeNameForIncludeExcludeFields,
+                                excludeFields[index], true);
+                        if (!transformedExcludeField.equals(excludeFields[index])) {
+                            excludeFieldsWithSubstitution.add(transformedExcludeField);
+                        }
+                        /***
+                         * Custom Type Def: base.ext_custTypeDef in request gets transformed to
+                         * base.PN_ext_sub_ext_custTypeDef - which doesnt hold effective on ES.
+                         * So we hold both values(transformed and non transformed) in excludeFieldsWithSubstitution.
+                         */
+                        excludeFieldsWithSubstitution.add(excludeFields[index]);
+                    }
                     SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder()
                             .query(boolQueryBuilder)
                             .from(queryObject.getResultFrom())
                             .size(queryObject.getResultSize())
-                            .fetchSource(includeFields, excludeFields);
+                            .fetchSource(includeFieldsWithSubstitution.toArray(String[]::new),
+                                    excludeFieldsWithSubstitution.toArray(String[]::new));
                     return searchSourceBuilder;
                 }).map((searchSourceBuilder) -> {
                     var sortingQuery = queryObject.getSortingQuery();
                     if (sortingQuery != null) {
-                        parseQuery(searchSourceBuilder, sortingQuery,
+                        parseSortAggregationQuery(searchSourceBuilder, sortingQuery,
                                 subTypeNameToSubstitute, true);
                     }
 
                     // Add aggregation query
                     var aggregationQuery = queryObject.getAggregationQuery();
                     if (aggregationQuery != null) {
-                        parseQuery(searchSourceBuilder, aggregationQuery,
+                        parseSortAggregationQuery(searchSourceBuilder, aggregationQuery,
                                 subTypeNameToSubstitute, false);
                     }
 
@@ -534,15 +580,34 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private Single<BoolQueryBuilder> buildInnerBoolQueryBuilder(QueryObject queryObject,
                                                                 String subTypeNameToSubstitute) {
         return Single.fromCallable(() -> {
+            /***
+             Regex Explanation:
+             * a. For QsQ:
+             *            To Avoid matching subType value: Regex starts with a .(Dot).
+             *            And custom attributes are never top level - so always have a .(Dot) at prefix.
+             *            Example: It shouldn't match subType: ext_aValidSubtype.
+             * b. For QsQ/Nested:
+             *            To Avoid matching custom type def name: Regex ends with :(Colon).
+             *            (A slight exception for this is point c below).
+             *            Example:
+             *            It shouldn't match .ext_customTypeDef in baseType.ext_customTypeDef.baseAttribute.
+             *            But should match .ext_custAttr in baseType.ext_customTypeDef.ext_custAttr.
+             * c. For keyword/normalized:
+             *            Allow for an optional keyword/normalized to follow custom attribute name.
+             *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
+             *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
+             */
+            String customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
             var innerBoolQueryBuilder = QueryBuilders.boolQuery();
             if (queryObject.getQuery() != null) {
                 var logicalOperator = queryObject.getQuery().getLogicalOperator();
                 var nestedQueryString = queryObject.getQuery().getNestedQuery();
                 if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
-                    String updatedQueryStringQuery = ElasticsearchUtils
-                            .performCommonCustomAttributeSubstitution(contextLogger,
-                            dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
-                            queryObject.getQuery().getQueryStringQuery());
+                    String updatedQueryStringQuery = performCommonCustomAttributeSubstitution(contextLogger,
+                            customAttributeRegex,
+                            getProcessNetworkIdToSubstitute(contextLogger),
+                            subTypeNameToSubstitute,
+                            queryObject.getQuery().getQueryStringQuery(), true);
                     updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
                     var innerQueryStringBuilder = constructQueryStringParams(
                             QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
@@ -555,8 +620,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 if (null != nestedQueryString && !nestedQueryString.isEmpty()) {
                     String updatedNestedQuery = ElasticsearchUtils
                             .performCommonCustomAttributeSubstitution(contextLogger,
-                                    dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
-                                    nestedQueryString);
+                                    customAttributeRegex,
+                                    getProcessNetworkIdToSubstitute(contextLogger),
+                                    subTypeNameToSubstitute,
+                                    nestedQueryString, true);
                     return buildNestedQuery(updatedNestedQuery)
                             .flatMap(nestedQueryBuilder -> {
                                 if (logicalOperator == ESLogicalOperatorEnum.OR) {
@@ -569,10 +636,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }
             } else {
                 if (!isEmpty(queryObject.getQueryStringQuery())) {
-                    String updatedQueryStringQuery = ElasticsearchUtils
-                            .performCommonCustomAttributeSubstitution(contextLogger,
-                            dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
-                            queryObject.getQueryStringQuery());
+                    String updatedQueryStringQuery = performCommonCustomAttributeSubstitution(contextLogger,
+                            customAttributeRegex,
+                            getProcessNetworkIdToSubstitute(contextLogger),
+                            subTypeNameToSubstitute,
+                            queryObject.getQueryStringQuery(), true);
                     updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
                     var innerQueryStringBuilder = constructQueryStringParams(
                             QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
@@ -585,9 +653,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
                                 QueryBuilders.queryStringQuery(ElasticsearchUtils
                                         .performCommonCustomAttributeSubstitution(contextLogger,
-                                                dnpHeaderData.getProcessNetworkId(),
+                                                customAttributeRegex,
+                                                getProcessNetworkIdToSubstitute(contextLogger),
                                                 subTypeNameToSubstitute,
-                                                nestedQuery.getValue())),
+                                                nestedQuery.getValue(),
+                                                true)),
                                 ScoreMode.Avg);
                         innerBoolQueryBuilder.must(nestedQueryBuilder);
                     }

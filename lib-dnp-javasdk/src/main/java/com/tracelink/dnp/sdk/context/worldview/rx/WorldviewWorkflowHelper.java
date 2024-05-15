@@ -654,10 +654,8 @@ public class WorldviewWorkflowHelper {
                                                     WorkflowWorldviewAdapter workflowWorldviewAdapter,
                                                     RedisClient redisClient, String subWorkflowObjectType,
                                                     WorkflowData workflowData) {
-        context.log().info("TRANSACTION WORKFLOW: Got to process transition");
-        context.log().info("TRANSACTION WORKFLOW: Should process transition: "
-                + shouldProcessTransition(condition, bypassWorkflow));
-
+        context.log().debug("TRANSACTION WORKFLOW: Should process transition: "
+                + !shouldProcessTransition(condition, bypassWorkflow));
         if (!shouldProcessTransition(condition, bypassWorkflow)) {
             return Single.just(false);
         } else {
@@ -781,9 +779,6 @@ public class WorldviewWorkflowHelper {
     public static Single<Boolean> startTransition(
             CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType,
             String workflowProcessingType, WorkflowData workflowData) {
-
-        context.log().info("TRANSACTION WORKFLOW: Starting transition");
-
         Timer.Sample timerMeasure = Timer.start();
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context, subWorkflowObjectType, workflowData))
@@ -805,9 +800,7 @@ public class WorldviewWorkflowHelper {
      * @return Completable Status of publishing the transition
      */
     public static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
-
         context.log().info("TRANSACTION WORKFLOW: Got to invokeTransitionMessage");
-
         WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
                         .withTransitionDateTimeMillis(Instant.now().toEpochMilli())
@@ -2425,14 +2418,11 @@ public class WorldviewWorkflowHelper {
                 || processStatus != TransactionProcessStatus.PENDING_START)
                 && isWorkflowStateChanged(transactionWorkflowJson, jsonFromStore)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED));
-        } else if (processStatusFromStore == TransactionProcessStatus.ACTIVE
-                && processStatus != TransactionProcessStatus.ACTIVE) {
+        } else if (processStatusFromStore == TransactionProcessStatus.ACTIVE) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL));
-        } else if (processStatusFromStore == TransactionProcessStatus.SUBMITTED
-                && processStatus != TransactionProcessStatus.SUBMITTED) {
+        } else if (processStatusFromStore == TransactionProcessStatus.SUBMITTED) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL));
-        } else if (processStatusFromStore == TransactionProcessStatus.ERROR_RETRYABLE
-                && processStatus != TransactionProcessStatus.ERROR_RETRYABLE) {
+        } else if (processStatusFromStore == TransactionProcessStatus.ERROR_RETRYABLE) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ERROR_RETRYABLE_FAIL));
         } else if (processStatusFromStore == TransactionProcessStatus.SUCCESS
                 && isTransactionWorkflowHeaderChanged(transactionWorkflowJson, jsonFromStore)) {

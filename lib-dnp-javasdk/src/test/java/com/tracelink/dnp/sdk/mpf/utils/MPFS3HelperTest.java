@@ -10,6 +10,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -17,6 +18,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -34,19 +36,15 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
-import io.micrometer.core.instrument.Metrics;
 import io.micrometer.core.instrument.Timer;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.exceptions.CompositeException;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
-import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -54,7 +52,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentMatchers;
-import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -80,9 +77,13 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TWR_TEST_JSON;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionWorkflowObject;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.PARTITION_BY_DATASPACE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MULTIREGION_S3_STATIC_COPY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MULTIREGION_S3_TRANSFER_COPY_TIMER;
@@ -203,6 +204,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         MetricTestUtils.setupRegistry();
 
         mpfs3Client = mock(MPFS3Client.class);
+        when(mpfs3Client.getTransactionWorkflowObject(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), TWR_TEST_JSON.getBytes())));
         when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class))).thenReturn(getMockSinglePutObjectResponse());
         when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString())).thenReturn(Single.just(1L));
         when(mpfs3Client.generatePresignedUrl(anyString(), any(ContextLogger.class))).thenReturn(Single.just(MOCK_PRESIGNED_URL));
@@ -1277,6 +1280,75 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 eq(VERSION_ID), any(ContextLogger.class));
         assertTrue(calculateCount(S3_READ_REQUEST_LATENCY_TIMER) > 0L);
         assertTrue(calculateCount(S3_WRITE_REQUEST_LATENCY_TIMER) == 0L);
+    }
+
+    @Test
+    public void testGetTransactionWorkflowObject() {
+        String transactionObjectId = getTransactionObjectId();
+        Message message = createMockActivityMessage(contextLogger).withTransactionObjectId(transactionObjectId);
+        mpfs3Helper.getTransactionWorkflowObject(message, APP_NAME)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> TransactionProcessStatus.ACTIVE.value().equals(val.at("payload.transactionDetails.processStatus", String.class)));
+
+        verify(mpfs3Client).getTransactionWorkflowObject(eq(transactionObjectId), eq(DATASPACE), eq(APP_NAME), eq(OWNER_ID_2));
+    }
+
+    @Test
+    public void testGetTransactionWorkflowObjectClientError() {
+        when(mpfs3Client.getTransactionWorkflowObject(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(Single.error(new Exception()));
+
+        String transactionObjectId = getTransactionObjectId();
+        Message message = createMockActivityMessage(contextLogger).withTransactionObjectId(transactionObjectId);
+        mpfs3Helper.getTransactionWorkflowObject(message, APP_NAME)
+                .test()
+                .assertNoErrors()
+                .assertNoValues();
+
+        verify(mpfs3Client).getTransactionWorkflowObject(eq(transactionObjectId), eq(DATASPACE), eq(APP_NAME), eq(OWNER_ID_2));
+    }
+
+    @Test
+    public void testGetTransactionWorkflowObjectInvalidJsonError() {
+        when(mpfs3Client.getTransactionWorkflowObject(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), "Not valid JSON".getBytes())));
+
+        String transactionObjectId = getTransactionObjectId();
+        Message message = createMockActivityMessage(contextLogger).withTransactionObjectId(transactionObjectId);
+        mpfs3Helper.getTransactionWorkflowObject(message, APP_NAME)
+                .test()
+                .assertNoErrors()
+                .assertNoValues();
+
+        verify(mpfs3Client).getTransactionWorkflowObject(eq(transactionObjectId), eq(DATASPACE), eq(APP_NAME), eq(OWNER_ID_2));
+    }
+
+    @Test
+    public void testSaveTransactionWorkflowObject() {
+        String transactionObjectId = getTransactionObjectId();
+        String key = MPFS3Client.generateTransactionWorkflowObjectKey(transactionObjectId, DATASPACE, APP_NAME, OWNER_ID_2);
+        Message message = createMockActivityMessage(contextLogger).withTransactionObjectId(transactionObjectId);
+        mpfs3Helper.saveTransactionWorkflowObject(message, APP_NAME, getTransactionWorkflowObject().get())
+                .test()
+                .assertNoErrors();
+
+        verify(mpfs3Client).putObjectAsBytes(eq(key), any(byte[].class), eq(S3TypeEnum.STATIC));
+    }
+
+    @Test
+    public void testSaveTransactionWorkflowObjectError() {
+        when(mpfs3Client.putObjectAsBytes(anyString(), any(byte[].class), any(S3TypeEnum.class)))
+                .thenReturn(Single.error(new ServiceTemporaryUnavailableException("Error")));
+
+        String transactionObjectId = getTransactionObjectId();
+        String key = MPFS3Client.generateTransactionWorkflowObjectKey(transactionObjectId, DATASPACE, APP_NAME, OWNER_ID_2);
+        Message message = createMockActivityMessage(contextLogger).withTransactionObjectId(transactionObjectId);
+        mpfs3Helper.saveTransactionWorkflowObject(message, APP_NAME, getTransactionWorkflowObject().get())
+                .test()
+                .assertNoErrors();
+
+        verify(mpfs3Client).putObjectAsBytes(eq(key), any(byte[].class), eq(S3TypeEnum.STATIC));
     }
 
     /**************

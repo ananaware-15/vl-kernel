@@ -10,6 +10,7 @@
   "objectType": "tlqe:dnpUser",
   "tlqe:dnpUser": {
     "ext_CustAttr": "cust",
+    "ext_CustAttrInt": 44,
     "username": "pulpit",
     "age": 20,
     "high-school": "school1",
@@ -53,8 +54,8 @@
       {
         "tlqeS3OrderMemberShipEndDate": "start",
         "tlqeS3OrderMemberShipStartDate": "end",
-        "ext_membershipType": "type1"
-
+        "ext_membershipType": "type1",
+        "ext_membershipPrice": 20
       }
     ]
   }

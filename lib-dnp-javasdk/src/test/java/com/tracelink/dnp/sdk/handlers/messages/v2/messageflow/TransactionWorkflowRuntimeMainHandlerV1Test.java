@@ -56,6 +56,7 @@ import java.util.Objects;
 
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.*;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_OF_WORKFLOW;
@@ -151,6 +152,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
         when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
+        when(s3ClientRx.updateModeledObject(any(), anyString(), any())).thenReturn(Single.just(
+                PutObjectResponse.builder().build()));
 
         Message message = new Message()
                 .withPayloadSchemaName(DEFAULT_OBJECT_TYPE + ":v1.json")
@@ -323,6 +326,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.SUCCESS.value());
+        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.SUCCESS.value());
         when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
         handler.processMessage(context, payload)
@@ -339,15 +344,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     public void testMessageTypePresentEndWorkflow() {
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
                 .thenReturn(mockWorkflowBlob(false, false, true));
-        TLJsonObject data = new TLJsonObject();
-        data.put("ExistingAttribute", "AnotherAttribute");
-        TLJsonObject existing = new TLJsonObject();
-        existing.put(JsonAttributes.DATA, data);
-        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "approved");
-        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
-        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.SUCCESS.value());
-        when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
         handler.processMessage(context, payload)
                 .test()

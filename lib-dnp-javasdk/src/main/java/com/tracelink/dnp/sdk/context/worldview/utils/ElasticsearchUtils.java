@@ -6,10 +6,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
-import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -55,6 +53,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.QUERY_ALL_REGEX;
 
 public class ElasticsearchUtils {
 
@@ -382,54 +381,39 @@ public class ElasticsearchUtils {
      * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
      *
      * @param logger The logger to record any errors or important information.
+     * @param customAttributeRegex When a regex, include-exclude currently sends a *
+     *                             While QsQ/Nested sends \\* instead.
      * @param   pnToSubstitute PN to substitute
      * @param   subTypeNameToSubstitute subType to substitute
      * @param  query query
-     * @return updatedQuery
-     * @throws InternalServerErrorException If there is an internal server error.
+     * @param  isRegexSupported Currently Sorting and Aggregation does not accept regex.
+     * @return updatedQuery Query content after its transformed to include PN+Sub for custom attr.
+     * @throws BadRequestException If there is an internal server error.
      */
     public static String performCommonCustomAttributeSubstitution(ContextLogger logger,
+                                                                  String customAttributeRegex,
                                                                   String pnToSubstitute,
                                                                   String subTypeNameToSubstitute,
-                                                                  String query) {
+                                                                  String query,
+                                                                  boolean isRegexSupported) throws BadRequestException {
 
         logger.debug("OS_SUBTYPE: Query - Before Substitution {}", query);
-
-        //Use regex if processNetworkId is null or empty.
-        if (StringUtils.isEmpty(pnToSubstitute)) {
-            logger.debug("Process network id in DNP Header was empty. "
-                    + " Using regex \\* as a substitution in any present custom attributes");
-            pnToSubstitute = "\\*";
-        }
-        String finalProcessNetworkIdToSubstitute = pnToSubstitute;
-
-        /***
-         * Regex Explanation:
-         * a. For QsQ:
-         *            To Avoid matching subType value: Regex starts with a .(Dot).
-         *            Example: It shouldn't match subType: ext_aValidSubtype.
-         * b. For QsQ/Nested:
-         *            To Avoid matching custom type def name: Regex ends with :(Colon).
-         *            (A slight exception for this is point c below).
-         *            Example: It shouldn't match baseType.ext_customTypeDef.baseAttribute.
-         * c. For keyword/normalized:
-         *            Allow for an optional keyword/normalized to follow custom attribute name.
-         *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
-         *            But not baseType.ext_cust.someAttr
-         * d. For Sorting(nested path)/Aggregation(field):
-         *            Allow matches for attr ending with "(Double Quote).
-         */
-        String customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
         Pattern pattern = Pattern.compile(customAttributeRegex);
         Matcher matcher = pattern.matcher(query);
 
         while (matcher.find()) {
+            if (!isRegexSupported
+                    && subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)) {
+                throw new BadRequestException("A single valid subtype is expected to be specified"
+                        + " when a custom attribute"
+                        + " is part of sorting or aggregation query.");
+            }
+
             String matchedString = matcher.group();
-            String prefixDotRemovedMatch = matchedString
-                    .substring(1);
+            String prefixDotRemovedMatch = matchedString.substring(1);
 
 
-            String attributeToSubstitute = finalProcessNetworkIdToSubstitute
+            String attributeToSubstitute = pnToSubstitute
                     + "_"
                     + subTypeNameToSubstitute.replace("\"", "")
                     + "_"
@@ -469,7 +453,7 @@ public class ElasticsearchUtils {
             while (matcher.find()) {
                 String matchedValue = matcher.group();
                 if (StringUtils.isNotEmpty(matchedValue) && !matchedValue.contains(":")) {
-                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                    return QUERY_ALL_REGEX;
                 }
                 String subTypeValue = matcher.group().split(":")[1];
 
@@ -492,7 +476,7 @@ public class ElasticsearchUtils {
                  * subtype clauses.
                  */
                 if (finalSubtypeValue != null) {
-                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                    return QUERY_ALL_REGEX;
                 }
                 finalSubtypeValue = subTypeValue.trim();
             }
@@ -508,10 +492,11 @@ public class ElasticsearchUtils {
                  *     "ext_someSubtype" is a valid string subtype the app team has configured.
                  */
                 if (finalSubtypeValue.equals("\"\"")) {
-                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                    return QUERY_ALL_REGEX;
                 } else if (finalSubtypeValue.equalsIgnoreCase("null")) {
-                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                    return QUERY_ALL_REGEX;
                 }
+
 
                 return finalSubtypeValue.replace("\"", "");
             } else {
@@ -520,9 +505,9 @@ public class ElasticsearchUtils {
                  * We return regex * for non existent subtype, since user might need both
                  * base and subtyped documents.
                  */
-                return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                return QUERY_ALL_REGEX;
             }
         }
-        return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+        return QUERY_ALL_REGEX;
     }
 }

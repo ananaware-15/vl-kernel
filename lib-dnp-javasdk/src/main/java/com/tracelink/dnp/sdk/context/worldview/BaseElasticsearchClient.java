@@ -121,6 +121,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return new UpdateRequest(indexName, docId.toString()).doc(doc);
     }
 
+    protected String getProcessNetworkIdToSubstitute(ContextLogger logger) {
+        //Use regex if processNetworkId is null or empty.
+        if (StringUtils.isEmpty(dnpHeaderData.getProcessNetworkId())) {
+            logger.debug("Process network id in DNP Header was empty. "
+                    + " Using regex \\* as a substitution in any present custom attributes");
+            return "\\*";
+        }
+        return dnpHeaderData.getProcessNetworkId();
+    }
+
     /**
      * Internal get method to get all documents requested for further access control and content validation
      *
@@ -772,22 +782,40 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return idToIndexMap;
     }
 
-    protected void parseQuery(SearchSourceBuilder searchSourceBuilder,
-                              String query,
-                              String subTypeNameToSubstitute,
-                              boolean isSortQuery) throws IOException {
+    protected void parseSortAggregationQuery(SearchSourceBuilder searchSourceBuilder,
+                                             String query,
+                                             String subTypeNameToSubstitute,
+                                             boolean isSortQuery) throws IOException, BadRequestException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
-        String updatedQueryAfterSubstitution = ElasticsearchUtils
-                .performCommonCustomAttributeSubstitution(contextLogger,
-                dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
-                query);
 
-        XContentParser parser = XContentFactory
-                .xContent(XContentType.JSON)
-                .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
-                        null,
-                        updatedQueryAfterSubstitution);
         if (isSortQuery) {
+            /***
+             * Regex Explanation:
+             * For Sorting(nested path):
+             *            Allow matches for regex ending with colon so that if a ext_CustomTypeDef is mentioned in
+             *            nested path variable in this sorting query - that is not substituted.
+             * For keyword/normalized:
+             *            Allow for an optional keyword/normalized to follow custom attribute name.
+             *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
+             *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
+             */
+            String custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[\"]{1}[\\s]*[:]{1}";
+
+            //Sorting and Aggregation Queries do not support regex in fieldNames.
+            String updatedQueryAfterSubstitution = ElasticsearchUtils
+                    .performCommonCustomAttributeSubstitution(contextLogger,
+                            custAttrRegex,
+                            dnpHeaderData.getProcessNetworkId(),
+                            subTypeNameToSubstitute,
+                            query,
+                            false);
+
+            XContentParser parser = XContentFactory
+                    .xContent(XContentType.JSON)
+                    .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
+                            null,
+                            updatedQueryAfterSubstitution);
+
             // To maintain API consistency with aggregation query, we require user to pass the sort field name
             // Prior to passing it to the builder, we have to skip the first three tokens
             parser.nextToken();
@@ -797,6 +825,32 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             sortBuilders.forEach(searchSourceBuilder::sort);
             searchSourceBuilder.sort(new FieldSortBuilder(TIEBREAKER_ID).order(SortOrder.ASC));
         } else {
+            /***
+             * Regex Explanation:
+             * For Aggregation(field):
+             *            Allow matches for attr ending with "(Double Quote).
+             * For keyword/normalized:
+             *            Allow for an optional keyword/normalized to follow custom attribute name.
+             *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
+             *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
+             */
+            String custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+
+            //Sorting and Aggregation Queries do not support regex in fieldNames.
+            String updatedQueryAfterSubstitution = ElasticsearchUtils
+                    .performCommonCustomAttributeSubstitution(contextLogger,
+                            custAttrRegex,
+                            dnpHeaderData.getProcessNetworkId(),
+                            subTypeNameToSubstitute,
+                            query,
+                            false);
+
+            XContentParser parser = XContentFactory
+                    .xContent(XContentType.JSON)
+                    .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
+                            null,
+                            updatedQueryAfterSubstitution);
+
             searchSourceBuilder.parseXContent(parser);
         }
     }

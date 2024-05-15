@@ -88,6 +88,16 @@
     },
     "tlqe:dnpUser": {
       "properties": {
+        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_CustAttrInt": {
+          "type": "integer",
+          "index": true,
+          "store": true
+        },
+        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_ext_CustAttrInt": {
+          "type": "integer",
+          "index": true,
+          "store": true
+        },
         "fkPartnerNetworkNodeId": {
           "type": "text",
           "index": true,
@@ -137,6 +147,21 @@
                   "normalizer": "lowercase"
                 }
               }
+            },
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_ext_membershipPrice": {
+              "index": true,
+              "store": true,
+              "type": "long"
+            },
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom1_ext_membershipPrice": {
+              "index": true,
+              "store": true,
+              "type": "long"
+            },
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom2_ext_membershipPrice": {
+              "index": true,
+              "store": true,
+              "type": "long"
             }
           }
         },

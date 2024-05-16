@@ -67,6 +67,10 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         estimateAndSetMessageSizes();
     }
 
+    public Message getMessage() {
+        return message;
+    }
+
     /**
      * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
      */

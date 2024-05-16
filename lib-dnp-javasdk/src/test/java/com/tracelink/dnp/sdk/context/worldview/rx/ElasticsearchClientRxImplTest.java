@@ -65,7 +65,9 @@ import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.ImmutablePair;
@@ -91,6 +93,7 @@ import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.client.ResponseException;
 import org.elasticsearch.client.indices.GetIndexRequest;
+import org.elasticsearch.common.xcontent.XContentFactory;
 import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.rest.RestStatus;
@@ -108,6 +111,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
+import org.mockito.invocation.InvocationOnMock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -161,8 +165,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class, ResponseException.class})
+@PrepareForTest({XContentFactory.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
+ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class, ResponseException.class, SubTypeUtils.class})
 public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     @Rule
@@ -182,10 +186,16 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
+    private final List<String> defaultSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json");
+    private final List<String> defaultMultiSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_1.data.json");
+
     private String compartmentPrefix = defaultOwnerId + "_" + defaultAppName + "_" + defaultDataspace + "_";
     private final List<String> defaultKeys = List.of(compartmentPrefix + "dnpPlayer_00001",
             compartmentPrefix + "dnpPlayer_00002",
             compartmentPrefix + "dnpPlayer_00003");
+    private final List<String> defaultKeysNested = List.of(compartmentPrefix + "dnpUserWithNestedType_4564345345343535",
+            compartmentPrefix + "dnpUserWithNestedType_4564000353450");
+    private final List<String> defaultKeysSubType = List.of(compartmentPrefix + "tlqe:dnpUser_34", compartmentPrefix + "tlqe:dnpUser_12", compartmentPrefix + "tlqe:dnpUser_324");
 
 
     private static final String defaultAppName = "ESClientAppRx-Tester";
@@ -202,7 +212,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json"),
-            ResourceUtils.loadResource("/elasticsearch/schemas/dnpNoMapping.schema.json"));
+            ResourceUtils.loadResource("/elasticsearch/schemas/tlqe:dnpUser.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpNoMapping.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser1.schema.json"));
 
     @BeforeClass
     public static void before() throws Exception {
@@ -222,10 +234,11 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 HttpHost.create(container.getHttpHostAddress())));
 
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
+        String elasticsearchEndpoint = "http://" + container.getHttpHostAddress();
 
         // Create elasticsearch indices
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE,  "http://localhost:9200", shouldPushISMPolicyAndUltrawarmEnabled);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, false, "http://localhost:9200", shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE,  elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, false, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
         String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
         GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
@@ -260,6 +273,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Mockito.when(eventHeaders.dataSpace()).thenReturn(defaultDataspace);
         Mockito.when(eventHeaders.ownerId()).thenReturn(defaultOwnerId);
         Mockito.when(eventHeaders.contextualOwner()).thenReturn(defaultContextualOwnerId);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn("e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a");
 
         WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
@@ -400,11 +414,17 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         String dnpHikeSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json");
         String dnpNoMappingSchemaStr = ResourceUtils.loadResource(
                 "/elasticsearch/schemas/dnpNoMapping.schema.json");
+        String dnpUserSubtype = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/tlqe:dnpUser.schema.json");
+        String dnpUserNested = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/dnpUser1.schema.json");
         schemas.add(playerSchemaStr);
         schemas.add(citySchemaStr);
         schemas.add(dnpUserSchemaStr);
         schemas.add(dnpHikeSchemaStr);
         schemas.add(dnpNoMappingSchemaStr);
+        schemas.add(dnpUserSubtype);
+        schemas.add(dnpUserNested);
 
         schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(List.of(playerVersion2SchemaStr)).get());
@@ -3118,6 +3138,20 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertTrue(thrown);
     }
 
+    public void assertExceptionForSubType(Try<?> action, Class<? extends Throwable> exceptionType, String errorMessage) {
+        boolean thrown = false;
+        try {
+            action.get();
+        } catch (Exception e1) {
+            thrown = true;
+            if (e1.getCause().getCause() instanceof BadRequestException) {
+                    assertEquals(exceptionType, (e1.getCause().getCause()).getClass());
+                    assertTrue(e1.getCause().getMessage().contains(errorMessage));
+            }
+        }
+        assertTrue(thrown);
+    }
+
     private static ElasticsearchClientRxImpl createElasticsearchClient(String appName,
                                                                        String dataspace,
                                                                        String ownerId,
@@ -3427,6 +3461,875 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         assertException(indexAction, InternalException.class, "Invalid subtype: " + userData.get("subType") + " must be same as previous. For doc Id: " + userData.get("id"));
     }
+
+    @Test
+    public void testSearchWithValidSingleSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom_1");
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithNullOrValidSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubTypeNull.data.json", "/elasticsearch/data/dnpUserSubType_2.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:null OR subType:ext_custom");
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+
+        assertEquals(2, searchResponse.get().getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithMultiValidSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_1.data.json", "/elasticsearch/data/dnpUserSubType.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom OR subType:ext_custom_1");
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+        assertEquals(2, searchResponse.get().getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+
+    }
+
+    @Test
+    public void testSearchWithMultiNullSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_1.data.json", "/elasticsearch/data/dnpUserSubTypeNull.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:null OR subType:null");
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+        assertEquals(1, searchResponse.get().getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithSubTypeInClause() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_1.data.json", "/elasticsearch/data/dnpUserSubType.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:(null,null)");
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+        assertExceptionForSubType(searchResponse, BadRequestException.class, "This format of querying is not currently supported for subType. The correct usage would be - subType: ext_testSubtype");
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithQueryWithMultiSubTypeWithCustomAttr() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_1.data.json", "/elasticsearch/data/dnpUserSubType_2.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom_1 AND tlqe\\:dnpUser.ext_CustAttr:\"cust\"");
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+
+        assertEquals(1, searchResponse.get().getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+
+    }
+
+    @Test
+    public void testSearchWithQueryStringQueryWithValidSubTypeAndCustAttr() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_1.data.json"));
+
+        String queryStringQuery = "subType:ext_custom_1 AND tlqe\\:dnpUser.ext_CustAttr:cust";
+        QueryObject queryObject = QueryObject.builder("tlqe:dnpUser", queryStringQuery)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+
+        assertEquals(1, searchResponse.get().getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+
+    }
+
+    @Test
+    public void testSearchWithQueryStringQueryWithNonExistanceSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json","/elasticsearch/data/dnpUserSubType_1.data.json"));
+
+        String queryStringQuery = "tlqe\\:dnpUser.ext_CustAttr:\"cust\"";
+        QueryObject queryObject = QueryObject.builder("tlqe:dnpUser", queryStringQuery)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+        assertEquals(2, searchResponse.get().getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithQueryStringQueryWithNullOrValidSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubTypeNull.data.json", "/elasticsearch/data/dnpUserSubType_2.data.json"));
+
+        String queryStringQuery = "subType:null OR subType:ext_custom";
+        QueryObject queryObject = QueryObject.builder("tlqe:dnpUser", queryStringQuery)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+        assertEquals(2, searchResponse.get().getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+
+    }
+
+    @Test
+    public void testSearchWithQueryStringQueryWithNullSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubType.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubTypeNull.data.json","/elasticsearch/data/dnpUserSubType.data.json", "/elasticsearch/data/dnpUserSubType_1.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:null");
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+
+        assertEquals(1, searchResponse.get().getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithQueryStringQueryWithNullSubTypeInCaps() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubType.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubTypeNull.data.json","/elasticsearch/data/dnpUserSubType.data.json", "/elasticsearch/data/dnpUserSubType_1.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:NULL");
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+
+        assertEquals(1, searchResponse.get().getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithQueryStringQueryWithEmptySubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubType.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubTypeNull.data.json","/elasticsearch/data/dnpUserSubTypeEmpty.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:\"\"");
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() ->defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+
+        assertEquals(1, searchResponse.get().getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithValidMultiSubTypeAndCustomField() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json" , "/elasticsearch/data/dnpUserSubType_1.data.json", "/elasticsearch/data/dnpUserSubType_2.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("(subType:ext_custom_1 OR subType:ext_custom) AND tlqe\\:dnpUser.ext_CustAttr:cust");
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(3, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testGetWithSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String result = "{\"createdByUserId\":\"Test-User-Id\",\"schemaVersion\":1,\"tlqe:dnpUser\":{\"college\":null,\"birthday\":{\"month\":null,\"year\":null,\"day\":null},\"address\":{\"country\":null,\"city\":null,\"state\":null},\"hobbies\":[{\"name\":null,\"location\":null,\"tag\":null},{\"name\":null,\"location\":null,\"tag\":null}],\"ext_membershipDetails\":[{\"tlqeS3OrderMemberShipStartDate\":\"end\",\"ext_membershipType\":\"type1\",\"tlqeS3OrderMemberShipEndDate\":\"start\"}],\"phones\":[{\"phoneNumberValue\":null,\"phoneNumberType\":null,\"lines\":[{\"lineType\":null,\"lineValue\":null},{\"lineType\":null,\"lineValue\":null}]},{\"phoneNumberValue\":null,\"phoneNumberType\":null}],\"high-school\":null,\"fkPartnerNetworkNodeId\":null,\"age\":null,\"ext_CustAttr\":\"cust\",\"username\":null},\"dataVersion\":0,\"schemaId\":\"tlqe:dnpUser\",\"subType\":\"ext_custom\",\"contextualOwnerId\":\"contextualOwnerId\",\"id\":\"45623423424245\",\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"objectType\":\"tlqe:dnpUser\"}";
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.GET);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.GET);
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubType.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+
+        loadData(defaultElasticsearchClientRx, defaultSubTypeData);
+        MultiGetResponse getResponse = defaultElasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_45623423424245"))
+                .blockingGet();
+        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("schemaVersion"));
+        Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());
+        Assert.assertEquals(1, getResponse.getResponses().length);
+        var sourceAsString = getResponse.getResponses()[0].getResponse().getSourceAsString();
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
+        Assert.assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.SUBTYPE));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        Map<String, Object> map = JsonObject.fromJson(sourceAsString).get().getMap();
+        map.remove(BaseWorldviewClient.CREATION_DATE_TIME);
+        String obj = JsonObject.of(map).toString();
+        assertEquals(result, obj);
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
+    @Test
+    public void testGetWithSubTypeWithMultipleKeys() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String result = "{\"createdByUserId\":\"Test-User-Id\",\"schemaVersion\":1,\"tlqe:dnpUser\":{\"college\":null,\"birthday\":{\"month\":null,\"year\":null,\"day\":null},\"address\":{\"country\":null,\"city\":null,\"state\":null},\"hobbies\":[{\"name\":null,\"location\":null,\"tag\":null},{\"name\":null,\"location\":null,\"tag\":null}],\"ext_membershipDetails\":[{\"tlqeS3OrderMemberShipStartDate\":\"end\",\"ext_membershipType\":\"type1\",\"tlqeS3OrderMemberShipEndDate\":\"start\"}],\"phones\":[{\"phoneNumberValue\":null,\"phoneNumberType\":null,\"lines\":[{\"lineType\":null,\"lineValue\":null},{\"lineType\":null,\"lineValue\":null}]},{\"phoneNumberValue\":null,\"phoneNumberType\":null}],\"high-school\":null,\"fkPartnerNetworkNodeId\":null,\"age\":null,\"ext_CustAttr\":\"cust\",\"username\":null},\"dataVersion\":0,\"schemaId\":\"tlqe:dnpUser\",\"subType\":\"ext_custom\",\"contextualOwnerId\":\"contextualOwnerId\",\"id\":\"45623423424245\",\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"objectType\":\"tlqe:dnpUser\"}";
+        String result2 = "{\"createdByUserId\":\"Test-User-Id\",\"schemaVersion\":1,\"tlqe:dnpUser\":{\"college\":null,\"birthday\":{\"month\":null,\"year\":null,\"day\":null},\"address\":{\"country\":null,\"city\":null,\"state\":null},\"hobbies\":[{\"name\":null,\"location\":null,\"tag\":null},{\"name\":null,\"location\":null,\"tag\":null}],\"ext_membershipDetails\":[{\"tlqeS3OrderMemberShipStartDate\":\"end\",\"ext_membershipType\":\"type1\",\"tlqeS3OrderMemberShipEndDate\":\"start\"}],\"phones\":[{\"phoneNumberValue\":null,\"phoneNumberType\":null,\"lines\":[{\"lineType\":null,\"lineValue\":null},{\"lineType\":null,\"lineValue\":null}]},{\"phoneNumberValue\":null,\"phoneNumberType\":null}],\"high-school\":null,\"fkPartnerNetworkNodeId\":null,\"age\":null,\"username\":null,\"ext_CustAttr\":\"cust\"},\"dataVersion\":0,\"schemaId\":\"tlqe:dnpUser\",\"subType\":\"ext_custom_1\",\"contextualOwnerId\":\"contextualOwnerId\",\"id\":\"34\",\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"objectType\":\"tlqe:dnpUser\"}";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.GET);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.GET);
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubType.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+
+        loadData(defaultElasticsearchClientRx, defaultMultiSubTypeData);
+        MultiGetResponse getResponse = defaultElasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_45623423424245", "00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_34"))
+                .blockingGet();
+        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("schemaVersion"));
+        Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());
+        Assert.assertEquals(1, getResponse.getResponses()[1].getResponse().getSourceAsMap().get("schemaVersion"));
+        Assert.assertTrue(getResponse.getResponses()[1].getResponse().isExists());
+        Assert.assertEquals(2, getResponse.getResponses().length);
+        var sourceAsString = getResponse.getResponses()[0].getResponse().getSourceAsString();
+        var sourceAsString2 = getResponse.getResponses()[1].getResponse().getSourceAsString();
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
+        Assert.assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.SUBTYPE));
+        Map<String, Object> map = JsonObject.fromJson(sourceAsString).get().getMap();
+        map.remove(BaseWorldviewClient.CREATION_DATE_TIME);
+        String obj = JsonObject.of(map).toString();
+        assertEquals(result, obj);
+        assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.DATASPACE));
+        assertNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.APP_NAME));
+        Assert.assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.SUBTYPE));
+        Map<String, Object> map2 = JsonObject.fromJson(sourceAsString2).get().getMap();
+        map2.remove(BaseWorldviewClient.CREATION_DATE_TIME);
+        String obj2 = JsonObject.of(map2).toString();
+        assertEquals(result2, obj2);
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
+
+    @Test
+    public void testSearchWithNestedQueryWithSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom");
+        query.setNestedQuery("dnpUserWithNestedType.phones.ext_Phone:\"phone\"");
+        QueryObject queryObject = QueryObject.builder("dnpUserWithNestedType")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysNested);
+    }
+
+    @Test
+    public void testSearchWithNestedQueryWithOROperatorWithSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json", "/elasticsearch/data/dnpUserSubType_Nested1.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUserWithNestedType.phones.ext_Phone:\"phone\" OR dnpUserWithNestedType.ext_membershipDetails.ext_membershipType:\"type2\"");
+        QueryObject queryObject = QueryObject.builder("dnpUserWithNestedType")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysNested);
+    }
+
+    @Test
+    public void testSearchWithNestedQueryWithANDOperatorWithSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json", "/elasticsearch/data/dnpUserSubType_Nested1.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUserWithNestedType.phones.ext_Phone:\"phone\" AND dnpUserWithNestedType.ext_membershipDetails.ext_membershipType:\"type1\"");
+        QueryObject queryObject = QueryObject.builder("dnpUserWithNestedType")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysNested);
+    }
+
+    @Test
+    public void testSearchWithNestedQueriesWithSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json", "/elasticsearch/data/dnpUserSubType_Nested1.data.json"));
+
+        Map<String, String> nestedQueries = new HashMap<>();
+        nestedQueries.put("dnpUserWithNestedType.ext_membershipDetails","dnpUserWithNestedType.ext_membershipDetails.ext_membershipType:\"type2\"");
+
+        QueryObject queryObject = QueryObject.builder("dnpUserWithNestedType",  nestedQueries)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysNested);
+    }
+
+
+    @Test
+    public void testSearchWithNestedQueryWithValidSubTypeValueInQSQ() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom");
+        query.setNestedQuery("dnpUserWithNestedType.phones.ext_Phone:\"phone\"");
+        QueryObject queryObject = QueryObject.builder("dnpUserWithNestedType")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysNested);
+    }
+
+    @Test
+    public void testSearchWithNestedQueryWithOROperatorWithValidMultipleSubTypeValueInQSQ() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json", "/elasticsearch/data/dnpUserSubType_Nested1.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom OR subType:ext_custom_1");
+        query.setNestedQuery("dnpUserWithNestedType.phones.ext_Phone:\"phone\" OR dnpUserWithNestedType.ext_membershipDetails.ext_membershipType:\"type2\"");
+        QueryObject queryObject = QueryObject.builder("dnpUserWithNestedType")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysNested);
+    }
+
+    @Test
+    public void testSearchWithNestedQueryWithOROperatorWithValidMultipleSubTypeValueInQSQWithLogicalOR() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json", "/elasticsearch/data/dnpUserSubType_Nested1.data.json"));
+
+        Query query = new Query();
+        query.setLogicalOperator(ESLogicalOperatorEnum.OR);
+        query.setQueryStringQuery("subType:ext_custom AND subType:ext_custom_1");
+        query.setNestedQuery("dnpUserWithNestedType.phones.ext_Phone:\"phone\" OR dnpUserWithNestedType.ext_membershipDetails.ext_membershipType:\"type2\"");
+        QueryObject queryObject = QueryObject.builder("dnpUserWithNestedType")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysNested);
+    }
+
+    @Test
+    public void testSearchWithNestedQueryWithANDOperatorWithValidSubTypeValueInQSQ() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json", "/elasticsearch/data/dnpUserSubType_Nested1.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom_1 OR subType:ext_custom");
+        query.setNestedQuery("dnpUserWithNestedType.phones.ext_Phone:\"phone\" AND dnpUserWithNestedType.ext_membershipDetails.ext_membershipType:\"type1\"");
+        QueryObject queryObject = QueryObject.builder("dnpUserWithNestedType")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysNested);
+    }
+
+    @Test
+    public void testSearchWithNestedQueriesWithValidSubTypeValueInQSQ() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json", "/elasticsearch/data/dnpUserSubType_Nested1.data.json"));
+
+        Map<String, String> nestedQueries = new HashMap<>();
+        nestedQueries.put("dnpUserWithNestedType.ext_membershipDetails","dnpUserWithNestedType.ext_membershipDetails.ext_membershipType:\"type2\"");
+
+        QueryObject queryObject = QueryObject.builder("dnpUserWithNestedType", "subType:ext_custom", nestedQueries)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeysNested);
+    }
+
+
+    @Test
+    public void testSortingWithValidMultipleSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json" , "/elasticsearch/data/dnpUserSubType_1.data.json", "/elasticsearch/data/dnpUserSubType_2.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("(subType:ext_custom_1 OR subType:ext_custom)");
+
+
+        String sortingQuery = "{\"sort\":[{\"tlqe:dnpUser.ext_membershipDetails.ext_membershipPrice\":{\"order\":\"desc\", \"nested\": {\"path\": \"tlqe:dnpUser.ext_membershipDetails\"}}}]}";
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withSortingQuery(sortingQuery)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() -> defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+
+        //Assert
+        assertEquals(searchResponse.isFailure(), true);
+        searchResponse.onFailure(err -> {
+            assertEquals(err.getClass(), RuntimeException.class);
+            assertEquals(err.getMessage(), "com.tracelink.dnp.api.exceptions.BadRequestException: A single valid subtype is expected to be specified"
+                    + " when a custom attribute"
+                    + " is part of sorting or aggregation query.");
+        });
+
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSortingWithNoSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json" , "/elasticsearch/data/dnpUserSubType_1.data.json", "/elasticsearch/data/dnpUserSubType_2.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("(subType:ext_custom_1 OR subType:ext_custom)");
+
+
+        String sortingQuery = "{\"sort\":[{\"tlqe:dnpUser.ext_membershipDetails.ext_membershipPrice\":{\"order\":\"desc\", \"nested\": {\"path\": \"tlqe:dnpUser.ext_membershipDetails\"}}}]}";
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withSortingQuery(sortingQuery)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() -> defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+        //Assert
+        assertEquals(searchResponse.isFailure(), true);
+        searchResponse.onFailure(err -> {
+            assertEquals(err.getClass(), RuntimeException.class);
+            assertEquals(err.getMessage(), "com.tracelink.dnp.api.exceptions.BadRequestException: A single valid subtype is expected to be specified"
+                    + " when a custom attribute"
+                    + " is part of sorting or aggregation query.");
+        });
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSortingWithValidSingleSubTypeCustomTypeDef() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json" , "/elasticsearch/data/dnpUserSubType_1.data.json",
+                "/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_3.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom");
+
+
+        String sortingQuery = "{\"sort\":[{\"tlqe:dnpUser.ext_membershipDetails.ext_membershipPrice\":{\"order\":\"desc\", \"nested\": {\"path\": \"tlqe:dnpUser.ext_membershipDetails\"}}}]}";
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withSortingQuery(sortingQuery)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+
+        assertEquals(22, ((HashMap<String, Object>)((List<Object>)((HashMap<String, Object>) searchResponse.getHits().getHits()[0]
+                .getSourceAsMap().get("tlqe:dnpUser")).get("ext_membershipDetails")).get(0))
+                .get("ext_membershipPrice"));
+
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testAggregationWithValidMultipleSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json" , "/elasticsearch/data/dnpUserSubType_1.data.json", "/elasticsearch/data/dnpUserSubType_2.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("(subType:ext_custom_1 OR subType:ext_custom)");
+
+        String aggregationQuery = "{\"aggs\": {\"total_custAttr\":{\"sum\":{\"field\":\"tlqe:dnpUser.ext_CustAttrInt\"}}}}";
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withAggregationQuery(aggregationQuery)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() -> defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+
+        //Assert
+        assertEquals(true, searchResponse.isFailure());
+        searchResponse.onFailure(err -> {
+            assertEquals(err.getClass(), RuntimeException.class);
+            assertEquals(err.getMessage(), "com.tracelink.dnp.api.exceptions.BadRequestException: A single valid subtype is expected to be specified"
+                    + " when a custom attribute"
+                    + " is part of sorting or aggregation query.");
+        });
+
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testAggregationWithNoSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json" , "/elasticsearch/data/dnpUserSubType_1.data.json", "/elasticsearch/data/dnpUserSubType_2.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("(subType:ext_custom_1 OR subType:ext_custom)");
+
+
+        String aggregationQuery = "{\"aggs\": {\"total_custAttr\":{\"sum\":{\"field\":\"tlqe:dnpUser.ext_CustAttrInt\"}}}}";
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withAggregationQuery(aggregationQuery)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() -> defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet());
+
+        //Assert
+        assertEquals(true, searchResponse.isFailure());
+        searchResponse.onFailure(err -> {
+            assertEquals(err.getClass(), RuntimeException.class);
+            assertEquals(err.getMessage(), "com.tracelink.dnp.api.exceptions.BadRequestException: A single valid subtype is expected to be specified"
+                    + " when a custom attribute"
+                    + " is part of sorting or aggregation query.");
+        });
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+
+    @Test
+    public void testSearchWithIncludeFieldsForCustomAttributes() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json" , "/elasticsearch/data/dnpUserSubType_1.data.json",
+                "/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_3.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom");
+
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withIncludeFields("tlqe:dnpUser.ext_CustAttr")
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        assertTrue(searchResponse.getHits().getHits()[0].getSourceAsString().contains("ext_CustAttr"));
+        assertFalse(searchResponse.getHits().getHits()[0].getSourceAsString().contains("phone"));
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithExcludeFieldsForCustomAttributes() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json" , "/elasticsearch/data/dnpUserSubType_1.data.json",
+                "/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_3.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom");
+
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withExcludeFields("tlqe:dnpUser.ext_CustAttr")
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        assertTrue(searchResponse.getHits().getHits()[0].getSourceAsString().contains("high-school"));
+        assertFalse(searchResponse.getHits().getHits()[0].getSourceAsString().contains("ext_CustAttr"));
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithIncludeFieldsForCustomAttributesMultipleSubtype() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json" , "/elasticsearch/data/dnpUserSubType_1.data.json",
+                "/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_3.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("(subType:ext_custom OR subType:ext_custom_1)");
+
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withIncludeFields("tlqe:dnpUser.ext_CustAttrInt")
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(4, searchResponse.getHits().getTotalHits().value);
+        assertTrue(searchResponse.getHits().getHits()[0].getSourceAsString().contains("ext_CustAttrInt"));
+        assertFalse(searchResponse.getHits().getHits()[0].getSourceAsString().contains("phone"));
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testSearchWithExcludeFieldsForCustomAttributesMultipleSubtype() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubtype.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType.data.json" , "/elasticsearch/data/dnpUserSubType_1.data.json",
+                "/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_3.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("(subType:ext_custom OR subType:ext_custom_1)");
+
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withExcludeFields("tlqe:dnpUser.ext_CustAttrInt")
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(4, searchResponse.getHits().getTotalHits().value);
+        assertTrue(searchResponse.getHits().getHits()[0].getSourceAsString().contains("high-school"));
+        assertFalse(searchResponse.getHits().getHits()[0].getSourceAsString().contains("ext_CustAttrInt"));
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
 
     enum ActionType {
         UPDATE, DELETE, GET

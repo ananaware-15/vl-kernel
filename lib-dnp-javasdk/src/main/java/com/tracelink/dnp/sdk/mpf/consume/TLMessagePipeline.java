@@ -150,15 +150,15 @@ public class TLMessagePipeline {
         int batchConsumerMaxConcurrentMessages = (int) pipelineManager.getModuleContext().getConfigMap()
                 .getOrDefault(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, config.getConsumerMaxPollRecords());
         if (config.getIsBatchProcessingEnabled() && batchConsumerMaxConcurrentMessages <= 0) {
-            throw new IllegalStateException(String.format("%s must be greater than 0",
-                    BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY));
+            throw new IllegalStateException(String.format("%s was given as %d, but must be greater than 0",
+                    BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, batchConsumerMaxConcurrentMessages));
         }
         int batchConsumerMaxPollRecords = (int) pipelineManager.getModuleContext().getConfigMap()
                 .getOrDefault(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY,
                         config.getBatchMaxSize() * batchConsumerMaxConcurrentMessages);
         if (config.getIsBatchProcessingEnabled() && batchConsumerMaxPollRecords <= 0) {
-            throw new IllegalStateException(String.format("%s must be greater than 0",
-                    BATCH_CONSUMER_MAX_POLL_RECORDS_KEY));
+            throw new IllegalStateException(String.format("%s was given as %d, but must be greater than 0",
+                    BATCH_CONSUMER_MAX_POLL_RECORDS_KEY, batchConsumerMaxPollRecords));
         }
         return new MPFKafkaConfig()
                 .withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())

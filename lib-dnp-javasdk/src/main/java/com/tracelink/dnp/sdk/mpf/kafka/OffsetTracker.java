@@ -23,6 +23,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -81,6 +82,7 @@ public class OffsetTracker {
     private final int batchIntervalMillisec;
     private AtomicInteger batchSizeCounter = new AtomicInteger();
     private boolean isShutdown;
+    private final Disposable timeBasedBatchInterval;
     private final ContextLogger contextLogger;
     private final MPFContextReqsCarrier contextReqs;
     private MPFBatchMetricRegistry mpfMetricRegistry;
@@ -114,7 +116,8 @@ public class OffsetTracker {
                 this.batchMaxSize, this.batchIntervalMillisec);
 
         // Use interval observal for time-based batch commits. Use delay errors to keep interval alive in case of error
-        Observable.interval(this.batchIntervalMillisec, this.batchIntervalMillisec, TimeUnit.MILLISECONDS)
+        timeBasedBatchInterval = Observable.interval(this.batchIntervalMillisec, this.batchIntervalMillisec,
+                        TimeUnit.MILLISECONDS)
                 .takeUntil(ign -> isShutdown)
                 .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
                         false), EXECUTE_PRECOMMITHOOK_TIMER), true)
@@ -427,7 +430,7 @@ public class OffsetTracker {
                 })
                 .onErrorResumeNext(err -> Completable.complete())
                 .andThen(Single.just(ret.getRight()))
-        ).flatMapCompletable(consumerRecords -> commitRecords(consumerRecords)
+        ).flatMapCompletable(consumerRecords -> commitRecords(consumerRecords, lockGuid)
                                 .observeOn(Schedulers.io())
                 .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
                         + "records on Thread {}, tracker size {}, batch size {}",
@@ -464,9 +467,13 @@ public class OffsetTracker {
      * Commit records to Kafka, delete them from SQS, or send to SQS based on their origin as indicated by headers.
      *
      * @param consumerRecords Records to delete, commit, or send to SQS for retry
+     * @param lockGuid        UUID that may have acquired the preCommitHook lock
      * @return Completable
      */
-    private Completable commitRecords(List<KafkaConsumerRecord<String, String>> consumerRecords) {
+    private Completable commitRecords(List<KafkaConsumerRecord<String, String>> consumerRecords, String lockGuid) {
+        if (!isLockAcquired(lockGuid) && CollectionUtils.isEmpty(consumerRecords)) {
+            return Completable.complete();
+        }
         return Single.fromCallable(() -> consumerRecords.stream().collect(Collectors.partitioningBy(record ->
                         doesConsumerRecordContainHeader(record, RECEIPT_HANDLE_HEADER))))
                 .flatMapCompletable(isSqsRecordMap -> commitSqsRecords(isSqsRecordMap.get(true))
@@ -700,5 +707,6 @@ public class OffsetTracker {
      */
     public void disableTimeBasedBatching() {
         this.isShutdown = true;
+        timeBasedBatchInterval.dispose();
     }
 }

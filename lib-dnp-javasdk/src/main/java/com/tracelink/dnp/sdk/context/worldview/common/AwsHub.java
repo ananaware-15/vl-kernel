@@ -25,9 +25,10 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
-import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_SCHEMAS_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_MAPPINGS_KEY;
 
 public class AwsHub implements SchemaRepoObserver {
 
@@ -212,7 +213,11 @@ public class AwsHub implements SchemaRepoObserver {
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
         logger.info("usharma calling update appName {} newItems {}", appName, newItems);
         refreshSchemas(newItems);
-        loadElasticsearchMappings(repo, appName);
+        var newEsMappings = newItems.entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.toList());
+        loadElasticsearchMappings(repo, appName, newEsMappings);
     }
 
     @Override
@@ -221,7 +226,7 @@ public class AwsHub implements SchemaRepoObserver {
         logger.info("usharma calling remove mapping {} ", mapping);
     }
 
-    private void loadElasticsearchMappings(SchemasRepo repo, String appName) {
+    private void loadElasticsearchMappings(SchemasRepo repo, String appName, List<String> newEsMappings) {
 
         var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
         // Load Elasticsearch mappings when they have been loaded into SchemaRepo
@@ -230,7 +235,7 @@ public class AwsHub implements SchemaRepoObserver {
             var moduleName = awsHubMapIterator.next();
             var client = new InternalElasticsearchClientFactory(logger, vertx,
                     ModuleContext.builder().withModuleName(moduleName).build()).getClient();
-            ElasticsearchUtils.loadElasticsearchMapping(client, vertx, appName, logger);
+            ElasticsearchUtils.loadElasticsearchMapping(client, logger, newEsMappings);
         }
     }
 

@@ -136,6 +136,28 @@ public class ElasticsearchUtilsTest {
     }
 
     @Test
+    public void testLoadInputEsMappingsIntoElasticsearch() throws Exception {
+
+        var testMapping = BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger);
+        PowerMockito.spy(ElasticsearchUtils.class);
+        List<AcknowledgedResponse> response = ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
+        assertTrue(response.get(0).isAcknowledged());
+
+        Request mappingRequest = new Request("GET",
+                BaseElasticsearchClient.getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE,
+                        ElasticsearchActionType.READ) + "/_mapping");
+        Response mappingResponse = restHighLevelClient.getLowLevelClient().performRequest(mappingRequest);
+
+        JsonObject mappingJson = JsonObject.fromJson(EntityUtils.toString(mappingResponse.getEntity())).get();
+        assertEquals("text", mappingJson.getJsonObject("mutable")
+                .getJsonObject("mappings")
+                .getJsonObject("properties")
+                .getJsonObject("dnpUser")
+                .getJsonObject("properties")
+                .getJsonObject("username").getString("type"));
+    }
+
+    @Test
     public void testLoadMappingsIntoElasticsearchWithTemplateUpdate() throws Exception {
 
         var elasticsearchEndpoint = "http://" + container.getHttpHostAddress();

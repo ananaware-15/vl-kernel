@@ -63,7 +63,29 @@ public class ElasticsearchUtils {
                                                                       ContextLogger contextLogger) {
         return getElasticsearchMapping(vertx, appName, contextLogger).stream()
                 .flatMap(mapping -> {
-                    contextLogger.info("usharma mapping {}", mapping);
+                    contextLogger.info("usharma mapping from repo {}", mapping);
+                    return Arrays.stream(ESIndexTypeEnum.values()).distinct()
+                            .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger));
+                })
+                .collect(Collectors.toList());
+
+    }
+
+    /**
+     * Load Elasticsearch mapping using Esmapping input
+     *
+     * @param restHighLevelClient   Elasticsearch Java REST High Level Client
+     * @param contextLogger         contextLogger
+     * @param newEsMappings         Esmapping to load
+     * @return Responses for mapping loading operations {@code List<{@link AcknowledgedResponse}>}
+     */
+    public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
+                                                                      ContextLogger contextLogger,
+                                                                      List<String> newEsMappings) {
+
+        return newEsMappings.stream()
+                .flatMap(mapping -> {
+                    contextLogger.info("usharma mapping by change {}", mapping);
                     return Arrays.stream(ESIndexTypeEnum.values()).distinct()
                             .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger));
                 })

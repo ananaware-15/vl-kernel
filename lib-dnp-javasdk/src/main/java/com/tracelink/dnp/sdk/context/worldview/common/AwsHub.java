@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_SCHEMAS_KEY;
@@ -34,7 +35,8 @@ public class AwsHub implements SchemaRepoObserver {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private static final Map<SchemaType, SchemaValidator> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
-    private static final Set<Integer> BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG = Sets.newConcurrentHashSet();
+    public static final Set<Integer> BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG = Sets.newConcurrentHashSet();
+    public static AtomicBoolean BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG_VALUE = new AtomicBoolean(false);
     private final AwsClientConfiguration clientConfig;
     private final CoreClientsCache clientsCache;
     private final ContextLogger logger;
@@ -231,6 +233,7 @@ public class AwsHub implements SchemaRepoObserver {
     private void loadElasticsearchMappings(SchemasRepo repo, String appName, List<String> newEsMappings) {
 
         var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
+        logger.info("usharma CONCURRENT_HUBMAP size: ", CONCURRENT_HUBMAP.size());
         if (awsHubMapIterator.hasNext() && newEsMappings.size() > 0) {
             logger.info("usharma executing ElasticsearchUtils.loadElasticsearchMapping");
             // User whatever key of the first instance AwsHub cached in the map

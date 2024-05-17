@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.CONFIG_CHECK_INTERVAL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.NUMBER_OF_CONSUMERS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
@@ -107,7 +108,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
-
         vertx = spy(VERTX);
 
         ClassLoader classLoader = mock(ClassLoader.class);
@@ -213,14 +213,13 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
                 .thenReturn(Maybe.empty());
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName())
-                .delay(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL, TimeUnit.MILLISECONDS)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
 
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
         verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMesssageInfo(anyString());
-        verify(tlMessagePipelineManager, times(1)).checkAndConfigChange(anyString());
+        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
     }
 
     @Test
@@ -229,7 +228,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         doReturn(Completable.error(new RuntimeException(errorMessage)))
                 .when(mpfSqsClient).defineSqsQueues(anyList());
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName())
-                .delay(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL, TimeUnit.MILLISECONDS)
                 .test()
                 .awaitCount(1)
                 .assertError(RuntimeException.class)
@@ -440,6 +438,10 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         ActionFetchAppMessageInfoAppMessageInfoTypeDef emptyAppMsgInfo = getMockAppMessageInfo();
         emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
 
+        when(mockPipeline2.getName()).thenReturn("Pipeline-one");
+        when(mockPipeline2.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMessagePipelineName("Pipeline-one"));
+
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
                 .thenReturn(Maybe.just(getMockAppMessageInfo()))
                 .thenReturn(Maybe.just(getMockAppMessageInfo().withMessagePipelineList(
@@ -463,31 +465,33 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         verify(mockPipeline, times(1)).start();
         verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(getMockAppMessageInfo().getMessagePipelineList().get(0)));
-        verify(vertx, times(1)).setTimer(eq(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL), any());
+        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
 
         TestObserver<Void> testObserver = tlMessagePipelineManager.checkAndConfigChange(APP_NAME).test();
         verify(mockPipeline, times(1)).shutdown();
         testObserver.assertNotComplete();
-        verify(vertx, times(1)).setTimer(eq(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL), any());
+        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
 
         testScheduler.advanceTimeBy(timeToShutdown, TimeUnit.MILLISECONDS);
         verify(mockPipeline, times(1)).shutdown();
         testObserver.assertComplete();
-        verify(vertx, times(2)).setTimer(eq(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL), any());
+        verify(vertx, times(2)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
 
         tlMessagePipelineManager.checkAndConfigChange(APP_NAME).test().awaitTerminalEvent();
         verify(mockPipeline2, times(0)).shutdown();
         verify(mockPipeline2, times(1)).start();
         verify(mockPipeline, times(1)).shutdown();
         verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(mockPipeline2.getConfig()));
-        verify(vertx, times(3)).setTimer(eq(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL), any());
+        verify(vertx, times(3)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
 
         tlMessagePipelineManager.checkAndConfigChange(APP_NAME).test().awaitTerminalEvent();
         verify(mockPipeline2, times(0)).shutdown();
         verify(mockPipeline2, times(2)).start();
         verify(mockPipeline, times(1)).shutdown();
         verify(mpfSqsClient, times(2)).defineSqsQueues(List.of(mockPipeline2.getConfig()));
-        verify(vertx, times(4)).setTimer(eq(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL), any());
+        verify(vertx, times(4)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
+
+        RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
     /**

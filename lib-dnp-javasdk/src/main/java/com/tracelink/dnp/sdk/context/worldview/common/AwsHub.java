@@ -216,7 +216,9 @@ public class AwsHub implements SchemaRepoObserver {
         var newEsMappings = newItems.entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
                 .map(Map.Entry::getValue)
+                .map(SchemasRepo::removeTopLevelFields)
                 .collect(Collectors.toList());
+        logger.info("usharma newmapping from update {}", newEsMappings);
         loadElasticsearchMappings(repo, appName, newEsMappings);
     }
 
@@ -230,6 +232,7 @@ public class AwsHub implements SchemaRepoObserver {
 
         var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
         if (awsHubMapIterator.hasNext() && newEsMappings.size() > 0) {
+            logger.info("usharma executing ElasticsearchUtils.loadElasticsearchMapping");
             // User whatever key of the first instance AwsHub cached in the map
             var moduleName = awsHubMapIterator.next();
             var client = new InternalElasticsearchClientFactory(logger, vertx,

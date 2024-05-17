@@ -229,8 +229,7 @@ public class AwsHub implements SchemaRepoObserver {
     private void loadElasticsearchMappings(SchemasRepo repo, String appName, List<String> newEsMappings) {
 
         var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
-        // Load Elasticsearch mappings when they have been loaded into SchemaRepo
-        if (awsHubMapIterator.hasNext() && repo.getESMappingsForApp(appName).size() > 0) {
+        if (awsHubMapIterator.hasNext() && newEsMappings.size() > 0) {
             // User whatever key of the first instance AwsHub cached in the map
             var moduleName = awsHubMapIterator.next();
             var client = new InternalElasticsearchClientFactory(logger, vertx,

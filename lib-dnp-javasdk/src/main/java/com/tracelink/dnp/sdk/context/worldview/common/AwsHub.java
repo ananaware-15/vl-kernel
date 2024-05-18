@@ -237,13 +237,6 @@ public class AwsHub implements SchemaRepoObserver {
         }
     }
 
-    private boolean isSchemaValid(String schemaStr, SchemaType schemaType) {
-        if (schemaType.equals(SchemaType.S3) || schemaType.equals(SchemaType.TLDB)) {
-            return schemaStr.startsWith(TYPES_KEY) || schemaStr.startsWith(RELATIONSHIPS_KEY);
-        }
-        return schemaStr.startsWith(ES_SCHEMAS_KEY);
-    }
-
     private void refreshSchemas(SchemasRepo schemasRepo, String appName) {
         for (var schemaType: SchemaType.values()) {
             SchemaValidator schemaValidator = getSchemaValidator(schemaType);
@@ -271,7 +264,13 @@ public class AwsHub implements SchemaRepoObserver {
             SchemaValidator schemaValidator = getSchemaValidator(schemaType);
 
             var schemas = newItems.entrySet().stream()
-                    .filter(entry -> isSchemaValid(entry.getKey(), schemaType))
+                    .filter(entry -> {
+                        if (schemaType.equals(SchemaType.S3) || schemaType.equals(SchemaType.TLDB)) {
+                            return entry.getKey().startsWith(TYPES_KEY)
+                                    || entry.getKey().startsWith(RELATIONSHIPS_KEY);
+                        }
+                        return entry.getKey().startsWith(ES_SCHEMAS_KEY);
+                    })
                     .map(Map.Entry::getValue)
                     .collect(Collectors.toList());
 

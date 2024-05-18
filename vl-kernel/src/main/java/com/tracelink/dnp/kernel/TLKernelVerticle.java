@@ -446,6 +446,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         kernelLogger.info("Artifacts to deploy: {}", modulesToDeploy);
         kernelLogger.info("Affected applications: {}", affectedApps);
 
+        MessageRegistries.get().getLeft().updateModuleContexts(configurationModuleContexts);
+
         var undeployWork = createUndeployWork(modulesToUndeploy)
                 .doOnSuccess(list -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
                         list.size()))

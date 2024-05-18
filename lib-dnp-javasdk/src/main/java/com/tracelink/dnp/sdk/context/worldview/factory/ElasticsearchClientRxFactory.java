@@ -129,7 +129,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 Arrays.asList(
                         org.elasticsearch.client.RestHighLevelClient.class,
                         RestHighLevelClient.class));
-        contextLogger.info("usharma createClient is called");
+
         var restHighLevelClient = (org.elasticsearch.client.RestHighLevelClient) coreClients
                 .get(org.elasticsearch.client.RestHighLevelClient.class);
         var reactiveRestHighLevelClient = (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
@@ -153,14 +153,10 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     }
 
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
-        contextLogger.info("usharma moduleContext hash to be found {}, AwsHub: ",
-                moduleContext.moduleHashToLoadEsSchema(), AwsHub.BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG);
         if (AwsHub.getBootstrapElasticsearchIndexFlag(moduleContext)) {
             return;
         }
-        contextLogger.info("usharma AwsHub.BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG_VALUE.get(): {}",
-                AwsHub.BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG_VALUE.get());
-        contextLogger.info("usharma bootstrap method getting called with flag value: " + AwsHub
+        contextLogger.debug("Bootstrap method getting called with flag value: " + AwsHub
                 .getBootstrapElasticsearchIndexFlag(moduleContext) + " for manifest: " + moduleContext.getManifestId());
         String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
         if (!esEndpoint.equals("disabled")) {
@@ -195,16 +191,10 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE,
                         esEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
             }
-            contextLogger.info(("usharma ES bootstrapElasticsearchIndex is called"));
-            //ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
-                    //contextLogger);
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
+                    contextLogger);
         }
-
         AwsHub.setBootstrapElasticsearchIndexFlag(moduleContext);
-        AwsHub.BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG_VALUE.set(true);
-        contextLogger.info("usharma moduleContext hash to be  set {}, AwsHub: ",
-                moduleContext.moduleHashToLoadEsSchema(), AwsHub.BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG);
-
     }
 
     /**

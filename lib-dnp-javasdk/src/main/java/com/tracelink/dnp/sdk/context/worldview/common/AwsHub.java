@@ -35,8 +35,7 @@ public class AwsHub implements SchemaRepoObserver {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private static final Map<SchemaType, SchemaValidator> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
-    public static final Set<Integer> BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG = Sets.newConcurrentHashSet();
-    public static AtomicBoolean BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG_VALUE = new AtomicBoolean(false);
+    private static final Set<Integer> BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG = Sets.newConcurrentHashSet();
     private final AwsClientConfiguration clientConfig;
     private final CoreClientsCache clientsCache;
     private final ContextLogger logger;
@@ -308,10 +307,10 @@ public class AwsHub implements SchemaRepoObserver {
     }
 
     public static void setBootstrapElasticsearchIndexFlag(ModuleContext moduleContext) {
-        BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG.add(moduleContext.moduleHash());
+        BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG.add(moduleContext.moduleHashToLoadEsSchema());
     }
 
     public static boolean getBootstrapElasticsearchIndexFlag(ModuleContext moduleContext) {
-        return BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG.contains(moduleContext.moduleHash());
+        return BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG.contains(moduleContext.moduleHashToLoadEsSchema());
     }
 }

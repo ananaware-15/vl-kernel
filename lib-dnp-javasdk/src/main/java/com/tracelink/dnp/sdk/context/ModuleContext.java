@@ -302,7 +302,6 @@ public class ModuleContext {
                 .toHashCode();
     }
 
-
     @Override
     public boolean equals(Object other) {
         if (this == other) {

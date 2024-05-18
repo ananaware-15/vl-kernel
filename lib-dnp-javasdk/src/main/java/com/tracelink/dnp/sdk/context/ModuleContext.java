@@ -289,6 +289,26 @@ public class ModuleContext {
                 .toHashCode();
     }
 
+    /**
+     * Generate the hash code so we don't load ES schema very from repo
+     * @return Module hash
+     */
+    public int moduleHashToLoadEsSchema() {
+        System.out.println("usharma moduleName: "
+                + moduleName + "moduleType:"
+                + moduleType + "appName:"
+                + appName + "applicationId:"
+                + applicationId
+                + "manifestId: " + manifestId);
+        return new HashCodeBuilder(17, 37)
+                .append(moduleName)
+                .append(moduleType)
+                .append(appName)
+                .append(applicationId)
+                .toHashCode();
+    }
+
+
     @Override
     public boolean equals(Object other) {
         if (this == other) {

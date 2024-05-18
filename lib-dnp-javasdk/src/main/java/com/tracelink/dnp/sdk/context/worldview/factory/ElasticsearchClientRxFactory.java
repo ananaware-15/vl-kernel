@@ -154,7 +154,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
 
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
         contextLogger.info("usharma moduleContext hash to be found {}, AwsHub: ",
-                moduleContext.moduleHash(), AwsHub.BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG);
+                moduleContext.moduleHashToLoadEsSchema(), AwsHub.BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG);
         if (AwsHub.getBootstrapElasticsearchIndexFlag(moduleContext)) {
             return;
         }
@@ -203,7 +203,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         AwsHub.setBootstrapElasticsearchIndexFlag(moduleContext);
         AwsHub.BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG_VALUE.set(true);
         contextLogger.info("usharma moduleContext hash to be  set {}, AwsHub: ",
-                moduleContext.moduleHash(), AwsHub.BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG);
+                moduleContext.moduleHashToLoadEsSchema(), AwsHub.BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG);
 
     }
 

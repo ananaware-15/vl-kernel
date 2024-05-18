@@ -997,16 +997,16 @@ public class TLDBDelegator implements SchemaRepoObserver {
         if (appName.equalsIgnoreCase(this.appName)) {
             defaultLogger.info("Updating TLDB schema repo {}", newItems.size());
             var schemas = newItems.entrySet().stream()
-                    .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
-                            || entry.getKey().startsWith(RELATIONSHIPS_KEY))
-                    .map(Map.Entry::getValue)
-                    .collect(Collectors.toList());
+                        .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
+                                    || entry.getKey().startsWith(RELATIONSHIPS_KEY))
+                        .map(Map.Entry::getValue)
+                        .collect(Collectors.toList());
 
             defaultLogger.info("Schemas to insert {}", schemas.size());
             if (schemas.size() > 0) {
                 insertSchema(internalDatabase, SchemaUtils.toRegistryInfoList(schemas).get(), defaultLogger)
                         .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
-                                        schemas.size(), appName, dataspace),
+                                schemas.size(), appName, dataspace),
                                 e -> defaultLogger.error("error in loading schema for app {} in dataspace {}.",
                                         appName, dataspace, e));
             }

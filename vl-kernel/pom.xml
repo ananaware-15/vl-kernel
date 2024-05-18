@@ -13,7 +13,6 @@
     <artifactId>vl-kernel</artifactId>
 
     <properties>
-        <skipTests>true</skipTests>
         <moduleType>image</moduleType>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>

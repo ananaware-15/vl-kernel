@@ -294,12 +294,6 @@ public class ModuleContext {
      * @return Module hash
      */
     public int moduleHashToLoadEsSchema() {
-        System.out.println("usharma moduleName: "
-                + moduleName + "moduleType:"
-                + moduleType + "appName:"
-                + appName + "applicationId:"
-                + applicationId
-                + "manifestId: " + manifestId);
         return new HashCodeBuilder(17, 37)
                 .append(moduleName)
                 .append(moduleType)

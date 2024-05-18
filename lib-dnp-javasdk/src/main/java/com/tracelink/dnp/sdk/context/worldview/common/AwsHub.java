@@ -212,29 +212,24 @@ public class AwsHub implements SchemaRepoObserver {
 
     @Override
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
-        logger.info("usharma calling update appName {} newItems {}", appName, newItems);
+        logger.info("New schemas detected, refreshing SchemaValidator...");
         refreshSchemas(newItems);
         var newEsMappings = newItems.entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
                 .map(Map.Entry::getValue)
                 .map(SchemasRepo::removeTopLevelFields)
                 .collect(Collectors.toList());
-        logger.info("usharma newmapping from update {}", newEsMappings);
         loadElasticsearchMappings(repo, appName, newEsMappings);
     }
 
     @Override
     public void remove(SchemasRepo repo, String appName) {
-        List<String> mapping = repo.getESMappingsForApp(appName);
-        logger.info("usharma calling remove mapping {} ", mapping);
     }
 
     private void loadElasticsearchMappings(SchemasRepo repo, String appName, List<String> newEsMappings) {
 
         var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
-        logger.info("usharma CONCURRENT_HUBMAP size: ", CONCURRENT_HUBMAP.size());
         if (awsHubMapIterator.hasNext() && newEsMappings.size() > 0) {
-            logger.info("usharma executing ElasticsearchUtils.loadElasticsearchMapping");
             // User whatever key of the first instance AwsHub cached in the map
             var moduleName = awsHubMapIterator.next();
             var client = new InternalElasticsearchClientFactory(logger, vertx,

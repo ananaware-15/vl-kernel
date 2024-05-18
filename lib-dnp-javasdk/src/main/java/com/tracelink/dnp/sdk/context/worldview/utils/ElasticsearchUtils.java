@@ -62,11 +62,9 @@ public class ElasticsearchUtils {
                                                                       String appName,
                                                                       ContextLogger contextLogger) {
         return getElasticsearchMapping(vertx, appName, contextLogger).stream()
-                .flatMap(mapping -> {
-                    contextLogger.info("usharma mapping from repo {}", mapping);
-                    return Arrays.stream(ESIndexTypeEnum.values()).distinct()
-                            .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger));
-                })
+                .flatMap(mapping ->
+                        Arrays.stream(ESIndexTypeEnum.values()).distinct()
+                                .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger)))
                 .collect(Collectors.toList());
 
     }
@@ -85,12 +83,10 @@ public class ElasticsearchUtils {
 
         return newEsMappings.stream()
                 .flatMap(mapping -> {
-                    contextLogger.info("usharma mapping by change {}", mapping);
                     return Arrays.stream(ESIndexTypeEnum.values()).distinct()
                             .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger));
                 })
                 .collect(Collectors.toList());
-
     }
 
     /**

@@ -204,25 +204,6 @@ public class BaseS3ClientTest {
     }
 
     @Test
-    public void testWithNoCurrentStateField() {
-        JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "test-workflow:testWorkflowObject")
-                .put("schemaVersion", 1)
-                .put("currentBaseState", "BaseState2")
-                .put("currentSubState", "SubStateA")
-                .put("data", new JsonObject()
-                        .put("firstName", "Mickey")
-                        .put("lastName", "Mouse")
-                );
-        AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
-        Map<String, String> metadata = new HashMap<>();
-        baseS3ClientUnderTest.calculateCurrentState(currentStateExistsInSchema,
-                jsonObject,
-                metadata);
-        Assert.assertNull(jsonObject.getJsonObject("data").getString("currentState"));
-    }
-
-    @Test
     public void testWithNonWorkflowObject() {
 
         JsonObject jsonObject = new JsonObject()

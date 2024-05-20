@@ -2251,6 +2251,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      */
     protected Map<String, String> transformMetadata(Map<String, String> metadata,
                                                     AtomicBoolean processNetworkIdExistsInSchema,
+                                                    AtomicBoolean currentStateExistsInSchema,
                                                     JsonObject jsonObject,
                                                     JsonObject objectFromStore, boolean update,
                                                     String keyRelative)
@@ -2303,10 +2304,42 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     Pair.of(LAST_UPDATED_DATE_TIME, currentTime));
         }
 
+
+
         if (!hasAccess(keyRelative, metadata, update)) {
             throw accessDeniedException();
         }
         return Utils.convertMetadataKeysToSnakeCase(metadata);
+    }
+
+    protected void calculateCurrentState(AtomicBoolean currentStateExistsInSchema,
+                                         JsonObject jsonObject,
+                                         Map<String, String> metadata) {
+
+        if (currentStateExistsInSchema.get()) {
+            // get currentBaseState, currentSubState and populate currentState
+            var currentBaseState = jsonObject.getString(CURRENT_BASE_STATE);
+            var currentSubState = jsonObject.getString(CURRENT_SUB_STATE);
+            String currentState = null;
+
+            if (StringUtils.isNotEmpty(currentBaseState)) {
+                metadata.put(CURRENT_BASE_STATE, currentBaseState);
+                currentState = currentBaseState;
+            }
+
+            if (StringUtils.isNotEmpty(currentSubState)) {
+                metadata.put(CURRENT_SUB_STATE, currentSubState);
+                currentState = currentSubState;
+            }
+
+            if (currentState != null) {
+                JsonObject dataNode = jsonObject
+                        .getJsonObject(JsonAttributes.DATA);
+                dataNode.put(CURRENT_STATE, currentState);
+                jsonObject.put(JsonAttributes.DATA, dataNode);
+                metadata.put(CURRENT_STATE, currentState);
+            }
+        }
     }
 
     /**

@@ -41,6 +41,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
@@ -991,6 +992,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID)))
                                     .put(PROCESS_NETWORK_ID, dnpHeaderData.getProcessNetworkId());
                         }
+
+                        calculateCurrentState(s, docMap);
+
                         docMap.put(APP_NAME, dnpHeaderData.getAppName());
                         docMap.put(DATASPACE, dnpHeaderData.getDataSpace());
                         docMap.put(OWNER_ID, dnpHeaderData.getOwnerId());
@@ -1118,6 +1122,27 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
         } else {
             return restHighLevelClientRx.rxBulkAsync(bulkRequest, RequestOptions.DEFAULT);
+        }
+    }
+
+    protected void calculateCurrentState(ElasticsearchValidationResult elasticsearchValidationResult,
+                                         Map<String, Object> docMap) {
+        if (elasticsearchValidationResult.currentStateExists()) {
+            String currentState = null;
+            if (docMap.get(CURRENT_BASE_STATE) != null
+                    && StringUtils.isNotEmpty(docMap.get(CURRENT_BASE_STATE).toString())) {
+                currentState = docMap.get(CURRENT_BASE_STATE).toString();
+            }
+
+            if (docMap.get(CURRENT_SUB_STATE) != null
+                    && StringUtils.isNotEmpty(docMap.get(CURRENT_SUB_STATE).toString())) {
+                currentState = docMap.get(CURRENT_SUB_STATE).toString();
+            }
+
+            if (currentState != null) {
+                ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID)))
+                        .put(CURRENT_STATE, currentState);
+            }
         }
     }
 

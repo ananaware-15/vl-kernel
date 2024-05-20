@@ -1585,6 +1585,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     String subType = getSubtypeFromJsonObject(jsonObject);
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
                     AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
+                    AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
                     AtomicReference<String> solutionId = new AtomicReference<>(null);
                     AtomicReference<TLCustomizationCache.Customization> customization =
                             new AtomicReference<>(null);
@@ -1634,13 +1635,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
                                         && schema.getDataNode().get(PROPERTIES_NODE) != null
                                         && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
-                                    contextLogger.info("ProcessNetworkId is found in schema");
+                                    contextLogger.debug("ProcessNetworkId is found in schema");
                                     processNetworkIdExistsInSchema.set(true);
                                 }
-                                return validateJsonObject(jsonObject).get();
+                                if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
+                                        && schema.getDataNode().get(PROPERTIES_NODE) != null
+                                        && schema.getDataNode().get(PROPERTIES_NODE).get(CURRENT_STATE) != null) {
+                                    contextLogger.debug("currentState is found in schema");
+                                    currentStateExistsInSchema.set(true);
+                                }
+                                    return validateJsonObject(jsonObject).get();
                             }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
                             .map(metadata -> transformMetadata(metadata,
-                                    processNetworkIdExistsInSchema, jsonObject, objectFromStore,
+                                    processNetworkIdExistsInSchema, currentStateExistsInSchema,
+                                    jsonObject, objectFromStore,
                                     update, keyRelative))
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {

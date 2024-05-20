@@ -220,14 +220,17 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         schema.getDataNode().get(PROPERTIES_NODE) != null
                                                 && schema.getDataNode().get(PROPERTIES_NODE)
                                                 .get(PROCESS_NETWORK_ID) != null,
+                                        schema.getDataNode().get(PROPERTIES_NODE) != null
+                                                && schema.getDataNode().get(PROPERTIES_NODE)
+                                                .get(CURRENT_STATE) != null,
                                         docId);
                             } catch (Throwable t) {
                                 return new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
-                                        null, false, null);
+                                        null, false, false, null);
                             }
                         }))
                 .onErrorReturn(t -> new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
-                        null, false, null));
+                        null, false, false, null));
     }
 
     /**

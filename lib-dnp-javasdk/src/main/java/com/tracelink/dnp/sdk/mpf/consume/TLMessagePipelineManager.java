@@ -55,7 +55,7 @@ public class TLMessagePipelineManager {
     private MPFContextReqsCarrier contextReqs;
     private String deadletterQueueTopicName = "";
     private final AtomicBoolean started = new AtomicBoolean(false);
-    protected static final long CONFIG_CHECK_INTERVAL = 30000;
+    protected static final long CONFIG_CHECK_INTERVAL_MS = 30000;
     private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
     private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);
     private final AtomicInteger consecutiveEmptyPollResponses = new AtomicInteger(0);
@@ -175,11 +175,10 @@ public class TLMessagePipelineManager {
                                     }
                                 })
                                 .doOnComplete(() -> {
-                                    vertx.setTimer(CONFIG_CHECK_INTERVAL, timerId ->
+                                    vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                                             checkAndConfigChange(appName)
-                                                    .doOnError(err ->
-                                                            contextLogger.error("Fail to check and apply "
-                                                                    + "config"))
+                                                    .doOnError(err -> contextLogger.error("Fail to check and apply "
+                                                            + "pipeline config for " + appName, err))
                                                     .subscribeOn(Schedulers.io())
                                                     .subscribe());
                                     contextLogger.info("Successfully started message pipeline manager for "
@@ -455,11 +454,10 @@ public class TLMessagePipelineManager {
 
                         })
                         : Completable.complete())
-                .doFinally(() -> vertx.setTimer(CONFIG_CHECK_INTERVAL, timerId ->
+                .doFinally(() -> vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                         checkAndConfigChange(appName)
-                                .doOnError(err ->
-                                        contextLogger.error("Fail to check and apply "
-                                                + "config"))
+                                .doOnError(err -> contextLogger.error("Fail to check and apply "
+                                        + "pipeline config for " + appName, err))
                                 .subscribeOn(Schedulers.io())
                                 .subscribe()));
     }

@@ -42,7 +42,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.CONFIG_CHECK_INTERVAL;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.CONFIG_CHECK_INTERVAL_MS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.NUMBER_OF_CONSUMERS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
@@ -219,7 +219,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
         verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMesssageInfo(anyString());
-        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
+        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
     }
 
     @Test
@@ -465,31 +465,31 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         verify(mockPipeline, times(1)).start();
         verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(getMockAppMessageInfo().getMessagePipelineList().get(0)));
-        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
+        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
 
         TestObserver<Void> testObserver = tlMessagePipelineManager.checkAndConfigChange(APP_NAME).test();
         verify(mockPipeline, times(1)).shutdown();
         testObserver.assertNotComplete();
-        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
+        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
 
         testScheduler.advanceTimeBy(timeToShutdown, TimeUnit.MILLISECONDS);
         verify(mockPipeline, times(1)).shutdown();
         testObserver.assertComplete();
-        verify(vertx, times(2)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
+        verify(vertx, times(2)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
 
         tlMessagePipelineManager.checkAndConfigChange(APP_NAME).test().awaitTerminalEvent();
         verify(mockPipeline2, times(0)).shutdown();
         verify(mockPipeline2, times(1)).start();
         verify(mockPipeline, times(1)).shutdown();
         verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(mockPipeline2.getConfig()));
-        verify(vertx, times(3)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
+        verify(vertx, times(3)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
 
         tlMessagePipelineManager.checkAndConfigChange(APP_NAME).test().awaitTerminalEvent();
         verify(mockPipeline2, times(0)).shutdown();
         verify(mockPipeline2, times(2)).start();
         verify(mockPipeline, times(1)).shutdown();
         verify(mpfSqsClient, times(2)).defineSqsQueues(List.of(mockPipeline2.getConfig()));
-        verify(vertx, times(4)).setTimer(eq(CONFIG_CHECK_INTERVAL), any());
+        verify(vertx, times(4)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
 
         RxJavaPlugins.setIoSchedulerHandler(null);
     }

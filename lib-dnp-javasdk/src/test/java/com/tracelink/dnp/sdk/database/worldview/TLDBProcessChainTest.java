@@ -415,6 +415,7 @@ public class TLDBProcessChainTest {
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
         try {
             client.saveOne(data, mockWriteContext()).get();
+            fail("saveOne test with large payload failed. Should throw a Validation Error.");
         }
         catch (Exception e) {
             assertTrue(e.getMessage().contains("VALIDATION_ERROR"));

@@ -232,7 +232,6 @@ public abstract class TLDBClientBase {
                                         ContextLogger contextLogger,
                                         Map<String, List<PipelineRequestContext>> contextMap) throws Exception {
         long payloadSizeKb = calculatePayloadSizeKB(jsons);
-        System.out.println("Max payload size in Kb: " + getMaxPayloadSizeKb());
         if (payloadSizeKb > getMaxPayloadSizeKb()) {
             contextLogger.error("Payload size reached the limit. Current payload size: {}Kb, "
                             + "maximum payload size: {}Kb", payloadSizeKb, getMaxPayloadSizeKb());

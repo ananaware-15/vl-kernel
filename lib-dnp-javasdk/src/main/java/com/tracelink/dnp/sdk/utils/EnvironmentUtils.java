@@ -38,6 +38,10 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_STATIC_URL_EXPIRY_MINUTES", 1);
     private static final int MESSAGE_TRANSFER_URL_EXPIRY_MINUTES =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_TRANSFER_URL_EXPIRY_MINUTES", 1);
+    private static final long MAX_PAYLOAD_SIZE_KB =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MAX_PAYLOAD_SIZE_KB", 500000L);
+    private static final long WARN_PAYLOAD_SIZE_KB =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("WARN_PAYLOAD_SIZE_KB", 100L);
 
     private static final String DEPLOYMENT_NAME =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEPLOYMENT_NAME", StringUtils.EMPTY);
@@ -195,6 +199,24 @@ public class EnvironmentUtils {
      */
     public static int getMessageTransferUrlExpiryMinutes() {
         return MESSAGE_TRANSFER_URL_EXPIRY_MINUTES;
+    }
+
+    /**
+     * Gets maximum allowed payload size number
+     *
+     * @return maximum allowed payload size in Kb
+     */
+    public static long getMaxPayloadSizeKb() {
+        return MAX_PAYLOAD_SIZE_KB;
+    }
+
+    /**
+     * Gets payload size number to throw a warning
+     *
+     * @return payload size in Kb before warning is thrown
+     */
+    public static long getWarnPayloadSizeKb() {
+        return WARN_PAYLOAD_SIZE_KB;
     }
 
     /**

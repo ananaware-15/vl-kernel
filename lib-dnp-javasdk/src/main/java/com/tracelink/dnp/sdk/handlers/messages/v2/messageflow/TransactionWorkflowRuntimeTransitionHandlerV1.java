@@ -109,7 +109,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     if (workflowNextStatesOwner.getMiddle().isEmpty()) {
                         context.log().debug("TWF NO NEXT STATE WE'RE DONE");
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUCCESS);
+                                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE);
                         removeTransactionNullOrEmptyFields(transaction);
 
                         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,

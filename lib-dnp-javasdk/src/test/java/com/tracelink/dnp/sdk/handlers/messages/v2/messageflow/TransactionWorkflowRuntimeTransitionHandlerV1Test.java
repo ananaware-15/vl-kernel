@@ -512,7 +512,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .assertValue(response -> Objects.isNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                         .get()
                         .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
-                .assertValue(response -> StringUtils.equals(TransactionProcessStatus.SUCCESS.value(),
+                .assertValue(response -> StringUtils.equals(TransactionProcessStatus.DONE.value(),
                         TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get()
                         .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.PROCESS_STATUS)))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()));

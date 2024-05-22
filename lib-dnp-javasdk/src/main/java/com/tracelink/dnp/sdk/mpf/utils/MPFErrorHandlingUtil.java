@@ -400,8 +400,8 @@ public class MPFErrorHandlingUtil {
                                                               Throwable error) {
         return !shouldFailImmediately(error, moduleContext)
                 && messageInError.getCurrentRetryCount() < messageInError.getRetrialConfiguration().getMaxRetryCount()
-                ? TransactionProcessStatus.ERROR_RETRYABLE
-                : TransactionProcessStatus.ERROR_FATAL;
+                ? TransactionProcessStatus.RETRYING
+                : TransactionProcessStatus.ERROR;
     }
 
     /**

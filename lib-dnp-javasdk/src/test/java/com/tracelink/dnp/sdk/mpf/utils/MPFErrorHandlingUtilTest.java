@@ -292,7 +292,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         JsonObject jsonObject = jsonObjectCaptor.getValue();
-        assertEquals(TransactionProcessStatus.ERROR_RETRYABLE.toString(),
+        assertEquals(TransactionProcessStatus.RETRYING.toString(),
                 jsonObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
     }
 
@@ -309,7 +309,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         JsonObject jsonObject = jsonObjectCaptor.getValue();
-        assertEquals(TransactionProcessStatus.ERROR_RETRYABLE.toString(),
+        assertEquals(TransactionProcessStatus.RETRYING.toString(),
                 jsonObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
     }
 
@@ -324,7 +324,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         JsonObject jsonObject = jsonObjectCaptor.getValue();
-        assertEquals(TransactionProcessStatus.ERROR_RETRYABLE.toString(),
+        assertEquals(TransactionProcessStatus.RETRYING.toString(),
                 jsonObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
     }
 
@@ -342,7 +342,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         JsonObject jsonObject = jsonObjectCaptor.getValue();
-        assertEquals(TransactionProcessStatus.ERROR_RETRYABLE.toString(),
+        assertEquals(TransactionProcessStatus.RETRYING.toString(),
                 jsonObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
     }
 
@@ -352,7 +352,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         JsonObject jsonObject = getTransactionWorkflowObject().get();
         JsonObject transactionDetails = jsonObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class);
-        transactionDetails.put(PROCESS_STATUS, TransactionProcessStatus.ERROR_RETRYABLE);
+        transactionDetails.put(PROCESS_STATUS, TransactionProcessStatus.RETRYING);
 
         when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), anyString())).thenReturn(Maybe.just(jsonObject));
 
@@ -375,7 +375,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         JsonObject jsonObject = jsonObjectCaptor.getValue();
-        assertEquals(TransactionProcessStatus.ERROR_FATAL.toString(),
+        assertEquals(TransactionProcessStatus.ERROR.toString(),
                 jsonObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
     }
 
@@ -389,7 +389,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         JsonObject jsonObject = jsonObjectCaptor.getValue();
-        assertEquals(TransactionProcessStatus.ERROR_FATAL.toString(),
+        assertEquals(TransactionProcessStatus.ERROR.toString(),
                 jsonObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
     }
 

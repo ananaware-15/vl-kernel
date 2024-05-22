@@ -106,6 +106,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private final MPFKafkaConfig config;
     private String consumerClientId;
+    private String consumerBatchId;
     private final int consumerPosition;
     private KafkaConsumer<String, String> kafkaConsumer;
     private OffsetTracker offsetTracker;
@@ -140,7 +141,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     static final int HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD = 5;
     private final MPFBatchMetricRegistry mpfMetricRegistry;
     private final DefaultMetricRegistry defaultMetricRegistry;
-    private final ContextLogger contextLogger;
+    protected final ContextLogger contextLogger;
     private final Counter waitCycleCounter;
     private final Counter maxWaitCyclesExceededCounter;
     private final Counter messageTooBigForMemoryAllocationCounter;
@@ -148,7 +149,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter s3ThrottlingExceptionCounter;
     private final Map<String, DistributionSummary> distributionSummaryByTopics = new HashMap<>();
     public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
-    private static final String CONSUMER_CLIENT_ID_KEY = "client.id";
+    public static final String CONSUMER_CLIENT_ID_KEY = "client.id";
+    public static final String CONSUMER_BATCH_ID_KEY = "client.batch.id";
     public static final String KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG = "Messages were polled after the consumer "
             + "started re-balancing. This might cause messages to fail to commit.";
 
@@ -183,7 +185,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.contextLogger = messagePipeline.getPipelineManager().getContextLogger().createChildLogger();
         this.config = config;
         this.mpfController = mpfController;
-        this.consumerClientId = messagePipeline.getName() + "-" + DnpUtils.uuid();
+        this.consumerClientId = messagePipeline.getName() + "-" + consumerPosition;
         this.consumerPosition = consumerPosition;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,
                 messagePipeline.getPipelineManager().getModuleContext());
@@ -515,20 +517,24 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
-                .concatMapCompletable(records -> Observable.fromIterable(records)
-                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
-                                .map(adapter -> Pair.of(record, adapter)))
-                        .toList()
-                        .flatMap(this::processPoll)
-                        .flatMap(processedRecords -> sendMessagesToSqs(processedRecords)
-                                .andThen(Single.defer(() -> Single.just(processedRecords))))
-                        .flatMapCompletable(this::consumerCommit)
-                        .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
-                                records.size()))
-                        .onErrorResumeNext(err -> resumePartition()
-                                .onErrorComplete()
-                                .andThen(Completable.defer(() -> Completable.error(err))))
-                        .andThen(Completable.defer(this::resumePartition)))
+                .concatMapCompletable(records -> {
+                    this.consumerBatchId = messagePipeline.getName() + "-batch-" + DnpUtils.uuid();
+                    this.contextLogger.addBusinessContext(CONSUMER_BATCH_ID_KEY, consumerBatchId);
+                    return Observable.fromIterable(records)
+                            .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
+                                    .map(adapter -> Pair.of(record, adapter)))
+                            .toList()
+                            .flatMap(this::processPoll)
+                            .flatMap(processedRecords -> sendMessagesToSqs(processedRecords)
+                                    .andThen(Single.defer(() -> Single.just(processedRecords))))
+                            .flatMapCompletable(this::consumerCommit)
+                            .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
+                                    records.size()))
+                            .onErrorResumeNext(err -> resumePartition()
+                                    .onErrorComplete()
+                                    .andThen(Completable.defer(() -> Completable.error(err))))
+                            .andThen(Completable.defer(this::resumePartition));
+                })
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
@@ -548,22 +554,26 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
-                .concatMapCompletable(recordsPolled -> Observable.fromIterable(recordsPolled)
-                        .buffer(config.getConsumerPollIntervalMs(),
-                                TimeUnit.MILLISECONDS, Schedulers.io(),
-                                config.getBatchConsumerMaxConcurrentMessages())
-                        .filter(CollectionUtils::isNotEmpty)
-                        .concatMapCompletable(records -> Observable.fromIterable(records)
-                                .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
-                                        "append.record"))
-                                .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
-                                        .map(adapter -> Pair.of(record, adapter)))
-                                .toList()
-                                .flatMap(this::processPoll)
-                                .flatMapCompletable(this::sendMessagesToSqs))
-                        .doOnEvent(err -> isOuterBatchPollComplete.set(true))
-                        .andThen(Completable.defer(() ->
-                                offsetTracker.executePreCommitHookAndCommitRecords(Guid.type1(), true))))
+                .concatMapCompletable(recordsPolled -> {
+                    this.consumerBatchId = messagePipeline.getName() + "-batch-" + DnpUtils.uuid();
+                    this.contextLogger.addBusinessContext(CONSUMER_BATCH_ID_KEY, consumerBatchId);
+                    return Observable.fromIterable(recordsPolled)
+                            .buffer(config.getConsumerPollIntervalMs(),
+                                    TimeUnit.MILLISECONDS, Schedulers.io(),
+                                    config.getBatchConsumerMaxConcurrentMessages())
+                            .filter(CollectionUtils::isNotEmpty)
+                            .concatMapCompletable(records -> Observable.fromIterable(records)
+                                    .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
+                                            "append.record"))
+                                    .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
+                                            .map(adapter -> Pair.of(record, adapter)))
+                                    .toList()
+                                    .flatMap(this::processPoll)
+                                    .flatMapCompletable(this::sendMessagesToSqs))
+                            .doOnEvent(err -> isOuterBatchPollComplete.set(true))
+                            .andThen(Completable.defer(() ->
+                                    offsetTracker.executePreCommitHookAndCommitRecords(Guid.type1(), true)));
+                })
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
@@ -718,8 +728,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             return decodedMessage.withConsumedFromPartition(consumerRecord.partition())
                                     .withConsumedFromTopic(consumerRecord.topic());
                         })
-                        .flatMapSingle(decodedMessage -> MessageAdapterV2Impl
-                                .createAdapter(decodedMessage, messagePipeline.getPipelineManager()))))
+                        .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(decodedMessage,
+                                messagePipeline.getPipelineManager(), consumerClientId, consumerBatchId))))
                 .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
                         + MessageUtils.censorAuthZToken(consumerRecord.value()) + ". Error: ", err));

@@ -2315,29 +2315,27 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                          JsonObject jsonObject,
                                          Map<String, String> metadata) {
 
-        if (currentStateExistsInSchema.get()) {
-            // get currentBaseState, currentSubState and populate currentState
-            var currentBaseState = jsonObject.getString(CURRENT_BASE_STATE);
-            var currentSubState = jsonObject.getString(CURRENT_SUB_STATE);
-            String currentState = null;
+        // get currentBaseState, currentSubState and populate currentState
+        var currentBaseState = jsonObject.getString(CURRENT_BASE_STATE);
+        var currentSubState = jsonObject.getString(CURRENT_SUB_STATE);
+        String currentState = null;
 
-            if (StringUtils.isNotEmpty(currentBaseState)) {
-                metadata.put(CURRENT_BASE_STATE, currentBaseState);
-                currentState = currentBaseState;
-            }
+        if (StringUtils.isNotEmpty(currentBaseState)) {
+            metadata.put(CURRENT_BASE_STATE, currentBaseState);
+            currentState = currentBaseState;
+        }
 
-            if (StringUtils.isNotEmpty(currentSubState)) {
-                metadata.put(CURRENT_SUB_STATE, currentSubState);
-                currentState = currentSubState;
-            }
+        if (StringUtils.isNotEmpty(currentSubState)) {
+            metadata.put(CURRENT_SUB_STATE, currentSubState);
+            currentState = currentSubState;
+        }
 
-            if (currentState != null) {
+        if (currentStateExistsInSchema.get() && currentState != null) {
                 JsonObject dataNode = jsonObject
                         .getJsonObject(JsonAttributes.DATA);
                 dataNode.put(CURRENT_STATE, currentState);
                 jsonObject.put(JsonAttributes.DATA, dataNode);
                 metadata.put(CURRENT_STATE, currentState);
-            }
         }
     }
 

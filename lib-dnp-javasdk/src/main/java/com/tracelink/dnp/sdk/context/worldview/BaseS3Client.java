@@ -2331,11 +2331,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
 
         if (currentStateExistsInSchema.get() && currentState != null) {
-                JsonObject dataNode = jsonObject
-                        .getJsonObject(JsonAttributes.DATA);
-                dataNode.put(CURRENT_STATE, currentState);
-                jsonObject.put(JsonAttributes.DATA, dataNode);
-                metadata.put(CURRENT_STATE, currentState);
+            JsonObject dataNode = jsonObject
+                    .getJsonObject(JsonAttributes.DATA);
+            dataNode.put(CURRENT_STATE, currentState);
+            jsonObject.put(JsonAttributes.DATA, dataNode);
+            metadata.put(CURRENT_STATE, currentState);
         }
     }
 

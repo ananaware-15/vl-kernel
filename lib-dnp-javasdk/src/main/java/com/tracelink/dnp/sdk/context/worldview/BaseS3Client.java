@@ -2303,8 +2303,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     Pair.of(LAST_UPDATED_BY_USER_ID, userId),
                     Pair.of(LAST_UPDATED_DATE_TIME, currentTime));
         }
-
-
+        calculateCurrentState(currentStateExistsInSchema, jsonObject, metadata);
 
         if (!hasAccess(keyRelative, metadata, update)) {
             throw accessDeniedException();

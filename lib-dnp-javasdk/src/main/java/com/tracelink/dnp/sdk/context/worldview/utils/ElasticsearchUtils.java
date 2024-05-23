@@ -259,7 +259,7 @@ public class ElasticsearchUtils {
      * @return get settings response
      * @throws IOException IOException
      */
-    public static GetSettingsResponse getIndexSettings(RestHighLevelClient restHighLevelClient, ESIndexTypeEnum type)
+    private static GetSettingsResponse getIndexSettings(RestHighLevelClient restHighLevelClient, ESIndexTypeEnum type)
             throws IOException {
         GetSettingsRequest getSettingsRequest = new GetSettingsRequest();
         getSettingsRequest.indices(BaseElasticsearchClient

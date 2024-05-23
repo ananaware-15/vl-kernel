@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -574,7 +575,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
     }
 
     //TODO TL-30222
-    @Ignore
     @Test
     public void testMoreThanOneConditionSucceedsPause() {
         WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
@@ -588,7 +588,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
                 .test()
-                .assertNoErrors()
+                .assertError(InvalidTransitionConditionsException.class)
+                .assertErrorMessage("Zero or More than 1 Conditional Handlers returned True")
                 .assertValue(response -> 0 == response.getRequestList().size())
                 .assertValue(response -> 1 == response.getFactList().size())
                 .assertValue(response -> StringUtils.equals(

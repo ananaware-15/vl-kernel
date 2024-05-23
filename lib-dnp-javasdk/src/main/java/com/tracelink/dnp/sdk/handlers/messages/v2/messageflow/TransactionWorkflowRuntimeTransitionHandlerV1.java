@@ -7,7 +7,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.MessageFlowProcessingException;
+import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
@@ -347,7 +347,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             List<CommonConditionV1> conditions, boolean isBeginTransition) {
         context.log().debug("List of condition results: {}", conditions.toString());
         context.log().debug("TRANSACTION WORKFLOW: List of condition results: {}", conditions.toString());
-        return 1 != conditions.size() ? pauseTransaction(context, transaction, workflow, conditions)
+        return 1 != conditions.size() ? failTransactionWorkflow(context, transaction)
                 : findPerformedTransition(context, conditions.get(0), workflow, transaction)
                         .flatMap(result -> performTransition(context, transaction, conditions.get(0), isBeginTransition)
                                 .map(ign -> result));
@@ -358,16 +358,15 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      *
      * @param context                DNP Context
      * @param transaction            Current state information
-     * @param workflow               Has pause fact type
-     * @param conditions             Next state info for log
      * @return Error to terminate MF
      */
-    private Single<Pair<WorkflowData.Transition, TLJsonObject>> pauseTransaction(
-            DnpContextRx context, TLJsonObject transaction, WorkflowData workflow, List<CommonConditionV1> conditions) {
+    private Single<Pair<WorkflowData.Transition, TLJsonObject>> failTransactionWorkflow(DnpContextRx context,
+                                                                                        TLJsonObject transaction) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
-                TransactionProcessStatus.PAUSED);
-        //TODO TL-30222 Pause Transactions Implicitly
-        return Single.error(new MessageFlowProcessingException("Pause isn't implemented yet oops"));
+                TransactionProcessStatus.ERROR);
+        context.log().error("TRANSACTION WORKFLOW: Zero or More than 1 Conditional Handlers returned True");
+        return Single.error(new InvalidTransitionConditionsException("Zero or More than 1 Conditional Handlers"
+                + " returned True"));
     }
 
     /**

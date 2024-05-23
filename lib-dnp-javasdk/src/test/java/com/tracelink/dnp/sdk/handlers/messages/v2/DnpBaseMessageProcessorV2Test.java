@@ -64,6 +64,8 @@ import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.logging.ContextKeys.BUSINESS_CONTEXT;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
@@ -178,10 +180,12 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     public void testPopulateLogger() {
         PowerMockito.mockStatic(PojoSchemaUtils.class);
         PowerMockito.when(PojoSchemaUtils.getFullClassName(anyString())).thenReturn(TestMpfMessageV2.class.getName());
-        processor.populateLogger(intermediateMessageV2)
+        processor.populateLogger(intermediateMessageV2.withConsumerClientId("consumerClientId").withConsumerBatchId("consumerBatchId"))
                 .doOnSuccess(msg -> {
                     assertThat(msg.getContextLogger().getName(),
                             is("com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2Test.MessageHandlerV2"));
+                    assertEquals("consumerClientId", msg.getContextLogger().getBusinessContext().get(CONSUMER_CLIENT_ID_KEY));
+                    assertEquals("consumerBatchId", msg.getContextLogger().getBusinessContext().get(CONSUMER_BATCH_ID_KEY));
                 })
                 .test()
                 .awaitCount(1)

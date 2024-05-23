@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
@@ -308,16 +309,12 @@ public class RequestMessageUtils {
                     }
 
                     return MessageUtils.createTimerRequestMessage(logger,
-                                    timerHolder.getMessageType(),
-                                    timerHolder.getMessageService(),
-                                    timerHolder.getPayload(),
                                     requestHeader,
                                     redisMessageType,
                                     messageProcessingId,
                                     translateClient,
                                     stack,
-                                    timerHolder,
-                                    timerHolder.getMessageFlowState())
+                                    timerHolder)
                             .map(message -> message.withRetrialConfiguration(retrialConfig));
                         }
                 );
@@ -536,27 +533,47 @@ public class RequestMessageUtils {
         MPFMessageClass messageClass = null != redisMessageType.getMessageClass()
                 ? MPFMessageClass.valueOf(redisMessageType.getMessageClass().name())
                 : null;
-        Single<TLObject> payloadToUpdate = Single.just(payload);
-        if (Objects.nonNull(messageClass) && MPFMessageClass.TRANSACTION_REQUEST.equals(messageClass)) {
-            payloadToUpdate = TLJsonObject.tlMapFrom(payload).toSingle()
-                    .map(transaction -> {
-                        if (Objects.isNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS))) {
-                            TLJsonObject details = new TLJsonObject();
-                            details.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
-                            transaction.put(JsonAttributes.TRANSACTION_DETAILS, details);
-                        }
-                        return transaction;
-                    });
-        }
-        return payloadToUpdate.map(payloadToSend ->
-                MessageUtils.createMessage(logger, messageType, messageService, payloadToSend, header,
-                        redisMessageType, messageProcessingId,
-                        MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
-                                .orElse(currentRegion), currentRegion,
-                        messageOptions.getPartitionGroupConfiguration(),
-                        translateClient, stack, transactionObjectId)
+        return checkTransactionDetails(transactionObjectId, payload, messageClass)
+                .map(payloadToSend -> MessageUtils.createMessage(
+                        logger, messageType, messageService, payloadToSend, header, redisMessageType,
+                                messageProcessingId, MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
+                                .orElse(currentRegion), currentRegion, messageOptions.getPartitionGroupConfiguration(),
+                                translateClient, stack, transactionObjectId)
                 .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
                 .withSendNoResponse(isSendNoResponse));
+    }
+
+    /**
+     * If the MPF Request is a TRANSACTION_REQUEST, make sure they're publishing something valid.
+     *
+     * @param transactionObjectId keyRelative of a potential transaction object in S3
+     * @param payload payload data
+     * @param messageClass Class of message type
+     * @return updated payload object
+     */
+    private static Single<TLObject> checkTransactionDetails(
+            String transactionObjectId, TLObject payload, MPFMessageClass messageClass) {
+        Single<TLObject> payloadToUpdate = Single.just(payload);
+        //TODO TL-30220 Retrieve physical existing object and compare those attributes instead of request attributes.
+        // This only needs to be validated on unpause so for 24.6 we'll just check the request sent.
+        if (StringUtils.isEmpty(transactionObjectId) && Objects.nonNull(messageClass)
+                && MPFMessageClass.TRANSACTION_REQUEST.equals(messageClass)) {
+            payloadToUpdate = TLJsonObject.tlMapFrom(payload).toSingle()
+                    .flatMap(transaction -> {
+                        TLJsonObject details = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+                        if (Objects.isNull(details) || StringUtils.isEmpty(transaction.getString(JsonAttributes.ID))) {
+                            details = new TLJsonObject();
+                            details.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+                            transaction.put(JsonAttributes.TRANSACTION_DETAILS, details);
+                        } else if (!StringUtils.equals(TransactionProcessStatus.SUBMITTED.value(),
+                                details.getString(JsonAttributes.PROCESS_STATUS))) {
+                            return Single.error(new BadRequestException(
+                                    "Cannot send a transaction request that is not SUBMITTED processStatus"));
+                        }
+                        return Single.just(transaction);
+                    });
+        }
+        return payloadToUpdate;
     }
 
     /**

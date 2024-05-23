@@ -72,6 +72,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -569,6 +571,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), anyBoolean());
+        assertEquals("consumerClientId", contextLogger.getBusinessContext().get(CONSUMER_CLIENT_ID_KEY));
+        assertEquals("consumerBatchId", contextLogger.getBusinessContext().get(CONSUMER_BATCH_ID_KEY));
     }
 
     @Test

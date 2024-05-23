@@ -195,7 +195,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     }
 
     /**
-     * Constructor with consumerClientId
+     * Setter for consumerClientId
      * @param consumerClientId value to set
      * @return updated MPFIntermediateMessageV2
      */
@@ -205,7 +205,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     }
 
     /**
-     * Constructor with consumerBatchId
+     * Setter for consumerBatchId
      * @param consumerBatchId value to set
      * @return updated MPFIntermediateMessageV2
      */

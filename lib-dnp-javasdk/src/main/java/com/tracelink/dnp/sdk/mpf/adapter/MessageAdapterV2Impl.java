@@ -60,6 +60,8 @@ import java.util.Optional;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
@@ -147,6 +149,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     MessageAdapterV2Impl.class,
                     incomingMessage.getContext().getHeaders().getLicensePlate(),
                     pipelineManager.getModuleContext());
+            messageAdapter.messageLogger.addBusinessContext(CONSUMER_CLIENT_ID_KEY, consumerClientId);
+            messageAdapter.messageLogger.addBusinessContext(CONSUMER_BATCH_ID_KEY, consumerBatchId);
             messageAdapter.consumerClientId = consumerClientId;
             messageAdapter.consumerBatchId = consumerBatchId;
 

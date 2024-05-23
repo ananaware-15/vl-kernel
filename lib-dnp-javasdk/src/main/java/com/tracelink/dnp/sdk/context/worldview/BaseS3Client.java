@@ -1729,8 +1729,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             key = key.startsWith(SCHEMA_PREFIX) ? key.substring(SCHEMA_PREFIX.length()) : key;
             switch (key) {
                 case PARTNER_NETWORK_NODE_ID:
+                case CURRENT_STATE:
                 case PROCESS_NETWORK_ID: {
-                    // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID
+                    // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID and CURRENT_STATE
                     // they are not part of standard metadata
                     break;
                 }

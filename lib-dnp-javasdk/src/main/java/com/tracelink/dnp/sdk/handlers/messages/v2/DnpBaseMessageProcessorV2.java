@@ -466,6 +466,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     "Message Service and Type: " + mpfIntermediateMessage.getUpdatedHeader().getEventName());
         }
 
+        ApplicationCoordinator coordinator =
+                Optional.ofNullable(ModuleCollection.getItem(moduleContext, ApplicationCoordinator.class))
+                        .orElseGet(mpfIntermediateMessage.getContextReqs()::getCoordinator);
+
         var isHandlerDisableLinking = getAnnotationInformation().map(TLMessageHandler::disableLinking).orElse(false);
         DnpContextBuilder builder = DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
@@ -478,7 +482,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withMessage(mpfIntermediateMessage.getMessage())
                 .withPolicyVerifier(mpfIntermediateMessage.getContextReqs().getPolicyVerifier())
                 .withPrefixLookupManager(mpfIntermediateMessage.getContextReqs().getPrefixLookupManager())
-                .withApplicationCoordinator(mpfIntermediateMessage.getContextReqs().getCoordinator())
+                .withApplicationCoordinator(coordinator)
                 .withHandlerDisableLinking(isHandlerDisableLinking);
         if (Objects.nonNull(owner)) {
             builder.withS3ClientOwner(owner);
@@ -502,6 +506,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                                             MPFContextReqsCarrier contextReqsCarrier,
                                                             ContextLogger contextLogger) {
 
+        ApplicationCoordinator coordinator =
+                Optional.ofNullable(ModuleCollection.getItem(moduleContext, ApplicationCoordinator.class))
+                        .orElseGet(contextReqsCarrier::getCoordinator);
+
         var isHandlerDisableLinking = getAnnotationInformation().map(TLMessageHandler::disableLinking).orElse(false);
         return DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
@@ -513,7 +521,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(contextReqsCarrier.getPolicyVerifier())
                 .withPrefixLookupManager(contextReqsCarrier.getPrefixLookupManager())
-                .withApplicationCoordinator(contextReqsCarrier.getCoordinator())
+                .withApplicationCoordinator(coordinator)
                 .withHandlerDisableLinking(isHandlerDisableLinking)
                 .build()
                 // Throw an error if context is not built

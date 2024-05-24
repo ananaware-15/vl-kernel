@@ -22,7 +22,6 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.MessageFlowStatusTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.WorkflowManagerPausedMessageFlowV2;
-import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -116,7 +115,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                         message.getPayloadWrapper().getTransactionObjectId(), transaction)
                                 .flatMap(response -> Single.just(Pair.of(null, transaction)));
                     } else if (useBeginState) {
-                        return handleBeginTransaction(context, transaction, workflowNextStatesOwner);
+                        String transactionObjectId = ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).getTransactionObjectId();
+                        return handleBeginTransaction(context, transaction, workflowNextStatesOwner, transactionObjectId);
                     } else {
                         return processValidTransition(context, transaction, message, workflowNextStatesOwner);
                     }
@@ -145,8 +145,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         .flatMap(conditions -> evaluateCustomTransitionConditions(
                                 context, workflowNextStatesOwner.getLeft(), transaction, conditions, message,
                                 updatedStateMap))
-                        .flatMap(evaluatedConditions -> processWorkflow(
-                                context, transaction, workflowNextStatesOwner.getLeft(), evaluatedConditions, false)));
+                        .flatMap(evaluatedConditions -> {
+                            String transactionObjectId = ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).getTransactionObjectId();
+                            return processWorkflow(context, transaction, workflowNextStatesOwner.getLeft(), evaluatedConditions, false, transactionObjectId);
+                        }));
     }
 
     /**
@@ -155,11 +157,13 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @param context DNP Context
      * @param transaction Workflow object
      * @param workflowNextStatesOwner workflow data
+     * @param transactionObjectId     Transaction object identifier
      * @return Pair of transition and transaction object
      */
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> handleBeginTransaction(
             DnpContextRx context, TLJsonObject transaction,
-            Triple<WorkflowData, List<WorkflowUtils.WorkflowState>, String> workflowNextStatesOwner) {
+            Triple<WorkflowData, List<WorkflowUtils.WorkflowState>, String> workflowNextStatesOwner,
+            String transactionObjectId) {
         Optional<WorkflowUtils.WorkflowState> startingState = null;
 
         if (StringUtils.isEmpty(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
@@ -214,7 +218,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         .withPayloadRef(transaction.toString()))
                 .withAdditionalProperty(ROUTE_OWNER_ID, workflowNextStatesOwner.getRight());
         return processWorkflow(context, transaction, workflowNextStatesOwner.getLeft(),
-                List.of(condition), true);
+                List.of(condition), true, transactionObjectId);
     }
 
     /**
@@ -340,14 +344,15 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @param workflow               Workflow and next states
      * @param conditions             List of condition evaluations
      * @param isBeginTransition      flag if we are transitioning from begin
+     * @param transactionObjectId    Transaction object identifier
      * @return Transition information and updated message flow state
      */
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> processWorkflow(
             DnpContextRx context, TLJsonObject transaction, WorkflowData workflow,
-            List<CommonConditionV1> conditions, boolean isBeginTransition) {
+            List<CommonConditionV1> conditions, boolean isBeginTransition, String transactionObjectId) {
         context.log().debug("List of condition results: {}", conditions.toString());
         context.log().debug("TRANSACTION WORKFLOW: List of condition results: {}", conditions.toString());
-        return 1 != conditions.size() ? failTransactionWorkflow(context, transaction)
+        return 1 != conditions.size() ? failTransactionWorkflow(context, transaction, transactionObjectId)
                 : findPerformedTransition(context, conditions.get(0), workflow, transaction)
                         .flatMap(result -> performTransition(context, transaction, conditions.get(0), isBeginTransition)
                                 .map(ign -> result));
@@ -361,9 +366,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @return Error to terminate MF
      */
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> failTransactionWorkflow(DnpContextRx context,
-                                                                                        TLJsonObject transaction) {
+                                                                                        TLJsonObject transaction, String transactionObjectId) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ERROR);
+        context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction);
         context.log().error("TRANSACTION WORKFLOW: Zero or More than 1 Conditional Handlers returned True");
         return Single.error(new InvalidTransitionConditionsException("Zero or More than 1 Conditional Handlers"
                 + " returned True"));

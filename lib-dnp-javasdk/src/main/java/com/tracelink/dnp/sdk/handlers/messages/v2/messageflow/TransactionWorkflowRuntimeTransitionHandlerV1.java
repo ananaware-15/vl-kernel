@@ -373,6 +373,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             DnpContextRx context, TLJsonObject transaction, String transactionObjectId) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ERROR);
+        context.log().info("Updating the transaction object with: {}", transactionObjectId);
         context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction);
         context.log().error("TRANSACTION WORKFLOW: Zero or More than 1 Conditional Handlers returned True");
         return Single.error(new InvalidTransitionConditionsException("Zero or More than 1 Conditional Handlers"

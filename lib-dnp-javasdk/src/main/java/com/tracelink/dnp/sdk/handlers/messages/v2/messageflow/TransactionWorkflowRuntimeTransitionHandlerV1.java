@@ -115,8 +115,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                         message.getPayloadWrapper().getTransactionObjectId(), transaction)
                                 .flatMap(response -> Single.just(Pair.of(null, transaction)));
                     } else if (useBeginState) {
-                        String transactionObjectId = ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).getTransactionObjectId();
-                        return handleBeginTransaction(context, transaction, workflowNextStatesOwner, transactionObjectId);
+                        String transactionObjectId = ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper())
+                                .getTransactionObjectId();
+                        return handleBeginTransaction(context, transaction, workflowNextStatesOwner,
+                                transactionObjectId);
                     } else {
                         return processValidTransition(context, transaction, message, workflowNextStatesOwner);
                     }
@@ -146,8 +148,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                 context, workflowNextStatesOwner.getLeft(), transaction, conditions, message,
                                 updatedStateMap))
                         .flatMap(evaluatedConditions -> {
-                            String transactionObjectId = ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).getTransactionObjectId();
-                            return processWorkflow(context, transaction, workflowNextStatesOwner.getLeft(), evaluatedConditions, false, transactionObjectId);
+                            String transactionObjectId = ((PayloadWrapperImpl<TLJsonObject>) message
+                                    .getPayloadWrapper()).getTransactionObjectId();
+                            return processWorkflow(context, transaction, workflowNextStatesOwner.getLeft(),
+                                    evaluatedConditions, false, transactionObjectId);
                         }));
     }
 
@@ -365,8 +369,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @param transaction            Current state information
      * @return Error to terminate MF
      */
-    private Single<Pair<WorkflowData.Transition, TLJsonObject>> failTransactionWorkflow(DnpContextRx context,
-                                                                                        TLJsonObject transaction, String transactionObjectId) {
+    private Single<Pair<WorkflowData.Transition, TLJsonObject>> failTransactionWorkflow(
+            DnpContextRx context, TLJsonObject transaction, String transactionObjectId) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ERROR);
         context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction);

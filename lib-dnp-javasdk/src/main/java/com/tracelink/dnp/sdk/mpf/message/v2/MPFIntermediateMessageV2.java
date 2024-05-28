@@ -14,6 +14,10 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import org.apache.commons.lang3.StringUtils;
+
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 
 /**
  * The intermediate class that contains required information and clients that can be used to execute message handlers
@@ -27,6 +31,8 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     private TLContext context;
     private MPFContextReqsCarrier contextReqs;
     private ContextLogger contextLogger;
+    private String consumerClientId;
+    private String consumerBatchId;
 
     /**
      * Getter for message.
@@ -147,8 +153,20 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
         this.contextLogger = contextLogger;
     }
 
+    /**
+     * Constructor with contextLogger
+     * @param contextLogger contextLogger to use
+     * @return  constructed MPFIntermediateMessageV2
+     */
     public MPFIntermediateMessageV2 withContextLogger(ContextLogger contextLogger) {
         this.contextLogger = contextLogger;
+        if (StringUtils.isNotEmpty(this.consumerClientId)) {
+            this.contextLogger.addBusinessContext(CONSUMER_CLIENT_ID_KEY, consumerClientId);
+        }
+        if (StringUtils.isNotEmpty(this.consumerBatchId)) {
+            this.contextLogger.addBusinessContext(CONSUMER_BATCH_ID_KEY, consumerBatchId);
+        }
+
         return this;
     }
 
@@ -174,5 +192,25 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
 
     public MPFPayloadBase withOwnerId(String ownerId) {
         return message.withOwnerId(ownerId);
+    }
+
+    /**
+     * Setter for consumerClientId
+     * @param consumerClientId value to set
+     * @return updated MPFIntermediateMessageV2
+     */
+    public MPFIntermediateMessageV2 withConsumerClientId(String consumerClientId) {
+        this.consumerClientId = consumerClientId;
+        return this;
+    }
+
+    /**
+     * Setter for consumerBatchId
+     * @param consumerBatchId value to set
+     * @return updated MPFIntermediateMessageV2
+     */
+    public MPFIntermediateMessageV2 withConsumerBatchId(String consumerBatchId) {
+        this.consumerBatchId = consumerBatchId;
+        return this;
     }
 }

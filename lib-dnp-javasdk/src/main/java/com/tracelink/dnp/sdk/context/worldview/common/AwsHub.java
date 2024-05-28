@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.google.common.collect.Maps;
-import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
@@ -21,8 +20,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_SCHEMAS_KEY;
@@ -34,7 +33,7 @@ public class AwsHub implements SchemaRepoObserver {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private static final Map<SchemaType, SchemaValidator> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
-    private static final Set<Integer> BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG = Sets.newConcurrentHashSet();
+    private static AtomicBoolean canBootstrapElasticsearchIndex =  new AtomicBoolean(true);
     private final AwsClientConfiguration clientConfig;
     private final CoreClientsCache clientsCache;
     private final ContextLogger logger;
@@ -218,17 +217,19 @@ public class AwsHub implements SchemaRepoObserver {
                 .map(Map.Entry::getValue)
                 .map(SchemasRepo::removeTopLevelFields)
                 .collect(Collectors.toList());
-        loadElasticsearchMappings(repo, appName, newEsMappings);
+        loadElasticsearchMappings(newEsMappings);
     }
 
     @Override
     public void remove(SchemasRepo repo, String appName) {
     }
 
-    private void loadElasticsearchMappings(SchemasRepo repo, String appName, List<String> newEsMappings) {
+    private void loadElasticsearchMappings(List<String> newEsMappings) {
 
         var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
+        logger.info("usharma newEsMappings in loadElasticsearchMappings from update are: " + newEsMappings);
         if (awsHubMapIterator.hasNext() && newEsMappings.size() > 0) {
+            logger.info("usharma newEsMappings in loadElasticsearchMappings are pushed");
             // User whatever key of the first instance AwsHub cached in the map
             var moduleName = awsHubMapIterator.next();
             var client = new InternalElasticsearchClientFactory(logger, vertx,
@@ -299,11 +300,11 @@ public class AwsHub implements SchemaRepoObserver {
         }
     }
 
-    public static void setBootstrapElasticsearchIndexFlag(ModuleContext moduleContext) {
-        BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG.add(moduleContext.moduleHashToLoadEsSchema());
+    public static boolean getCanBootstrapElasticsearchIndex() {
+        return canBootstrapElasticsearchIndex.get();
     }
 
-    public static boolean getBootstrapElasticsearchIndexFlag(ModuleContext moduleContext) {
-        return BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG.contains(moduleContext.moduleHashToLoadEsSchema());
+    public static void setCanBootstrapElasticsearchIndex(boolean canBootstrapElasticsearchIndex) {
+        AwsHub.canBootstrapElasticsearchIndex.set(canBootstrapElasticsearchIndex);
     }
 }

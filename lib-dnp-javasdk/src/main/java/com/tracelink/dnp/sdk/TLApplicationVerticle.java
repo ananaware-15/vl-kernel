@@ -380,8 +380,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Flowable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(
             Pair<InternalDelegate, TLAppScannerResults> pair) {
-
+        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         return pair.getKey().initialize(moduleContext)
+                .flatMapSingle(delegate -> rxDelegate.createStartupContext(moduleContext, config)
+                        .toSingle()
+                        .map(ign -> delegate))
                 .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, pair.getValue()))
                 .map(delegate -> pair);
     }

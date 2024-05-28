@@ -198,7 +198,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
 
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
         contextLogger.info("usharma canBootstrapElasticsearchIndex: " + AwsHub.getCanBootstrapElasticsearchIndex());
-        if (AwsHub.getCanBootstrapElasticsearchIndex()) {
+        if (!AwsHub.getCanBootstrapElasticsearchIndex()) {
             return;
         }
         contextLogger.debug("Bootstrap method getting called with flag value: " + AwsHub

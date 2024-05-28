@@ -143,7 +143,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.112.0-integration-TL-37221-update-processstatus-names-to-c-SNAPSHOT</version>
+            <version>1.112.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

@@ -77,7 +77,7 @@ public class MPFErrorHandlingUtil {
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
     private static final String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
-    public static final String PAYLOAD_TRANSACTION_DETAILS = "payload.transactionDetails";
+    public static final String PAYLOAD_TRANSACTION_DETAILS = "transactionDetails";
     public static final String PROCESS_STATUS = "processStatus";
     private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;

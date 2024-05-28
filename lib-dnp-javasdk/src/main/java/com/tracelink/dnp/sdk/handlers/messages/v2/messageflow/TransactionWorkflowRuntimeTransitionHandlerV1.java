@@ -375,8 +375,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 TransactionProcessStatus.ERROR);
 
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)
-                .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException("Zero or More than 1" +
-                        " Conditional Handlers returned True")));
+                .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException("Zero or More than 1"
+                        + " Conditional Handlers returned True")));
     }
 
     /**

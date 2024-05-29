@@ -65,6 +65,7 @@ import io.vertx.reactivex.impl.AsyncResultSingle;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -115,6 +116,8 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES;
@@ -453,7 +456,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .awaitCount(1);
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
@@ -464,6 +466,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 anyDouble(), anyBoolean(), anyList());
         verify(pollCompletionTimer).record(anyLong(), any(TimeUnit.class));
         verify(messageIdleTimer).record(anyLong(), any(TimeUnit.class));
+        assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_CLIENT_ID_KEY)));
+        assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_BATCH_ID_KEY)));
     }
 
     @Test
@@ -537,6 +541,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(registry, atLeastOnce()).summary(eq(MPFKafkaConsumer.class.getName()), eq(MESSAGE_FILE_SIZE_SUMMARY),
                 anyDouble(), anyBoolean(), anyList());
         verify(messageIdleTimer, times(numRecords)).record(anyLong(), any(TimeUnit.class));
+        assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_CLIENT_ID_KEY)));
+        assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_BATCH_ID_KEY)));
     }
 
     @Test

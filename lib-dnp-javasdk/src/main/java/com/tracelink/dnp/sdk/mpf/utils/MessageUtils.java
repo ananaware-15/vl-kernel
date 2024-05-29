@@ -60,6 +60,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -1055,5 +1056,45 @@ public class MessageUtils {
                                 .map(updatedPayload -> new SingleMessageImpl<>(messageV2, updatedPayload));
                     }
                 });
+    }
+
+    /**
+     * Get the first and last part of the license plate and remove the rest.
+     *
+     * @param contextLogger logger
+     * @param licensePlate  the full license plate
+     * @return trimmed license plate with only the first and last call from original
+     */
+    public static String trimLicensePlate(ContextLogger contextLogger, String licensePlate) {
+        String[] licenseParts = licensePlate.split("-");
+        if (licenseParts.length < 3) {
+            return licensePlate;
+        }
+        String trimmed = String.join("-", licenseParts[0], licenseParts[licenseParts.length - 1]);
+        contextLogger.info(String.format("Trimmed the license plate from %s to %s.", licensePlate, trimmed));
+        return trimmed;
+    }
+
+    /**
+     * Trim the stack to only include the last 5 entries
+     *
+     * @param contextLogger logger
+     * @param stack         original stack
+     * @return trimmed stack with last 5 entries from original stack
+     */
+    public static Map<String, Object> trimStack(ContextLogger contextLogger, Map<String, Object> stack) {
+        int lastEntryNum = Integer.parseInt(Collections.max(stack.keySet()));
+        if (lastEntryNum <= 4) {
+            return stack;
+        }
+
+        Map<String, Object> updatedStack = new HashMap<>();
+
+        int firstNewEntry = lastEntryNum - 4;
+        for (int i = firstNewEntry; i <= lastEntryNum; i++) {
+            updatedStack.put(String.valueOf(i - firstNewEntry), stack.get(String.valueOf(i)));
+        }
+        contextLogger.info(String.format("Cut the stack (%s) to only include last 5 entries: %s", stack, updatedStack));
+        return updatedStack;
     }
 }

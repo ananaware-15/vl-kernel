@@ -53,6 +53,8 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RES
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.TRANSACTION_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlate;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
@@ -530,6 +532,11 @@ public class RequestMessageUtils {
                                                 ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
                                                 String messageProcessingId, String currentRegion,
                                                 boolean isSendNoResponse) {
+        if (isSendNoResponse) {
+            header.setLicensePlate(trimLicensePlate(logger, header.getLicensePlate()));
+            header.setStack(trimStack(logger, header.getStack()));
+        }
+
         MPFMessageClass messageClass = null != redisMessageType.getMessageClass()
                 ? MPFMessageClass.valueOf(redisMessageType.getMessageClass().name())
                 : null;

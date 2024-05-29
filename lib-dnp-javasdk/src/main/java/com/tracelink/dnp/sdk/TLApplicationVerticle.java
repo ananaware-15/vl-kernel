@@ -4,7 +4,6 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
@@ -13,7 +12,6 @@ import com.tracelink.dnp.sdk.authzclient.NoOpPublicKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -384,11 +382,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             Pair<InternalDelegate, TLAppScannerResults> pair) {
 
         baseLogger.info("usharma setupDelegate is called");
-        return pair.getKey().initialize(moduleContext)
-                .flatMapMaybe(delegate -> delegate.postCreateStartupContext(moduleContext).toMaybe()
-                        .map(ign -> delegate))
-                .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, pair.getValue()))
-                .map(delegate -> pair);
+        return pair.getKey().initialize(moduleContext).map(delegate -> pair);
     }
 
     private Single<Pair<InternalDelegate, TLAppScannerResults>> registerDelegateConsumers(
@@ -520,8 +514,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         protected abstract Completable registerHandlersAndAppModules(ModuleContext moduleContext,
                                                                      TLAppScannerResults scannerResults);
-
-        protected abstract Completable postCreateStartupContext(ModuleContext moduleContext);
 
         protected io.vertx.reactivex.core.Vertx getVertex() {
             return parent.vertx;

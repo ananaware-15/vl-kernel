@@ -530,13 +530,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private void mockAdapterV2(Map<String, MPFPayloadBase> s3Resp) throws Exception {
         MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl
-                .createAdapter(createMockV2Message(contextLogger), pipelineManager)
+                .createAdapter(createMockV2Message(contextLogger), pipelineManager, "consumerClientId", "consumerBatchId")
                 .blockingGet();
         adapterV2 = spy(adapterV2Object);
 
         mockStatic(MessageAdapterV2Impl.class);
         PowerMockito.when(MessageAdapterV2Impl.class, "createAdapter",
-                any(Message.class), any(TLMessagePipelineManager.class)).thenReturn(Single.just(adapterV2));
+                any(Message.class), any(TLMessagePipelineManager.class), anyString(), anyString()).thenReturn(Single.just(adapterV2));
 
         doReturn(Single.just(new ArrayList<>())).when(adapterV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
@@ -551,13 +551,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private void mockErrorAdapterV2() throws Exception {
         MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl
-                .createAdapter(createMockErrorMessage(contextLogger), pipelineManager)
+                .createAdapter(createMockErrorMessage(contextLogger), pipelineManager, "consumerClientId", "consumerBatchId")
                 .blockingGet();
         adapterErrorV2 = spy(adapterV2Object);
 
         mockStatic(MessageAdapterV2Impl.class);
         PowerMockito.when(MessageAdapterV2Impl.class, "createAdapter",
-                any(Message.class), any(TLMessagePipelineManager.class)).thenReturn(Single.just(adapterErrorV2));
+                any(Message.class), any(TLMessagePipelineManager.class), anyString(), anyString()).thenReturn(Single.just(adapterErrorV2));
 
         doReturn(Single.just(new ArrayList<>())).when(adapterErrorV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));

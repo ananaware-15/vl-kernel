@@ -130,6 +130,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return registerApplicationModules(moduleContext, scannerResults.getAppModules())
                 .doOnError(err -> logRegisterError("modules", err))
                 .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModules))
+                .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
+                .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
+                .flatMapCompletable(ctx -> {
+                    startupContext = ctx;
+                    messagePipelineManager.setTLContext(startupContext);
+                    MPFConfigRetriever.getInstance().setTlContext(startupContext);
+                    if (ctx instanceof DnpContextRx) {
+                        return FeatureToggleClient.initialize((DnpContextRx) ctx);
+                    } else {
+                        return Completable.complete();
+                    }
+                })
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> logRegisterError("event handlers", err))
                 .andThen(Completable.defer(() -> registerProxyEventHandlers(config, scannerResults.getProxyHandlers())))
@@ -144,25 +156,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("post registration", err))
                 .doOnComplete(() -> defaultLogger.info("Finished registering application module and handlers"));
-    }
-
-    @Override
-    protected Completable postCreateStartupContext(ModuleContext moduleContext) {
-
-        JsonObject config = new JsonObject(moduleContext.getConfigMap());
-
-        return Maybe.defer(() -> createStartupContext(moduleContext, config))
-                .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
-                .flatMapCompletable(ctx -> {
-                    startupContext = ctx;
-                    messagePipelineManager.setTLContext(startupContext);
-                    MPFConfigRetriever.getInstance().setTlContext(startupContext);
-                    if (ctx instanceof DnpContextRx) {
-                        return FeatureToggleClient.initialize((DnpContextRx) ctx);
-                    } else {
-                        return Completable.complete();
-                    }
-                });
     }
 
     private void logRegisterError(String msgSuffix, Throwable err) {

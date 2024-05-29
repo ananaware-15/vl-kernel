@@ -45,6 +45,7 @@ import java.util.stream.Collectors;
 
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.jetbrains.annotations.NotNull;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
@@ -115,8 +116,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                         message.getPayloadWrapper().getTransactionObjectId(), transaction)
                                 .flatMap(response -> Single.just(Pair.of(null, transaction)));
                     } else if (useBeginState) {
-                        String transactionObjectId = ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper())
-                                .getTransactionObjectId();
+                        String transactionObjectId = message.getPayloadWrapper().getTransactionObjectId();
                         return handleBeginTransaction(context, transaction, workflowNextStatesOwner,
                                 transactionObjectId);
                     } else {
@@ -148,8 +148,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                 context, workflowNextStatesOwner.getLeft(), transaction, conditions, message,
                                 updatedStateMap))
                         .flatMap(evaluatedConditions -> {
-                            String transactionObjectId = ((PayloadWrapperImpl<TLJsonObject>) message
-                                    .getPayloadWrapper()).getTransactionObjectId();
+                            String transactionObjectId = message.getPayloadWrapper().getTransactionObjectId();
                             return processWorkflow(context, transaction, workflowNextStatesOwner.getLeft(),
                                     evaluatedConditions, false, transactionObjectId);
                         }));
@@ -373,8 +372,11 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             DnpContextRx context, TLJsonObject transaction, String transactionObjectId) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ERROR);
+        JsonObject elasticSearchJson = getElasticSearchJson(context, transaction);
 
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)
+                .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                        List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                 .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException("Zero or More than 1"
                         + " Conditional Handlers returned True")));
     }
@@ -537,15 +539,30 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                             : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction);
                 })
                 .flatMap(putResponse -> {
-                    JsonObject elasticSearchJson = transaction.copy();
-                    JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
-                    elasticSearchJson.remove(JsonAttributes.DATA);
-                    elasticSearchJson.put(transaction.getString(JsonAttributes.SCHEMA_ID), data);
-                    context.log().debug("Upserting transaction workflow index to ES: " + elasticSearchJson);
+                    JsonObject elasticSearchJson = getElasticSearchJson(context, transaction);
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                                     List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2)
                             .map(bulkResponse -> putResponse);
                 });
+    }
+
+    /**
+     *
+     * Moves data from a transaction JsonObject to a new JsonObject suitable for Elasticsearch indexing.
+     * This method removes the 'data' attribute from the transaction JsonObject and puts it under
+     * the schema ID as a nested object.
+     *
+     * @param context       DNP Context
+     * @param transaction   Status to update
+     * @return Transformed Json Object to be stored to ES
+     */
+    private JsonObject getElasticSearchJson(DnpContextRx context, TLJsonObject transaction) {
+        JsonObject elasticSearchJson = transaction.copy();
+        JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
+        elasticSearchJson.remove(JsonAttributes.DATA);
+        elasticSearchJson.put(transaction.getString(JsonAttributes.SCHEMA_ID), data);
+        context.log().debug("Upserting transaction workflow index to ES: " + elasticSearchJson);
+        return elasticSearchJson;
     }
 
     /**

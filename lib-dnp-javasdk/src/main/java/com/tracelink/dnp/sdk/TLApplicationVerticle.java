@@ -330,6 +330,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .flatMapCompletable(list -> Observable.fromIterable(list)
                                 .flatMapCompletable(pair -> Single.just(pair)
                                         .observeOn(Schedulers.io())
+                                        .flatMap(this::registerDelegateConsumers)
                                         .ignoreElement()))))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers))
                 .andThen(Completable.defer(this::logSchemasForApp));
@@ -382,7 +383,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Flowable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(
             Pair<InternalDelegate, TLAppScannerResults> pair) {
         return pair.getKey().initialize(moduleContext)
-                .flatMapSingle(delegate -> registerDelegateConsumers(pair)
+                .flatMapMaybe(delegate -> delegate.postCreateStartupContext(moduleContext).toMaybe()
                         .map(ign -> delegate))
                 .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, pair.getValue()))
                 .map(delegate -> pair);
@@ -517,6 +518,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         protected abstract Completable registerHandlersAndAppModules(ModuleContext moduleContext,
                                                                      TLAppScannerResults scannerResults);
+
+        protected abstract Completable postCreateStartupContext(ModuleContext moduleContext);
 
         protected io.vertx.reactivex.core.Vertx getVertex() {
             return parent.vertx;

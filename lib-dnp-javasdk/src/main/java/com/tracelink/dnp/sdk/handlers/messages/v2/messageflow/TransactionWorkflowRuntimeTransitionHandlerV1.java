@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -107,6 +108,14 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         return getWorkflowAndNextStates(context, transaction, useBeginState)
                 .flatMap(workflowNextStatesOwner -> {
                     if (workflowNextStatesOwner.getMiddle().isEmpty()) {
+                        if (StringUtils.isNotEmpty(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
+                            transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                    TransitionPostActionStatus.PENDING.value());
+                        }
+                        if (StringUtils.isNotEmpty(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+                            transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                    TransitionPostActionStatus.BTPA_COMPLETED.value());
+                        }
                         context.log().debug("TWF NO NEXT STATE WE'RE DONE");
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE);
@@ -417,11 +426,23 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                             substateTransition.toSubState))
                             .findAny())
                     .flatMap(optionalCustomTransition -> {
+                        transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                TransitionPostActionStatus.PENDING.value());
                         String btpa = getMessageSentForBstpaString(
                                 baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
+
+                        if(StringUtils.isEmpty(btpa)) {
+                            transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                    TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+                        } else {
+                            transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                    TransitionPostActionStatus.PENDING.value());
+                        }
+
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
                         if (optionalCustomTransition.isPresent()) {
+                            //TODO TL-37219 Update tpa status to CTPA_COMPLETED
                             String ctpa = optionalCustomTransition.get().fromBaseState + ","
                                     + optionalCustomTransition.get().fromSubState + ":"
                                     + optionalCustomTransition.get().toBaseState + ","
@@ -439,6 +460,13 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         } else {
             String btpa = getMessageSentForBstpaString(
                     baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
+            if(StringUtils.isEmpty(btpa)) {
+                transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                        TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+            } else {
+                transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                        TransitionPostActionStatus.PENDING.value());
+            }
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
             return Single.just(Pair.of(baseStateTransition, transaction));

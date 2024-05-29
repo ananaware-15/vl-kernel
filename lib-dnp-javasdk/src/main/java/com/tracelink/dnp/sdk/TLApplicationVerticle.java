@@ -328,8 +328,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                 .flatMapCompletable(pair -> Single.just(pair)
                                         .observeOn(Schedulers.io())
                                         .flatMap((pair1) ->
-                                                registerDelegateConsumers(pair)
-                                                        .map((pair2) -> setupDelegate(pair)))
+                                                registerDelegateConsumers(pair1)
+                                                        .map((pair2) -> setupDelegate(pair1)))
                                         .ignoreElement()))))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers))
                 .andThen(Completable.defer(this::logSchemasForApp));
@@ -382,6 +382,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Flowable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(
             Pair<InternalDelegate, TLAppScannerResults> pair) {
 
+        baseLogger.info("usharma setupDelegate is called");
         return pair.getKey().initialize(moduleContext)
                 .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, pair.getValue()))
                 .map(delegate -> pair);

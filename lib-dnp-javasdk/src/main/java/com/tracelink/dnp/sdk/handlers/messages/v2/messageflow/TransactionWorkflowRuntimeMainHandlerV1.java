@@ -20,7 +20,6 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 
-import java.util.AbstractMap;
 import java.util.UUID;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
@@ -147,8 +146,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         } else if (TransactionProcessStatus.DONE.equals(processStatus)) {
             context.log().debug("TWF ProcessStatus is SUCCESS, processing End TWF");
             modifiedDeciderMessage = endTransactionWorkflow(transaction, context, response, deciderMessage, message);
-        } else if (TransactionProcessStatus.PAUSED.equals(processStatus)) {
-            //TODO TL-30223 pause transaction workflow
+        } else if (TransactionProcessStatus.PAUSED.equals(processStatus)
+                || TransactionProcessStatus.PAUSED_WTH_ERROR.equals(processStatus)) {
+            pauseTransactionWorkflow(context, transaction, processStatus, message);
             deciderMessage = new TLRequestMessageV2();
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             modifiedDeciderMessage = Single.just(deciderMessage);
@@ -381,4 +381,21 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 : message.getPayloadWrapper().getMessageService();
     }
 
+    /**
+     * Pause transaction in S3.
+     *
+     * @param context                DNP Context
+     * @param transaction            Current state information
+     * @param processStatus          Transaction process status
+     * @param message                Incoming message
+     */
+    private void pauseTransactionWorkflow(DnpContextRx context, TLJsonObject transaction,
+                                                               TransactionProcessStatus processStatus,
+                                                               SingleMessage<TLJsonObject> message) {
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PROCESS_STATUS, processStatus)
+                .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, message.getMessageProcessingId());
+        context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
+                message.getPayloadWrapper().getTransactionObjectId(), transaction);
+    }
 }

@@ -315,6 +315,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .toFlowable(BackpressureStrategy.BUFFER)
                         .parallel()
                         .runOn(Schedulers.io())
+                        .flatMap(this::setupDelegate)
                         .sequential()
                         .toList()
                         .flatMap(pairList -> loadAuthzSecretKeyFromVault()
@@ -327,9 +328,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .flatMapCompletable(list -> Observable.fromIterable(list)
                                 .flatMapCompletable(pair -> Single.just(pair)
                                         .observeOn(Schedulers.io())
-                                        .flatMap((pair1) ->
-                                                registerDelegateConsumers(pair1)
-                                                        .map((pair2) -> setupDelegate(pair1)))
+                                        .flatMap(this::registerDelegateConsumers)
                                         .ignoreElement()))))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers))
                 .andThen(Completable.defer(this::logSchemasForApp));

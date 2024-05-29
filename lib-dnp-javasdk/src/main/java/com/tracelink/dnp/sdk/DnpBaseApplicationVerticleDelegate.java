@@ -151,7 +151,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         JsonObject config = new JsonObject(moduleContext.getConfigMap());
 
-          return Maybe.defer(() -> createStartupContext(moduleContext, config))
+        return Maybe.defer(() -> createStartupContext(moduleContext, config))
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
                 .flatMapCompletable(ctx -> {
                     startupContext = ctx;

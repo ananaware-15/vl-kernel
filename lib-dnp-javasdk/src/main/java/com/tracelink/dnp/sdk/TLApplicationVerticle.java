@@ -381,7 +381,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Flowable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(
             Pair<InternalDelegate, TLAppScannerResults> pair) {
 
-        baseLogger.info("usharma setupDelegate is called");
         return pair.getKey().initialize(moduleContext).map(delegate -> pair);
     }
 

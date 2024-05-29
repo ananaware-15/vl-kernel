@@ -50,7 +50,6 @@ class JavaApplicationVerticleDelegateHelper {
                 .flatMapCompletable(clazz -> SchemasRepo.getInstance(vertx, logger)
                         .loadJarSchemasToCacheRepo(moduleContext, clazz)
                         .doOnSuccess(schemasForApp -> {
-                            logger.info("usharma schemas loaded for app: " + schemasForApp);
                             logger.info("{} schemas loaded for app:{} from {} module:{}",
                                     schemasForApp.size(), moduleContext.getAppName(),
                                     type, moduleContext.getModuleName());

@@ -74,7 +74,7 @@ import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;

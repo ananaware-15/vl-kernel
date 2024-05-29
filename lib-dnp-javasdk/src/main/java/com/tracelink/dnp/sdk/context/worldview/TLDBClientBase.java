@@ -20,9 +20,9 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
-import com.tracelink.wv.common.exception.LuceneInternalIndexNameMissingException;
-import com.tracelink.wv.common.schema.SchemaRegistryInfo;
-import com.tracelink.wv.common.util.DbUtils;
+import com.tracelink.wv.utils.common.exception.LuceneInternalIndexNameMissingException;
+import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.util.DbUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
@@ -44,8 +44,8 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
-import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
-import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
+import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
 
 /**
  * Base for shared functionalities for tldb client delegators.

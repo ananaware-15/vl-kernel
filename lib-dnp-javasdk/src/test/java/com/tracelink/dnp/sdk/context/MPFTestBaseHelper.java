@@ -76,7 +76,7 @@ import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.common.util.AwsUtils;
+import com.tracelink.wv.utils.common.util.AwsUtils;
 import com.tracelink.wvcache.utils.RedisWrapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;

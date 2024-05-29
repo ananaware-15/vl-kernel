@@ -9,7 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
-import static com.tracelink.wv.common.util.multiregion.MultiRegionAttributes.INVALIDATED_WV_CACHE_TLDB_VALUE_VERSION_PREFIX;
+import static com.tracelink.wv.utils.common.util.multiregion.MultiRegionAttributes.INVALIDATED_WV_CACHE_TLDB_VALUE_VERSION_PREFIX;
 
 /**
  * Implementation of CategorizedMemCacheEntries used by TLDBLoader

@@ -174,7 +174,7 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
                 .allowMapAccess(true)
                 .allowAccessInheritance(true)
 
-                // map native Object to Vert.x TLJsonObject
+                // map native Object to TLJsonObject
                 .targetTypeMapping(
                         Map.class,
                         TLJsonObject.class, v -> {

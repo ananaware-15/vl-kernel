@@ -556,7 +556,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @param transaction   Status to update
      * @return Transformed Json Object to be stored to ES
      */
-    private JsonObject getElasticSearchJson(DnpContextRx context, TLJsonObject transaction) {
+    public static JsonObject getElasticSearchJson(DnpContextRx context, TLJsonObject transaction) {
         JsonObject elasticSearchJson = transaction.copy();
         JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
         elasticSearchJson.remove(JsonAttributes.DATA);

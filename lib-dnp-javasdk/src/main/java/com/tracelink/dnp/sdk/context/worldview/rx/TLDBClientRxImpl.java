@@ -34,8 +34,10 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import com.tracelink.wv.utils.util.schema.SchemaUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -67,7 +69,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     private final TLDBDelegator dbRx;
     private DnpContextRx dnpContext;
-    private ModuleContext moduleContext;
     private TLAuthzTokenClient tokenClient;
     private boolean linking;
     private Set<String> linkingOff;
@@ -104,6 +105,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      */
     public TLDBClientRxImpl initProcessorChain() {
         tlCustomizationCache = new TLCustomizationCache(dnpContext.transport().events());
+        tlrotSchemaInfoCache = new TLROTSchemaInfoCache(getContextLogger());
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
         return this;
@@ -592,6 +594,48 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .init()
                 .flatMap(client -> tlCustomizationCache.getCustomizationFromRedisWithSubType(
                         solutionId, schemaIds, client, contextLogger, true))
+                .onErrorResumeNext(Single::error);
+    }
+
+    /**
+     * Retrieves the ROT schema information for a given solution ID and schema ID to subType mappings.
+     *
+     * @param solutionId             The Id of the solution.
+     * @param schemaIdToSubTypeMap   A map where the key is the schema ID and the value is the corresponding subType.
+     * @param schemaIdAndVersionPair A list of pairs where each pair contains a schema ID and its version.
+     * @param contextLogger          The context logger for logging debug information.
+     * @return a Single that emits a map where key is the schema ID and the value is the corresponding ROT schema info.
+     * @throws Exception If an error occurs during the process.
+     */
+    protected Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
+            String solutionId,
+            Map<String, String> schemaIdToSubTypeMap,
+            List<Pair<String, Integer>> schemaIdAndVersionPair,
+            ContextLogger contextLogger) throws Exception {
+        List<Pair<String, String>> schemaIdsAndSubTypes = new ArrayList<>();
+        contextLogger.debug("TLDBClientRxImpl.getROTSchemaInfo schemaIdToSubTypeMap : {}", schemaIdToSubTypeMap);
+        return SchemaUtils.getPrimaryBusinessSchemaList(schemaIdAndVersionPair, null,
+                        dbRx.getInternalDatabase().getSchemaManager())
+                .flatMap(primaryBusinessSchemaList -> {
+                    contextLogger.debug("TLDBClientRxImpl.getROTSchemaInfo primaryBusinessSchemaList : {}",
+                            primaryBusinessSchemaList);
+                    for (String primaryBusinessSchemaId : primaryBusinessSchemaList) {
+                        if (schemaIdToSubTypeMap.containsKey(primaryBusinessSchemaId)) {
+                            schemaIdsAndSubTypes.add(Pair.of(primaryBusinessSchemaId,
+                                    schemaIdToSubTypeMap.get(primaryBusinessSchemaId)));
+                        }
+                    }
+                    contextLogger.debug("TLDBClientRxImpl.getROTSchemaInfo schemaIdsAndSubTypes : {}",
+                            schemaIdsAndSubTypes);
+                    return Single.just(schemaIdsAndSubTypes);
+                })
+                .flatMap(schemaIdAndSubTypePair ->
+                        redisClient.init().flatMap(client ->
+                                tlrotSchemaInfoCache.getROTSchemaInfo(
+                                        solutionId, moduleContext.getModuleName(), schemaIdAndSubTypePair, client,
+                                        contextLogger)
+                        )
+                )
                 .onErrorResumeNext(Single::error);
     }
 

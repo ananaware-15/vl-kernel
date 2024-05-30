@@ -188,6 +188,11 @@ public class TLDBProcessChainRxTest {
         when(cacheClient.createCache()).thenReturn(cache);
         when(cacheClient.getCache()).thenReturn(cache);
         doNothing().when(cache).put(any(), any());
+
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        String baseSchema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        PowerMockito.doReturn(Single.just(baseSchema))
+                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any(), any());
     }
 
     @After
@@ -277,7 +282,7 @@ public class TLDBProcessChainRxTest {
         String ownerId = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
         assertEquals(ownerId, "contextualOwner");
 
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
         assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
         assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
@@ -465,7 +470,7 @@ public class TLDBProcessChainRxTest {
         String ownerId1 = pipelineRequestContext1.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
         assertEquals(ownerId1, "ownerId");
 
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext1.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext1.getRuleValidatorManager());
         assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getPayloadFromStore());
         assertEquals(pipelineRequestContext1.getAction(), FactGenerator.Action.CREATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
@@ -482,7 +487,7 @@ public class TLDBProcessChainRxTest {
         String ownerId2 = pipelineRequestContext2.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
         assertEquals(ownerId2, "ownerId");
 
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext2.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext2.getRuleValidatorManager());
         assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext2.getPayloadFromStore());
         assertEquals(pipelineRequestContext2.getAction(), FactGenerator.Action.CREATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
@@ -541,7 +546,7 @@ public class TLDBProcessChainRxTest {
         String ownerId1 = pipelineRequestContext1.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
         assertEquals(ownerId1, "ownerId");
 
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext1.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext1.getRuleValidatorManager());
         assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getPayloadFromStore());
         assertEquals(pipelineRequestContext1.getAction(), FactGenerator.Action.CREATE);
     }
@@ -624,7 +629,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(ownerId, "contextualOwner");
 
         assertEquals(1, pipelineRequestContextList.size());
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
         assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
                 pipelineRequestContext.getPayloadFromStore());
@@ -678,7 +683,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(ownerId, "contextualOwner");
 
         assertEquals(1, pipelineRequestContextList.size());
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
         assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
                 pipelineRequestContext.getPayloadFromStore());
@@ -732,7 +737,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(ownerId, "contextualOwner");
 
         assertEquals(1, pipelineRequestContextList.size());
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
         assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
                 pipelineRequestContext.getPayloadFromStore());
@@ -787,7 +792,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(ownerId, "contextualOwner");
 
         assertEquals(1, pipelineRequestContextList.size());
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
         assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
                 pipelineRequestContext.getPayloadFromStore());
@@ -877,7 +882,7 @@ public class TLDBProcessChainRxTest {
         String ownerId1 = pipelineRequestContext1.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
         assertEquals(ownerId1, "owner");
 
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext1.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext1.getRuleValidatorManager());
         assertEquals(pipelineRequestContext1.getAction(), FactGenerator.Action.UPDATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext1.getPayloadFromRequest());
@@ -894,7 +899,7 @@ public class TLDBProcessChainRxTest {
         String ownerId2 = pipelineRequestContext2.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
         assertEquals(ownerId2, "owner");
 
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext2.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext2.getRuleValidatorManager());
         assertEquals(pipelineRequestContext2.getAction(), FactGenerator.Action.UPDATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
                 pipelineRequestContext2.getPayloadFromStore());
@@ -943,7 +948,7 @@ public class TLDBProcessChainRxTest {
         PipelineRequestContext pipelineRequestContext = pipelineRequestContextList.get(0);
 
         assertEquals(1, pipelineRequestContextList.size());
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
         assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.DELETE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
                 pipelineRequestContext.getPayloadFromStore());
@@ -996,7 +1001,7 @@ public class TLDBProcessChainRxTest {
 
         for (PipelineRequestContext pipelineRequestContext : pipelineRequestContextList) {
             if (pipelineRequestContext.getAction().equals(FactGenerator.Action.UPDATE)) {
-                assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+                assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
                 assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
                 assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
                         pipelineRequestContext.getPayloadFromStore());
@@ -1014,7 +1019,7 @@ public class TLDBProcessChainRxTest {
                 String ownerId = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
                 assertEquals(ownerId, "owner");
 
-                assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+                assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
                 assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
                 assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data2)),
@@ -1027,7 +1032,7 @@ public class TLDBProcessChainRxTest {
                 assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), APP_NAME);
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
             } else {
-                assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+                assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
                 assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.DELETE);
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromRequest());
@@ -1105,7 +1110,7 @@ public class TLDBProcessChainRxTest {
         String ownerId = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
         assertEquals(ownerId, "contextualOwner");
 
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getRuleValidatorManager());
         assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
         assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),

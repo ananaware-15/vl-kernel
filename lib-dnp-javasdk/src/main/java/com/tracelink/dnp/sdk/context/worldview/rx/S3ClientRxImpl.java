@@ -41,6 +41,7 @@ import com.tracelink.wv.common.schema.SchemaManager;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -1656,6 +1657,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     AtomicReference<String> solutionId = new AtomicReference<>(null);
                     AtomicReference<TLCustomizationCache.Customization> customization =
                             new AtomicReference<>(null);
+                    AtomicReference<TLROTSchemaInfoCache.ROTSchemaInfo> rotSchemaInfo =
+                            new AtomicReference<>(null);
                     AtomicReference<PipelineRequestContext> pipelineRequestContext =
                             new AtomicReference<>(null);
 
@@ -1681,6 +1684,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     .map(customizationFromRedis -> {
                                         customizationFromRedis.ifPresent(customization::set);
                                         return customization;
+                                    })
+                                    .flatMap(customizationFromRedis ->
+                                            getROTSchemaInfo(getSolutionId(), schemaId, schemaVersion, subType,
+                                                    contextLogger))
+                                    .map(rotSchemaInfoRedis -> {
+                                        rotSchemaInfoRedis.ifPresent(rotSchemaInfo::set);
+                                        return rotSchemaInfo;
                                     })
                             .doOnSuccess(c -> {
                                 recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample,
@@ -1759,7 +1769,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     S3Options options = S3Options.builder().build();
                                     return getPreviousObjectUrl(keyRelative,s3TypeEnum, update).flatMap(prevUrl -> {
                                         return processPipelineRequest(fullKey, jsonObject, action,
-                                                customization.get(), pipelineRequestContext.get())
+                                                customization.get(), rotSchemaInfo.get(), pipelineRequestContext.get())
                                                 .flatMap(contextPack -> putObjectInternal(s3TypeEnum, keyRelative,
                                                         bytes,
                                                         "application/octet-stream",
@@ -2042,7 +2052,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .flatMap(c -> {
                         if (isDeltaCalculationNeeded(customization.get())) {
                             return processPipelineRequest(fullKey, new JsonObject(),
-                                    FactGenerator.Action.DELETE, customization.get(), pipelineRequestContext.get())
+                                    FactGenerator.Action.DELETE, customization.get(), null,
+                                    pipelineRequestContext.get())
                                     .flatMap(contextPack -> {
                                         var factMessage = contextPack.getPipelineRequestContextList().stream()
                                                 .filter(context -> context.getDataMeshFactMessage() != null)
@@ -2218,9 +2229,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         if (isDeltaCalculationNeeded(customization.get())) {
                             return (deletingADeleteMarker.get()
                                     ? processPipelineRequest(fullKey, objectFromStore.get(),
-                                    FactGenerator.Action.CREATE, customization.get(), pipelineRequestContext.get())
+                                    FactGenerator.Action.CREATE, customization.get(), null,
+                                    pipelineRequestContext.get())
                                     : processPipelineRequest(fullKey, new JsonObject(),
-                                    FactGenerator.Action.DELETE, customization.get(), pipelineRequestContext.get()))
+                                    FactGenerator.Action.DELETE, customization.get(), null,
+                                    pipelineRequestContext.get()))
                                     .flatMap(contextPack -> {
                                         var factMessage = contextPack.getPipelineRequestContextList().stream()
                                                 .filter(context -> context.getDataMeshFactMessage() != null)

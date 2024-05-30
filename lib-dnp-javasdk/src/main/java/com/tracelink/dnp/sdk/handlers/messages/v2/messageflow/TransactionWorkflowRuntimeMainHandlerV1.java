@@ -187,7 +187,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             deciderMessage.setMessageService(serviceAndType[0]);
             deciderMessage.setMessageType(serviceAndType[1]);
         } else {
-            transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+            transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                     TransitionPostActionStatus.BTPA_COMPLETED.value());
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
             context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction);

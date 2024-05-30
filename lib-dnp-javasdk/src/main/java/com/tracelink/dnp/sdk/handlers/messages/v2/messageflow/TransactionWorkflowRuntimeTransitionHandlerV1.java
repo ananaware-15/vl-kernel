@@ -109,12 +109,14 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 .flatMap(workflowNextStatesOwner -> {
                     if (workflowNextStatesOwner.getMiddle().isEmpty()) {
                         if (StringUtils.isNotEmpty(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
-                            transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                    TransitionPostActionStatus.PENDING.value());
+                            transaction.getJsonObject(JsonAttributes.DATA)
+                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                            TransitionPostActionStatus.PENDING.value());
                         }
                         if (StringUtils.isNotEmpty(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
-                            transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                    TransitionPostActionStatus.BTPA_COMPLETED.value());
+                            transaction.getJsonObject(JsonAttributes.DATA)
+                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                            TransitionPostActionStatus.BTPA_COMPLETED.value());
                         }
                         context.log().debug("TWF NO NEXT STATE WE'RE DONE");
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
@@ -437,17 +439,20 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                             substateTransition.toSubState))
                             .findAny())
                     .flatMap(optionalCustomTransition -> {
-                        transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                TransitionPostActionStatus.PENDING.value());
+                        transaction.getJsonObject(JsonAttributes.DATA)
+                                .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                        TransitionPostActionStatus.PENDING.value());
                         String btpa = getMessageSentForBstpaString(
                                 baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
 
                         if (StringUtils.isEmpty(btpa)) {
-                            transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                    TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+                            transaction.getJsonObject(JsonAttributes.DATA)
+                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                            TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
                         } else {
-                            transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                    TransitionPostActionStatus.PENDING.value());
+                            transaction.getJsonObject(JsonAttributes.DATA)
+                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                            TransitionPostActionStatus.PENDING.value());
                         }
 
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
@@ -472,11 +477,13 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             String btpa = getMessageSentForBstpaString(
                     baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
             if (StringUtils.isEmpty(btpa)) {
-                transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                        TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+                transaction.getJsonObject(JsonAttributes.DATA)
+                        .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
             } else {
-                transaction.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                        TransitionPostActionStatus.PENDING.value());
+                transaction.getJsonObject(JsonAttributes.DATA)
+                        .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                TransitionPostActionStatus.PENDING.value());
             }
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);

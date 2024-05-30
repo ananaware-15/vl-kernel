@@ -316,6 +316,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                         .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
                 .assertValue(response -> StringUtils.equals(TransitionPostActionStatus.BTPA_COMPLETED.value(), TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                         .get()
+                        .getJsonObject(JsonAttributes.DATA)
                         .getValue(JsonAttributes.TRANSITION_POST_ACTION_STATUS).toString()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()));
     }

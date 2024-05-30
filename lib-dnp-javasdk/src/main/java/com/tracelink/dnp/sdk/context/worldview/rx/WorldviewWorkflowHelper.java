@@ -2414,24 +2414,23 @@ public class WorldviewWorkflowHelper {
                 && (processStatus != TransactionProcessStatus.PENDING_START
                 && processStatus != TransactionProcessStatus.SUBMITTED)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_PENDING_START_STATE_FAILED));
-        } else if ((processStatusFromStore != TransactionProcessStatus.PENDING_START
-                || processStatus != TransactionProcessStatus.PENDING_START)
+        } else if ((processStatusFromStore != TransactionProcessStatus.PENDING_START)
                 && isWorkflowStateChanged(transactionWorkflowJson, jsonFromStore)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED));
         } else if (processStatusFromStore == TransactionProcessStatus.ACTIVE) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL));
         } else if (processStatusFromStore == TransactionProcessStatus.SUBMITTED) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL));
-        } else if (processStatusFromStore == TransactionProcessStatus.ERROR_RETRYABLE) {
+        } else if (processStatusFromStore == TransactionProcessStatus.RETRYING) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ERROR_RETRYABLE_FAIL));
-        } else if (processStatusFromStore == TransactionProcessStatus.SUCCESS
+        } else if (processStatusFromStore == TransactionProcessStatus.DONE
                 && isTransactionWorkflowHeaderChanged(transactionWorkflowJson, jsonFromStore)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_SUCCESS_FAIL));
-        } else if (processStatusFromStore == TransactionProcessStatus.ERROR_FATAL
+        } else if (processStatusFromStore == TransactionProcessStatus.ERROR
                 && isTransactionWorkflowHeaderChanged(transactionWorkflowJson, jsonFromStore)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL));
         } else if (processStatusFromStore == TransactionProcessStatus.PAUSED
-                && (processStatus != TransactionProcessStatus.SUCCESS
+                && (processStatus != TransactionProcessStatus.DONE
                 && processStatus != TransactionProcessStatus.SUBMITTED
                 && processStatus != TransactionProcessStatus.PAUSED)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED));

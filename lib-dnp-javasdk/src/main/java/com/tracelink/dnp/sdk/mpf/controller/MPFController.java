@@ -115,10 +115,6 @@ public class MPFController {
         }
     }
 
-    private ContextLogger getLogger() {
-        return pipelineManager.getContextLogger();
-    }
-
     private TLMessageHandlerRegistry getMessageHandlerRegistry() {
         return pipelineManager.getMessageHandlerRegistry();
     }
@@ -138,7 +134,7 @@ public class MPFController {
     public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
                                                  MessageAdapter messageAdapter) {
         return Completable.fromAction(() -> {
-            getLogger().debug(() -> "Kafka message is from topic "
+            messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
                     + MessageUtils.censorAuthZToken(consumerRecord.value()));
             messageAdapter.captureKafkaThrottleMetric();
@@ -184,7 +180,7 @@ public class MPFController {
                         err);
                 return Single.error(err);
             }
-            getLogger().error("Error occurred while processing message before reaching Adapter. "
+            messageAdapter.getMessageLogger().error("Error occurred while processing message before reaching Adapter. "
                     + "Committing message with exception.", err);
             return Single.just(true);
         })
@@ -209,7 +205,7 @@ public class MPFController {
                                                                     OffsetTracker offsetTracker) {
         AtomicReference<Timer.Sample> sample = new AtomicReference<>();
         return Completable.fromAction(() -> {
-            getLogger().debug(() -> "Kafka message is from topic "
+            messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
                     + MessageUtils.censorAuthZToken(consumerRecord.value()));
             messageAdapter.captureKafkaThrottleMetric();
@@ -264,7 +260,7 @@ public class MPFController {
                         err);
                 return Single.error(err);
             }
-            getLogger().error("Error occurred while processing message. "
+            messageAdapter.getMessageLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
             mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
                     err).increment(1);

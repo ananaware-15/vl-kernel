@@ -47,6 +47,8 @@ import java.util.HashMap;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getMaxPayloadSizeKb;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getWarnPayloadSizeKb;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
 
@@ -240,7 +242,16 @@ public abstract class TLDBClientBase {
     protected void processCreateRequest(List<String> jsons,
                                         ContextLogger contextLogger,
                                         Map<String, List<PipelineRequestContext>> contextMap) throws Exception {
-
+        long payloadSizeKb = calculatePayloadSizeKB(jsons);
+        if (payloadSizeKb > getMaxPayloadSizeKb()) {
+            contextLogger.error("Payload size reached the limit. Current payload size: {}Kb, "
+                            + "maximum payload size: {}Kb", payloadSizeKb, getMaxPayloadSizeKb());
+            throw new WvDbException(WvDbException.Code.VALIDATION_ERROR, "Payload size is too large.");
+        }
+        if (payloadSizeKb > getWarnPayloadSizeKb()) {
+            contextLogger.warn("Large payload. Current payload size: {}Kb, "
+                    + "warnings are thrown for payloads that reach: {}Kb", payloadSizeKb, getWarnPayloadSizeKb());
+        }
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             contextLogger.debug("ProcessorChain-createRequest: processing jsonNode: {}", jsonNode);
@@ -293,6 +304,16 @@ public abstract class TLDBClientBase {
                                         Map<String, List<PipelineRequestContext>> contextMap,
                                         Map<String, PipelineRequestContext> primaryKeyMap) throws Exception {
 
+        long payloadSizeKb = calculatePayloadSizeKB(jsons);
+        if (payloadSizeKb > getMaxPayloadSizeKb()) {
+            contextLogger.error("Payload size reached the limit. Current payload size: {}Kb, "
+                    + "maximum payload size: {}Kb", payloadSizeKb, getMaxPayloadSizeKb());
+            throw new WvDbException(WvDbException.Code.VALIDATION_ERROR, "Payload size is too large.");
+        }
+        if (payloadSizeKb > getWarnPayloadSizeKb()) {
+            contextLogger.warn("Large payload. Current payload size: {}Kb, "
+                    + "warnings are thrown for payloads that reach: {}Kb", payloadSizeKb, getWarnPayloadSizeKb());
+        }
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             contextLogger.debug("ProcessorChain-updateRequest: processing jsonNode: {}", jsonNode);
@@ -798,5 +819,15 @@ public abstract class TLDBClientBase {
         } else {
             pipelineRequestContext.setOnBehalfOfApplication("");
         }
+    }
+
+    protected long calculatePayloadSizeKB(List<String> jsons) {
+        long totalSizeInBytes = 0;
+        for (String json : jsons) {
+            long sizeInBytes = json.getBytes().length;
+            totalSizeInBytes += sizeInBytes;
+        }
+        // Convert total size from bytes to KB
+        return totalSizeInBytes / 1024;
     }
 }

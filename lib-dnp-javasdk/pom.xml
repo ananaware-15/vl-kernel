@@ -102,7 +102,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.19.0</version>
+            <version>1.24.0-CB-PR-93-DRAFT-SNAPSHOT</version>
         </dependency>
 
         <dependency>

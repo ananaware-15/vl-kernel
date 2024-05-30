@@ -33,7 +33,7 @@ public class AwsHub implements SchemaRepoObserver {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private static final Map<SchemaType, SchemaValidator> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
-    private static final AtomicBoolean skipBootstrapElasticsearchIndex =  new AtomicBoolean(false);
+    private static final AtomicBoolean SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX =  new AtomicBoolean(false);
     private final AwsClientConfiguration clientConfig;
     private final CoreClientsCache clientsCache;
     private final ContextLogger logger;
@@ -299,10 +299,10 @@ public class AwsHub implements SchemaRepoObserver {
     }
 
     public static boolean getSkipBootstrapElasticsearchIndex() {
-        return skipBootstrapElasticsearchIndex.get();
+        return SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX.get();
     }
 
-    public static void setSkipBootstrapElasticsearchIndex(boolean skipBootstrapElasticsearchIndex) {
-        AwsHub.skipBootstrapElasticsearchIndex.set(skipBootstrapElasticsearchIndex);
+    public static void setSkipBootstrapElasticsearchIndex(boolean value) {
+        AwsHub.SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX.set(value);
     }
 }

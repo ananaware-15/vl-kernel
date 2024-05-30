@@ -1097,7 +1097,6 @@ public class MPFBaseUtil {
     }
 
     public static final String TWR_TEST_JSON = "{    \n" +
-            "    \"payload\": {\n" +
             "\t\t\"id\": \"eff65b36-4d15-4b1f-ad35-fc6e0948fdf9\",\n" +
             "\t\t\"dataVersion\": 1,\n" +
             "\t\t\"ownerId\": \"b2db5557-41c8-499a-90a3-6736294a2e18\",\n" +
@@ -1139,7 +1138,6 @@ public class MPFBaseUtil {
             "\t\t\t\t\"testPersonEmail\": \"\"\n" +
             "\t\t\t}\n" +
             "\t\t}\n" +
-            "\t}\n" +
             "}";
 
     public static String getTransactionObjectId() {

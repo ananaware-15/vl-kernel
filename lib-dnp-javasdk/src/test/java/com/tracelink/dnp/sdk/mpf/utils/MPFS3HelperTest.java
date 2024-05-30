@@ -1289,7 +1289,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         mpfs3Helper.getTransactionWorkflowObject(message, APP_NAME)
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> TransactionProcessStatus.ACTIVE.value().equals(val.at("payload.transactionDetails.processStatus", String.class)));
+                .assertValue(val -> TransactionProcessStatus.ACTIVE.value().equals(val.at("transactionDetails.processStatus", String.class)));
 
         verify(mpfs3Client).getTransactionWorkflowObject(eq(transactionObjectId), eq(DATASPACE), eq(APP_NAME), eq(OWNER_ID_2));
     }

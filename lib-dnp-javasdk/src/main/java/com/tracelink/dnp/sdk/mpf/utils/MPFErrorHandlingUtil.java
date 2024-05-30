@@ -77,7 +77,7 @@ public class MPFErrorHandlingUtil {
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
     private static final String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
-    public static final String PAYLOAD_TRANSACTION_DETAILS = "payload.transactionDetails";
+    public static final String TRANSACTION_DETAILS = "transactionDetails";
     public static final String PROCESS_STATUS = "processStatus";
     private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;
@@ -377,7 +377,7 @@ public class MPFErrorHandlingUtil {
     private static Completable updateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
                                                     ModuleContext moduleContext, Throwable error,
                                                     JsonObject workflowObject) {
-        JsonObject transactionDetails = workflowObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class);
+        JsonObject transactionDetails = workflowObject.at(TRANSACTION_DETAILS, JsonObject.class);
 
         TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
         if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
@@ -400,8 +400,8 @@ public class MPFErrorHandlingUtil {
                                                               Throwable error) {
         return !shouldFailImmediately(error, moduleContext)
                 && messageInError.getCurrentRetryCount() < messageInError.getRetrialConfiguration().getMaxRetryCount()
-                ? TransactionProcessStatus.ERROR_RETRYABLE
-                : TransactionProcessStatus.ERROR_FATAL;
+                ? TransactionProcessStatus.RETRYING
+                : TransactionProcessStatus.ERROR;
     }
 
     /**

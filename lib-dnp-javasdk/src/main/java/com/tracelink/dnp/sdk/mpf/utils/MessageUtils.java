@@ -465,6 +465,7 @@ public class MessageUtils {
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                 .withPartitionGroupName(timerHolder.getPartitionGroup()))
                         .withTransactionObjectId(timerHolder.getTransactionObjectId()))
+                        .withSendNoResponse(finalStack.isEmpty())
                 );
     }
 
@@ -1094,7 +1095,7 @@ public class MessageUtils {
         for (int i = firstNewEntry; i <= lastEntryNum; i++) {
             updatedStack.put(String.valueOf(i - firstNewEntry), stack.get(String.valueOf(i)));
         }
-        contextLogger.info(String.format("Cut the stack (%s) to only include last 5 entries: %s", stack, updatedStack));
+        contextLogger.debug(String.format("Cut the stack (%s) to only include last 5 entries: %s", stack, updatedStack));
         return updatedStack;
     }
 }

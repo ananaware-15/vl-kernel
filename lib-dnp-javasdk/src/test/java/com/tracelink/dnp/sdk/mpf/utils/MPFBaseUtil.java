@@ -140,7 +140,7 @@ public class MPFBaseUtil {
     public static final String PRESIGNED_URL_PAYLOAD_SCHEMA_NAME = APP_NAME + ":presignedUrlPayload:v1.json";
 
     public static final String DATASPACE = "dataspace";
-    public static final String LICENSE_PLATE = "licensePlate";
+    public static final String LICENSE_PLATE = "licens-ePlate";
     public static final String LOCALIZATION_CODE = "localizationCode";
     public static final String OWNER_ID = "ownerId";
     public static final String OWNER_ID_2 = "ownerId2";
@@ -933,6 +933,22 @@ public class MPFBaseUtil {
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID)
                 .withServiceId(SERVICE_ID);
+    }
+
+    public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeader(String lp,
+                                                                                        Map<String, Object> stack) {
+        return new HeadersInternalRequestHeaderV2()
+                .withDataspace(DATASPACE)
+                .withContext(new HeaderContextV2()
+                        .withAppName(APP_NAME)
+                        .withOwnerId(OWNER_ID)
+                        .withAuthzToken("a".repeat(100)))
+                .withLicensePlate(lp)
+                .withLocalizationCode(LOCALIZATION_CODE)
+                .withPartnerNetworkNodeId(NETWORK_NODE_ID)
+                .withContextualOwner(CONTEXTUAL_OWNER_ID)
+                .withServiceId(SERVICE_ID)
+                .withStack(stack);
     }
 
     public static ResponseBytes<GetObjectResponse> createMockGetObjectResponse(String responseString,

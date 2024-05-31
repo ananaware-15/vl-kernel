@@ -111,6 +111,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeader;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
@@ -1421,10 +1422,25 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageType(DECIDER_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE));
 
+        String lp = "qwerty-qwertz-qzerty-azerty";
+        Map<String, Object> stack = Map.of("0", "val0",
+                "1", "headerStackEntry1",
+                "2", "headerStackEntry2",
+                "3", "headerStackEntry3",
+                "4", "headerStackEntry4",
+                "5", "headerStackEntry5",
+                "6", "headerStackEntry6",
+                "7", "headerStackEntry7",
+                "8", "headerStackEntry8");
+
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
+                .thenAnswer(invocation -> {
+                    mpfIntermediateMessage.setUpdatedHeader(createMockHeadersInternalRequestHeader(lp, stack));
+                    return Single.just(returnSuccess);
+                });
 
         mpfIntermediateMessage.getMessage().setStack(Collections.emptyList());
+
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -1434,7 +1450,12 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).isSendNoResponse())
                 .assertValue(val -> ((Message) val.get(0)).getStack().isEmpty())
                 .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(DECIDER_MESSAGE_TYPE))
-                .assertValue(val -> ((Message) val.get(0)).getMessageService().equals(DECIDER_MESSAGE_SERVICE));
+                .assertValue(val -> ((Message) val.get(0)).getMessageService().equals(DECIDER_MESSAGE_SERVICE))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getLicensePlate().equals("qwerty-azerty"))
+                .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("5"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("3"))
+                .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry3"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry5"));
     }
 
     //TODO TL-30222 Pause transactions

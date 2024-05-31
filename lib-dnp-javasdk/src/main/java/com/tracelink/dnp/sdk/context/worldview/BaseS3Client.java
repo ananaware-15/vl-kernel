@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
 import com.tracelink.dnp.sdk.context.worldview.utils.SimpleS3MultiPartUpload;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.S3ClientInternalException;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -1050,7 +1051,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                     .doOnError(ex -> contextLogger.error(ex.getMessage()))
                     .map(response -> response.response().metadata())
-                    .map(this::convertMetadataKeysToCamelCase)
+                    .map(WvUtils::convertMetadataKeysToCamelCase)
                     .map(this::removeSchemaPrefixFromMetadata);
         } else {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
@@ -1677,19 +1678,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
-     * Convert metadata keys from snake_case to camelCase
-     *
-     * @param metadata metadata with keys in snake_case
-     * @return metadata with keys in camelCase
-     */
-    protected Map<String, String> convertMetadataKeysToCamelCase(Map<String, String> metadata) {
-        Map<String, String> result = new HashMap<>();
-        metadata.keySet().forEach(key ->
-                result.put(CaseUtils.snakeCaseToCamelCase(key), metadata.get(key)));
-        return result;
-    }
-
-    /**
      * Convert metadata keys from snake_case to camelCase and convert schemaVersion from String
      * to Integer
      *
@@ -1707,66 +1695,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
         });
         return result;
-    }
-
-    /**
-     * Construct jsonObject from metadata map and data json string
-     * For metadata - filter out only those defined by schema (prefixed with "schema")
-     * For data - convert the input jsonString to a JsonObject and add it to "data" element
-     *
-     * @param metadata    metadata
-     * @param jsonStr data as json string
-     * @return a json object
-     */
-    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String jsonStr) {
-        // construct the json object
-        JsonObject jsonObject = new JsonObject();
-
-        // add metadata
-        metadata.keySet().forEach(key -> {
-            // schema-defined attributes will have "schema" prefix, need to strip it off
-            String valueAsString = metadata.get(key);
-            key = key.startsWith(SCHEMA_PREFIX) ? key.substring(SCHEMA_PREFIX.length()) : key;
-            switch (key) {
-                case PARTNER_NETWORK_NODE_ID:
-                case PROCESS_NETWORK_ID: {
-                    // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID
-                    // they are not part of standard metadata
-                    break;
-                }
-                case SCHEMA_VERSION:
-                case DATA_VERSION: {
-                    // try converting to int
-                    jsonObject.put(key, Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString));
-                    break;
-                }
-                case CREATION_DATE_TIME:
-                case LAST_UPDATED_DATE_TIME: {
-                    // try converting to long
-                    jsonObject.put(key, Try.of(() -> (Object) Long.parseLong(valueAsString)).orElse(valueAsString));
-                    break;
-                }
-                default: {
-                    jsonObject.put(key, valueAsString);
-                    break;
-                }
-            }
-        });
-        var jsonFromStore = JsonObject.fromJson(jsonStr)
-                .orElseThrow(e -> {
-                    contextLogger.error("PutModeledS3Object: failed to convert S3 object to json");
-                    throw new InternalException("Failed to convert S3 data to json", e);
-                });
-        if (jsonFromStore.containsKey(JsonAttributes.TRANSACTION_DETAILS)) {
-            jsonObject.put(JsonAttributes.TRANSACTION_DETAILS,
-                    jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
-        }
-        if (jsonFromStore.containsKey(DATA_NODE) && jsonFromStore.containsKey(SCHEMA_ID)) {
-            jsonObject.put(JsonAttributes.DATA, jsonFromStore.getJsonObject(DATA_NODE));
-        } else {
-            jsonObject.put(JsonAttributes.DATA, jsonFromStore);
-        }
-        return jsonObject;
     }
 
     /**

@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -55,6 +56,8 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+
+import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -71,6 +74,7 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.DeletedObject;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
@@ -320,7 +324,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     HeadObjectResponse.Builder builder = headObjectResponse.toBuilder();
                     Map<String, String> metadataFromS3 = headObjectResponse.metadata();
                     Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataFromS3);
-                    metadata = convertMetadataKeysToCamelCase(metadata);
+                    metadata = WvUtils.convertMetadataKeysToCamelCase(metadata);
                     metadata = removeAccessControlsFieldsFromMetadata(metadata);
                     return builder.metadata(metadata).build();
                 })
@@ -567,7 +571,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .flatMap(getObjectResponse -> {
                     // access control
                     Map<String, String> metadata =
-                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
+                            WvUtils.convertMetadataKeysToCamelCase(
+                                    getObjectResponse.response().metadata());
                     // return empty if user does not have access
                     if (!hasAccess(keyRelative, metadata)) {
                         return Maybe.empty();
@@ -608,8 +613,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .toMaybe()
                 .flatMap(getObjectResponse -> {
                     // access control
-                    Map<String, String> metadata =
-                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
+                    Map<String, String> metadata = WvUtils.convertMetadataKeysToCamelCase(
+                            getObjectResponse.response().metadata());
                     // return empty if user does not have access
                     if (!hasAccess(keyRelative, metadata)) {
                         return Maybe.empty();
@@ -647,7 +652,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .toMaybe()
                         .flatMap(metadataFromS3 -> {
                             // access control
-                            Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                            Map<String, String> metadataWithPrefix = WvUtils
+                                    .convertMetadataKeysToCamelCase(metadataFromS3);
                             Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataWithPrefix);
 
                             // return empty if user does not have access
@@ -860,7 +866,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             }
 
                             // access control
-                            metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
+                            metadataFromS3 = WvUtils.convertMetadataKeysToCamelCase(metadataFromS3);
                             // throw exception if user does not have access
                             if (!hasAccess(keyRelative, metadataFromS3, true)) {
                                 throw accessDeniedException();
@@ -1565,13 +1571,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
         return getObjectInternal(s3TypeEnum, keyRelative, versionId)
-                .map(getObjectResponse -> {
-                    Map<String, String> metadata = getObjectResponse.response().metadata();
-                    // construct and return the json object (with metadata and data)
-                    JsonObject jsonObject = constructJsonObjectInternal(convertMetadataKeysToCamelCase(metadata),
-                            getObjectResponse.asUtf8String());
-                    return jsonObject;
-                });
+                .map(getObjectResponse -> WvUtils.convertGetResponseToJsonObject(contextLogger, getObjectResponse));
     }
 
     private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {

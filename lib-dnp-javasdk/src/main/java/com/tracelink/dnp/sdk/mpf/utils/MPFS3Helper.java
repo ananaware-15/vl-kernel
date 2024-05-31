@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
@@ -288,10 +289,8 @@ public class MPFS3Helper {
                         message.getContext().getHeaders().getDataspace(),
                         appName,
                         message.getContext().getPublishingOwnerId())
-                .map(ResponseBytes::asByteArray)
-                .map(String::new)
-                .map(JsonObject::fromJson)
-                .flatMapMaybe(Try::toMaybe)
+                .map(response -> WvUtils.convertGetResponseToJsonObject(contextLogger, response))
+                .flatMapMaybe(Maybe::just)
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Error retrieving transactionWorkflowObject with transactionObjectId: "
                             + generateTransactionWorkflowObjectId(message, appName), err);

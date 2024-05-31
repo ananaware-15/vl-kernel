@@ -144,17 +144,17 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             context.log().debug("TWF Start the workflow for: {}", message.getMessageProcessingId());
             beginTransactionWorkflow(context, message, transaction);
             modifiedDeciderMessage = Single.just(deciderMessage);
-        } else if (TransactionProcessStatus.SUCCESS.equals(processStatus)) {
+        } else if (TransactionProcessStatus.DONE.equals(processStatus)) {
             context.log().debug("TWF ProcessStatus is SUCCESS, processing End TWF");
             modifiedDeciderMessage = endTransactionWorkflow(transaction, context, response, deciderMessage, message);
         } else if (TransactionProcessStatus.PAUSED.equals(processStatus)) {
-            //TODO TL-30222 pause transaction workflow
+            //TODO TL-30223 pause transaction workflow
             deciderMessage = new TLRequestMessageV2();
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             modifiedDeciderMessage = Single.just(deciderMessage);
         } else if (StringUtils.isNotEmpty(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))) {
-            //TODO TL-[number pending] Add CTPA check to if and handling here
+            //TODO TL-37305 Add CTPA check to if and handling here
             handleBtpaOperations(message, deciderMessage, transaction, context);
             modifiedDeciderMessage = Single.just(deciderMessage);
         } else if (!TransactionProcessStatus.ACTIVE.equals(processStatus)
@@ -264,8 +264,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         if (isRequest
                 || StringUtils.equals(
                         MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, message.getPayloadWrapper().getMessageType())
-                ||  (requestStatus.equals(TransactionProcessStatus.SUCCESS) && !existingStatus.equals(
-                        TransactionProcessStatus.SUCCESS))) {
+                ||  (requestStatus.equals(TransactionProcessStatus.DONE) && !existingStatus.equals(
+                        TransactionProcessStatus.DONE))) {
             return processEndTransactionWorkflow(transaction, context, response, deciderMessage, message);
         } else {
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
@@ -294,7 +294,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             TLJsonObject transaction, DnpContextRx context, TLDeciderReturnV2 response,
             TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
-                TransactionProcessStatus.SUCCESS.value());
+                TransactionProcessStatus.DONE.value());
         return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(context, transaction, redisClient, false)
                 .flatMap(subWorkflowVersionOwner -> {
                     context.log().debug("Retrieved subWorkflow details: " + subWorkflowVersionOwner);

@@ -211,7 +211,7 @@ public class AwsHub implements SchemaRepoObserver {
     @Override
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
         logger.info("New schemas detected, refreshing SchemaValidator...");
-        refreshSchemas(newItems);
+        loadNewSchemas(newItems);
         var newEsMappings = newItems.entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
                 .map(Map.Entry::getValue)
@@ -224,6 +224,10 @@ public class AwsHub implements SchemaRepoObserver {
     public void remove(SchemasRepo repo, String appName) {
     }
 
+    /**
+     * Loads mappings to Es
+     * @param newEsMappings es mappings
+     */
     private void loadElasticsearchMappings(List<String> newEsMappings) {
 
         var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
@@ -258,7 +262,11 @@ public class AwsHub implements SchemaRepoObserver {
 
     }
 
-    private void refreshSchemas(Map<String,String> newItems) {
+    /**
+     * Load new items inside SchemaValidator
+     * @param newItems items to be loaded inside SchemaValidator
+     */
+    private void loadNewSchemas(Map<String,String> newItems) {
         for (var schemaType: SchemaType.values()) {
             SchemaValidator schemaValidator = getSchemaValidator(schemaType);
 
@@ -277,6 +285,11 @@ public class AwsHub implements SchemaRepoObserver {
         }
     }
 
+    /**
+     * Helper function to load schemas inside schemaValidator
+     * @param schemaValidator schemaValidator
+     * @param schemas schemas to be loaded
+     */
     private void refreshSchemasHelper(SchemaValidator schemaValidator, List<String> schemas) {
 
         if (schemas.size() > 0) {

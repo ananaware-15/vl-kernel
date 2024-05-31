@@ -2246,11 +2246,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * This function transforms metadata for aws s3
      *
      * @param metadata                       metadata that needs to be transforned
-     * @param processNetworkIdExistsInSchema bool value if processNetworkI in schema
-     * @param jsonObject                     orgininal jsonObject from
-     * @param objectFromStore                jsonObject from aws3
-     * @param update                         bool value whether it was an update
-     * @param keyRelative                    relative key of aws s3 bucket
+     * @param processNetworkIdExistsInSchema boolean value if processNetworkId is in schema
+     * @param currentStateExistsInSchema     boolean value if currentState is in schema
+     * @param jsonObject                     jsonObject from payload
+     * @param objectFromStore                jsonObject from aws s3 object
+     * @param update                         boolean value whether it was an update operation
+     * @param keyRelative                    relative key of the s3 object
      * @return transformed metadata
      * @throws Exception if access to aws s3 object is denied
      */

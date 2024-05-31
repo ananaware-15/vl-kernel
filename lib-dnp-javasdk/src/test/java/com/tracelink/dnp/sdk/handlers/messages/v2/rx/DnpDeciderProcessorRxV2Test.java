@@ -114,6 +114,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectRes
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeader;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_NON_RETRYABLE_EXCEPTIONS;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE;
@@ -878,21 +879,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.setRequestList(List.of(requestMessage));
         returnSuccess.setTimerList(timerList);
-
-        String lp = "qwerty-qwertz-qzerty-azerty";
-        Map<String, Object> stack = Map.of("0", "val0",
-                "1", "headerStackEntry1",
-                "2", "headerStackEntry2",
-                "3", "headerStackEntry3",
-                "4", "headerStackEntry4",
-                "5", "headerStackEntry5",
-                "6", "headerStackEntry6",
-                "7", "headerStackEntry7",
-                "8", "headerStackEntry8");
-
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenAnswer(invocation -> {
-                    mpfIntermediateMessage.setUpdatedHeader(createMockHeadersInternalRequestHeader(lp, stack));
+                    updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
                     return Single.just(returnSuccess);
                 });
 
@@ -1476,20 +1465,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageType(DECIDER_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE));
 
-        String lp = "qwerty-qwertz-qzerty-azerty";
-        Map<String, Object> stack = Map.of("0", "val0",
-                "1", "headerStackEntry1",
-                "2", "headerStackEntry2",
-                "3", "headerStackEntry3",
-                "4", "headerStackEntry4",
-                "5", "headerStackEntry5",
-                "6", "headerStackEntry6",
-                "7", "headerStackEntry7",
-                "8", "headerStackEntry8");
-
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenAnswer(invocation -> {
-                    mpfIntermediateMessage.setUpdatedHeader(createMockHeadersInternalRequestHeader(lp, stack));
+                    updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
                     return Single.just(returnSuccess);
                 });
 

@@ -51,6 +51,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeader;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V4;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V5;
 import static org.mockito.ArgumentMatchers.any;
@@ -232,17 +233,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
 
     @Test
     public void validateAndCreateTimerMessagesDecoupledTest() {
-        String lp = "qwerty-qwertz-qzerty-azerty";
-        Map<String, Object> stack = Map.of("0", "val0",
-                        "1", "headerStackEntry1",
-                        "2", "headerStackEntry2",
-                        "3", "headerStackEntry3",
-                        "4", "headerStackEntry4",
-                        "5", "headerStackEntry5",
-                        "6", "headerStackEntry6",
-                        "7", "headerStackEntry7",
-                        "8", "headerStackEntry8");
-        mpfIntermediateMessage.setUpdatedHeader(createMockHeadersInternalRequestHeader(lp, stack));
+        updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
         TranslateClient translateClient = mock(TranslateClient.class);
         TLTimerMessageV2 timer = new TLTimerMessageV2()
                 .withTimerName("timer-1")

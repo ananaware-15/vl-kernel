@@ -935,6 +935,23 @@ public class MPFBaseUtil {
                 .withServiceId(SERVICE_ID);
     }
 
+    public static MPFIntermediateMessageV2 updateIntermediateMessageHeadersForDecoupled(MPFIntermediateMessageV2 message) {
+        String lp = "qwerty-qwertz-qzerty-azerty";
+        Map<String, Object> stack = Map.of("0", "val0",
+                "1", "headerStackEntry1",
+                "2", "headerStackEntry2",
+                "3", "headerStackEntry3",
+                "4", "headerStackEntry4",
+                "5", "headerStackEntry5",
+                "6", "headerStackEntry6",
+                "7", "headerStackEntry7",
+                "8", "headerStackEntry8");
+
+        message.getUpdatedHeader().setLicensePlate(lp);
+        message.getUpdatedHeader().setStack(stack);
+        return message;
+    }
+
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeader(String lp,
                                                                                         Map<String, Object> stack) {
         return new HeadersInternalRequestHeaderV2()

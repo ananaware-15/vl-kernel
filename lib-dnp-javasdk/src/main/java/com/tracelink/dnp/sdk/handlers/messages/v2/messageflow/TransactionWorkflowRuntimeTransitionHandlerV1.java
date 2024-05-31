@@ -383,7 +383,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             DnpContextRx context, TLJsonObject transaction, String transactionObjectId) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ERROR);
-        JsonObject elasticSearchJson = getElasticSearchJson(context, transaction);
+        JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
 
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
@@ -574,30 +574,11 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                             : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction);
                 })
                 .flatMap(putResponse -> {
-                    JsonObject elasticSearchJson = getElasticSearchJson(context, transaction);
+                    JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                                     List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2)
                             .map(bulkResponse -> putResponse);
                 });
-    }
-
-    /**
-     *
-     * Moves data from a transaction JsonObject to a new JsonObject suitable for Elasticsearch indexing.
-     * This method removes the 'data' attribute from the transaction JsonObject and puts it under
-     * the schema ID as a nested object.
-     *
-     * @param context       DNP Context
-     * @param transaction   Status to update
-     * @return Transformed Json Object to be stored to ES
-     */
-    private JsonObject getElasticSearchJson(DnpContextRx context, TLJsonObject transaction) {
-        JsonObject elasticSearchJson = transaction.copy();
-        JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
-        elasticSearchJson.remove(JsonAttributes.DATA);
-        elasticSearchJson.put(transaction.getString(JsonAttributes.SCHEMA_ID), data);
-        context.log().debug("Upserting transaction workflow index to ES: " + elasticSearchJson);
-        return elasticSearchJson;
     }
 
     /**

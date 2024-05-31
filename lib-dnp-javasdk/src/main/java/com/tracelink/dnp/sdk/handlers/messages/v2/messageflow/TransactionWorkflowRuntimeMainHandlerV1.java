@@ -398,12 +398,15 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .put(JsonAttributes.PROCESS_STATUS, processStatus)
                 .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, message.getMessageProcessingId());
-        JsonObject json = TransactionWorkflowRuntimeTransitionHandlerV1.getElasticSearchJson(context, transaction);
         context.log().info("Pausing transaction: " + transaction);
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                 message.getPayloadWrapper().getTransactionObjectId(), transaction)
-                .flatMap(s3Response -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                        List.of(json.toString()), ESApiVersionEnum.V2))
+                .flatMap(s3Response -> {
+                    JsonObject json = TransactionWorkflowRuntimeTransitionHandlerV1
+                            .getElasticSearchJson(context, transaction);
+                    return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                            List.of(json.toString()), ESApiVersionEnum.V2);
+                })
                 .flatMap(esResponse -> Single.just(new TLRequestMessageV2()));
     }
 }

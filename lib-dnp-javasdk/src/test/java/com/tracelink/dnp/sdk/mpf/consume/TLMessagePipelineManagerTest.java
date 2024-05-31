@@ -7,10 +7,10 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -111,7 +111,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         vertx = spy(VERTX);
 
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);

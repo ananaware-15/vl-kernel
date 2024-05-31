@@ -1096,7 +1096,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                DocWriteRequest.OpType opType,
                                                ESApiVersionEnum apiVersion) {
 
-        contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
+        contextLogger.info("received index request for {} with payload size {}", indexType, payload.size()); 
 
         return Observable.fromIterable(payload)
                 .flatMapSingle(jsonObj -> {

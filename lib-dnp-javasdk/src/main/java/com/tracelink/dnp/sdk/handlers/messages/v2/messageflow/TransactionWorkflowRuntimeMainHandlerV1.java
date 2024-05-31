@@ -396,7 +396,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                           TransactionProcessStatus processStatus,
                                           SingleMessage<TLJsonObject> message) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                .put(JsonAttributes.PROCESS_STATUS, processStatus)
+                .put(JsonAttributes.PROCESS_STATUS, processStatus.value())
                 .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, message.getMessageProcessingId());
         context.log().info("Pausing transaction: " + transaction);
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,

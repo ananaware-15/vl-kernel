@@ -856,6 +856,60 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void timerMessageDecoupledCreateSuccessTest() {
+
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE);
+        MessagePayload ml = new MessagePayload();
+        requestMessage.setPayload(ml);
+
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2();
+        timerMessage.setTimerName("TimerCreateTest");
+        timerMessage.setMsUntilExecute(2000);
+        timerMessage.setMessageType(FACT_MESSAGE_TYPE);
+        timerMessage.setPayload(new MessagePayload());
+        timerMessage.setSendNoResponse(true);
+        List<TLTimerMessageV2> timerList = new ArrayList<>();
+        timerList.add(timerMessage);
+
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        returnSuccess.setRequestList(List.of(requestMessage));
+        returnSuccess.setTimerList(timerList);
+
+        String lp = "qwerty-qwertz-qzerty-azerty";
+        Map<String, Object> stack = Map.of("0", "val0",
+                "1", "headerStackEntry1",
+                "2", "headerStackEntry2",
+                "3", "headerStackEntry3",
+                "4", "headerStackEntry4",
+                "5", "headerStackEntry5",
+                "6", "headerStackEntry6",
+                "7", "headerStackEntry7",
+                "8", "headerStackEntry8");
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenAnswer(invocation -> {
+                    mpfIntermediateMessage.setUpdatedHeader(createMockHeadersInternalRequestHeader(lp, stack));
+                    return Single.just(returnSuccess);
+                });
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> (value.size() == 2))
+                .assertValue(value -> ((Message) value.get(1)).getMessageType()
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                .assertValue(value -> ((Message) value.get(1)).getStack().isEmpty())
+                .assertValue(value -> ((Message) value.get(1)).getPayload().contains("qwerty-azerty"))
+                .assertValue(value -> !((Message) value.get(1)).getPayload().contains("headerStackEntry3"))
+                .assertValue(value -> ((Message) value.get(1)).getPayload().contains("headerStackEntry4"));
+    }
+
+    @Test
     public void responseTimerMessageCreateFailureTest() {
 
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();

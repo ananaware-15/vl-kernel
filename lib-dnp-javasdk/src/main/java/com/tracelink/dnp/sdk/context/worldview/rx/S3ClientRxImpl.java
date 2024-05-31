@@ -1635,13 +1635,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
                                         && schema.getDataNode().get(PROPERTIES_NODE) != null
                                         && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
-                                    contextLogger.debug("ProcessNetworkId is found in schema");
+                                    contextLogger.debug("ProcessNetworkId field is found in schema");
                                     processNetworkIdExistsInSchema.set(true);
                                 }
                                 if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
                                         && schema.getDataNode().get(PROPERTIES_NODE) != null
                                         && schema.getDataNode().get(PROPERTIES_NODE).get(CURRENT_STATE) != null) {
-                                    contextLogger.debug("currentState is found in schema");
+                                    contextLogger.debug("currentState field is found in schema");
                                     currentStateExistsInSchema.set(true);
                                 }
                                 return validateJsonObject(jsonObject).get();

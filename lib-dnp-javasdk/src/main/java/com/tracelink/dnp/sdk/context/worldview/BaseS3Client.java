@@ -2304,7 +2304,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     Pair.of(LAST_UPDATED_BY_USER_ID, userId),
                     Pair.of(LAST_UPDATED_DATE_TIME, currentTime));
         }
-        calculateCurrentState(currentStateExistsInSchema, jsonObject, metadata);
+        populateCurrentState(currentStateExistsInSchema, jsonObject, metadata);
 
         if (!hasAccess(keyRelative, metadata, update)) {
             throw accessDeniedException();
@@ -2312,11 +2312,18 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return Utils.convertMetadataKeysToSnakeCase(metadata);
     }
 
-    protected void calculateCurrentState(AtomicBoolean currentStateExistsInSchema,
-                                         JsonObject jsonObject,
-                                         Map<String, String> metadata) {
+    /**
+     * Populate the value for currentState based on the value of currentBaseState
+     * and/or currentSubState
+     *
+     * @param currentStateExistsInSchema flag to show if currentState field exists or not
+     * @param jsonObject json payload
+     * @param metadata S3 metadata
+     */
+    protected void populateCurrentState(AtomicBoolean currentStateExistsInSchema,
+                                        JsonObject jsonObject,
+                                        Map<String, String> metadata) {
 
-        // get currentBaseState, currentSubState and populate currentState
         var currentBaseState = jsonObject.getString(CURRENT_BASE_STATE);
         var currentSubState = jsonObject.getString(CURRENT_SUB_STATE);
         String currentState = null;

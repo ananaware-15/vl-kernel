@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator;
-import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -993,7 +992,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     .put(PROCESS_NETWORK_ID, dnpHeaderData.getProcessNetworkId());
                         }
 
-                        calculateCurrentState(s, docMap);
+                        populateCurrentState(s, docMap);
 
                         docMap.put(APP_NAME, dnpHeaderData.getAppName());
                         docMap.put(DATASPACE, dnpHeaderData.getDataSpace());
@@ -1125,8 +1124,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }
     }
 
-    protected void calculateCurrentState(ElasticsearchValidationResult elasticsearchValidationResult,
-                                         Map<String, Object> docMap) {
+    /**
+     * Populate the value for currentState based on the value of currentBaseState
+     * and/or currentSubState
+     *
+     * @param elasticsearchValidationResult Elasticsearch validation result
+     * @param docMap payload
+     */
+    protected void populateCurrentState(ElasticsearchValidationResult elasticsearchValidationResult,
+                                        Map<String, Object> docMap) {
         if (elasticsearchValidationResult.currentStateExists()) {
             String currentState = null;
             if (docMap.get(CURRENT_BASE_STATE) != null

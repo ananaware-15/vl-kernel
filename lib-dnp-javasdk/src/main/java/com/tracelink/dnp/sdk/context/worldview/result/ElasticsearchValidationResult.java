@@ -40,7 +40,6 @@ public class ElasticsearchValidationResult {
         this.partnerNetworkNodeId = partnerNetworkNodeId;
         this.currentStateExists = currentStateExists;
         this.processNetworkIdExists = processNetworkIdExists;
-
         this.docId = docId;
     }
 

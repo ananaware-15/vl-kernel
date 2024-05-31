@@ -177,7 +177,7 @@ public class BaseS3ClientTest {
                 );
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(true);
         Map<String, String> metadata = new HashMap<>();
-        baseS3ClientUnderTest.calculateCurrentState(currentStateExistsInSchema,
+        baseS3ClientUnderTest.populateCurrentState(currentStateExistsInSchema,
                     jsonObject,
                     metadata);
         Assert.assertEquals("BaseState1", metadata.get("currentBaseState"));
@@ -199,7 +199,7 @@ public class BaseS3ClientTest {
                 );
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(true);
         Map<String, String> metadata = new HashMap<>();
-        baseS3ClientUnderTest.calculateCurrentState(currentStateExistsInSchema,
+        baseS3ClientUnderTest.populateCurrentState(currentStateExistsInSchema,
                 jsonObject,
                 metadata);
         Assert.assertEquals("BaseState2", metadata.get("currentBaseState"));
@@ -222,7 +222,7 @@ public class BaseS3ClientTest {
                 );
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
         Map<String, String> metadata = new HashMap<>();
-        baseS3ClientUnderTest.calculateCurrentState(currentStateExistsInSchema,
+        baseS3ClientUnderTest.populateCurrentState(currentStateExistsInSchema,
                 jsonObject,
                 metadata);
         Assert.assertEquals("NonWorkflowState", jsonObject.getJsonObject("data").getString("currentState"));
@@ -242,7 +242,7 @@ public class BaseS3ClientTest {
                 );
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(true);
         Map<String, String> metadata = new HashMap<>();
-        baseS3ClientUnderTest.calculateCurrentState(currentStateExistsInSchema,
+        baseS3ClientUnderTest.populateCurrentState(currentStateExistsInSchema,
                 jsonObject,
                 metadata);
         Assert.assertNull(jsonObject.getJsonObject("data").getString("currentState"));

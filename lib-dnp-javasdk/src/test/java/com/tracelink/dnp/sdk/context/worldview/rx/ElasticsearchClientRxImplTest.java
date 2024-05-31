@@ -2767,7 +2767,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 null, null, 0, null, false,
                 currentStateExists, null);
 
-        defaultElasticsearchClientRx.calculateCurrentState(elasticsearchValidationResult, docMap);
+        defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("BaseState1", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
     }
 
@@ -2787,7 +2787,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 null, null, 0, null, false,
                 currentStateExists, null);
 
-        defaultElasticsearchClientRx.calculateCurrentState(elasticsearchValidationResult, docMap);
+        defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("SubStateA", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
     }
 
@@ -2808,7 +2808,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 null, null, 0, null, false,
                 currentStateExists, null);
 
-        defaultElasticsearchClientRx.calculateCurrentState(elasticsearchValidationResult, docMap);
+        defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("NonWorkflowState", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
     }
 
@@ -2828,7 +2828,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 null, null, 0, null, false,
                 currentStateExists, null);
 
-        defaultElasticsearchClientRx.calculateCurrentState(elasticsearchValidationResult, docMap);
+        defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertNull(((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
     }
 

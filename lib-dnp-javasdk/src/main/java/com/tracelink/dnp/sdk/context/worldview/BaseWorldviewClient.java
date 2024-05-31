@@ -34,6 +34,7 @@ public abstract class BaseWorldviewClient {
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
     public static final String SUBTYPE = "subType";
+    public static final String QUERY_ALL_REGEX = "\\*";
     public static final String SCHEMA_IDS = "schemaIds";
     public static final String ID = "id";
     public static final String TIEBREAKER_ID = "tiebreakerId";
@@ -48,6 +49,7 @@ public abstract class BaseWorldviewClient {
     public static final String LAST_UPDATED_BY_USER_ID = "lastUpdatedByUserId";
     public static final String CREATION_DATE_TIME = "creationDateTime";
     public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
+    public static final String TRANSACTION_DETAILS = "transactionDetails";
     public static final String CURRENT_BASE_STATE = "currentBaseState";
     public static final String CURRENT_SUB_STATE = "currentSubState";
     public static final String CURRENT_STATE = "currentState";

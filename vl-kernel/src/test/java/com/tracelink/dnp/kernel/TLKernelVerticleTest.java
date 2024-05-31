@@ -15,6 +15,7 @@ import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -31,6 +32,7 @@ import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.powermock.api.mockito.PowerMockito.doReturn;
@@ -91,7 +93,7 @@ public class TLKernelVerticleTest {
         KernelConfigurationSettingsTypeDefinition kernelConfig = DeployConfigUtil.parseConfig(config).getKernelConfig();
 
         // Mock the deployment of modules.
-        doReturn(Single.just(new ArrayList())).when(verticle, "deployModules", any());
+        doReturn(Single.just(new ArrayList<>())).when(verticle, "deployModules", any());
 
         // Mock KernelConfigMonitor but remember any values passed to notify(KernelConfigurationSettingsTypeDefinition)
         mockStatic(KernelConfigMonitor.class);
@@ -108,6 +110,9 @@ public class TLKernelVerticleTest {
         // Verify that the expected kernel configuration was propagated via KernelConfigMonitor
         verifyStatic(KernelConfigMonitor.class, times(1));
         KernelConfigMonitor.notify(eq(kernelConfig));
+
+        // Verify that the registry was notified the list of module contexts has changed
+        Mockito.verify(registry).updateModuleContexts(anyList());
     }
 
     @Test

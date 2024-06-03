@@ -108,16 +108,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         return getWorkflowAndNextStates(context, transaction, useBeginState)
                 .flatMap(workflowNextStatesOwner -> {
                     if (workflowNextStatesOwner.getMiddle().isEmpty()) {
-                        if (StringUtils.isNotEmpty(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
-                            transaction.getJsonObject(JsonAttributes.DATA)
-                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                            TransitionPostActionStatus.PENDING.value());
-                        }
-                        if (StringUtils.isNotEmpty(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
-                            transaction.getJsonObject(JsonAttributes.DATA)
-                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                            TransitionPostActionStatus.BTPA_COMPLETED.value());
-                        }
                         context.log().debug("TWF NO NEXT STATE WE'RE DONE");
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());

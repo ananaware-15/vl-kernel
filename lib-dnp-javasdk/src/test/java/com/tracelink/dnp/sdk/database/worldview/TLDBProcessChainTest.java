@@ -116,7 +116,7 @@ public class TLDBProcessChainTest {
                 .setDataspace(DATASPACE)
                 .setDbName(DB_NAME)
                 .build();
-        ModuleContext moduleContext = ModuleContext.builder().withModuleName("test-module").build();
+        ModuleContext moduleContext = ModuleContext.builder().build();
         delegator = TLDBDelegator.builder()
                 .withVertx(vertx)
                 .withDbName(dbConfig.getDbName())
@@ -132,7 +132,7 @@ public class TLDBProcessChainTest {
 
         client = new TLDBProcessorChainBase(delegator);
         Whitebox.setInternalState(client, "dnpContext", dnpContext);
-        Whitebox.setInternalState(client, "moduleContext", ModuleContext.builder().withModuleName("test-module").build());
+        Whitebox.setInternalState(client, "moduleContext", ModuleContext.builder().build());
         client = spy(client);
 
         doReturn(spy(TransportClient.class)).when(dnpContext).transport();

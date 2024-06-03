@@ -56,6 +56,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     private final TLDBDelegator dbRx;
     private DnpContext dnpContext;
+    private ModuleContext moduleContext;
     private TLAuthzTokenClient tokenClient;
     private boolean linking;
     private Set<String> linkingOff;
@@ -403,8 +404,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     @Override
     protected Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
-            String solutionId, Map<String, String> schemaIdToSubTypeMap,
-            List<Pair<String, Integer>> schemaIdAndVersionPair, ContextLogger contextLogger) {
+            String solutionId, List<Pair<String, String>> schemaIdsAndSubTypes,
+            List<String> primaryObjectTypes, ContextLogger contextLogger) {
         // Log the unsupported operation
         contextLogger.warn("getROTSchemaInfo is not supported for no rx tldb client");
 

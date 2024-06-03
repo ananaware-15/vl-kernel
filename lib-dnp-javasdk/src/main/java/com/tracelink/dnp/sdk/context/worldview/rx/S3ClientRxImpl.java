@@ -49,9 +49,9 @@ import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
-import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
@@ -1685,9 +1685,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         customizationFromRedis.ifPresent(customization::set);
                                         return customization;
                                     })
-                                    .flatMap(customizationFromRedis ->
-                                            getROTSchemaInfo(getSolutionId(), schemaId, schemaVersion, subType,
-                                                    contextLogger))
+                                    .flatMap(customizationRef -> getROTSchemaInfo(getSolutionId(), schemaId, subType,
+                                            customizationRef.get() != null
+                                                    && customizationRef.get().isPrimaryObjectType(),
+                                            contextLogger))
                                     .map(rotSchemaInfoRedis -> {
                                         rotSchemaInfoRedis.ifPresent(rotSchemaInfo::set);
                                         return rotSchemaInfo;
@@ -1723,7 +1724,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {
                                 byte[] bytes = jsonObject.toBytes().get();
-                                boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
+                                boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get(),
+                                        rotSchemaInfo.get());
                                 contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
                                 FactGenerator.Action action;
                                 // if an update operation check for PARTNER_NODE_ID & PROCESS_NETWORK_ID immutability
@@ -2050,7 +2052,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.error(e);
                     })
                     .flatMap(c -> {
-                        if (isDeltaCalculationNeeded(customization.get())) {
+                        if (isDeltaCalculationNeeded(customization.get(), null)) {
                             return processPipelineRequest(fullKey, new JsonObject(),
                                     FactGenerator.Action.DELETE, customization.get(), null,
                                     pipelineRequestContext.get())
@@ -2226,7 +2228,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.error(e);
                     })
                     .flatMap(c -> {
-                        if (isDeltaCalculationNeeded(customization.get())) {
+                        if (isDeltaCalculationNeeded(customization.get(), null)) {
                             return (deletingADeleteMarker.get()
                                     ? processPipelineRequest(fullKey, objectFromStore.get(),
                                     FactGenerator.Action.CREATE, customization.get(), null,

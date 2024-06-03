@@ -1865,7 +1865,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @return if true if delta calculation is needed, else return false
      */
-    protected boolean isDeltaCalculationNeeded(TLCustomizationCache.Customization customization) throws Exception {
+    protected boolean isDeltaCalculationNeeded(
+            TLCustomizationCache.Customization customization,
+            TLROTSchemaInfoCache.ROTSchemaInfo  rotSchemaInfo) throws Exception {
         if (Objects.nonNull(customization)) {
             JsonNode model = null;
             String modelAsString = customization.getModel();
@@ -1874,7 +1876,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             } else {
                 model = ProcessChainUtils.convertToJsonNode(modelAsString);
             }
-            return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(), model);
+            return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(),
+                    rotSchemaInfo.getFieldRuleValidatorManager(), model);
         }
         return false;
     }
@@ -2487,25 +2490,31 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .andThen(Single.defer(() -> Single.just(pipelineRequestContextPack)));
     }
 
+    /**
+     * Retrieves ROT schema info based on the provided parameters.
+     *
+     * @param solutionId the solution ID
+     * @param schemaId the schema ID
+     * @param subType the subtype
+     * @param isPrimaryObjectType flag indicating if the schema is of primary object type
+     * @param contextLogger the context logger
+     * @return a Single emitting an Optional containing the ROT schema info if found, or empty if not
+     */
     protected Single<Optional<TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
-            String solutionId, String schemaId, int schemaVersion, String subType,
-            ContextLogger contextLogger) throws Exception {
-        return SchemaUtils.isPrimaryBusinessSchema(schemaId, schemaVersion, schemaValidator, null)
-                .flatMap(isPrimaryBusinessSchema -> {
-                    if (isPrimaryBusinessSchema) {
-                        return redisClient
-                                .init()
-                                .flatMap(client -> tlrotSchemaInfoCache.getROTSchemaInfo(
-                                        solutionId, moduleContext.getModuleName(), List.of(Pair.of(schemaId, subType)),
-                                        client, contextLogger))
-                                .map(rotSchemaInfoMap -> rotSchemaInfoMap.values().stream().findFirst());
-                    } else {
-                        return Single.just(Optional.<TLROTSchemaInfoCache.ROTSchemaInfo>empty());
-                    }
-                })
-                .onErrorResumeNext(throwable -> {
-                    contextLogger.error("Error fetching ROT schema info: {}", throwable.getMessage());
-                    return Single.just(Optional.empty());
-                });
+            String solutionId, String schemaId, String subType, boolean isPrimaryObjectType,
+            ContextLogger contextLogger) {
+
+        if (isPrimaryObjectType) {
+            return redisClient.init()
+                    .flatMap(client -> tlrotSchemaInfoCache.getROTSchemaInfo(
+                            solutionId, List.of(Pair.of(schemaId, subType)), client, contextLogger))
+                    .map(rotSchemaInfoMap -> rotSchemaInfoMap.values().stream().findFirst())
+                    .onErrorResumeNext(throwable -> {
+                        contextLogger.error("Error fetching ROT schema info: {}", throwable.getMessage());
+                        return Single.just(Optional.empty());
+                    });
+        } else {
+            return Single.just(Optional.empty());
+        }
     }
 }

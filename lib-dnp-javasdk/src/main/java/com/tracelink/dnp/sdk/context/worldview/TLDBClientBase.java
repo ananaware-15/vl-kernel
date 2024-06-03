@@ -15,7 +15,6 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -85,8 +84,8 @@ public abstract class TLDBClientBase {
 
     protected abstract Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
             String solutionId,
-            Map<String, String> schemaIdToSubTypeMap,
-            List<Pair<String, Integer>> schemaIdAndVersionPair,
+            List<Pair<String, String>> schemaIdsAndSubTypes,
+            List<String> primaryObjectTypes,
             ContextLogger contextLogger) throws Exception;
 
     protected abstract Single<PipelineRequestContextPack> sendFactMessageRequest(
@@ -96,7 +95,6 @@ public abstract class TLDBClientBase {
     protected TLROTSchemaInfoCache tlrotSchemaInfoCache;
     protected WriteRequestProcessorChain writeRequestProcessorChain;
     protected TLDBMetricRegistry tldbMetricRegistry;
-    protected ModuleContext moduleContext;
 
     protected TLDBDelegator.WriteContextPack packContext(WriteContext writeContext) {
         String solutionId = getSolutionId();
@@ -547,19 +545,25 @@ public abstract class TLDBClientBase {
 
         ContextLogger contextLogger = packContext.getContextLogger();
         String effectiveSolutionId = PropertiesUtils.isLocal() ? "" : solutionId;
+        List<Pair<String, String>> schemaIdsAndSubTypes = contextMap.entrySet().stream().flatMap(entry ->
+                        entry.getValue().stream()
+                        .filter(context -> !(context.getAction().equals(FactGenerator.Action.DELETE)
+                                && context.getObjectFromStore().isEmpty()))
+                        .map(context -> Pair.of(entry.getKey(), context.getSubType())))
+                .collect(Collectors.toList());
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_AND_PROCESS_CUSTOMIZATION_TIME)
                 .record(() ->
-                        getCustomization(effectiveSolutionId,
-                                contextMap.entrySet().stream().flatMap(entry -> entry.getValue().stream()
-                                        .filter(context -> !(context.getAction().equals(FactGenerator.Action.DELETE)
-                                                && context.getObjectFromStore().isEmpty()))
-                                        .map(context -> Pair.of(entry.getKey(), context.getSubType())))
-                                        .collect(Collectors.toList()), contextLogger))
+                        getCustomization(effectiveSolutionId, schemaIdsAndSubTypes, contextLogger))
                 .flatMap(customizationMap -> {
                     Map<String, String> singleSubTypeMap = new HashMap<>();
+                    List<String> primaryObjectTypes = new ArrayList<>();
 
                     // Process customizationMap to find single subType Schema
                     customizationMap.forEach((key, value) -> {
+                        // Collect all primary objectType
+                        if (value.isPrimaryObjectType()) {
+                            primaryObjectTypes.add(key.getMiddle());
+                        }
                         // If subType is null
                         if (key.getRight() == null) {
                             contextLogger.debug("getAndProcessCustomizationAndROT subType is null & schemaId : {}",
@@ -571,48 +575,21 @@ public abstract class TLDBClientBase {
                                 String schemaId = schemaRegistryInfo.getSchemaId();
                                 contextLogger.debug("getAndProcessCustomizationAndROT subType is null & "
                                         + "schemaRegistryInfo schemaId: {}", schemaId);
-                                if (schemaId != null) {
-                                    // Check if schemaId contains colon and split
-                                    String[] parts = schemaId.split(":");
-                                    if (parts.length > 1 && parts[1].startsWith("ext_")) {
-                                        singleSubTypeMap.put(key.getMiddle(), parts[1]);
-                                    }
+                                if (schemaId != null && schemaId.contains(":ext_")) {
+                                    singleSubTypeMap.put(key.getMiddle(), schemaId);
+                                    schemaIdsAndSubTypes.add(Pair.of(key.getMiddle(), schemaId));
                                 }
                             }
                         }
                     });
 
                     contextLogger.debug("getAndProcessCustomizationAndROT singleSubTypeMap {}", singleSubTypeMap);
-
-                    // Create a map of schema IDs and subTypes
-                    Map<String, String> schemaIdToSubTypeMap = new HashMap<>();
-                    contextMap.entrySet().stream()
-                            .flatMap(entry -> entry.getValue().stream()
-                                    .filter(context -> !(context.getAction().equals(FactGenerator.Action.DELETE)
-                                            && context.getObjectFromStore().isEmpty()))
-                                    .map(context -> {
-                                        contextLogger.debug("getAndProcessCustomizationAndROT context.getSubType: {}, "
-                                                        + "context.getObjectSchemaName:{}",
-                                                context.getSubType(), context.getObjectSchemaName());
-                                        String subType = context.getSubType() == null ? singleSubTypeMap
-                                                .getOrDefault(context.getObjectSchemaName(), null)
-                                                : context.getSubType();
-                                        return Pair.of(context.getObjectSchemaName(), subType);
-                                    }))
-                            .forEach(pair -> schemaIdToSubTypeMap.put(pair.getLeft(), pair.getRight()));
-
-                    // Create a list of schema IDs and versions
-                    List<Pair<String, Integer>> schemaIdAndVersions = contextMap.entrySet().stream()
-                            .flatMap(entry -> entry.getValue().stream()
-                                    .filter(context -> !(context.getAction().equals(FactGenerator.Action.DELETE)
-                                            && context.getObjectFromStore().isEmpty()))
-                                    .map(context -> Pair.of(context.getObjectSchemaName(),
-                                            context.getObjectSchemaVersion())))
-                            .collect(Collectors.toList());
+                    contextLogger.debug("getAndProcessCustomizationAndROT schemaIdsAndSubTypes {}",
+                            schemaIdsAndSubTypes);
 
                     // Combine results into a Pair
-                    return getROTSchemaInfo(effectiveSolutionId, schemaIdToSubTypeMap,
-                            schemaIdAndVersions, contextLogger)
+                    return getROTSchemaInfo(effectiveSolutionId, schemaIdsAndSubTypes,
+                            primaryObjectTypes, contextLogger)
                             .map(rotSchemaInfoMap -> Triple.of(customizationMap, rotSchemaInfoMap, singleSubTypeMap));
                 })
                 .flatMap(triple -> processCustomizationAndROT(triple.getLeft(),
@@ -660,9 +637,7 @@ public abstract class TLDBClientBase {
                             }
                             String subTypeOrDefault = subType != null ? subType : singleSubTypeMap
                                     .getOrDefault(schemaId, null);
-                            String key = TLROTSchemaInfoCache.genKey(solutionId, moduleContext.getModuleName(),
-                                    schemaId, subTypeOrDefault);
-                            TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo = rotSchemaInfoMap.get(key);
+                            String key = TLROTSchemaInfoCache.genKey(solutionId, schemaId, subTypeOrDefault);
                             SchemaRegistryInfo schemaRegistryInfo = customization.getSchemaRegistryInfo();
                             if (schemaRegistryInfo != null && !customization.isBaseSchema()) {
                                 contextLogger.debug("TLDBDelegator CustomizationProcessor: adding schemaRegistryInfo "
@@ -675,6 +650,7 @@ public abstract class TLDBClientBase {
                                                 schemaRegistryInfo.getSchemaVersion(),
                                                 schemaRegistryInfo.getSubVersion()));
                             }
+                            TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo = rotSchemaInfoMap.get(key);
                             // only if request has rule or data mesh is true, then we need to add it to
                             // context pack for further pipeline validation
                             String model = customization.getModel();
@@ -685,7 +661,8 @@ public abstract class TLDBClientBase {
                                 jsonModel = ProcessChainUtils.convertToJsonNode(customization.getModel());
                             }
                             if (ProcessChainUtils.isDeltaCalculationNeeded(
-                                    customization.getBusinessRuleValidatorManager(), jsonModel)) {
+                                    customization.getBusinessRuleValidatorManager(),
+                                    rotSchemaInfo.getFieldRuleValidatorManager(), jsonModel)) {
                                 pipelineRequestContext.setDataModel(jsonModel);
                                 pipelineRequestContext.setRuleValidatorManager(
                                         rotSchemaInfo != null

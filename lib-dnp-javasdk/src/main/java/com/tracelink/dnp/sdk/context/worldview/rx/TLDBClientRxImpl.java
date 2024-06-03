@@ -56,6 +56,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 
@@ -69,6 +70,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     private final TLDBDelegator dbRx;
     private DnpContextRx dnpContext;
+    protected ModuleContext moduleContext;
     private TLAuthzTokenClient tokenClient;
     private boolean linking;
     private Set<String> linkingOff;
@@ -598,44 +600,33 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     /**
-     * Retrieves the ROT schema information for a given solution ID and schema ID to subType mappings.
+     * Retrieves ROT schema information for the specified solution ID and list of schema IDs and subtypes,
+     * filtered by a list of primary object types.
      *
-     * @param solutionId             The Id of the solution.
-     * @param schemaIdToSubTypeMap   A map where the key is the schema ID and the value is the corresponding subType.
-     * @param schemaIdAndVersionPair A list of pairs where each pair contains a schema ID and its version.
-     * @param contextLogger          The context logger for logging debug information.
-     * @return a Single that emits a map where key is the schema ID and the value is the corresponding ROT schema info.
-     * @throws Exception If an error occurs during the process.
+     * @param solutionId           The ID of the solution.
+     * @param schemaIdsAndSubTypes A list of pairs representing schema IDs and their corresponding subtypes.
+     * @param primaryObjectTypes   A list of primary object types used for filtering the schema IDs.
+     * @param contextLogger        The context logger for logging.
+     * @return A Single emitting a map of schema IDs to ROT schema info, if available.
      */
+    @Override
     protected Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
             String solutionId,
-            Map<String, String> schemaIdToSubTypeMap,
-            List<Pair<String, Integer>> schemaIdAndVersionPair,
-            ContextLogger contextLogger) throws Exception {
-        List<Pair<String, String>> schemaIdsAndSubTypes = new ArrayList<>();
-        contextLogger.debug("TLDBClientRxImpl.getROTSchemaInfo schemaIdToSubTypeMap : {}", schemaIdToSubTypeMap);
-        return SchemaUtils.getPrimaryBusinessSchemaList(schemaIdAndVersionPair, null,
-                        dbRx.getInternalDatabase().getSchemaManager())
-                .flatMap(primaryBusinessSchemaList -> {
-                    contextLogger.debug("TLDBClientRxImpl.getROTSchemaInfo primaryBusinessSchemaList : {}",
-                            primaryBusinessSchemaList);
-                    for (String primaryBusinessSchemaId : primaryBusinessSchemaList) {
-                        if (schemaIdToSubTypeMap.containsKey(primaryBusinessSchemaId)) {
-                            schemaIdsAndSubTypes.add(Pair.of(primaryBusinessSchemaId,
-                                    schemaIdToSubTypeMap.get(primaryBusinessSchemaId)));
-                        }
-                    }
-                    contextLogger.debug("TLDBClientRxImpl.getROTSchemaInfo schemaIdsAndSubTypes : {}",
-                            schemaIdsAndSubTypes);
-                    return Single.just(schemaIdsAndSubTypes);
-                })
-                .flatMap(schemaIdAndSubTypePair ->
-                        redisClient.init().flatMap(client ->
-                                tlrotSchemaInfoCache.getROTSchemaInfo(
-                                        solutionId, moduleContext.getModuleName(), schemaIdAndSubTypePair, client,
-                                        contextLogger)
-                        )
-                )
+            List<Pair<String, String>> schemaIdsAndSubTypes,
+            List<String> primaryObjectTypes,
+            ContextLogger contextLogger) {
+
+        // Filter schemaIdsAndSubTypes based on primaryObjectTypes
+        List<Pair<String, String>> filteredSchemaIdsAndSubTypes = schemaIdsAndSubTypes.stream()
+                .filter(pair -> primaryObjectTypes.contains(pair.getLeft()))
+                .collect(Collectors.toList());
+
+        contextLogger.debug("Filtered schemaIdsAndSubTypes: {}", filteredSchemaIdsAndSubTypes);
+
+        // Fetch ROT schema info from cache for filtered schema IDs
+        return redisClient.init()
+                .flatMap(client -> tlrotSchemaInfoCache.getROTSchemaInfo(
+                        solutionId, filteredSchemaIdsAndSubTypes, client, contextLogger))
                 .onErrorResumeNext(Single::error);
     }
 

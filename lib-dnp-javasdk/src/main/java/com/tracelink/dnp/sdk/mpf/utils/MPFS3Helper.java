@@ -334,8 +334,8 @@ public class MPFS3Helper {
                 workflowObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID),
                 processNetwork, workflowObject.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID));
         return workflowObject.toBytes().toSingle()
-                .flatMapCompletable(bytes -> putTransactionObjectAsBytes(generateTransactionWorkflowObjectId(message, appName),
-                        bytes, S3TypeEnum.STATIC, metadata))
+                .flatMapCompletable(bytes -> putTransactionObjectAsBytes(
+                        generateTransactionWorkflowObjectId(message, appName), bytes, S3TypeEnum.STATIC, metadata))
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Error encountered saving transaction workflow object with "
                             + "transactionObjectId: "

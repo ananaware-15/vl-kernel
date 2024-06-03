@@ -1084,7 +1084,7 @@ public class MessageUtils {
      * @return trimmed stack with last 5 entries from original stack
      */
     public static Map<String, Object> trimStack(ContextLogger contextLogger, Map<String, Object> stack) {
-        int lastEntryNum = Integer.parseInt(Collections.max(stack.keySet()));
+        int lastEntryNum = stack.size() - 1;
         if (lastEntryNum <= 4) {
             return stack;
         }

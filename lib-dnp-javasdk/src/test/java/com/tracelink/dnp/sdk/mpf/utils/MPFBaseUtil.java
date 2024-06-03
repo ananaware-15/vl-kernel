@@ -937,15 +937,20 @@ public class MPFBaseUtil {
 
     public static MPFIntermediateMessageV2 updateIntermediateMessageHeadersForDecoupled(MPFIntermediateMessageV2 message) {
         String lp = "qwerty-qwertz-qzerty-azerty";
-        Map<String, Object> stack = Map.of("0", "val0",
-                "1", "headerStackEntry1",
-                "2", "headerStackEntry2",
-                "3", "headerStackEntry3",
-                "4", "headerStackEntry4",
-                "5", "headerStackEntry5",
-                "6", "headerStackEntry6",
-                "7", "headerStackEntry7",
-                "8", "headerStackEntry8");
+        Map<String, Object> stack = Map.ofEntries(
+                Map.entry("0", "headerStackEntry0"),
+                Map.entry("1", "headerStackEntry1"),
+                Map.entry("2", "headerStackEntry2"),
+                Map.entry("3", "headerStackEntry3"),
+                Map.entry("4", "headerStackEntry4"),
+                Map.entry("5", "headerStackEntry5"),
+                Map.entry("6", "headerStackEntry6"),
+                Map.entry("7", "headerStackEntry7"),
+                Map.entry("8", "headerStackEntry8"),
+                Map.entry("9", "headerStackEntry9"),
+                Map.entry("10", "headerStackEntry10"),
+                Map.entry("11", "headerStackEntry11"),
+                Map.entry("12", "headerStackEntry12"));
 
         message.getUpdatedHeader().setLicensePlate(lp);
         message.getUpdatedHeader().setStack(stack);

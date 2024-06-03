@@ -894,8 +894,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
                 .assertValue(value -> ((Message) value.get(1)).getStack().isEmpty())
                 .assertValue(value -> ((Message) value.get(1)).getPayload().contains("qwerty-azerty"))
-                .assertValue(value -> !((Message) value.get(1)).getPayload().contains("headerStackEntry3"))
-                .assertValue(value -> ((Message) value.get(1)).getPayload().contains("headerStackEntry4"));
+                .assertValue(value -> !((Message) value.get(1)).getPayload().contains("headerStackEntry7"))
+                .assertValue(value -> ((Message) value.get(1)).getPayload().contains("headerStackEntry10"));
     }
 
     @Test
@@ -1486,8 +1486,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getLicensePlate().equals("qwerty-azerty"))
                 .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("5"))
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("3"))
-                .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry3"))
-                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry5"));
+                .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
     }
 
     //TODO TL-30222 Pause transactions

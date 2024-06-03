@@ -253,8 +253,8 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 })
                 .assertValue(val -> val.get(0).getStack().isEmpty())
                 .assertValue(val -> val.get(0).getPayload().contains("qwerty-azerty"))
-                .assertValue(val -> !val.get(0).getPayload().contains("headerStackEntry3"))
-                .assertValue(val -> val.get(0).getPayload().contains("headerStackEntry4"));
+                .assertValue(val -> !val.get(0).getPayload().contains("headerStackEntry7"))
+                .assertValue(val -> val.get(0).getPayload().contains("headerStackEntry11"));
     }
 
     @Test

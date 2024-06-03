@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.polyglot.js;
 
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.polyglot.AbstractPolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.CancellationTokenSource;
 import com.tracelink.dnp.sdk.polyglot.Language;
@@ -10,7 +11,6 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotExecutorBuilder;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Timer;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
@@ -93,7 +93,7 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
                     } else if (val.isNumber()) {
                         return Try.of(() -> String.valueOf(val.asLong()));
                     }
-                    return Try.of(() -> val.as(Map.class)).flatMap(Json::encode);
+                    return Try.of(() -> val.as(Map.class)).map(TLJsonObject::of).map(TLJsonObject::toString);
                 })
                 .recoverWith(ex -> ex instanceof NoSuchElementException
                         ? Try.failure(new UnsupportedOperationException(

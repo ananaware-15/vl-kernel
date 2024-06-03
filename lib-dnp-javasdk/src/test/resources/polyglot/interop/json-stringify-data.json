@@ -6,101 +6,100 @@
         "transitionToState": {
           "baseStateName": "RELEASED"
         },
-        "transitionPayload": "{\"id\":\"2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d\",\"data\":{\"networkNodeId\":\"8cb30399-141f-4068-aeed-853d99030427\",\"locationNetworkNodeId\":\"8cb30399-141f-4068-aeed-853d99030427\",\"genericEvent\":{\"eventDateTime\":\"1713951776583\",\"eventTimeZoneOffset\":\"UTC\",\"serializationEventPresignedURL\":\"https://qerhovir-lscapp-ephemeral.s3.amazonaws.com/ComplianceMessage/2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d/SerialEventList?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240424T094313Z&X-Amz-SignedHeaders=host&X-Amz-Expires=10800&X-Amz-Credential=AKIAU7PFTQKSE2CLP7UL%2F20240424%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=66437c19a3d604f5cca3e9e970617a6906f05e4e8527aa94338ea25bf812b953\",\"somEventCoreObjectPresignedURL\":\"https://qerhovir-lscapp-ephemeral.s3.amazonaws.com/ComplianceMessage/2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d/CoreSOMEventJson?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240424T094313Z&X-Amz-SignedHeaders=host&X-Amz-Expires=10800&X-Amz-Credential=AKIAU7PFTQKSE2CLP7UL%2F20240424%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=ded96bc2e768d8c8d237daeb062e16914efd42bb7e798a70e841c7d071fa656e\",\"serializationEventType\":\"PRODUCT_RELEASED\",\"isESM\":false,\"isManualTrigger\":false,\"licensePlate\":\"w9WTB\",\"lotEventPresignedURL\":\"https://qerhovir-lscapp-ephemeral.s3.amazonaws.com/ComplianceMessage/2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d/LotObjectList?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240424T094313Z&X-Amz-SignedHeaders=host&X-Amz-Expires=10800&X-Amz-Credential=AKIAU7PFTQKSE2CLP7UL%2F20240424%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=47ca00da38b74285afce98b654b1e2574762feea755873e24380656dc21a202f\",\"targetMarkets\":[\"RU\"]},\"serviceId\":\"1b75f11b-936a-4ce5-9978-7d3ecc156fd7\",\"userId\":\"89cf648f-3be3-417f-8f41-5e5ea0637027\"}}",
+        "transitionPayload": "{\"id\":\"c653c0ba-b0c0-4831-bdb0-97025d7d0fc8\",\"data\":{\"networkNodeId\":\"24040218-bd94-4628-840d-a568b339543c\",\"locationNetworkNodeId\":\"24040218-bd94-4628-840d-a568b339543c\",\"genericEvent\":{\"eventDateTime\":\"1716273859638\",\"eventTimeZoneOffset\":\"UTC\",\"serializationEventPresignedURL\":\"https://qethetavir-lscapp-ephemeral.s3.amazonaws.com/ComplianceMessage/c653c0ba-b0c0-4831-bdb0-97025d7d0fc8/SerialEventList?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240521T064425Z&X-Amz-SignedHeaders=host&X-Amz-Expires=10800&X-Amz-Credential=AKIAU7PFTQKSPCQEGMK3%2F20240521%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=e9390bf4a5bcb188dc48064f93cbc4cf1febfc4494a4fa767dd213e5f5f0ae82\",\"somEventCoreObjectPresignedURL\":\"https://qethetavir-lscapp-ephemeral.s3.amazonaws.com/ComplianceMessage/c653c0ba-b0c0-4831-bdb0-97025d7d0fc8/CoreSOMEventJson?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240521T064425Z&X-Amz-SignedHeaders=host&X-Amz-Expires=10800&X-Amz-Credential=AKIAU7PFTQKSPCQEGMK3%2F20240521%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6313dd8754653478aa701f02f836afd3cee9fd659b2823ee51327281e4b20f3c\",\"serializationEventType\":\"PRODUCT_RELEASED\",\"isESM\":false,\"isManualTrigger\":false,\"licensePlate\":\"cJRdu\",\"lotEventPresignedURL\":\"https://qethetavir-lscapp-ephemeral.s3.amazonaws.com/ComplianceMessage/c653c0ba-b0c0-4831-bdb0-97025d7d0fc8/LotObjectList?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240521T064425Z&X-Amz-SignedHeaders=host&X-Amz-Expires=10800&X-Amz-Credential=AKIAU7PFTQKSPCQEGMK3%2F20240521%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=dd84659a81995d2b85bb8e3a8f042956ef58503702a63ee67b116fbee2919e05\",\"targetMarkets\":[\"RU\",\"BH\"]},\"serviceId\":\"a32007cd-b8f2-4336-9d4b-0bd1fd3b7685\",\"userId\":\"68b207e1-6fc0-44f6-9775-1fd1adf9aa4b\"}}",
         "transitionFromState": {
           "baseStateName": "UNRELEASED"
         },
-        "transitionDateTimeMillis": 1713951793549,
+        "transitionDateTimeMillis": 1716273865223,
         "objectType": "serialized-operations-manager:productRelease"
       }
     },
     "STAGE": "INITIAL_DECIDER_REQUEST",
     "retryCount": 0,
-    "firstTriggerTimestamp": 1713951799812,
-    "canonicalFilePresignedURL": "https://qualkubvir-devtest04-dnp-static.s3.amazonaws.com/static/default/common-traceability-application/ownerid%3D00000000-0000-0000-0000-000000000000/contextualOwner%3D8cb30399-141f-4068-aeed-853d99030427/eventCorrelationIdentifier%3D2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d/version%3D1/2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d.json?X-Amz-Security-Token=IQoJb3JpZ2luX2VjED8aCXVzLWVhc3QtMSJGMEQCIDsHIkApUQdLL2cQFcCqNZ0KByGMODVkLK%2BZx0IMidO8AiAxCxuk%2FWA%2F1z7gjIfn18APUChaZnz3v%2F6SDfvVg72PEyrFBQiI%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F8BEAEaDDI2NDMwODUzOTA0MSIMQG1BTnvxn%2BW1NpaLKpkFGvp%2F%2FqRMfjAL6F7GPOqR0WGHCrXIhSH8prjXbOrzmLCRkC7FMdf3QVhc3SgY4vBnW%2BqcI5Ho9IiMVksGww%2Bu0nj43Q5Cif5djpMBarCaKLEm06WPrQNmoebG%2BcfOrr3%2BEHlxbkY45i2DzVgHyZT3RUESBWTULXNwIKo0nSEPfkvGqHpSK%2FU90feFALseL3r6LkajoAUquupYheCyhPgQFSU6H05%2BMQ7JslEBDWlCcJGcGG8ro0p3i%2BBvS1ZmI%2BTEKeGBm%2BfHp9ll%2FR3SrcfcMSB6Y1F8YAFbTW0obmANWwoXy84oCxEaII79jMKzo%2BDb5zVaYQP%2F8EXFyn4%2FLQAbQuTohycto1EuZHYcxRmdwDmr2Qaq0j728Pz6jSg89pWS1qs%2BbaiRL8v95LN5X3pXRM%2F4wlcB4wgVKCp%2B2dsmwb5jkd1vFjAWua2U8xg%2Ft3DOKXxd3gickecyP2901Vc0ZjZTLHVCF6torv0ZEFh0RVUg58HURiLlGbeIOE3E6kZ2exzV2QV5cSR2pM6R%2F8WRIu%2BnH2MUgdD4TuSKSNcGVCiB8Qpbc5WL4HqOal3518ConwCEIbbSN4HKI0%2FUHLnhA3saSDXZ%2FkVUsTmo35rgQHGs44cFbN3SRNvT%2BHzYVfXS%2BvzUvaH3%2FOt6DnBjepiolhslxW25UYoYYW9bMM%2BG%2BEzXTEPMJ%2F3hdULdPS6XnT84kdzoUZihTKSDFBWCX2H46PsMH9%2FkWT5%2FGLCOZjOzoSzQL1fQumirG5bFsEaYm4FPzC0SFogJNqBZaQJpFgD0kQOgZRC8EwxpfB8JMmo4zFKumGLx2bXkzXmxFCxMIku6DBNP9Zbugz1iPEit1hPX3cx4F15%2FOfy8o62k0hQWKIaG1Rp8%2FHKs%2FMIwg8%2BisQY6sgE8ZBjdlIkUSjKDJxoy6DlQh4dPtPkOjAm6ECs0CA33f%2B3ZTABMpOccLj%2FUD5ScPUbMsQ0q4KpZUX1%2BBZEg8%2FPpaHQdoVCRxQ%2FCuqkA%2Be8%2BSyBv%2FKr3R6kn1Phmy%2Bo4SE6YM0ZfCBxUV0KmqkvBcZLKWEvsh62zDIMq0Jlzm0Nd%2FLA1TGA%2Bl2I9xQh9AnC08D4diGDGXrnaMTmBlurPxunGsWw5T2iQijdRmtxxTC7OPgpI&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240424T094513Z&X-Amz-SignedHeaders=host&X-Amz-Credential=ASIAT3CQEH2QZYC36XS5%2F20240424%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Expires=36000&X-Amz-Signature=b070f837cef0dc283bbd0dd9d10801abf75f94cd9c739c6aff066ec62ce62399",
+    "firstTriggerTimestamp": 1716273873214,
+    "canonicalFilePresignedURL": "https://qualkubvir-plattest04-dnp-static.s3.amazonaws.com/static/default/common-traceability-application/ownerid%3D00000000-0000-0000-0000-000000000000/contextualOwner%3D24040218-bd94-4628-840d-a568b339543c/eventCorrelationIdentifier%3Dc653c0ba-b0c0-4831-bdb0-97025d7d0fc8/version%3D1/c653c0ba-b0c0-4831-bdb0-97025d7d0fc8.json?X-Amz-Security-Token=IQoJb3JpZ2luX2VjEMX%2F%2F%2F%2F%2F%2F%2F%2F%2F%2FwEaCXVzLWVhc3QtMSJIMEYCIQDiFaMOrYnf2fP5zhKvbPXgUG5S8pDI7mCzUfKj8flBcQIhAMpdyfls2EBgFG9xho6o0%2BiZ23NmY9greecqUp70ZbvoKrwFCD4QARoMMjY0MzA4NTM5MDQxIgx0TRMNP5OlAEJfz%2FAqmQWUpK1SBF3bR5W9DRWY0Kqs929C8kB3jy7XiUZkZelOHi6DhGvzD%2FzRKHzdKYVklv0RpVBd3i8okvE%2BuptlW7KJiMgdc0RH%2FyBwyjXs2OyE9YjmnmVPlAfK%2BTBfDQm5LansQTQqiTFj%2FXFl5ll2EBSpq1HGt2R3zCxqdWdAV38kIplYl2qEO%2BHcxz4xX3q4Qv%2BfpAq%2Fz9L1omPqCuY%2F3Hunu6avmMUA6VhHQrE3n8V7HYblZv1bxuFElYlwjwW%2FSFbWL1zihaEIZc0FryXBGdWS17O6aX7eIG%2B4FxOOYK9%2FIqAUp%2B3kAbMwdYittzHlDpqPdVp%2FLF4SSt84XsycioXriLXfMsggU2C2SZtZ2lMNa32NWP19Pno4MS9mNJx%2FY9STru3%2B5sYCmX9%2BbmwXGp84x9eftrut4CHB48ILM%2BGaq5Xefs%2Fn1yTv8zAcw9jU%2BWnib0j8E7a7srY%2B1NGJqFTyDenaDbBIlbUOrFcc5H4S9%2FqY4TC3I2JsCQAsL8gnSeIbif5KECETZ4vrLfc6ETArpb8%2FGCX3v6%2BGSmvmjp3SqgZjNxJsbsApJmGtg6%2FoXTxsgRg%2BjLj7jwOW19EVhYN4LAa7MtU6cY%2Bbw8P09mRF23PWADV2RmTXFjFnh%2Bu7H599FzTA%2BWCY94kYk5VLDbUufSMHELB%2FLtrE0rmfAErjk2bcjcDVxDcCuL70NzAQQrTjXzQvQVlT8LMgIXIy%2FtnMGWAx7%2BjWM22HQEgzNnmLpiKNr3V%2FZAJeKx%2Fsjn4fwJ9MGuOIuW6PkOIkqplDhyxjGiiXqjO3I8W1zmWPg1ojtpp%2BeCb53AerxL%2FONYKcAhoS47l8%2FyYGnin7Eehoq5qma3yaClxH3gRspatsq%2FrIYPMR6y8t5H4fDTCJ1rCyBjqwARowIIzJVoyEWJBcXaIIfJl%2Bs2B1OIE9eCD47BXUCph6tapJOmFzmqvo1dNAfPE2eqgTs8q97H9zeI9PzfbEnIFP3PxX4uOwq5vKgiStAHtUMRxPaZbkRuVX0%2BGAfmmUVczZT8HpFuzX6CrQ1sBq6FwiF7Mt2p13NtleYBC7B%2FTLEcc%2BWZ5XHnHRsyUFAR87MYNDo9sALwrzUTqsK4BHay1wes2iB8xzqGAGZwBTkpPH&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240521T064648Z&X-Amz-SignedHeaders=host&X-Amz-Credential=ASIAT3CQEH2QWCSJKMOX%2F20240521%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Expires=36000&X-Amz-Signature=2f347fbab568fd6cc4fd13da71105f990fec7cb85106d0d65f44c51fcd60a653",
     "complianceReportRecord": {
       "reportSummary": {
-        "complianceReportDate": "2024-Apr-24 09:45:28 GMT",
+        "complianceReportDate": "2024-May-21 06:47:03 GMT",
         "retryCount": 0,
         "isReportTriggeredManually": false,
         "reportedProductsSummary": [
           {
-            "expirationDateDisplayText": "24 Apr 2025",
-            "manufacturingDateDisplayText": "24 Apr 2024",
-            "totalSerialNumbersQuantity": 5,
-            "manufacturingDate": "2024-04-24",
-            "lotNumber": "OBUHLWZK9DQ",
-            "packagingCode": "04046222100407",
-            "productName": "Flu Med",
-            "productDescription": "200 MG Flu Med TABLET",
-            "expirationDate": "2025-04-24",
-            "lotPackagingCodeSerialNumberCsvDownloadFileName": "RU_UtilisationReport_OBUHLWZK9DQ_04046222100407.csv"
+            "expirationDateDisplayText": "21 May 2025",
+            "manufacturingDateDisplayText": "21 May 2024",
+            "totalSerialNumbersQuantity": 12,
+            "manufacturingDate": "2024-05-21",
+            "lotNumber": "ZPA9A28P4W",
+            "packagingCode": "04008491127202",
+            "productName": "Vita Med",
+            "productDescription": "200 MG Vita Med TABLET",
+            "expirationDate": "2025-05-21",
+            "lotPackagingCodeSerialNumberCsvDownloadFileName": "RU_UtilisationReport_ZPA9A28P4W_04008491127202.csv"
           }
         ],
-        "masterDataCredentialLocationIdentifier": "4260591310018",
+        "masterDataCredentialLocationIdentifier": "9154238564658",
         "validationErrorDetails": "",
         "reporterInformation": {
-          "companyLocationPartnerName": "QAOwnerCorp202404180924399051",
+          "companyLocationPartnerName": "qaownercorp202403280250454201-Loc1",
           "address": {
-            "country": "BR",
-            "address2": "RiverPark Drive",
-            "city": "Rio",
-            "address1": "202 Main Street",
-            "postalCode": "01940",
-            "houseNumber": "49",
-            "state": "Rio",
-            "premisesCode": "58425",
-            "fax": "8476915",
-            "village": "COOPERSTOWN",
-            "township": "COOPERSTOWN"
+            "country": "AE",
+            "city": "Abu dhabi",
+            "address1": "42 Main Street",
+            "postalCode": "01941",
+            "houseNumber": "42",
+            "state": "NY",
+            "premisesCode": "40404",
+            "fax": "6026393",
+            "village": "BEREA",
+            "township": "BEREA"
           },
           "identifierList": [
             {
-              "locationIdentifierType": "RU_INN_FOREIGN_ENTITY",
-              "locationIdentifier": "7556208736"
+              "locationIdentifierType": "GCP",
+              "locationIdentifier": "130969361"
             }
           ]
         },
-        "totalEachPackagingLevelSerialNumbersQuantity": 5,
+        "totalEachPackagingLevelSerialNumbersQuantity": 12,
         "somEventType": "Product Release",
-        "summaryDateReportedDisplayText": "24 Apr 2024",
+        "summaryDateReportedDisplayText": "21 May 2024",
         "commonErrorDescription": "",
         "reportType": "Utilisation Report",
-        "canonicalS3FileIdentifier": "2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d",
-        "reportDate": 1713951928811,
+        "canonicalS3FileIdentifier": "c653c0ba-b0c0-4831-bdb0-97025d7d0fc8",
+        "reportDate": 1716274023041,
         "reportStatusDisplayText": "Generated",
-        "eventCorrelationIdentifier": "2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d",
+        "eventCorrelationIdentifier": "c653c0ba-b0c0-4831-bdb0-97025d7d0fc8",
         "transformationCompleteCount": 0,
-        "reportDetailDateReportedDisplayText": "24 Apr 2024 09:45 AM GMT",
+        "reportDetailDateReportedDisplayText": "21 May 2024 06:47 AM GMT",
         "reportTrigeredTypeDisplayText": "System Generated",
         "validationStatus": "OK_FOR_REPORT_GENERATION",
         "fileSplitCount": 1,
         "totalProductsQuantity": 1,
         "reportDetailTransformationErrorS3FileIdentifierDisplayName": "",
         "reportDetailTransformationErrorS3FileIdentifier": "",
-        "reportDetailTransformationS3FileIdentifier": "TransformedObject/networkNodeId=8cb30399-141f-4068-aeed-853d99030427/eventCorrelationIdentifier=2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d/reportType=UtilisationReport/reportRecordId=u792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d/reportDisplayTransformedFile=u792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d",
+        "reportDetailTransformationS3FileIdentifier": "TransformedObject/networkNodeId=24040218-bd94-4628-840d-a568b339543c/eventCorrelationIdentifier=c653c0ba-b0c0-4831-bdb0-97025d7d0fc8/reportType=UtilisationReport/reportRecordId=u653c0ba-b0c0-4831-bdb0-97025d7d0fc8/reportDisplayTransformedFile=u653c0ba-b0c0-4831-bdb0-97025d7d0fc8",
         "complianceReportStatus": "GENERATED",
         "transformerEngineResponseStatus": "SUCCESS"
       },
       "complianceReportsRequestResponse": [
         {
-          "reportRequestS3FileIdentifier": "TransformedObject/networkNodeId=8cb30399-141f-4068-aeed-853d99030427/eventCorrelationIdentifier=2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d/reportType=UtilisationReport/reportRecordId=u792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d/GovernmentRequestFiles/u792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d_0",
-          "reportRequestS3FileDisplayName": "RU_UtilisationRequestFile_u792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d_0"
+          "reportRequestS3FileIdentifier": "TransformedObject/networkNodeId=24040218-bd94-4628-840d-a568b339543c/eventCorrelationIdentifier=c653c0ba-b0c0-4831-bdb0-97025d7d0fc8/reportType=UtilisationReport/reportRecordId=u653c0ba-b0c0-4831-bdb0-97025d7d0fc8/GovernmentRequestFiles/u653c0ba-b0c0-4831-bdb0-97025d7d0fc8_0",
+          "reportRequestS3FileDisplayName": "RU_UtilisationRequestFile_u653c0ba-b0c0-4831-bdb0-97025d7d0fc8_0"
         }
       ]
     },
     "workflowName": "PRODUCT_RELEASED",
-    "reducedCanonicalFilePresignedURL": "https://qualkubvir-devtest04-dnp-static.s3.amazonaws.com/static/default/common-traceability-application/ownerid%3D00000000-0000-0000-0000-000000000000/contextualOwner%3D8cb30399-141f-4068-aeed-853d99030427/eventCorrelationIdentifier%3D2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d_Reduced/version%3D1/2792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d_Reduced.json?X-Amz-Security-Token=IQoJb3JpZ2luX2VjED8aCXVzLWVhc3QtMSJGMEQCIDsHIkApUQdLL2cQFcCqNZ0KByGMODVkLK%2BZx0IMidO8AiAxCxuk%2FWA%2F1z7gjIfn18APUChaZnz3v%2F6SDfvVg72PEyrFBQiI%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F8BEAEaDDI2NDMwODUzOTA0MSIMQG1BTnvxn%2BW1NpaLKpkFGvp%2F%2FqRMfjAL6F7GPOqR0WGHCrXIhSH8prjXbOrzmLCRkC7FMdf3QVhc3SgY4vBnW%2BqcI5Ho9IiMVksGww%2Bu0nj43Q5Cif5djpMBarCaKLEm06WPrQNmoebG%2BcfOrr3%2BEHlxbkY45i2DzVgHyZT3RUESBWTULXNwIKo0nSEPfkvGqHpSK%2FU90feFALseL3r6LkajoAUquupYheCyhPgQFSU6H05%2BMQ7JslEBDWlCcJGcGG8ro0p3i%2BBvS1ZmI%2BTEKeGBm%2BfHp9ll%2FR3SrcfcMSB6Y1F8YAFbTW0obmANWwoXy84oCxEaII79jMKzo%2BDb5zVaYQP%2F8EXFyn4%2FLQAbQuTohycto1EuZHYcxRmdwDmr2Qaq0j728Pz6jSg89pWS1qs%2BbaiRL8v95LN5X3pXRM%2F4wlcB4wgVKCp%2B2dsmwb5jkd1vFjAWua2U8xg%2Ft3DOKXxd3gickecyP2901Vc0ZjZTLHVCF6torv0ZEFh0RVUg58HURiLlGbeIOE3E6kZ2exzV2QV5cSR2pM6R%2F8WRIu%2BnH2MUgdD4TuSKSNcGVCiB8Qpbc5WL4HqOal3518ConwCEIbbSN4HKI0%2FUHLnhA3saSDXZ%2FkVUsTmo35rgQHGs44cFbN3SRNvT%2BHzYVfXS%2BvzUvaH3%2FOt6DnBjepiolhslxW25UYoYYW9bMM%2BG%2BEzXTEPMJ%2F3hdULdPS6XnT84kdzoUZihTKSDFBWCX2H46PsMH9%2FkWT5%2FGLCOZjOzoSzQL1fQumirG5bFsEaYm4FPzC0SFogJNqBZaQJpFgD0kQOgZRC8EwxpfB8JMmo4zFKumGLx2bXkzXmxFCxMIku6DBNP9Zbugz1iPEit1hPX3cx4F15%2FOfy8o62k0hQWKIaG1Rp8%2FHKs%2FMIwg8%2BisQY6sgE8ZBjdlIkUSjKDJxoy6DlQh4dPtPkOjAm6ECs0CA33f%2B3ZTABMpOccLj%2FUD5ScPUbMsQ0q4KpZUX1%2BBZEg8%2FPpaHQdoVCRxQ%2FCuqkA%2Be8%2BSyBv%2FKr3R6kn1Phmy%2Bo4SE6YM0ZfCBxUV0KmqkvBcZLKWEvsh62zDIMq0Jlzm0Nd%2FLA1TGA%2Bl2I9xQh9AnC08D4diGDGXrnaMTmBlurPxunGsWw5T2iQijdRmtxxTC7OPgpI&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240424T094513Z&X-Amz-SignedHeaders=host&X-Amz-Credential=ASIAT3CQEH2QZYC36XS5%2F20240424%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Expires=36000&X-Amz-Signature=1b47517c45c096cb5c4120bc62371a9c3d5658406f19be7c10ab42f30be1326b"
+    "reducedCanonicalFilePresignedURL": "https://qualkubvir-plattest04-dnp-static.s3.amazonaws.com/static/default/common-traceability-application/ownerid%3D00000000-0000-0000-0000-000000000000/contextualOwner%3D24040218-bd94-4628-840d-a568b339543c/eventCorrelationIdentifier%3Dc653c0ba-b0c0-4831-bdb0-97025d7d0fc8_Reduced/version%3D1/c653c0ba-b0c0-4831-bdb0-97025d7d0fc8_Reduced.json?X-Amz-Security-Token=IQoJb3JpZ2luX2VjEMX%2F%2F%2F%2F%2F%2F%2F%2F%2F%2FwEaCXVzLWVhc3QtMSJIMEYCIQDiFaMOrYnf2fP5zhKvbPXgUG5S8pDI7mCzUfKj8flBcQIhAMpdyfls2EBgFG9xho6o0%2BiZ23NmY9greecqUp70ZbvoKrwFCD4QARoMMjY0MzA4NTM5MDQxIgx0TRMNP5OlAEJfz%2FAqmQWUpK1SBF3bR5W9DRWY0Kqs929C8kB3jy7XiUZkZelOHi6DhGvzD%2FzRKHzdKYVklv0RpVBd3i8okvE%2BuptlW7KJiMgdc0RH%2FyBwyjXs2OyE9YjmnmVPlAfK%2BTBfDQm5LansQTQqiTFj%2FXFl5ll2EBSpq1HGt2R3zCxqdWdAV38kIplYl2qEO%2BHcxz4xX3q4Qv%2BfpAq%2Fz9L1omPqCuY%2F3Hunu6avmMUA6VhHQrE3n8V7HYblZv1bxuFElYlwjwW%2FSFbWL1zihaEIZc0FryXBGdWS17O6aX7eIG%2B4FxOOYK9%2FIqAUp%2B3kAbMwdYittzHlDpqPdVp%2FLF4SSt84XsycioXriLXfMsggU2C2SZtZ2lMNa32NWP19Pno4MS9mNJx%2FY9STru3%2B5sYCmX9%2BbmwXGp84x9eftrut4CHB48ILM%2BGaq5Xefs%2Fn1yTv8zAcw9jU%2BWnib0j8E7a7srY%2B1NGJqFTyDenaDbBIlbUOrFcc5H4S9%2FqY4TC3I2JsCQAsL8gnSeIbif5KECETZ4vrLfc6ETArpb8%2FGCX3v6%2BGSmvmjp3SqgZjNxJsbsApJmGtg6%2FoXTxsgRg%2BjLj7jwOW19EVhYN4LAa7MtU6cY%2Bbw8P09mRF23PWADV2RmTXFjFnh%2Bu7H599FzTA%2BWCY94kYk5VLDbUufSMHELB%2FLtrE0rmfAErjk2bcjcDVxDcCuL70NzAQQrTjXzQvQVlT8LMgIXIy%2FtnMGWAx7%2BjWM22HQEgzNnmLpiKNr3V%2FZAJeKx%2Fsjn4fwJ9MGuOIuW6PkOIkqplDhyxjGiiXqjO3I8W1zmWPg1ojtpp%2BeCb53AerxL%2FONYKcAhoS47l8%2FyYGnin7Eehoq5qma3yaClxH3gRspatsq%2FrIYPMR6y8t5H4fDTCJ1rCyBjqwARowIIzJVoyEWJBcXaIIfJl%2Bs2B1OIE9eCD47BXUCph6tapJOmFzmqvo1dNAfPE2eqgTs8q97H9zeI9PzfbEnIFP3PxX4uOwq5vKgiStAHtUMRxPaZbkRuVX0%2BGAfmmUVczZT8HpFuzX6CrQ1sBq6FwiF7Mt2p13NtleYBC7B%2FTLEcc%2BWZ5XHnHRsyUFAR87MYNDo9sALwrzUTqsK4BHay1wes2iB8xzqGAGZwBTkpPH&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240521T064648Z&X-Amz-SignedHeaders=host&X-Amz-Credential=ASIAT3CQEH2QWCSJKMOX%2F20240521%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Expires=36000&X-Amz-Signature=3bf92a1da2fa0ebf81b96c739b30ebd7dd2e81631d31f54ce095c9e95f1d6e31"
   },
   "currentBaseState": "GENERATED",
   "dataVersion": 6,
   "schemaId": "russia-bafs-compliance:russiaBafsReportRecord",
-  "id": "u792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d",
+  "id": "u653c0ba-b0c0-4831-bdb0-97025d7d0fc8",
   "objectType": "russia-bafs-compliance:russiaBafsReportRecord",
-  "ownerId": "8cb30399-141f-4068-aeed-853d99030427",
-  "lastUpdatedDateTime": 1713951994010,
-  "lastUpdatedByUserId": "89cf648f-3be3-417f-8f41-5e5ea0637027",
-  "contextualOwnerId": "8cb30399-141f-4068-aeed-853d99030427",
-  "createdByUserId": "89cf648f-3be3-417f-8f41-5e5ea0637027",
-  "creationDateTime": 1713951809511
+  "ownerId": "24040218-bd94-4628-840d-a568b339543c",
+  "lastUpdatedDateTime": 1716274083291,
+  "lastUpdatedByUserId": "68b207e1-6fc0-44f6-9775-1fd1adf9aa4b",
+  "contextualOwnerId": "24040218-bd94-4628-840d-a568b339543c",
+  "createdByUserId": "68b207e1-6fc0-44f6-9775-1fd1adf9aa4b",
+  "creationDateTime": 1716273878226
 }

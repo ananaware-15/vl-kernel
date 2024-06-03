@@ -291,7 +291,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         Single<Boolean> action = doesObjectExistInternal(s3TypeEnum, keyRelative, versionId)
                 .onErrorResumeNext(ex -> {
-                    contextLogger.info("Unknown error = " + ex.getMessage(), ex);
+                    contextLogger.warn("Unknown error = " + ex.getMessage(), ex);
                     return Single.error(ex);
                 });
         return wrapInMetricsSingle(action, S3MetricsEnum.DOES_OBJECT_EXISTS);
@@ -1702,7 +1702,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
                                         && schema.getDataNode().get(PROPERTIES_NODE) != null
                                         && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
-                                    contextLogger.info("ProcessNetworkId is found in schema");
+
+                                    contextLogger.debug("ProcessNetworkId is found in schema");
                                     processNetworkIdExistsInSchema.set(true);
                                 }
                                 return validateJsonObject(jsonObject).get();
@@ -1822,7 +1823,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                             "application/octet-stream", metadataToS3, update)
                                             .doOnSuccess(response ->
-                                                    contextLogger.info("VersionId: {}", response.versionId()));
+                                                    contextLogger.debug("VersionId: {}", response.versionId()));
                                 }
                             });
 
@@ -1846,7 +1847,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         return doesObjectExistInternal(s3TypeEnum, keyRelative)
                                                 .flatMap(isObjectExist -> {
                                                     if (!isObjectExist) {
-                                                        contextLogger.info("Additional Check for "
+                                                        contextLogger.debug("Additional Check for "
                                                                 + "doesObjectExistInternal false");
                                                         invalidateCacheKey(cacheKey).subscribeOn(Schedulers.io())
                                                                 .subscribe();

@@ -60,9 +60,9 @@ public class AwsHub implements SchemaRepoObserver {
      */
     private AwsHub initialize(ModuleContext moduleContext) {
         SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, logger);
-        logger.info("Adding AwsHub schema listener...");
+        logger.debug("Adding AwsHub schema listener...");
         schemasRepo.addListener(this);
-        logger.info("Adding schemas to SchemaValidator...");
+        logger.debug("Adding schemas to SchemaValidator...");
         refreshSchemas(schemasRepo, moduleContext.getAppName());
         return this;
     }
@@ -205,7 +205,7 @@ public class AwsHub implements SchemaRepoObserver {
 
     @Override
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
-        logger.info("New schemas detected, refreshing SchemaValidator...");
+        logger.debug("New schemas detected, refreshing SchemaValidator...");
         refreshSchemas(repo, appName);
         loadElasticsearchMappings(repo, appName);
     }
@@ -251,7 +251,7 @@ public class AwsHub implements SchemaRepoObserver {
                         .onSuccess(() -> {
                             logger.info("Loaded schemas into SchemaValidator : " + finalSchemas.size());
                             schemaValidator.getAllSchemas()
-                                    .forEach(schema -> logger.info("id:" + schema.getSchemaId()
+                                    .forEach(schema -> logger.debug("id:" + schema.getSchemaId()
                                             + ", version:" + schema.getSchemaVersion()));
                         })
                         .onFailure(throwable -> logger.error("Failed to initialize SchemaValidator", throwable))

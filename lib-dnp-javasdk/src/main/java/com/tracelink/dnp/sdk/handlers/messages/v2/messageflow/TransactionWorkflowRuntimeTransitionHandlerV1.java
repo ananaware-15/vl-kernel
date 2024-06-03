@@ -120,7 +120,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         }
                         context.log().debug("TWF NO NEXT STATE WE'RE DONE");
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE);
+                                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
                         removeTransactionNullOrEmptyFields(transaction);
 
                         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
@@ -384,7 +384,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ERROR);
         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
-
+        
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                         List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))

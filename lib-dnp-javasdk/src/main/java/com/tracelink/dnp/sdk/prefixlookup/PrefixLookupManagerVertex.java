@@ -25,10 +25,14 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
@@ -43,7 +47,8 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
-    static final String REDIS_MESSAGE_ROUTING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
+    static final String REDIS_GLOBAL_MESSAGE_ROUTING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
+    static final String REDIS_MESSAGE_ROUTING_HASH = "MESSAGE_ROUTING_TABLE:";
     static final String REDIS_HOME_REGION_ROUTING_HASH = "HOME_REGION_ROUTING";
     static final String REDIS_GLOBAL_OLYMPUS_APPS_HASH = "GLOBAL_OLYMPUS_APPS";
     static final String EVENT_ROUTING_HASH = "EVENT_ROUTING_TABLE:";
@@ -57,6 +62,9 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     public static final String OWNER_KEY_WILD = "ownerKeyWild";
     public static final String PROM_KEY = "promKey";
     public static final String PROM_KEY_WILD = "promKeyWild";
+    private Pattern messageHandlerPrefixPattern =
+            Pattern.compile("^([A-Za-z0-9-.]*):([A-Za-z0-9-.]*:[A-Za-z0-9-.]*:[A-Za-z0-9-.]*"
+                    + ":[A-Za-z0-9-.]*:[A-Za-z0-9-.]*:)$", Pattern.CASE_INSENSITIVE);
 
     private final String host;
     private final int port;
@@ -353,9 +361,9 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     }
 
     /**
-     * Lookup prefix from Redis for message handler.
+     * Lookup prefix from Redis for message handler in MESSAGE_ROUTING_TABLE.
      * Retrieves all possible prefixes for the service, then goes through them in order and uses the first it finds.
-     * Priority is prefix with ownerId, then ownerId with wildcard, then prometheus ID, then prometheus ID with wildcard
+     * Priority is prefix with ownerId, then ownerId with wildcard.
      *
      * @param appName        - The application name
      * @param owner          - The application owner
@@ -373,13 +381,51 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
 
+        String key = StringUtils.joinWith(COLON_DELIMITER, appName, messageService, messageType);
+        String wildCardKey = StringUtils.joinWith(COLON_DELIMITER, appName, messageService,
+                DEFAULT_DECIDER_MESSAGE_TYPE);
+
+        List<String> values = List.of(key, wildCardKey);
+        logger.debug("Retrieving message handler routes");
+        return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH + owner, values, logger)
+                .map(results -> setMsgHandlerPrefixWithOwner(results, owner, key, wildCardKey, isDecider))
+                .onErrorResumeNext(err -> redisClient.rxGetMultiHashFieldValue(
+                        REDIS_MESSAGE_ROUTING_HASH + PROMETHEUS_OWNER_ID, values, logger)
+                        .map(results -> setMsgHandlerPrefixWithOwner(results, PROMETHEUS_OWNER_ID, key,
+                                wildCardKey, isDecider)))
+                .onErrorResumeNext(err ->
+                        getMsgHandlerPrefixLegacy(appName, owner, messageService, messageType, messageClass));
+
+    }
+
+    /**
+     * Lookup prefix from Redis for message handler in GLOBAL_MESSAGE_ROUTING_TABLE.
+     * Retrieves all possible prefixes for the service, then goes through them in order and uses the first it finds.
+     * Priority is prefix with ownerId, then ownerId with wildcard, then prometheus ID, then prometheus ID with wildcard
+     *
+     * @param appName        - The application name
+     * @param owner          - The application owner
+     * @param messageService - The target message service
+     * @param messageType    - The target message type
+     * @param messageClass   - MessageClass for type
+     * @return the pair of prefix for message handler and owner id
+     */
+    private Single<Pair<String, String>> getMsgHandlerPrefixLegacy(String appName, String owner,
+                                                            String messageService, String messageType,
+                                                            MPFMessageClass messageClass) {
+        boolean isDecider = isDeciderMessageClass(messageClass);
+        if (!initialized) {
+            return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
+        }
+
         boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
 
         Map<String, String> prefixKeys = getMessagePrefixKeys(appName, owner, messageService, messageType,
                 isOwnerPrometheus);
 
         List<String> values = new ArrayList<>(prefixKeys.values());
-        return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, values, logger)
+        logger.debug("Retrieving message handler routes from legacy table");
+        return redisClient.rxGetMultiHashFieldValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH, values, logger)
                 .map(results -> {
                     String prefix;
                     String ownerId;
@@ -404,13 +450,17 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                         throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH,
                                 prefixKeys.get(isOwnerPrometheus ? PROM_KEY : OWNER_KEY));
                     }
-
+                    Matcher matcher = messageHandlerPrefixPattern.matcher(prefix);
+                    if (matcher.find()) {
+                        prefix = matcher.group(2);
+                    }
                     return Pair.of(prefix, ownerId);
                 });
+
     }
 
     /**
-     * Get the prefix for an error message handler.
+     * Get the prefix for an error message handler in MESSAGE_ROUTING_TABLE.
      *
      * @param appName Application name
      * @param owner Owner ID
@@ -427,9 +477,60 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
         boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
+        String key = StringUtils.joinWith(COLON_DELIMITER, appName, messageService, MPF_DECIDER_ERROR_MESSAGE_TYPE);
+        List<String> values = List.of(key);
+        logger.debug("Retrieving error message handler routes");
+        return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH + owner, values, logger)
+                .map(results -> {
+                    String prefix;
+                    String ownerId;
+                    if (!isOwnerPrometheus && !isEmpty(results.get(key))) {
+                        prefix = results.get(key);
+                        ownerId = owner;
+                    } else {
+                        throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH + owner, key);
+                    }
+                    return Pair.of(prefix, ownerId);
+                })
+                .onErrorResumeNext(err -> redisClient.rxGetMultiHashFieldValue(
+                        REDIS_MESSAGE_ROUTING_HASH + PROMETHEUS_OWNER_ID, values, logger)
+                        .map(results -> {
+                            String prefix;
+                            String ownerId;
+                            if (!isEmpty(results.get(key))) {
+                                prefix = results.get(key);
+                                ownerId = PROMETHEUS_OWNER_ID;
+                            } else {
+                                throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH + owner, key);
+                            }
+                            return Pair.of(prefix, ownerId);
+                        }))
+                .onErrorResumeNext(err -> getErrorMsgHandlerPrefixLegacy(appName, owner, messageService,
+                        moduleContextPrefix, defaultErrorMessageHandlerOwner));
+    }
+
+    /**
+     * Get the prefix for an error message handler in GLOBAL_MESSAGE_ROUTING_TABLE.
+     *
+     * @param appName Application name
+     * @param owner Owner ID
+     * @param messageService Message service defined on incoming message
+     * @param moduleContextPrefix prefix associated with the module context
+     * @param defaultErrorMessageHandlerOwner Owner id that would be used for default error message handler.
+     * @return Single with a pair of prefix and owner
+     */
+    public Single<Pair<String, String>> getErrorMsgHandlerPrefixLegacy(String appName, String owner,
+                                                                       String messageService,
+                                                                       String moduleContextPrefix,
+                                                                       String defaultErrorMessageHandlerOwner) {
+        if (!initialized) {
+            return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
+        }
+        boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
         Map<String, String> prefixKeys = getErrorMessagePrefixKeys(appName, owner, messageService, isOwnerPrometheus);
         List<String> values = new ArrayList<>(prefixKeys.values());
-        return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, values, logger)
+        logger.debug("Retrieving error message handler routes from legacy table");
+        return redisClient.rxGetMultiHashFieldValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH, values, logger)
                 .map(results -> {
                     String prefix;
                     String ownerId;
@@ -442,6 +543,10 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                     } else {
                         prefix = moduleContextPrefix;
                         ownerId = defaultErrorMessageHandlerOwner;
+                    }
+                    Matcher matcher = messageHandlerPrefixPattern.matcher(prefix);
+                    if (matcher.find()) {
+                        prefix = matcher.group(2);
                     }
                     return Pair.of(prefix, ownerId);
                 });
@@ -530,6 +635,25 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     private Map<String, String> setPrefixWithOwner(Map<String, String> resp, String owner) {
         return resp.entrySet().stream()
                 .collect(Collectors.toMap(entry -> owner + ":" + entry.getKey(), Map.Entry::getValue));
+    }
+
+    private Pair<String, String> setMsgHandlerPrefixWithOwner(Map<String, String> results, String owner,
+                                                              String key, String wildCardKey, boolean isDecider) {
+        String prefix;
+        String ownerId;
+        if (!isEmpty(results.get(key))) {
+            prefix = results.get(key);
+            ownerId = owner;
+
+        } else if (isDecider && !isEmpty(results.get(wildCardKey))) {
+            prefix = results.get(wildCardKey);
+            ownerId = owner;
+
+        } else {
+            throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH + owner, key);
+        }
+
+        return Pair.of(prefix, ownerId);
     }
 
     private String convertHeaderToKey(HeadersInternalRequestHeaderV2 headerV2) {

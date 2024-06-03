@@ -21,10 +21,10 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ThrottlingOptOutTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
@@ -1097,7 +1097,6 @@ public class MPFBaseUtil {
     }
 
     public static final String TWR_TEST_JSON = "{    \n" +
-            "    \"payload\": {\n" +
             "\t\t\"id\": \"eff65b36-4d15-4b1f-ad35-fc6e0948fdf9\",\n" +
             "\t\t\"dataVersion\": 1,\n" +
             "\t\t\"ownerId\": \"b2db5557-41c8-499a-90a3-6736294a2e18\",\n" +
@@ -1139,7 +1138,6 @@ public class MPFBaseUtil {
             "\t\t\t\t\"testPersonEmail\": \"\"\n" +
             "\t\t\t}\n" +
             "\t\t}\n" +
-            "\t}\n" +
             "}";
 
     public static String getTransactionObjectId() {

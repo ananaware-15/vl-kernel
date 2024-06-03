@@ -7,8 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -147,19 +147,11 @@ public class TLMessagePipeline {
                 .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                 .collect(Collectors.toSet());
 
-        int batchConsumerMaxConcurrentMessages = (int) pipelineManager.getModuleContext().getConfigMap()
-                .getOrDefault(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, config.getConsumerMaxPollRecords());
-        if (config.getIsBatchProcessingEnabled() && batchConsumerMaxConcurrentMessages <= 0) {
-            throw new IllegalStateException(String.format("%s was given as %d, but must be greater than 0",
-                    BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, batchConsumerMaxConcurrentMessages));
-        }
-        int batchConsumerMaxPollRecords = (int) pipelineManager.getModuleContext().getConfigMap()
-                .getOrDefault(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY,
-                        config.getBatchMaxSize() * batchConsumerMaxConcurrentMessages);
-        if (config.getIsBatchProcessingEnabled() && batchConsumerMaxPollRecords <= 0) {
-            throw new IllegalStateException(String.format("%s was given as %d, but must be greater than 0",
-                    BATCH_CONSUMER_MAX_POLL_RECORDS_KEY, batchConsumerMaxPollRecords));
-        }
+        int batchConsumerMaxConcurrentMessages = getBatchConfigValue(config.getBatchConsumerMaxConcurrentMessages(),
+                BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, config.getConsumerMaxPollRecords());
+        int batchConsumerMaxPollRecords = getBatchConfigValue(config.getBatchConsumerMaxPollRecords(),
+                BATCH_CONSUMER_MAX_POLL_RECORDS_KEY,
+                config.getBatchMaxSize() * batchConsumerMaxConcurrentMessages);
         return new MPFKafkaConfig()
                 .withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())
                 .withBatchConsumerMaxPollRecords(batchConsumerMaxPollRecords)
@@ -170,6 +162,26 @@ public class TLMessagePipeline {
                 .withTopicsToPoll(kafkaTopics)
                 .withDeadletterQueueTopicName(deadletterQueueTopicName)
                 .withBatchProcessingEnabled(config.getIsBatchProcessingEnabled());
+    }
+
+    /**
+     * Get the value for a positive batch processing config from the app config if the pipeline value is null.
+     *
+     * @param pipelineValue Value of the config on the message pipeline
+     * @param appConfigKey  Key to look up config in app config
+     * @param defaultValue  Default value to use if present in neither message pipeline nor app config
+     * @return Value of batch processing config
+     * @throws IllegalStateException if config value is not greater than 0.
+     */
+    private int getBatchConfigValue(Integer pipelineValue, String appConfigKey, Integer defaultValue)
+            throws IllegalStateException {
+        int configValue = Optional.ofNullable(pipelineValue).orElse((int) pipelineManager.getModuleContext()
+                .getConfigMap().getOrDefault(appConfigKey, defaultValue));
+        if (config.getIsBatchProcessingEnabled() && configValue <= 0) {
+            throw new IllegalStateException(String.format("%s was given as %d, but must be greater than 0",
+                    appConfigKey, configValue));
+        }
+        return configValue;
     }
 
     private ContextLogger getLogger() {

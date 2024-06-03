@@ -276,6 +276,22 @@ public class ModuleContext {
     }
 
     /**
+     * Get the prefix for message handlers of the module
+     *
+     * @return prefix   - prefix
+     */
+    public String getMessageHandlerPrefix() {
+        // Note: Message FQN format
+        // manifestId:provider:moduleName:moduleBuild:app:
+        return String.format("%s:%s:%s:%s:%s:",
+                this.manifestId,
+                this.provider,
+                this.moduleName,
+                this.buildName,
+                this.appName);
+    }
+
+    /**
      * Generate the hash code for parts of the module that don't dynamically change.
      * @return Module hash
      */

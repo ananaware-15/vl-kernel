@@ -191,6 +191,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     logger.warn("schemas is not found for {}. Will skip schema loading.", appName);
                     return Single.just(db);
                 } else {
+
                     defaultLogger.info("Schemas to insert {}", schemas.size());
                     return SchemaUtils.toRegistryInfoList(schemas).toSingle()
                             .flatMap(infoList -> insertSchema(db, infoList, logger))
@@ -1080,6 +1081,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                     || entry.getKey().startsWith(RELATIONSHIPS_KEY))
                         .map(Map.Entry::getValue)
                         .collect(Collectors.toList());
+
 
             defaultLogger.info("Schemas to insert {}", schemas.size());
             insertSchema(internalDatabase, SchemaUtils.toRegistryInfoList(schemas).get(), defaultLogger)

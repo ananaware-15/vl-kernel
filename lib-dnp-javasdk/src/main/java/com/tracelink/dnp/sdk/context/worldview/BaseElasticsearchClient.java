@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.NullNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -213,26 +215,21 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                     docId = generateDocId(docMap.get(SCHEMA_ID).toString(),
                                             docMap.get("id").toString());
                                 }
-                                var partnerNetworkNodeId = schema.getDataNode().get(PROPERTIES_NODE) == null
-                                        || (schema.getDataNode().get(PROPERTIES_NODE) != null
-                                        && schema.getDataNode().get(PROPERTIES_NODE)
-                                        .get(PARTNER_NETWORK_NODE_ID) == null) ? null :
-                                        Optional.ofNullable(((Map<String, Object>) docMap
-                                                        .get(docMap.get(SCHEMA_ID).toString()))
-                                                        .get(PARTNER_NETWORK_NODE_ID))
-                                                .map(Object::toString).orElse(null);
+                                JsonNode propertiesNode = Optional.ofNullable(schema.getDataNode().get(PROPERTIES_NODE))
+                                        .orElseGet(NullNode::getInstance);
+                                var partnerNetworkNodeId = propertiesNode.get(PARTNER_NETWORK_NODE_ID) != null
+                                        ? Optional.ofNullable(((Map<String, Object>) docMap
+                                        .get(docMap.get(SCHEMA_ID).toString()))
+                                        .get(PARTNER_NETWORK_NODE_ID))
+                                        .map(Object::toString).orElse(null) : null;
 
                                 return new ElasticsearchValidationResult(doc,
                                         jsonObject,
                                         docMap.get(SCHEMA_ID).toString(),
                                         (Integer) docMap.get(SCHEMA_VERSION),
                                         partnerNetworkNodeId,
-                                        schema.getDataNode().get(PROPERTIES_NODE) != null
-                                                && schema.getDataNode().get(PROPERTIES_NODE)
-                                                .get(PROCESS_NETWORK_ID) != null,
-                                        schema.getDataNode().get(PROPERTIES_NODE) != null
-                                                && schema.getDataNode().get(PROPERTIES_NODE)
-                                                .get(CURRENT_STATE) != null,
+                                        propertiesNode.get(PROCESS_NETWORK_ID) != null,
+                                        propertiesNode.get(CURRENT_STATE) != null,
                                         docId);
                             } catch (Throwable t) {
                                 return new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,

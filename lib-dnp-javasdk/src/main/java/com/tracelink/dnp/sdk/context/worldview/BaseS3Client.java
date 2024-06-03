@@ -1762,29 +1762,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
     }
 
-    protected Map<String, String> extractMetadataFromJsonObject(JsonObject jsonObject) {
-        Map<String, String> metadata = new HashMap<>();
-        jsonObject.getMap().keySet().forEach(key -> {
-            if (key.equals(JsonAttributes.DATA)) {
-                // try to search for partnerNodeId in "data" element
-                var dataNode = jsonObject.getJsonObject(JsonAttributes.DATA);
-                if (dataNode != null) {
-                    String partnerNodeId = dataNode.getString(PARTNER_NETWORK_NODE_ID);
-                    // if found, add it to metadata
-                    if (!(StringUtils.isEmpty(partnerNodeId)
-                            && StringUtils.isBlank(partnerNodeId))) {
-                        metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
-                    }
-                }
-            } else if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
-                // add to metadata if it is not supposed to be populated internally
-                // prefix with "schema-" to differentiate from system-defined metadata
-                metadata.put(SCHEMA_PREFIX + key, String.valueOf(jsonObject.getMap().get(key)));
-            }
-        });
-        return metadata;
-    }
-
     /**
      * is delta calculation is needed
      *
@@ -2167,93 +2144,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
                 s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
         return Single.error(ex);
-    }
-
-    /**
-     * This function transforms metadata for aws s3
-     *
-     * @param metadata                       metadata that needs to be transforned
-     * @param processNetworkIdExistsInSchema bool value if processNetworkI in schema
-     * @param jsonObject                     orgininal jsonObject from
-     * @param objectFromStore                jsonObject from aws3
-     * @param update                         bool value whether it was an update
-     * @param keyRelative                    relative key of aws s3 bucket
-     * @return transformed metadata
-     * @throws Exception if access to aws s3 object is denied
-     */
-    protected Map<String, String> transformMetadata(Map<String, String> metadata,
-                                                    AtomicBoolean processNetworkIdExistsInSchema,
-                                                    JsonObject jsonObject,
-                                                    JsonObject objectFromStore, boolean update,
-                                                    String keyRelative)
-            throws Exception {
-
-        contextLogger
-                .debug("PutS3ModeldObject: transformMetadata metadata: {}, "
-                                + "processNetworkIdExistsInSchema: {}, "
-                                + "jsonObject: {}, objectFromStore: {}, "
-                                + "update: {}, keyRelative: {}",
-                        metadata, processNetworkIdExistsInSchema, jsonObject, objectFromStore,
-                        update, keyRelative);
-        // put ownerId
-        putIntoMetadataAndJsonObject(metadata, jsonObject, Pair.of(OWNER_ID, ownerId));
-        // put contextualOwnerId
-        if (StringUtils.isNotEmpty(contextualOwner)) {
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(CONTEXTUAL_OWNER_ID, contextualOwner));
-        }
-        // put processNetworkId in metadata and also overwrite it in jsonObject
-        if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {
-            metadata.put(PROCESS_NETWORK_ID, processNetworkId);
-            JsonObject dataNodeWithProcessNetworkId = jsonObject
-                    .getJsonObject(JsonAttributes.DATA);
-            dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
-            jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
-        }
-
-        // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
-        if (update) {
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(CREATED_BY_USER_ID, objectFromStore
-                            .getString(CREATED_BY_USER_ID, "")),
-                    Pair.of(LAST_UPDATED_BY_USER_ID, objectFromStore
-                            .getString(CREATED_BY_USER_ID, "")));
-            if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
-                putIntoMetadataAndJsonObject(metadata, jsonObject, Pair.of(CREATION_DATE_TIME,
-                        objectFromStore.getLong(CREATION_DATE_TIME)));
-            }
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(LAST_UPDATED_DATE_TIME, DnpUtils.utcNow()));
-        } else {
-            var currentTime = DnpUtils.utcNow();
-            var userId = getUserId();
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(CREATED_BY_USER_ID, userId),
-                    Pair.of(CREATION_DATE_TIME, currentTime));
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(LAST_UPDATED_BY_USER_ID, userId),
-                    Pair.of(LAST_UPDATED_DATE_TIME, currentTime));
-        }
-
-        if (!hasAccess(keyRelative, metadata, update)) {
-            throw accessDeniedException();
-        }
-        return Utils.convertMetadataKeysToSnakeCase(metadata);
-    }
-
-    /**
-     * Put into same key and value into jsonObject and Metadata.
-     *
-     * @param metaData   metadata of jsonObject
-     * @param jsonObject jsonObject to be inserted in aws s3
-     * @param pairs      Pairs of key and value
-     */
-    private void putIntoMetadataAndJsonObject(Map<String, String> metaData, JsonObject jsonObject,
-                                              Pair<String, Object>... pairs) {
-        for (Pair<String, Object> pair : pairs) {
-            metaData.put(pair.getLeft(), pair.getRight().toString());
-            jsonObject.put(pair.getLeft(), pair.getRight());
-        }
     }
 
     /**

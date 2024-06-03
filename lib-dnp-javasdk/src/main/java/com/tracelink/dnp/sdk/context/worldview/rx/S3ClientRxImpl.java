@@ -1706,12 +1706,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     processNetworkIdExistsInSchema.set(true);
                                 }
                                 return validateJsonObject(jsonObject).get();
-                            }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
-                            .map(metadata -> transformMetadata(metadata,
+                            }).map(isValid -> WvUtils.extractMetadataFromJsonObject(jsonObject))
+                            .map(metadata -> WvUtils.transformMetadata(contextLogger, metadata,
                                     processNetworkIdExistsInSchema, jsonObject, objectFromStore,
-                                    update, keyRelative))
+                                    update, keyRelative, ownerId, contextualOwner, processNetworkId, getUserId()))
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {
+                                if (!hasAccess(keyRelative, metadataToS3, update)) {
+                                    throw accessDeniedException();
+                                }
                                 byte[] bytes = jsonObject.toBytes().get();
                                 boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
                                 contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);

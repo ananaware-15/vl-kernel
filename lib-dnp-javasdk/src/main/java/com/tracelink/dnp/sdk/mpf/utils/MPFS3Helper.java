@@ -20,6 +20,10 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.json.JsonAttributes;
+
+import org.apache.commons.lang.StringUtils;
+
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -40,6 +44,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -114,6 +119,20 @@ public class MPFS3Helper {
      */
     public Completable putObjectAsBytes(String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum) {
         return mpfs3Client.putObjectAsBytes(fullKey, bytes, s3TypeEnum).ignoreElement();
+    }
+
+    /**
+     * Writes a v2 message object to S3 for modeled objects that need metadata
+     *
+     * @param fullKey    Full key of object
+     * @param bytes      the object in bytes
+     * @param s3TypeEnum S3 bucket type where message object should be written
+     * @param metadata   Metadata for modeled objects such as Transactions
+     * @return the result of the PutObject operation
+     */
+    public Completable putObjectAsBytes(
+            String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum, Map<String, String> metadata) {
+        return mpfs3Client.putObjectAsBytes(fullKey, bytes, s3TypeEnum, metadata).ignoreElement();
     }
 
     /**
@@ -307,9 +326,16 @@ public class MPFS3Helper {
      * @return  Completable
      */
     public Completable saveTransactionWorkflowObject(Message message, String appName, JsonObject workflowObject) {
+        String processNetwork = message.getContext().getHeaders().getProcessNetworkId();
+        Map<String, String> metadata = WvUtils.transformMetadata(contextLogger,
+                WvUtils.extractMetadataFromJsonObject(workflowObject),
+                new AtomicBoolean(StringUtils.isNotEmpty(processNetwork)), workflowObject, workflowObject, true,
+                message.getTransactionObjectId(), workflowObject.getString(JsonAttributes.OWNER_ID),
+                workflowObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID),
+                processNetwork, workflowObject.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID));
         return workflowObject.toBytes().toSingle()
                 .flatMapCompletable(bytes -> putObjectAsBytes(generateTransactionWorkflowObjectId(message, appName),
-                        bytes, S3TypeEnum.STATIC))
+                        bytes, S3TypeEnum.STATIC, metadata))
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Error encountered saving transaction workflow object with "
                             + "transactionObjectId: "

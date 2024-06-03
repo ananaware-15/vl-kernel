@@ -207,6 +207,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         when(mpfs3Client.getTransactionWorkflowObject(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), TWR_TEST_JSON.getBytes())));
         when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class))).thenReturn(getMockSinglePutObjectResponse());
+        when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class), any())).thenReturn(getMockSinglePutObjectResponse());
         when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString())).thenReturn(Single.just(1L));
         when(mpfs3Client.generatePresignedUrl(anyString(), any(ContextLogger.class))).thenReturn(Single.just(MOCK_PRESIGNED_URL));
         when(mpfs3Client.generatePresignedUrlTransfer(anyString(), any(ContextLogger.class))).thenReturn(Single.just(MOCK_PRESIGNED_URL));
@@ -1333,7 +1334,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client).putObjectAsBytes(eq(key), any(byte[].class), eq(S3TypeEnum.STATIC));
+        verify(mpfs3Client).putObjectAsBytes(eq(key), any(byte[].class), eq(S3TypeEnum.STATIC), any(Map.class));
     }
 
     @Test
@@ -1348,7 +1349,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client).putObjectAsBytes(eq(key), any(byte[].class), eq(S3TypeEnum.STATIC));
+        verify(mpfs3Client).putObjectAsBytes(eq(key), any(byte[].class), eq(S3TypeEnum.STATIC), any(Map.class));
     }
 
     /**************

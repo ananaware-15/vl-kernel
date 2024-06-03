@@ -122,7 +122,7 @@ public class MPFS3Helper {
     }
 
     /**
-     * Writes a v2 message object to S3 for modeled objects that need metadata
+     * Writes a transaction object to S3 that need metadata
      *
      * @param fullKey    Full key of object
      * @param bytes      the object in bytes
@@ -130,7 +130,7 @@ public class MPFS3Helper {
      * @param metadata   Metadata for modeled objects such as Transactions
      * @return the result of the PutObject operation
      */
-    public Completable putObjectAsBytes(
+    protected Completable putTransactionObjectAsBytes(
             String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum, Map<String, String> metadata) {
         return mpfs3Client.putObjectAsBytes(fullKey, bytes, s3TypeEnum, metadata).ignoreElement();
     }
@@ -334,7 +334,7 @@ public class MPFS3Helper {
                 workflowObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID),
                 processNetwork, workflowObject.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID));
         return workflowObject.toBytes().toSingle()
-                .flatMapCompletable(bytes -> putObjectAsBytes(generateTransactionWorkflowObjectId(message, appName),
+                .flatMapCompletable(bytes -> putTransactionObjectAsBytes(generateTransactionWorkflowObjectId(message, appName),
                         bytes, S3TypeEnum.STATIC, metadata))
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Error encountered saving transaction workflow object with "

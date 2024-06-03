@@ -355,7 +355,7 @@ public class MPFS3Client {
     }
 
     /**
-     * Writes a v2 message object to S3 for a modeled object with metadata
+     * Writes an object to S3 with metadata.
      *
      * @param fullKey    Full key of object
      * @param bytes      the object in bytes

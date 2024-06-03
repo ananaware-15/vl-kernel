@@ -870,7 +870,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         TLTimerMessageV2 timerMessage = new TLTimerMessageV2();
         timerMessage.setTimerName("TimerCreateTest");
         timerMessage.setMsUntilExecute(2000);
-        timerMessage.setMessageType(FACT_MESSAGE_TYPE);
+        timerMessage.setMessageService(DECIDER_MESSAGE_SERVICE);
+        timerMessage.setMessageType(DECIDER_MESSAGE_TYPE);
         timerMessage.setPayload(new MessagePayload());
         timerMessage.setSendNoResponse(true);
         List<TLTimerMessageV2> timerList = new ArrayList<>();

@@ -249,7 +249,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                     .doOnSuccess(ign -> {
                                         stopProcessMessageTimerIfNeeded(sample,
                                                 intermediateMessage.getMessage(), shouldStopTimer, false);
-                                        logMessageResponse(logger, messageService, messageType, startTime);
+                                        logMessageResponse(logger, messageService, messageType, startTime, payload);
                                     }).doOnError(ex -> {
                                         stopProcessMessageTimerIfNeeded(sample, intermediateMessage.getMessage(),
                                                 shouldStopTimer, true);
@@ -408,7 +408,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
-                                      String messageTypeFromMessage, long startTime) {
+                                      String messageTypeFromMessage, long startTime, Object payload) {
+        setBusinessContextLog(logger, messageTypeFromMessage, payload);
         long diff = System.currentTimeMillis() - startTime;
         String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
                 + messageTypeFromMessage;

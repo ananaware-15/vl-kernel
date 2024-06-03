@@ -297,6 +297,8 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
             // Based on how we configured the business context rules, we should only get one rule back each time.
             assertEquals(1, rules.size());
             assertEquals(expectedRuleNames[i], rules.get(0).getName());
+            ContextLogger contextLogger = mock(ContextLogger.class);
+            processor.logMessageResponse(contextLogger, "messageServiceFromMessage", messageType, 1L, new TestMpfMessageV2().withName("$.id"));
         }
     }
 
@@ -321,12 +323,12 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
         // non-null message service from message -- should log using passed message service
         ContextLogger contextLogger = mock(ContextLogger.class);
-        processor.logMessageResponse(contextLogger, "messageServiceFromMessage", "messageTypeFromMessage", 1L);
+        processor.logMessageResponse(contextLogger, "messageServiceFromMessage", "messageTypeFromMessage", 1L, new TestMpfMessageV2());
         verify(contextLogger).info(anyString(), eq("messageServiceFromMessage:messageTypeFromMessage"), anyLong());
 
         // null message service from message -- should log the message service from processor annotation
         contextLogger = mock(ContextLogger.class);
-        processor.logMessageResponse(contextLogger, null, "messageTypeFromMessage", 1L);
+        processor.logMessageResponse(contextLogger, null, "messageTypeFromMessage", 1L, new TestMpfMessageV2());
         verify(contextLogger).info(anyString(), eq("foo:message-service:v1:messageTypeFromMessage"), anyLong());
     }
 

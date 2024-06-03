@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -21,6 +23,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.AbstractMap;
+import java.util.List;
 import java.util.UUID;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
@@ -270,7 +273,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         } else {
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
+            JsonObject elasticSearchJson = getElasticSearchJson(context, transaction);
             return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
+                    .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                            List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                     .map(putObjectResponse -> {
                         context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
                         return deciderMessage
@@ -278,6 +284,25 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 .withMessageType(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE);
                     });
         }
+    }
+
+    /**
+     *
+     * Moves data from a transaction JsonObject to a new JsonObject suitable for Elasticsearch indexing.
+     * This method removes the 'data' attribute from the transaction JsonObject and puts it under
+     * the schema ID as a nested object.
+     *
+     * @param context       DNP Context
+     * @param transaction   Status to update
+     * @return Transformed Json Object to be stored to ES
+     */
+    private JsonObject getElasticSearchJson(DnpContextRx context, TLJsonObject transaction) {
+        JsonObject elasticSearchJson = transaction.copy();
+        JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
+        elasticSearchJson.remove(JsonAttributes.DATA);
+        elasticSearchJson.put(transaction.getString(JsonAttributes.SCHEMA_ID), data);
+        context.log().debug("Upserting transaction workflow index to ES: " + elasticSearchJson);
+        return elasticSearchJson;
     }
 
     /**
@@ -338,8 +363,12 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 }
                                 context.log().debug("Message Service: {}", messageService);
                                 context.log().debug("Message Type: {}", messageType);
+                                JsonObject elasticSearchJson = getElasticSearchJson(context, transaction);
                                 return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                                                 message.getPayloadWrapper().getTransactionObjectId(), transaction)
+                                        .flatMap(ignored -> context.worldview().elasticsearch()
+                                                .index(ESIndexTypeEnum.MUTABLE, List.of(elasticSearchJson.toString()),
+                                                        ESApiVersionEnum.V2))
                                         .map(objectResponse -> deciderMessage
                                                 .withMessageService(messageService).withMessageType(messageType));
                             }));

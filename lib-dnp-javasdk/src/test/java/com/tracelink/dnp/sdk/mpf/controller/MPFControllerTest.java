@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -29,7 +30,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -384,7 +385,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any(), anyBoolean());
         doAnswer(i -> Single.just(i.getArgument(1))).when(offsetTracker).setHandlers(any(), anyMap());
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -655,10 +656,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void processConsumerRecordRetryableKeyNotFoundNoStack() {
+    public void processConsumerRecordRetryableTLRedisClientNoStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
-                Single.error(new KeyNotFoundException("Key not found")));
+                Single.error(new TLRedisClientException("Oops")));
         Map<String, Object> configMap = moduleContext.getConfigMap();
         configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
@@ -814,10 +815,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void processConsumerRecordWithBatchProcessingRetryableKeyNotFoundNoStack() {
+    public void processConsumerRecordWithBatchProcessingRetryableTLRedisClientNoStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
-                Single.error(new KeyNotFoundException("Key not found")));
+                Single.error(new TLRedisClientException("Oops")));
         Map<String, Object> configMap = moduleContext.getConfigMap();
         configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
         spiedController.processConsumerRecordWithBatchProcessing(getMockKafkaConsumerRecordV2(), adapterV2, offsetTracker)

@@ -229,22 +229,18 @@ public class ElasticsearchUtils {
                                                                      Map<String, Object> mappingFromServer) {
 
         return Try.of(() -> {
-            GetSettingsResponse response = null;
-            GetSettingsRequest getSettingsRequest = new GetSettingsRequest();
-            getSettingsRequest.indices(BaseElasticsearchClient
-                    .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
-
-            response = restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
 
             if (ex.getMessage().contains("Limit of total fields")) {
                 contextLogger.debug("Increasing Limit of total fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
-                return updateIndexSettings(restHighLevelClient, response ,type, mappingFromServer, mapping,
+                return updateIndexSettings(restHighLevelClient, getIndexSettings(restHighLevelClient, type) ,type,
+                        mappingFromServer, mapping,
                         contextLogger, true);
             } else if (ex.getMessage().contains("Limit of nested fields")) {
                 contextLogger.debug("Increasing Limit of nested fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
-                return updateIndexSettings(restHighLevelClient, response ,type, mappingFromServer, mapping,
+                return updateIndexSettings(restHighLevelClient, getIndexSettings(restHighLevelClient, type) ,type,
+                        mappingFromServer, mapping,
                         contextLogger, false);
             } else {
                 contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
@@ -254,6 +250,22 @@ public class ElasticsearchUtils {
             contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
             throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", exc);
         });
+    }
+
+    /**
+     * To fetch existing index settings
+     * @param restHighLevelClient The ES Client used to fetch and update settings.
+     * @param type elasticsearch index type
+     * @return get settings response
+     * @throws IOException IOException
+     */
+    private static GetSettingsResponse getIndexSettings(RestHighLevelClient restHighLevelClient, ESIndexTypeEnum type)
+            throws IOException {
+        GetSettingsRequest getSettingsRequest = new GetSettingsRequest();
+        getSettingsRequest.indices(BaseElasticsearchClient
+                .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
+
+        return restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
     }
 
     /**

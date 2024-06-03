@@ -142,7 +142,7 @@ public class DnpBaseDeciderProcessorV2Test {
         DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor2 =
                 new DeciderTestProcessorV2(builder, "d2");
 
-        Assert.assertEquals(dnpBaseDeciderProcessor1.getPrefix(), moduleContext.getPrefix());
+        Assert.assertEquals(dnpBaseDeciderProcessor1.getPrefix(), moduleContext.getMessageHandlerPrefix());
         dnpBaseDeciderProcessor1.register(tlContext, handlerRegistry).test();
         dnpBaseDeciderProcessor2.register(tlContext, handlerRegistry).test();
 
@@ -168,8 +168,8 @@ public class DnpBaseDeciderProcessorV2Test {
         String fqn = dnpBaseDeciderProcessor1.getFQN();
         String name = dnpBaseDeciderProcessor1.getName();
 
-        Assert.assertEquals(prefix, moduleContext.getPrefix());
-        Assert.assertEquals(fqn, moduleContext.getPrefix() + name);
+        Assert.assertEquals(prefix, moduleContext.getMessageHandlerPrefix());
+        Assert.assertEquals(fqn, moduleContext.getMessageHandlerPrefix() + name);
 
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("true");
 

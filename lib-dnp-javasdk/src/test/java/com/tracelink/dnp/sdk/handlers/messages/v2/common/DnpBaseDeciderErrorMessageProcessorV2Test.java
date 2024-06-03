@@ -129,7 +129,7 @@ public class DnpBaseDeciderErrorMessageProcessorV2Test {
         DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2 =
                 new DeciderErrorDeciderTestMessageProcessorV2(builder, "e1");
 
-        Assert.assertEquals(dnpBaseDeciderErrorMessageProcessorV2.getPrefix(), moduleContext.getPrefix());
+        Assert.assertEquals(dnpBaseDeciderErrorMessageProcessorV2.getPrefix(), moduleContext.getMessageHandlerPrefix());
         dnpBaseDeciderErrorMessageProcessorV2.register(tlContext, handlerRegistry).test();
 
         Assert.assertEquals(1, handlerRegistry.getErrorHandlers().getSize());
@@ -154,8 +154,8 @@ public class DnpBaseDeciderErrorMessageProcessorV2Test {
         String fqn = dnpBaseDeciderErrorMessageProcessorV2.getFQN();
         String messageService = dnpBaseDeciderErrorMessageProcessorV2.getMessageService();
 
-        Assert.assertEquals(prefix, moduleContext.getPrefix());
-        Assert.assertEquals(fqn, moduleContext.getPrefix() + messageService);
+        Assert.assertEquals(prefix, moduleContext.getMessageHandlerPrefix());
+        Assert.assertEquals(fqn, moduleContext.getMessageHandlerPrefix() + messageService);
 
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("true");
 

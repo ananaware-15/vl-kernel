@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.polyglot;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.utils.functional.Try;
@@ -173,13 +174,21 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
                 .allowMapAccess(true)
                 .allowAccessInheritance(true)
 
+                // map native Object to TLJsonObject
+                .targetTypeMapping(
+                        Map.class,
+                        TLJsonObject.class, v -> {
+                            final Value it = Value.asValue(v);
+                            return it.hasMembers() && !it.hasArrayElements();
+                        }, TLJsonObject::of)
+
                 // map native Object to Vert.x JSONObject
                 .targetTypeMapping(
                         Map.class,
                         io.vertx.core.json.JsonObject.class, v -> {
                             final Value it = Value.asValue(v);
                             return it.hasMembers() && !it.hasArrayElements();
-                        }, v -> new io.vertx.core.json.JsonObject(Json.encode(v)))
+                        }, v -> new io.vertx.core.json.JsonObject(TLJsonObject.of(v).toString()))
 
                 // map native Array to Vert.x JSONArray
                 .targetTypeMapping(

@@ -2503,7 +2503,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<Optional<TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
             String solutionId, String schemaId, String subType, boolean isPrimaryObjectType,
             ContextLogger contextLogger) {
-
+        contextLogger.debug("getROTSchemaInfo solutionId:{}, schemaId:{}, subType:{}, isPrimaryObjectType:{}",
+                solutionId, schemaId, subType, isPrimaryObjectType);
         if (isPrimaryObjectType) {
             return redisClient.init()
                     .flatMap(client -> tlrotSchemaInfoCache.getROTSchemaInfo(

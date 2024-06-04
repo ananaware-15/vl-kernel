@@ -405,7 +405,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     protected Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
             String solutionId, List<Pair<String, String>> schemaIdsAndSubTypes,
-            List<String> primaryObjectTypes, ContextLogger contextLogger) {
+            Set<String> primaryObjectTypes, ContextLogger contextLogger) {
         // Log the unsupported operation
         contextLogger.warn("getROTSchemaInfo is not supported for no rx tldb client");
 

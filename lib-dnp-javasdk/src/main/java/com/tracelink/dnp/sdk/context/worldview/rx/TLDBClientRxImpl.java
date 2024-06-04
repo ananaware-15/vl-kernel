@@ -613,7 +613,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     protected Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
             String solutionId,
             List<Pair<String, String>> schemaIdsAndSubTypes,
-            List<String> primaryObjectTypes,
+            Set<String> primaryObjectTypes,
             ContextLogger contextLogger) {
 
         // Filter schemaIdsAndSubTypes based on primaryObjectTypes

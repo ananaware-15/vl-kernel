@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
@@ -556,7 +557,7 @@ public abstract class TLDBClientBase {
                         getCustomization(effectiveSolutionId, schemaIdsAndSubTypes, contextLogger))
                 .flatMap(customizationMap -> {
                     Map<String, String> singleSubTypeMap = new HashMap<>();
-                    List<String> primaryObjectTypes = new ArrayList<>();
+                    Set<String> primaryObjectTypes = new HashSet<>();
 
                     // Process customizationMap to find single subType Schema
                     customizationMap.forEach((key, value) -> {
@@ -576,8 +577,11 @@ public abstract class TLDBClientBase {
                                 contextLogger.debug("getAndProcessCustomizationAndROT subType is null & "
                                         + "schemaRegistryInfo schemaId: {}", schemaId);
                                 if (schemaId != null && schemaId.contains(":ext_")) {
-                                    singleSubTypeMap.put(key.getMiddle(), schemaId);
-                                    schemaIdsAndSubTypes.add(Pair.of(key.getMiddle(), schemaId));
+                                    String[] parts = schemaId.split(":");
+                                    if (parts.length > 1 && parts[1].startsWith("ext_")) {
+                                        singleSubTypeMap.put(key.getMiddle(), parts[1]);
+                                        schemaIdsAndSubTypes.add(Pair.of(key.getMiddle(), parts[1]));
+                                    }
                                 }
                             }
                         }

@@ -422,7 +422,8 @@ public class TLAuthzTokenClient {
                 });
     }
 
-    private void extractProcessNetworkMembership(com.tracelink.dnp.pojos.authorization.tokenv4.ProcessNetworkMembership membership) {
+    private void extractProcessNetworkMembership(com.tracelink.dnp.pojos.authorization
+                                                         .tokenv4.ProcessNetworkMembership membership) {
         String processNetworkId = membership.getProcessNetworkId();
         String partnerNetworkNodeId = membership.getNetworkNodeId();
         if (processNetworkId != null && partnerNetworkNodeId != null) {

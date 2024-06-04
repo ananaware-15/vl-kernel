@@ -32,6 +32,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static com.tracelink.dnp.adminutils.authorization.PermissionUtils.generateObjectOperationPermissionName;
 import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl.getAccessRoleV2;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONDITION_HANDLER_EVENT;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.ENV_MANAGER_APP_NAME;
@@ -120,7 +121,7 @@ public class DnpOpaInput {
     private final String ownerId;
     private final ContextLogger logger;
     private final HeadersInternalRequestHeaderV2 internalHeader;
-    private final JsonArray processingOperationsPermissions = new JsonArray();
+    private JsonArray processingOperationsPermissions;
 
     /**
      * DnpOpaInput constructor
@@ -139,12 +140,13 @@ public class DnpOpaInput {
         this.ownerId = ownerId;
         this.logger = logger;
         this.internalHeader = internalHeader;
+        var objHeader =  Objects.nonNull(internalHeader.getBusinessObject())? internalHeader.getBusinessObject() : internalHeader.getBaseObjectType();
         if (Objects.nonNull(internalHeader.getContext().getAppName())
-                && Objects.nonNull(internalHeader.getBusinessObject())
+                && Objects.nonNull(objHeader)
                 && Objects.nonNull(internalHeader.getOperationType())) {
             this.processingOperationsPermissions
-                    .add(internalHeader.getContext().getAppName() + ":"
-                            + internalHeader.getBusinessObject() + ":" + internalHeader.getOperationType());
+                    .add(generateObjectOperationPermissionName(internalHeader
+                            .getContext().getAppName(),objHeader, internalHeader.getOperationType()));
         }
     }
 

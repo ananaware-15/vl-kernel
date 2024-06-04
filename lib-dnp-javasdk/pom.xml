@@ -749,6 +749,8 @@
                 <artifactId>dnpplugin-maven-plugin</artifactId>
                 <version>3.22.0</version>
                 <configuration>
+                    <username>apingulkar@tracelink.com</username>
+                    <password>7@CvTVpaYGADJc3</password>
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>
                         <param>schemas/types/system:tldbQueryScope:v1</param>

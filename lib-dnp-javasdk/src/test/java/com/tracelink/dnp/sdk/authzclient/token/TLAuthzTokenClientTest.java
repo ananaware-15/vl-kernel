@@ -12,7 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.util.TLCollection;
-import com.tracelink.dnp.pojos.authorization.tokenv3.User;
+import com.tracelink.dnp.pojos.authorization.tokenv4.User;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;

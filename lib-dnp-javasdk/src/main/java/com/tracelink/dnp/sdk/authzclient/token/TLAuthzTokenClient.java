@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.authzclient.token;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.adminutils.authorization.TokenV2ToV3Translator;
+import com.tracelink.dnp.adminutils.authorization.TokenV2ToV4Translator;
 import com.tracelink.dnp.adminutils.authorization.exception.TokenValidationException;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
@@ -11,8 +11,8 @@ import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.authorization.tokenv2.AuthorizationTokenV2;
-import com.tracelink.dnp.pojos.authorization.tokenv3.Roles;
-import com.tracelink.dnp.pojos.authorization.tokenv3.User;
+import com.tracelink.dnp.pojos.authorization.tokenv4.Roles;
+import com.tracelink.dnp.pojos.authorization.tokenv4.User;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.headers.membership.ApplicationMembershipImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
@@ -277,33 +277,33 @@ public class TLAuthzTokenClient {
                 .onErrorResumeNext(throwable -> Single.error(this.mapDecodeExceptions(throwable)));
     }
 
-    //TODO remove when all tokens from queued messages will be in the v3 format
+    //TODO remove when all tokens from queued messages will be in the v4 format
     private Single<Claims> attemptParsingTokenV2(Throwable throwable, String jwtAuthzToken) {
         if (throwable instanceof MalformedJwtException) {
-            defaultLogger.debug("Detected Authz token with v2 format. Attempting to translate it to v3");
+            defaultLogger.debug("Detected Authz token with v2 format. Attempting to translate it to v4");
             var startTime = System.currentTimeMillis();
             return vaultKeyLoader.getTokenParserV2()
                     .map(parser -> parser.parseClaimsJws(jwtAuthzToken).getBody())
                     .flatMap(originalClaims -> Json.convertValue(originalClaims, AuthorizationTokenV2.class)
-                            .map(TokenV2ToV3Translator::new)
-                            .flatMap(TokenV2ToV3Translator::translate)
-                            .map(tokenV3 -> {
+                            .map(TokenV2ToV4Translator::new)
+                            .flatMap(TokenV2ToV4Translator::translate)
+                            .map(tokenV4 -> {
                                 Claims claims = Jwts.claims();
-                                claims.put(USER, tokenV3.getUser());
-                                claims.put(COMPANY_MEMBERSHIPS, tokenV3.getCompanyMemberships().toArray(
-                                        new com.tracelink.dnp.pojos.authorization.tokenv3.CompanyMembership[0]));
-                                claims.put(APP_MEMBERSHIPS, tokenV3.getApplicationMemberships().toArray(
-                                        new com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership[0]));
-                                claims.put(PROCESS_NETWORK_MEMBERSHIPS, tokenV3.getProcessNetworkMemberships().toArray(
-                                        new com.tracelink.dnp.pojos.authorization.tokenv3.ProcessNetworkMembership[0]));
-                                claims.put("Roles", tokenV3.getRoles());
+                                claims.put(USER, tokenV4.getUser());
+                                claims.put(COMPANY_MEMBERSHIPS, tokenV4.getCompanyMemberships().toArray(
+                                        new CompanyMembership[0]));
+                                claims.put(APP_MEMBERSHIPS, tokenV4.getApplicationMemberships().toArray(
+                                        new ApplicationMembership[0]));
+                                claims.put(PROCESS_NETWORK_MEMBERSHIPS, tokenV4.getProcessNetworkMemberships().toArray(
+                                        new ProcessNetworkMembership[0]));
+                                claims.put("Roles", tokenV4.getRoles());
                                 return claims;
                             })
                             .onSuccess(ign ->
-                                    defaultLogger.trace("Successfully translated Authz token from v2 to v3 in {} ms",
+                                    defaultLogger.trace("Successfully translated Authz token from v2 to v4 in {} ms",
                                             System.currentTimeMillis() - startTime))
                             .onFailure(exception ->
-                                    defaultLogger.error("Failed to translate Authz token from v2 to v3", exception))
+                                    defaultLogger.error("Failed to translate Authz token from v2 to v4", exception))
                             .toSingle());
         }
         return Single.error(throwable);
@@ -348,7 +348,7 @@ public class TLAuthzTokenClient {
                         if (authzToken.containsKey(COMPANY_MEMBERSHIPS)) {
                             // NOTE: TLNK-25135: Authz Token V2
                             var companyMembershipsInfo = authzToken.get(
-                                    COMPANY_MEMBERSHIPS, com.tracelink.dnp.pojos.authorization.tokenv3
+                                    COMPANY_MEMBERSHIPS, com.tracelink.dnp.pojos.authorization.tokenv4
                                             .CompanyMembership[].class);
 
                             // Store deserialized CompanyMemberships to expose via context
@@ -381,7 +381,7 @@ public class TLAuthzTokenClient {
                 .mapTry(token -> {
                     if (authzToken.containsKey(APP_MEMBERSHIPS)) {
                         var appMemberships = authzToken.get(APP_MEMBERSHIPS,
-                                com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership[].class);
+                                com.tracelink.dnp.pojos.authorization.tokenv4.ApplicationMembership[].class);
 
                         var roles = authzToken.get("Roles", Roles.class);
 
@@ -407,9 +407,8 @@ public class TLAuthzTokenClient {
         return Try.success(authzToken)
                 .mapTry(token -> {
                     if (authzToken.containsKey(PROCESS_NETWORK_MEMBERSHIPS)) {
-                        var processNetworkMemberships = authzToken.get(
-                                PROCESS_NETWORK_MEMBERSHIPS,
-                                com.tracelink.dnp.pojos.authorization.tokenv3.ProcessNetworkMembership[].class);
+                        var processNetworkMemberships = authzToken.get(PROCESS_NETWORK_MEMBERSHIPS,
+                                com.tracelink.dnp.pojos.authorization.tokenv4.ProcessNetworkMembership[].class);
 
                         var roles = authzToken.get("Roles", Roles.class);
 

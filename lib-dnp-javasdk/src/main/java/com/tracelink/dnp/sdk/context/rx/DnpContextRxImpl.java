@@ -86,6 +86,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.USER_CLAIM_KEY_NAME_IN_TOKEN;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getExcludeTldbForApps;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
@@ -256,6 +257,14 @@ public class DnpContextRxImpl implements DnpContextRx {
                             .onFailure(ex ->
                                     dnpContextRxImpl.log().error("Error deserializing User portion of the token", ex)))
                     .orElse((User) null);
+        };
+        EventHeaderUtils.getAuthZUserJson = (DnpContextRx dnpContextRx) -> {
+            DnpContextRxImpl dnpContextRxImpl = (DnpContextRxImpl) dnpContextRx;
+            return Try.ofNullable(dnpContextRxImpl.tokenClient.getAuthzClaims().get(USER_CLAIM_KEY_NAME_IN_TOKEN))
+                    .flatMapTry(userObject -> JsonObject.mapFrom(userObject).onFailure(ex ->
+                            dnpContextRxImpl.log()
+                                    .error("Error deserializing User portion of the token into JsonObject", ex)))
+                    .orElse((JsonObject) null);
         };
     }
 

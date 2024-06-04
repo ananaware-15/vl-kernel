@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.PolyglotTestBase;
-import com.tracelink.dnp.sdk.polyglot.TypeLiterals;
+import com.tracelink.dnp.sdk.polyglot.TLProxyObject;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -18,7 +18,6 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.nio.ByteBuffer;
-import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
@@ -112,11 +111,10 @@ public class JavaScriptInteropTest extends PolyglotTestBase {
         Value value = interop.toGuestObject(result);
         assertThat(value, is((notNullValue())));
         assertFalse(value.isNull());
-        assertFalse(value.isProxyObject());
+        assertTrue(value.isProxyObject());
 
-        Map<String, Object> valueMap = value.as(TypeLiterals.MAP_STRING_OBJECT);
-        assertThat(valueMap.get("id"), is((long) result.id));
-        assertThat(valueMap.get("name"), is(result.name));
+        JsonObject valueJsonObject = ((TLProxyObject) value.asProxyObject()).asJsonObject();
+        assertThat(valueJsonObject, is(result.asJsonObject()));
     }
 
     @Test
@@ -125,11 +123,10 @@ public class JavaScriptInteropTest extends PolyglotTestBase {
         Value value = interop.toGuestObjectFromJson(result.toString());
         assertThat(value, is((notNullValue())));
         assertFalse(value.isNull());
-        assertFalse(value.isProxyObject());
+        assertTrue(value.isProxyObject());
 
-        Map<String, Object> valueMap = value.as(TypeLiterals.MAP_STRING_OBJECT);
-        assertThat(valueMap.get("id"), is((long) result.id));
-        assertThat(valueMap.get("name"), is(result.name));
+        JsonObject valueJsonObject = ((TLProxyObject) value.asProxyObject()).asJsonObject();
+        assertThat(valueJsonObject, is(result.asJsonObject()));
     }
 
     @Test

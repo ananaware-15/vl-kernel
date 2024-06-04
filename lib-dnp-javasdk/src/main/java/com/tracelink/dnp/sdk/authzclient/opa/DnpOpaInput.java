@@ -1,11 +1,8 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 
-import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole;
-import com.tracelink.dnp.pojos.authorization.tokenv2.Permission;
 import com.tracelink.dnp.pojos.authorization.tokenv4.ApplicationMembership;
 import com.tracelink.dnp.pojos.authorization.tokenv4.CompanyMembership;
 import com.tracelink.dnp.pojos.authorization.tokenv4.ProcessNetworkMembership;
@@ -17,6 +14,7 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.impl.DefaultClaims;
@@ -34,6 +32,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl.getAccessRoleV2;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONDITION_HANDLER_EVENT;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.LIBRARY_SOURCE_EVENT_NAME;
@@ -81,7 +80,7 @@ public class DnpOpaInput {
                     Map.entry("environment-manager:read-deploymentInformation",
                             Set.of("authorization-manager")),
                     Map.entry("authorization-manager:active-solution-messageService:network-administration:"
-                            + "msg-solution-activated",
+                                    + "msg-solution-activated",
                             Set.of("network-administration")),
                     Map.entry("network-administration:read-service",
                             Set.of("network-administration", "solution-builder")),
@@ -121,6 +120,7 @@ public class DnpOpaInput {
     private final String ownerId;
     private final ContextLogger logger;
     private final HeadersInternalRequestHeaderV2 internalHeader;
+    private final JsonArray processingOperationsPermissions = new JsonArray();
 
     /**
      * DnpOpaInput constructor
@@ -139,6 +139,13 @@ public class DnpOpaInput {
         this.ownerId = ownerId;
         this.logger = logger;
         this.internalHeader = internalHeader;
+        if (Objects.nonNull(internalHeader.getContext().getAppName())
+                && Objects.nonNull(internalHeader.getBusinessObject())
+                && Objects.nonNull(internalHeader.getOperationType())) {
+            this.processingOperationsPermissions
+                    .add(internalHeader.getContext().getAppName() + ":"
+                            + internalHeader.getBusinessObject() + ":" + internalHeader.getOperationType());
+        }
     }
 
     public ContextLogger getLogger() {
@@ -259,8 +266,7 @@ public class DnpOpaInput {
      * The reason these apps are involved in activating a new solution, but run into issues when their own
      * solutionId is being activated. The allowed enforcement points are above in PASS_FREE_MAP_FOR_BASE_APPS
      *
-     *
-     * @param enforcementPoint  - the enforcement point to check
+     * @param enforcementPoint - the enforcement point to check
      * @return true if this call should be allowed, regardless of OPA validation
      */
     public boolean checkInternalSystemCall(String enforcementPoint) {
@@ -333,6 +339,10 @@ public class DnpOpaInput {
 
         if (this.logger.getLicensePlate() != null) {
             inputPayload.put("licensePlate", this.logger.getLicensePlate());
+        }
+
+        if (CollectionUtils.isNotEmpty(processingOperationsPermissions.getList())) {
+            inputPayload.put("processingOperationsPermissions", processingOperationsPermissions);
         }
 
         return new JsonObject().put("input", inputPayload);
@@ -480,119 +490,74 @@ public class DnpOpaInput {
 
     private static void toTokenV2Claims(Claims tokenV4Claims, ContextLogger log) {
         var roles4 = tokenV4Claims.get("Roles", Roles.class);
-
         if (tokenV4Claims.containsKey("ApplicationMemberships")) {
             var appMems4 = Arrays.stream(tokenV4Claims.get("ApplicationMemberships", ApplicationMembership[].class))
-                    .map(mem4 -> {
-                        var roles2 = mem4.getRoles().stream()
-                                .map(roleId -> {
-                                    var role4 = roles4.get(roleId);
-                                    if (Objects.isNull(role4)) {
-                                        log.error("Failed to find role with id {} when translating "
-                                                + "opa input from tokenv4 to tokenv2", roleId);
-                                        return null;
-                                    } else {
-                                        var actPerm = Lists.newArrayList(role4.getApplicationActions())
-                                                .stream()
-                                                .map(pName -> new Permission().withPermissionName(pName)
-                                                        .withPermissionType("APPLICATION_ACTION"))
-                                                .collect(Collectors.toList());
-
-                                        var expPerm = Lists.newArrayList(role4.getExperienceTasks())
-                                                .stream()
-                                                .map(pName -> new Permission().withPermissionName(pName)
-                                                        .withPermissionType("EXPERIENCE_TASK"))
-                                                .collect(Collectors.toList());
-
-                                        var customPerm = Lists.newArrayList(role4.getCustom())
-                                                .stream()
-                                                .map(pName -> new Permission().withPermissionName(pName)
-                                                        .withPermissionType("CUSTOM"))
-                                                .collect(Collectors.toList());
-
-                                        var permissions = Lists.newArrayList(actPerm);
-                                        permissions.addAll(expPerm);
-                                        permissions.addAll(customPerm);
-
-                                        return new AccessRole()
-                                                .withId(roleId)
-                                                .withName(role4.getName())
-                                                .withNetworkNodeId(mem4.getNetworkNodeId())
-                                                .withPermissions(permissions);
-                                    }
-                                })
-                                .filter(Objects::nonNull)
-                                .collect(Collectors.toList());
-
-                        return new com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership()
-                                .withId(mem4.getId())
-                                .withServiceId(mem4.getServiceId())
-                                .withNetworkNodeId(mem4.getNetworkNodeId())
-                                .withApplicationOwnerNetworkNodeId(mem4.getApplicationOwnerNetworkNodeId())
-                                .withApplicationName(mem4.getApplicationName())
-                                .withRoles(roles2);
-                    })
+                    .map(mem4 -> getApplicationMembershipV2(log, roles4, mem4))
                     .toArray();
             tokenV4Claims.put("ApplicationMemberships", appMems4);
         }
-
-
         if (tokenV4Claims.containsKey("ProcessNetworkMemberships")) {
             var pnMems4 = Arrays.stream(tokenV4Claims.get("ProcessNetworkMemberships",
-                            ProcessNetworkMembership[].class))
-                    .map(mem4 -> {
-                        var roles2 = mem4.getRoles().stream()
-                                .map(roleId -> {
-                                    var role4 = roles4.get(roleId);
-                                    if (Objects.isNull(role4)) {
-                                        log.error("Failed to find role with id {} when translating "
-                                                + "opa input from tokenv4 to tokenv2", roleId);
-                                        return null;
-                                    } else {
-                                        var actPerm = Lists.newArrayList(role4.getApplicationActions())
-                                                .stream()
-                                                .map(pName -> new Permission().withPermissionName(pName)
-                                                        .withPermissionType("APPLICATION_ACTION"))
-                                                .collect(Collectors.toList());
-
-                                        var expPerm = Lists.newArrayList(role4.getExperienceTasks())
-                                                .stream()
-                                                .map(pName -> new Permission().withPermissionName(pName)
-                                                        .withPermissionType("EXPERIENCE_TASK"))
-                                                .collect(Collectors.toList());
-
-                                        var customPerm = Lists.newArrayList(role4.getCustom())
-                                                .stream()
-                                                .map(pName -> new Permission().withPermissionName(pName)
-                                                        .withPermissionType("CUSTOM"))
-                                                .collect(Collectors.toList());
-
-                                        var permissions = Lists.newArrayList(actPerm);
-                                        permissions.addAll(expPerm);
-                                        permissions.addAll(customPerm);
-
-                                        return new AccessRole()
-                                                .withId(roleId)
-                                                .withName(role4.getName())
-                                                .withNetworkNodeId(mem4.getNetworkNodeId())
-                                                .withPermissions(permissions);
-                                    }
-                                })
-                                .filter(Objects::nonNull)
-                                .collect(Collectors.toList());
-
-                        return new com.tracelink.dnp.pojos.authorization.tokenv2.ProcessNetworkMembership()
-                                .withId(mem4.getId())
-                                .withNetworkNodeId(mem4.getNetworkNodeId())
-                                .withProcessNetworkId(mem4.getProcessNetworkId())
-                                .withProcessNetworkName(mem4.getProcessNetworkName())
-                                .withProcessNetworkOwnerNetworkNodeId(mem4.getProcessNetworkOwnerNetworkNodeId())
-                                .withRoles(roles2);
-                    })
+                            com.tracelink.dnp.pojos.authorization.tokenv4.ProcessNetworkMembership[].class))
+                    .map(mem4 -> getProcessNetworkMembershipV2(log, roles4, mem4))
                     .toArray();
             tokenV4Claims.put("ProcessNetworkMemberships", pnMems4);
         }
-
         tokenV4Claims.remove("Roles");
+    }
+
+    private static
+            com.tracelink.dnp.pojos.authorization
+                    .tokenv2.ProcessNetworkMembership getProcessNetworkMembershipV2(ContextLogger log,
+                                                                                   Roles roles4,
+                                                                                   ProcessNetworkMembership mem4) {
+        var roles2 = mem4.getRoles().stream()
+                .map(roleId -> {
+                    var role4 = roles4.get(roleId);
+                    if (Objects.isNull(role4)) {
+                        log.error("Failed to find role with id {} when translating "
+                                + "opa input from tokenv4 to tokenv2", roleId);
+                        return null;
+                    } else {
+                        return getAccessRoleV2(mem4.getNetworkNodeId(), roleId, role4);
+                    }
+                })
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+
+        return new com.tracelink.dnp.pojos.authorization.tokenv2.ProcessNetworkMembership()
+                .withId(mem4.getId())
+                .withNetworkNodeId(mem4.getNetworkNodeId())
+                .withProcessNetworkId(mem4.getProcessNetworkId())
+                .withProcessNetworkName(mem4.getProcessNetworkName())
+                .withProcessNetworkOwnerNetworkNodeId(mem4.getProcessNetworkOwnerNetworkNodeId())
+                .withRoles(roles2);
+    }
+
+    private static
+            com.tracelink.dnp.pojos.authorization
+                    .tokenv2.ApplicationMembership getApplicationMembershipV2(ContextLogger log,
+                                                                              Roles roles4,
+                                                                              ApplicationMembership mem4) {
+        var roles2 = mem4.getRoles().stream()
+                .map(roleId -> {
+                    var role4 = roles4.get(roleId);
+                    if (Objects.isNull(role4)) {
+                        log.error("Failed to find role with id {} when translating "
+                                + "opa input from tokenv4 to tokenv2", roleId);
+                        return null;
+                    } else {
+                        return getAccessRoleV2(mem4.getNetworkNodeId(), roleId, role4);
+                    }
+                })
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        return new com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership()
+                .withId(mem4.getId())
+                .withServiceId(mem4.getServiceId())
+                .withNetworkNodeId(mem4.getNetworkNodeId())
+                .withApplicationOwnerNetworkNodeId(mem4.getApplicationOwnerNetworkNodeId())
+                .withApplicationName(mem4.getApplicationName())
+                .withRoles(roles2);
     }
 }

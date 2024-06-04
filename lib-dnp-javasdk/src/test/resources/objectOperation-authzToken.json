@@ -1,0 +1,26 @@
+{
+  "authorization": {
+    "environment": {
+      "environment": "devtest03",
+      "cluster": "empty",
+      "applicationName": "environment-agent",
+      "dataspace": "default",
+      "currentTimeMillis": 1680790769227,
+      "applicationId": "appId1",
+      "ownerId": "00000000-0000-0000-0000-000000000000",
+      "contextualOwnerId": "00000000-0000-0000-0000-000000000000",
+      "processNetworkId": "",
+      "solutionId": "solutionId11"
+    },
+    "action": {
+      "currentMethod": "analytics:bulkread-analyticsBarChart:v2"
+    },
+    "principal": {},
+    "origin": {},
+    "stack": {}
+  },
+  "enforcementPoint": "analytics:bulkread-analyticsBarChart:v2",
+  "processingOperationsPermissions": ["testapp:testobject:new"],
+  "data": {},
+  "licensePlate": "4STdyK-3RwBXk"
+}

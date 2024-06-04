@@ -5,6 +5,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.api.util.TLCollection;
+import com.tracelink.dnp.pojos.authorization.rolev4.AuthorizationRoleV4;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -43,9 +44,24 @@ public class AccessRoleImpl implements AccessRole {
                 .map(name -> createPermission(name, "CUSTOM"))
                 .collect(Collectors.toList());
 
+        var objectOperations = authzAccessRole.getObjectOperations().stream()
+                .map(name -> createPermission(name, "OBJECT_OPERATION"))
+                .collect(Collectors.toList());
+
+        var menu = authzAccessRole.getMenus().stream()
+                .map(name -> createPermission(name, "MENU"))
+                .collect(Collectors.toList());
+
+        var menuItem = authzAccessRole.getMenuItems().stream()
+                .map(name -> createPermission(name, "MENU_ITEM"))
+                .collect(Collectors.toList());
+
         var allPermissions = Lists.newArrayList(appAction);
         allPermissions.addAll(expTask);
         allPermissions.addAll(custom);
+        allPermissions.addAll(objectOperations);
+        allPermissions.addAll(menu);
+        allPermissions.addAll(menuItem);
 
 
         return new AccessRoleImpl()
@@ -136,5 +152,64 @@ public class AccessRoleImpl implements AccessRole {
     public AccessRoleImpl withPermissions(List<Permission> permissions) {
         this.permissions = new TLCollectionImpl<>(permissions);
         return this;
+    }
+
+    /**
+     * convert RoleV4 To RoleV2 and return a token v2 accessRole object
+     *
+     * @param networkNodeId - Access Role in AuthZ flavor
+     * @param roleId        - RoleId of v2 role
+     * @param role4         - Rolev4 object
+     * @return Access Role v2
+     */
+    public static
+            com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole getAccessRoleV2(String networkNodeId,
+                                                                             String roleId, AuthorizationRoleV4 role4) {
+        var actPerm = Lists.newArrayList(role4.getApplicationActions())
+                .stream()
+                .map(pName -> new com.tracelink.dnp.pojos.authorization.tokenv2.Permission().withPermissionName(pName)
+                        .withPermissionType("APPLICATION_ACTION"))
+                .collect(Collectors.toList());
+
+        var expPerm = Lists.newArrayList(role4.getExperienceTasks())
+                .stream()
+                .map(pName -> new com.tracelink.dnp.pojos.authorization.tokenv2.Permission().withPermissionName(pName)
+                        .withPermissionType("EXPERIENCE_TASK"))
+                .collect(Collectors.toList());
+
+        var customPerm = Lists.newArrayList(role4.getCustom())
+                .stream()
+                .map(pName -> new com.tracelink.dnp.pojos.authorization.tokenv2.Permission().withPermissionName(pName)
+                        .withPermissionType("CUSTOM"))
+                .collect(Collectors.toList());
+
+        var objectOperation = Lists.newArrayList(role4.getCustom())
+                .stream()
+                .map(pName -> new com.tracelink.dnp.pojos.authorization.tokenv2.Permission().withPermissionName(pName)
+                        .withPermissionType("OBJECT_OPERATION"))
+                .collect(Collectors.toList());
+        var menu = Lists.newArrayList(role4.getCustom())
+                .stream()
+                .map(pName -> new com.tracelink.dnp.pojos.authorization.tokenv2.Permission().withPermissionName(pName)
+                        .withPermissionType("MENU"))
+                .collect(Collectors.toList());
+        var menuitem = Lists.newArrayList(role4.getCustom())
+                .stream()
+                .map(pName -> new com.tracelink.dnp.pojos.authorization.tokenv2.Permission().withPermissionName(pName)
+                        .withPermissionType("MENU_ITEM"))
+                .collect(Collectors.toList());
+
+        var permissions = Lists.newArrayList(actPerm);
+        permissions.addAll(expPerm);
+        permissions.addAll(customPerm);
+        permissions.addAll(objectOperation);
+        permissions.addAll(menu);
+        permissions.addAll(menuitem);
+
+        return new com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole()
+                .withId(roleId)
+                .withName(role4.getName())
+                .withNetworkNodeId(networkNodeId)
+                .withPermissions(permissions);
     }
 }

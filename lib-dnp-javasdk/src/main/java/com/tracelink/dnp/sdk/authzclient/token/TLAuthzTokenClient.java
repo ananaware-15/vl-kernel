@@ -291,11 +291,11 @@ public class TLAuthzTokenClient {
                                 Claims claims = Jwts.claims();
                                 claims.put(USER, tokenV4.getUser());
                                 claims.put(COMPANY_MEMBERSHIPS, tokenV4.getCompanyMemberships().toArray(
-                                        new CompanyMembership[0]));
+                                        new com.tracelink.dnp.pojos.authorization.tokenv4.CompanyMembership[0]));
                                 claims.put(APP_MEMBERSHIPS, tokenV4.getApplicationMemberships().toArray(
-                                        new ApplicationMembership[0]));
+                                        new com.tracelink.dnp.pojos.authorization.tokenv4.ApplicationMembership[0]));
                                 claims.put(PROCESS_NETWORK_MEMBERSHIPS, tokenV4.getProcessNetworkMemberships().toArray(
-                                        new ProcessNetworkMembership[0]));
+                                        new com.tracelink.dnp.pojos.authorization.tokenv4.ProcessNetworkMembership[0]));
                                 claims.put("Roles", tokenV4.getRoles());
                                 return claims;
                             })
@@ -386,16 +386,7 @@ public class TLAuthzTokenClient {
                         var roles = authzToken.get("Roles", Roles.class);
 
                         applicationMemberships = Arrays.stream(appMemberships)
-                                .peek(membership -> {
-                                    String appOwnerId = membership.getApplicationOwnerNetworkNodeId();
-                                    String appName = membership.getApplicationName();
-                                    String partnerNetworkNodeId = membership.getNetworkNodeId();
-                                    if (appOwnerId != null && appName != null && partnerNetworkNodeId != null) {
-                                        Set<String> nwkNodeIdSet = appOwnerAppNameNetworkNodeIdsMap.computeIfAbsent(
-                                                Pair.of(appOwnerId, appName), key -> Sets.newHashSet());
-                                        nwkNodeIdSet.add(partnerNetworkNodeId);
-                                    }
-                                })
+                                .peek(this::extractMembership)
                                 .map(mb -> ApplicationMembershipImpl.from(mb, roles))
                                 .collect(Collectors.toList());
                     }
@@ -403,30 +394,42 @@ public class TLAuthzTokenClient {
                 });
     }
 
+    private void extractMembership(com.tracelink.dnp.pojos.authorization.tokenv4.ApplicationMembership membership) {
+        String appOwnerId = membership.getApplicationOwnerNetworkNodeId();
+        String appName = membership.getApplicationName();
+        String partnerNetworkNodeId = membership.getNetworkNodeId();
+        if (appOwnerId != null && appName != null && partnerNetworkNodeId != null) {
+            Set<String> nwkNodeIdSet = appOwnerAppNameNetworkNodeIdsMap.computeIfAbsent(
+                    Pair.of(appOwnerId, appName), key -> Sets.newHashSet());
+            nwkNodeIdSet.add(partnerNetworkNodeId);
+        }
+    }
+
     private Try<Claims> parseProcessNetworkMembershipsInfo(Claims authzToken) {
         return Try.success(authzToken)
                 .mapTry(token -> {
                     if (authzToken.containsKey(PROCESS_NETWORK_MEMBERSHIPS)) {
-                        var processNetworkMemberships = authzToken.get(PROCESS_NETWORK_MEMBERSHIPS,
+                        var processNetworkMemberships = authzToken.get(
+                                PROCESS_NETWORK_MEMBERSHIPS,
                                 com.tracelink.dnp.pojos.authorization.tokenv4.ProcessNetworkMembership[].class);
-
                         var roles = authzToken.get("Roles", Roles.class);
-
                         this.processNetworkMemberships = Arrays.stream(processNetworkMemberships)
-                                .peek(membership -> {
-                                    String processNetworkId = membership.getProcessNetworkId();
-                                    String partnerNetworkNodeId = membership.getNetworkNodeId();
-                                    if (processNetworkId != null && partnerNetworkNodeId != null) {
-                                        Set<String> nwkNodeIdSet = processNetworkIdNetworkNodeIdsMap.computeIfAbsent(
-                                                processNetworkId, key -> Sets.newHashSet());
-                                        nwkNodeIdSet.add(partnerNetworkNodeId);
-                                    }
-                                })
+                                .peek(this::extractProcessNetworkMembership)
                                 .map(mb -> ProcessNetworkMembershipImpl.from(mb, roles))
                                 .collect(Collectors.toList());
                     }
                     return token;
                 });
+    }
+
+    private void extractProcessNetworkMembership(com.tracelink.dnp.pojos.authorization.tokenv4.ProcessNetworkMembership membership) {
+        String processNetworkId = membership.getProcessNetworkId();
+        String partnerNetworkNodeId = membership.getNetworkNodeId();
+        if (processNetworkId != null && partnerNetworkNodeId != null) {
+            Set<String> nwkNodeIdSet = processNetworkIdNetworkNodeIdsMap.computeIfAbsent(
+                    processNetworkId, key -> Sets.newHashSet());
+            nwkNodeIdSet.add(partnerNetworkNodeId);
+        }
     }
 
     private Throwable mapDecodeExceptions(Throwable throwable) {

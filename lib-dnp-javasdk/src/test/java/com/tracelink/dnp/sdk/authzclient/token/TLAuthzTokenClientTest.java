@@ -910,10 +910,19 @@ public class TLAuthzTokenClientTest {
     private static List<Map<String, Object>> generateAccessRoles(String networkNodeId) {
         String permissionDisplayName1 = "permission-1";
         String permissionDisplayName2 = "permission-2";
+        String permissionDisplayName3 = "permission-3";
+        String permissionDisplayName4 = "permission-4";
+        String permissionDisplayName5 = "permission-5";
         String permissionName1 = "permission-1-xyz";
         String permissionName2 = "permission-2-xyz";
+        String permissionName3 = "permission-3-xyz";
+        String permissionName4 = "permission-4-xyz";
+        String permissionName5 = "permission-5-xyz";
         String permissionType1 = "APPLICATION_ACTION";
         String permissionType2 = "EXPERIENCE_TASK";
+        String permissionType3 = "OBJECT_OPERATION";
+        String permissionType4 = "MENU";
+        String permissionType5 = "MENU_ITEM";
 
         String roleName1 = "role-1";
         String roleName2 = "role-2";
@@ -923,9 +932,18 @@ public class TLAuthzTokenClientTest {
                 permissionDisplayName1, permissionName1, permissionType1, true);
         Map<String, Object> permission2 = generatePermission(
                 permissionDisplayName2, permissionName2, permissionType2, false);
+        Map<String, Object> permission3 = generatePermission(
+                permissionDisplayName3, permissionName3, permissionType3, false);
+        Map<String, Object> permission4 = generatePermission(
+                permissionDisplayName4, permissionName4, permissionType4, false);
+        Map<String, Object> permission5 = generatePermission(
+                permissionDisplayName5, permissionName5, permissionType5, false);
         List<Map<String, Object>> permissions = new ArrayList<>();
         permissions.add(permission1);
         permissions.add(permission2);
+        permissions.add(permission3);
+        permissions.add(permission4);
+        permissions.add(permission5);
 
         // Generate roles
         Map<String, Object> role1 = generateAccessRole(roleName1, networkNodeId, permissions);

@@ -63,8 +63,8 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     public static final String PROM_KEY = "promKey";
     public static final String PROM_KEY_WILD = "promKeyWild";
     private Pattern messageHandlerPrefixPattern =
-            Pattern.compile("^([A-Za-z0-9-.]*):([A-Za-z0-9-.]*:[A-Za-z0-9-.]*:[A-Za-z0-9-.]*"
-                    + ":[A-Za-z0-9-.]*:[A-Za-z0-9-.]*:)$", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("^([A-Za-z0-9-._]*):([A-Za-z0-9-._]*:[A-Za-z0-9-._]*:[A-Za-z0-9-._]*"
+                    + ":[A-Za-z0-9-._]*:[A-Za-z0-9-._]*:)$", Pattern.CASE_INSENSITIVE);
 
     private final String host;
     private final int port;

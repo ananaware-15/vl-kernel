@@ -29,7 +29,7 @@ public class AccessRoleImpl implements AccessRole {
      * @param authzAccessRole - Access Role in AuthZ flavor
      * @return Access Role in API flavor
      */
-    public static AccessRole from(com.tracelink.dnp.pojos.authorization.rolev3.AuthorizationRoleV3 authzAccessRole) {
+    public static AccessRole from(com.tracelink.dnp.pojos.authorization.rolev4.AuthorizationRoleV4 authzAccessRole) {
 
         var appAction = authzAccessRole.getApplicationActions().stream()
                 .map(name -> createPermission(name, "APPLICATION_ACTION"))

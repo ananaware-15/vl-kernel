@@ -15,7 +15,7 @@ import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -60,6 +60,8 @@ import java.util.Optional;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
@@ -79,6 +81,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private DistributionSummary kafkaMetricThrottle;
     private Counter invalidPartitionGroupsCounter;
     private ContextLogger messageLogger;
+    private String consumerClientId;
+    private String consumerBatchId;
     private final MPFContextReqsCarrier contextReqs;
     private boolean skipMessage = false;
 
@@ -126,10 +130,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @param pipelineManager Pipeline manager for app
      * @param incomingMessage Incoming message from Kafka
+     * @param consumerClientId consumerClientID to track in logs
+     * @param consumerBatchId  consumerBatchId to track in logs
      * @return this message adapter to allow processing to continue
      */
     public static Single<MessageAdapter> createAdapter(Message incomingMessage,
-                                                       TLMessagePipelineManager pipelineManager) {
+                                                       TLMessagePipelineManager pipelineManager,
+                                                       String consumerClientId, String consumerBatchId) {
         return Single.fromCallable(() -> {
             MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(incomingMessage,
                     pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
@@ -142,6 +149,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     MessageAdapterV2Impl.class,
                     incomingMessage.getContext().getHeaders().getLicensePlate(),
                     pipelineManager.getModuleContext());
+            messageAdapter.messageLogger.addBusinessContext(CONSUMER_CLIENT_ID_KEY, consumerClientId);
+            messageAdapter.messageLogger.addBusinessContext(CONSUMER_BATCH_ID_KEY, consumerBatchId);
+            messageAdapter.consumerClientId = consumerClientId;
+            messageAdapter.consumerBatchId = consumerBatchId;
 
             return messageAdapter;
         });
@@ -551,8 +562,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample ->
-                        processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs),
-                                mpfS3Helper)
+                        processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs)
+                                        .withConsumerClientId(consumerClientId)
+                                        .withConsumerBatchId(consumerBatchId), mpfS3Helper)
                                 .doOnSuccess(ign -> sample.stop(processor.getProcessMessageTimer((Message) payload,
                                         PROCESS_MESSAGE_SUCCESS_TIMER)))
                                 .doOnError(err -> sample.stop(processor.getProcessMessageTimer((Message) payload,

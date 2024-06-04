@@ -13,9 +13,9 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -286,7 +286,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             s3Client.getObject(request, ResponseTransformer.toBytes());
 
                     // access control
-                    Map<String, String> metadata = WvUtils.convertMetadataKeysToCamelCase(
+                    Map<String, String> metadata = S3Utils.convertMetadataKeysToCamelCase(
                             getObjectResponse.response().metadata());
                     // return null if user does not have access
                     if (!hasAccess(keyRelative, metadata)) {
@@ -294,7 +294,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // construct and return the json object (with metadata and data)
-                    return WvUtils.constructJsonObjectInternal(
+                    return S3Utils.constructJsonObjectInternal(
                             contextLogger, metadata, getObjectResponse.asUtf8String());
                 })));
     }
@@ -324,7 +324,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             s3Client.getObject(request, ResponseTransformer.toBytes());
 
                     // access control
-                    Map<String, String> metadata = WvUtils.convertMetadataKeysToCamelCase(
+                    Map<String, String> metadata = S3Utils.convertMetadataKeysToCamelCase(
                             getObjectResponse.response().metadata());
                     // return null if user does not have access
                     if (!hasAccess(keyRelative, metadata)) {
@@ -366,7 +366,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             s3Client.getObject(request, ResponseTransformer.toBytes());
 
                     // access control
-                    Map<String, String> metadata = WvUtils.convertMetadataKeysToCamelCase(
+                    Map<String, String> metadata = S3Utils.convertMetadataKeysToCamelCase(
                             getObjectResponse.response().metadata());
                     // return null if user does not have access
                     if (!hasAccess(keyRelative, metadata)) {
@@ -391,7 +391,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                     generateKey(s3TypeEnum, keyRelative));
 
                     // access control
-                    Map<String, String> metadataWithPrefix = WvUtils.convertMetadataKeysToCamelCase(
+                    Map<String, String> metadataWithPrefix = S3Utils.convertMetadataKeysToCamelCase(
                             metadataFromS3);
                     Map<String, String> metadata = new HashMap<>();
                     for (String key : metadataWithPrefix.keySet()) {
@@ -561,14 +561,14 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // access control
-                    metadataFromS3 = WvUtils.convertMetadataKeysToCamelCase(metadataFromS3);
+                    metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(metadataFromS3);
                     // throw exception if user does not have access
                     if (!hasAccess(keyRelative, metadataFromS3)) {
                         throw accessDeniedException();
                     }
 
                     // need to remove the prefix "schema" in schema-defined attributes
-                    Map<String, String> metadataFromS3WithPrefix = WvUtils.convertMetadataKeysToCamelCase(
+                    Map<String, String> metadataFromS3WithPrefix = S3Utils.convertMetadataKeysToCamelCase(
                             metadataFromS3);
                     metadataFromS3 = removeSchemaPrefixFromMetadata(metadataFromS3WithPrefix);
 
@@ -659,7 +659,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // access control
-                    metadataFromS3 = WvUtils.convertMetadataKeysToCamelCase(metadataFromS3);
+                    metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(metadataFromS3);
                     // throw exception if user does not have  access
                     if (!hasAccess(keyRelative, metadataFromS3)) {
                         throw accessDeniedException();
@@ -703,7 +703,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // access control
-                    metadataFromS3 = WvUtils.convertMetadataKeysToCamelCase(metadataFromS3);
+                    metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(metadataFromS3);
                     // throw exception if user does not have access
                     if (!hasAccess(keyRelative, metadataFromS3)) {
                         throw accessDeniedException();
@@ -734,7 +734,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                 if (metadataFromS3 != null) {
 
                                     // access control
-                                    metadataFromS3 = WvUtils.convertMetadataKeysToCamelCase(
+                                    metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(
                                             metadataFromS3);
                                     // throw exception if user does not have access
                                     if (!hasAccess(keyRelative, metadataFromS3)) {

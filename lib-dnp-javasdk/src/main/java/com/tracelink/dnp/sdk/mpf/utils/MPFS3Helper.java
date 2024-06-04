@@ -14,7 +14,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
@@ -308,7 +308,7 @@ public class MPFS3Helper {
                         message.getContext().getHeaders().getDataspace(),
                         appName,
                         message.getContext().getPublishingOwnerId())
-                .map(response -> WvUtils.convertGetResponseToJsonObject(contextLogger, response))
+                .map(response -> S3Utils.convertGetResponseToJsonObject(contextLogger, response))
                 .flatMapMaybe(Maybe::just)
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Error retrieving transactionWorkflowObject with transactionObjectId: "
@@ -327,8 +327,8 @@ public class MPFS3Helper {
      */
     public Completable saveTransactionWorkflowObject(Message message, String appName, JsonObject workflowObject) {
         String processNetwork = message.getContext().getHeaders().getProcessNetworkId();
-        Map<String, String> metadata = WvUtils.transformMetadata(contextLogger,
-                WvUtils.extractMetadataFromJsonObject(workflowObject),
+        Map<String, String> metadata = S3Utils.transformMetadata(contextLogger,
+                S3Utils.extractMetadataFromJsonObject(workflowObject),
                 new AtomicBoolean(StringUtils.isNotEmpty(processNetwork)), workflowObject, workflowObject, true,
                 message.getTransactionObjectId(), workflowObject.getString(JsonAttributes.OWNER_ID),
                 workflowObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID),

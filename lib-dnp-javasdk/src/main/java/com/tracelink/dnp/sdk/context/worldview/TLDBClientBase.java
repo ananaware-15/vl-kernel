@@ -86,7 +86,7 @@ public abstract class TLDBClientBase {
     protected abstract Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
             String solutionId,
             List<Pair<String, String>> schemaIdsAndSubTypes,
-            List<String> primaryObjectTypes,
+            Set<String> primaryObjectTypes,
             ContextLogger contextLogger) throws Exception;
 
     protected abstract Single<PipelineRequestContextPack> sendFactMessageRequest(

@@ -2,29 +2,24 @@ package com.tracelink.dnp.sdk.polyglot.js;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchJsonMapper;
-import com.tracelink.dnp.sdk.polyglot.TLProxyArray;
-import com.tracelink.dnp.sdk.polyglot.TLProxyObject;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInteropBuilder;
+import com.tracelink.dnp.sdk.utils.CachedSupplier;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import org.apache.commons.lang3.ObjectUtils;
 import org.graalvm.polyglot.Value;
 
 import java.nio.ByteBuffer;
-import java.util.AbstractMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Collectors;
 
 public class JavaScriptInterop implements PolyglotInterop {
 
     private final PolyglotContext context;
     private final ContextLogger logger;
+    private final CachedSupplier<Value> jsonParser;
+    private final CachedSupplier<Value> arrayConstruct;
 
     /**
      * Construct JavaScriptInterop.
@@ -34,6 +29,8 @@ public class JavaScriptInterop implements PolyglotInterop {
     public JavaScriptInterop(PolyglotInteropBuilder builder) {
         this.context = builder.getContext();
         this.logger = builder.getLogger();
+        this.jsonParser = new CachedSupplier<>(() -> context.getBindings().getMember("JSON").getMember("parse"));
+        this.arrayConstruct = new CachedSupplier<>(() -> context.getBindings().getMember("ArrayBuffer"));
     }
 
     /**
@@ -145,13 +142,12 @@ public class JavaScriptInterop implements PolyglotInterop {
      * @param <T>  - Object type
      * @return Guest object
      */
+    @Override
     public <T> Value toGuestObject(T data) {
         if (data instanceof String) {
             return toGuestObjectFromJson((String) data);
-        } else if (data instanceof List) {
-            return toGuestObjectList((List<?>) data);
         } else {
-            return toGuestObjectPojo(data);
+            return toGuestObjectFromAny(data);
         }
     }
 
@@ -161,11 +157,10 @@ public class JavaScriptInterop implements PolyglotInterop {
      * @param data - JSON string to convert
      * @return Guest object
      */
+    @Override
     public Value toGuestObjectFromJson(String data) {
-        return Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT)
-                .map(this::toGuestObjectInternal)
-                .map(Value::asValue)
-                .orElse(Value.asValue(data));
+        return Try.of(() -> jsonParser.get().execute(data))
+                .getOrElseGet(ex -> Value.asValue(data));
     }
 
     /**
@@ -174,55 +169,14 @@ public class JavaScriptInterop implements PolyglotInterop {
      * @param byteBuffer - Byte buffer to convert
      * @return Guest object
      */
+    @Override
     public Value toGuestObjectFromByteBuffer(ByteBuffer byteBuffer) {
-        return context.getBindings().getMember("ArrayBuffer").newInstance(byteBuffer);
+        return arrayConstruct.get().newInstance(byteBuffer);
     }
 
-    private Value toGuestObjectList(List<?> list) {
-        return Json.convertValue(list, TypeReferences.LIST_OBJECT)
-                .map(this::toGuestObjectInternal)
-                .map(Value::asValue)
-                .orElse(Value.asValue(list));
-    }
-
-    private Value toGuestObjectPojo(Object data) {
-        return Json.convertValue(data, TypeReferences.MAP_STRING_OBJECT)
-                .map(this::toGuestObjectInternal)
-                .map(Value::asValue)
-                .orElse(Value.asValue(data));
-    }
-
-    @SuppressWarnings("unchecked")
-    private Object toGuestObjectInternal(Object object) {
-        if (object instanceof Map) {
-            Map<String, Object> map = (Map<String, Object>) object;
-            map = map.entrySet()
-                    .stream()
-                    .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
-                    .map(entry -> new AbstractMap.SimpleEntry<>(entry.getKey(),
-                            toGuestObjectInternal(entry.getValue())))
-                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-
-            return toProxy(map);
-        } else if (object instanceof List) {
-            List<Object> list = (List<Object>) object;
-            list = list.stream().filter(Objects::nonNull).map(this::toGuestObjectInternal).collect(Collectors.toList());
-            return toProxy(list);
-        } else if (object instanceof Float) {
-            // Graal converts a float to a double before passing it to Javascript.
-            // The problem is that when it does that it adds extra precision numbers.
-            // So in order to pass the original value we get the string out of a float and then convert it to a double.
-            return Double.valueOf(object.toString());
-        } else {
-            return object;
-        }
-    }
-
-    private Value toProxy(Map<String, Object> map) {
-        return Value.asValue(TLProxyObject.fromMap(map));
-    }
-
-    private Value toProxy(List<Object> list) {
-        return Value.asValue(new TLProxyArray(list));
+    private Value toGuestObjectFromAny(Object data) {
+        return Json.encode(data)
+                .mapTry(json -> jsonParser.get().execute(json))
+                .getOrElseGet(ex -> Value.asValue(data));
     }
 }

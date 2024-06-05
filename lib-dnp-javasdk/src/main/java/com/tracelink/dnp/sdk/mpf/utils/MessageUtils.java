@@ -1060,18 +1060,18 @@ public class MessageUtils {
     }
 
     /**
-     * Get the first and last part of the license plate and remove the rest.
+     * Get the first 2 and last part of the license plate and remove the rest.
      *
      * @param contextLogger logger
      * @param licensePlate  the full license plate
-     * @return trimmed license plate with only the first and last call from original
+     * @return trimmed license plate with only the first 2 and last call from original
      */
     public static String trimLicensePlate(ContextLogger contextLogger, String licensePlate) {
         String[] licenseParts = licensePlate.split("-");
-        if (licenseParts.length < 3) {
+        if (licenseParts.length < 4) {
             return licensePlate;
         }
-        String trimmed = String.join("-", licenseParts[0], licenseParts[licenseParts.length - 1]);
+        String trimmed = String.join("-", licenseParts[0], licenseParts[1], licenseParts[licenseParts.length - 1]);
         contextLogger.info(String.format("Trimmed the license plate from %s to %s", licensePlate, trimmed));
         return trimmed;
     }

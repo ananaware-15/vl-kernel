@@ -895,7 +895,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(1)).getMessageType()
                         .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
                 .assertValue(value -> ((Message) value.get(1)).getStack().isEmpty())
-                .assertValue(value -> ((Message) value.get(1)).getPayload().contains("qwerty-azerty"))
+                .assertValue(value -> ((Message) value.get(1)).getPayload().contains("qwerty-qwertz-azerty"))
                 .assertValue(value -> !((Message) value.get(1)).getPayload().contains("headerStackEntry7"))
                 .assertValue(value -> ((Message) value.get(1)).getPayload().contains("headerStackEntry10"));
     }
@@ -1485,7 +1485,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getStack().isEmpty())
                 .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(DECIDER_MESSAGE_TYPE))
                 .assertValue(val -> ((Message) val.get(0)).getMessageService().equals(DECIDER_MESSAGE_SERVICE))
-                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getLicensePlate().equals("qwerty-azerty"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getLicensePlate().equals("qwerty-qwertz-azerty"))
                 .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("5"))
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("3"))
                 .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))

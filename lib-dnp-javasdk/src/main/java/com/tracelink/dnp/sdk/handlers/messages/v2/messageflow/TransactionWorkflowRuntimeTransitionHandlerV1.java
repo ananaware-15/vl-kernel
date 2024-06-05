@@ -371,7 +371,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> failTransactionWorkflow(
             DnpContextRx context, TLJsonObject transaction, String transactionObjectId) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
-                TransactionProcessStatus.ERROR);
+                TransactionProcessStatus.ERROR.value());
         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
         
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)

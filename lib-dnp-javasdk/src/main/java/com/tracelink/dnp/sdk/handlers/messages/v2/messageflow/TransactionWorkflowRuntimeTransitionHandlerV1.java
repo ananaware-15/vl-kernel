@@ -46,7 +46,6 @@ import java.util.stream.Collectors;
 
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import org.jetbrains.annotations.NotNull;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
@@ -448,7 +447,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
                         if (optionalCustomTransition.isPresent()) {
-                            //TODO TL-37219 Update tpa status to CTPA_COMPLETED
                             String ctpa = optionalCustomTransition.get().fromBaseState + ","
                                     + optionalCustomTransition.get().fromSubState + ":"
                                     + optionalCustomTransition.get().toBaseState + ","

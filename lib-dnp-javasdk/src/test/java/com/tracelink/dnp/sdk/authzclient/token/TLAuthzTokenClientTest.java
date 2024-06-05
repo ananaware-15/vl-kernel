@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.pojos.authorization.tokenv4.User;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.AuthzConstants;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
@@ -44,11 +45,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory.KEYS_AND_SIGNATURE;
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl.PERMISSION_TYPE.APPLICATION_ACTION;
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl.PERMISSION_TYPE.EXPERIENCE_TASK;
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl.PERMISSION_TYPE.MENU;
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl.PERMISSION_TYPE.MENU_ITEM;
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl.PERMISSION_TYPE.OBJECT_OPERATION;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
@@ -923,11 +919,11 @@ public class TLAuthzTokenClientTest {
         String permissionName3 = "permission-3-xyz";
         String permissionName4 = "permission-4-xyz";
         String permissionName5 = "permission-5-xyz";
-        String permissionType1 = APPLICATION_ACTION.toString();
-        String permissionType2 = EXPERIENCE_TASK.toString();
-        String permissionType3 = OBJECT_OPERATION.toString();
-        String permissionType4 = MENU.toString();
-        String permissionType5 = MENU_ITEM.toString();
+        String permissionType1 = AuthzConstants.PermissionType.APPLICATION_ACTION;
+        String permissionType2 = AuthzConstants.PermissionType.EXPERIENCE_TASK;
+        String permissionType3 = AuthzConstants.PermissionType.OBJECT_OPERATION;
+        String permissionType4 = AuthzConstants.PermissionType.MENU;
+        String permissionType5 = AuthzConstants.PermissionType. MENU_ITEM;
 
         String roleName1 = "role-1";
         String roleName2 = "role-2";

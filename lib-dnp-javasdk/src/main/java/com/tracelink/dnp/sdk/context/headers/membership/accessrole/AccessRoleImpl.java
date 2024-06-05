@@ -9,6 +9,7 @@ import com.tracelink.dnp.pojos.authorization.rolev4.AuthorizationRoleV4;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.authzclient.AuthzConstants;
 import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import org.graalvm.polyglot.HostAccess;
 import org.jetbrains.annotations.NotNull;
@@ -17,12 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl.PERMISSION_TYPE.APPLICATION_ACTION;
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl.PERMISSION_TYPE.CUSTOM;
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl.PERMISSION_TYPE.EXPERIENCE_TASK;
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl.PERMISSION_TYPE.MENU;
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl.PERMISSION_TYPE.MENU_ITEM;
-import static com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl.PERMISSION_TYPE.OBJECT_OPERATION;
 
 
 @JsClass(displayName = "AccessRole", description = "Access role information")
@@ -48,12 +43,15 @@ public class AccessRoleImpl implements AccessRole {
     }
 
     private static ArrayList<Permission> getPermissions(AuthorizationRoleV4 authzAccessRole) {
-        var appAction = getPermissionList(authzAccessRole.getApplicationActions(), APPLICATION_ACTION.toString());
-        var expTask = getPermissionList(authzAccessRole.getExperienceTasks(), EXPERIENCE_TASK.toString());
-        var custom = getPermissionList(authzAccessRole.getCustom(), CUSTOM.toString());
-        var objectOperations = getPermissionList(authzAccessRole.getObjectOperations(), OBJECT_OPERATION.toString());
-        var menu = getPermissionList(authzAccessRole.getMenus(), MENU.toString());
-        var menuItem = getPermissionList(authzAccessRole.getMenuItems(), MENU_ITEM.toString());
+        var appAction = getPermissionList(authzAccessRole.getApplicationActions(),
+                AuthzConstants.PermissionType.APPLICATION_ACTION);
+        var expTask = getPermissionList(authzAccessRole.getExperienceTasks(),
+                AuthzConstants.PermissionType.EXPERIENCE_TASK);
+        var custom = getPermissionList(authzAccessRole.getCustom(), AuthzConstants.PermissionType.CUSTOM);
+        var objectOperations = getPermissionList(authzAccessRole.getObjectOperations(),
+                AuthzConstants.PermissionType.OBJECT_OPERATION);
+        var menu = getPermissionList(authzAccessRole.getMenus(), AuthzConstants.PermissionType.MENU);
+        var menuItem = getPermissionList(authzAccessRole.getMenuItems(), AuthzConstants.PermissionType.MENU_ITEM);
         var allPermissions = Lists.newArrayList(appAction);
         allPermissions.addAll(expTask);
         allPermissions.addAll(custom);
@@ -166,12 +164,13 @@ public class AccessRoleImpl implements AccessRole {
     public static
             com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole getAccessRoleV2(String networkNodeId,
                                                                              String roleId, AuthorizationRoleV4 role4) {
-        var actPerm = getPermissionList(role4.getApplicationActions(), APPLICATION_ACTION);
-        var expPerm = getPermissionList(role4.getExperienceTasks(), EXPERIENCE_TASK);
-        var customPerm = getPermissionList(role4.getCustom(), CUSTOM);
-        var objectOperation = getPermissionList(role4.getCustom(), OBJECT_OPERATION);
-        var menu = getPermissionList(role4.getCustom(), MENU);
-        var menuItem = getPermissionList(role4.getCustom(), MENU_ITEM);
+        var actPerm = getPermissionListV2(role4.getApplicationActions(),
+                AuthzConstants.PermissionType.APPLICATION_ACTION);
+        var expPerm = getPermissionListV2(role4.getExperienceTasks(), AuthzConstants.PermissionType.EXPERIENCE_TASK);
+        var customPerm = getPermissionListV2(role4.getCustom(), AuthzConstants.PermissionType.CUSTOM);
+        var objectOperation = getPermissionListV2(role4.getCustom(), AuthzConstants.PermissionType.OBJECT_OPERATION);
+        var menu = getPermissionListV2(role4.getCustom(), AuthzConstants.PermissionType.MENU);
+        var menuItem = getPermissionListV2(role4.getCustom(), AuthzConstants.PermissionType.MENU_ITEM);
         var permissions = Lists.newArrayList(actPerm);
         permissions.addAll(expPerm);
         permissions.addAll(customPerm);
@@ -186,11 +185,12 @@ public class AccessRoleImpl implements AccessRole {
                 .withPermissions(permissions);
     }
 
-    private static List<com.tracelink.dnp.pojos.authorization.tokenv2.Permission> getPermissionList(List<String> role4, PermissionImpl.PERMISSION_TYPE applicationAction) {
+    private static List<com.tracelink.dnp.pojos
+                    .authorization.tokenv2.Permission> getPermissionListV2(List<String> role4, String permissionType) {
         return Lists.newArrayList(role4)
                 .stream()
                 .map(pName -> new com.tracelink.dnp.pojos.authorization.tokenv2.Permission().withPermissionName(pName)
-                        .withPermissionType(applicationAction.toString()))
+                        .withPermissionType(permissionType))
                 .collect(Collectors.toList());
     }
 }

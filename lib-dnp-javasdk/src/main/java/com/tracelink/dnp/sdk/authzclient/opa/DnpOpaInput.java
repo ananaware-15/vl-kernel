@@ -140,7 +140,8 @@ public class DnpOpaInput {
         this.ownerId = ownerId;
         this.logger = logger;
         this.internalHeader = internalHeader;
-        var objHeader =  Objects.nonNull(internalHeader.getBusinessObject())? internalHeader.getBusinessObject() : internalHeader.getBaseObjectType();
+        var objHeader =  Objects.nonNull(internalHeader.getBusinessObject())
+                ? internalHeader.getBusinessObject() : internalHeader.getBaseObjectType();
         if (Objects.nonNull(internalHeader.getContext().getAppName())
                 && Objects.nonNull(objHeader)
                 && Objects.nonNull(internalHeader.getOperationType())) {

@@ -186,10 +186,10 @@ public class DnpOpaInputTest {
         assertTrue(input.userBelongsToPrometheusCompany());
 
         var authzTokenJson2 = new DefaultClaims();
-        var company2 = new com.tracelink.dnp.pojos.authorization.tokenv4.CompanyMembership()
+        var company2 = new CompanyMembership()
                 .withName("NON_PROMETHEUS_APPLICATION")
                 .withNetworkNodeId("00000000-0000-0000-0000-000000000001");
-        com.tracelink.dnp.pojos.authorization.tokenv4.CompanyMembership[] companies2 = {company2};
+        CompanyMembership[] companies2 = {company2};
         authzTokenJson2.put("CompanyMemberships", companies2);
         DnpOpaInput input2 = DnpOpaInput.generate(authzTokenJson2, headers, Map.of(), logger);
         assertFalse(input2.userBelongsToPrometheusCompany());
@@ -199,14 +199,14 @@ public class DnpOpaInputTest {
         assertFalse(input3.userBelongsToPrometheusCompany());
 
         var authzTokenJson4 = new DefaultClaims();
-        com.tracelink.dnp.pojos.authorization.tokenv4.CompanyMembership[] companies4 = {};
+        CompanyMembership[] companies4 = {};
         authzTokenJson4.put("CompanyMemberships", companies4);
         DnpOpaInput input4 = DnpOpaInput.generate(authzTokenJson4, headers, Map.of(), logger);
         assertFalse(input4.userBelongsToPrometheusCompany());
 
         var authzTokenJson5 = new DefaultClaims();
-        var company5 = new com.tracelink.dnp.pojos.authorization.tokenv4.CompanyMembership();
-        com.tracelink.dnp.pojos.authorization.tokenv4.CompanyMembership[] companies5 = {company5};
+        var company5 = new CompanyMembership();
+        CompanyMembership[] companies5 = {company5};
         authzTokenJson5.put("CompanyMemberships", companies5);
         DnpOpaInput input5 = DnpOpaInput.generate(authzTokenJson5, headers, Map.of(), logger);
         assertFalse(input5.userBelongsToPrometheusCompany());

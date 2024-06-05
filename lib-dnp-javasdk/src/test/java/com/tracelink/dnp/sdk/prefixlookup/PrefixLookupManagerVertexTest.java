@@ -71,14 +71,14 @@ public class PrefixLookupManagerVertexTest {
     private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     private static final String NON_PROMETHEUS_OWNER_ID = "3d6dffa8-4063-4205-b60f-6637e60a087b";
 
-    private String targetPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing-1.0.0-7:mpf-test:";
-    private String targetPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing-1.0.0-7:mpf-test:";
-    private String defaultPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default-1.0.0-7:mpf-test:";
-    private String defaultPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default-1.0.0-7:mpf-test:";
-    private String targetPrefix4Traclink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing-1.0.0-7:mpf-test:";
-    private String targetPrefix4TraclinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing-1.0.0-7:mpf-test:";
-    private String defaultPrefix4Tracelink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default-1.0.0-7:mpf-test:";
-    private String defaultPrefix4TracelinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default-1.0.0-7:mpf-test:";
+    private String targetPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private String targetPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private String defaultPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private String defaultPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private String targetPrefix4Traclink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private String targetPrefix4TraclinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private String defaultPrefix4Tracelink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private String defaultPrefix4TracelinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
 
     private static final String REGION_CONFIG_KEY = "region";
     private static final String OLYMPUS_ENV_NAME_KEY = "olympus";
@@ -402,7 +402,7 @@ public class PrefixLookupManagerVertexTest {
                 .getMsgHandlerPrefix(app, owner, messageService, messageType, messageClass)
                 .test()
                 .await()
-                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err instanceof KeyNotFoundException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
         //test getMsgHandlerPrefix() with owner prometheus. falls back to check legacy table
         redisClient.rxSetHashWithKeyValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH,
@@ -477,7 +477,7 @@ public class PrefixLookupManagerVertexTest {
                 .getMsgHandlerPrefix(app, owner, messageService, messageType, messageClass)
                 .test()
                 .await()
-                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err instanceof KeyNotFoundException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
 
         //test getMsgHandlerPrefix() for target decider with owner prometheus
@@ -497,7 +497,7 @@ public class PrefixLookupManagerVertexTest {
                 .getMsgHandlerPrefix(app, owner, messageService, "DoesNotExist", messageClass)
                 .test()
                 .await()
-                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err instanceof KeyNotFoundException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
 
         //positive test getMsgHandlerPrefix() for default decider with owner 00000000-0000-0000-0000-000000000000
@@ -577,7 +577,7 @@ public class PrefixLookupManagerVertexTest {
                 .getMsgHandlerPrefix(app, owner, messageService, messageType, messageClass)
                 .test()
                 .await()
-                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err instanceof KeyNotFoundException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
 
         //test getMsgHandlerPrefix() for target decider with owner prometheus
@@ -597,7 +597,7 @@ public class PrefixLookupManagerVertexTest {
                 .getMsgHandlerPrefix(app, owner, messageService, "DoesNotExist", messageClass)
                 .test()
                 .await()
-                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err instanceof KeyNotFoundException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
 
         //positive test getMsgHandlerPrefix() for default decider with owner 00000000-0000-0000-0000-000000000000

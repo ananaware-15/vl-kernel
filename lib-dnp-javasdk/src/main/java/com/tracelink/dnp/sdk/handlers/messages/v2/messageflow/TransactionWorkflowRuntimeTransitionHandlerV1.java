@@ -109,7 +109,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     if (workflowNextStatesOwner.getMiddle().isEmpty()) {
                         context.log().debug("TWF NO NEXT STATE WE'RE DONE");
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE);
+                                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
                         removeTransactionNullOrEmptyFields(transaction);
                         JsonObject elasticSearchJson = getElasticSearchJson(context, transaction);
                         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
@@ -373,7 +373,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> failTransactionWorkflow(
             DnpContextRx context, TLJsonObject transaction, String transactionObjectId) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
-                TransactionProcessStatus.ERROR);
+                TransactionProcessStatus.ERROR.value());
         JsonObject elasticSearchJson = getElasticSearchJson(context, transaction);
 
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)
@@ -558,7 +558,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @param transaction   Status to update
      * @return Transformed Json Object to be stored to ES
      */
-    private JsonObject getElasticSearchJson(DnpContextRx context, TLJsonObject transaction) {
+    public static JsonObject getElasticSearchJson(DnpContextRx context, TLJsonObject transaction) {
         JsonObject elasticSearchJson = transaction.copy();
         JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
         elasticSearchJson.remove(JsonAttributes.DATA);

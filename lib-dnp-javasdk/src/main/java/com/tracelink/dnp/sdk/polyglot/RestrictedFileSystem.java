@@ -40,7 +40,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
     private static final Map<String, Object> RESOURCE_FILE_ATTR = Map.of("isRegularFile", true);
     private static final List<String> RESOURCE_FILES = Arrays.asList(
             "node_modules/uuid/package.json",
-            "node_modules/uuid/index.js");
+            "node_modules/uuid/dist/index.js");
 
     private static final FileSystemProvider FILE_SYSTEM_PROVIDER = FileSystems.getDefault().provider();
     private final ContextLogger logger;
@@ -419,7 +419,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
         if (isPathInRoot(cacheDirectory, path) && fileNotExists(path)) {
             path = rootDirectory.resolve(cacheDirectory.relativize(path));
         }
-        return path;
+        return path.normalize();
     }
 
     private boolean isPathNonTraceLinkNodeModule(Path maybeChild) {

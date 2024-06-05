@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.headers.membership.accessrole;
 
 import com.fasterxml.jackson.annotation.JsonGetter;
-import com.fasterxml.jackson.annotation.JsonValue;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;

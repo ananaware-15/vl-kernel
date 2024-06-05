@@ -1492,6 +1492,50 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
     }
 
+    @Test
+    public void deciderRequestAndSendsDecoupledRequest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.withRequest(new TLRequestMessageV2()
+                        .withSendNoResponse(true)
+                        .withPayload(new MessagePayload())
+                        .withMessageType(DECIDER_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE))
+                .withRequest(new TLRequestMessageV2()
+                        .withPayload(new MessagePayload())
+                        .withMessageService(DECIDER_MESSAGE_SERVICE)
+                        .withMessageType(DECIDER_MESSAGE_TYPE));
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenAnswer(invocation -> {
+                    updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
+                    return Single.just(returnSuccess);
+                });
+
+        mpfIntermediateMessage.getMessage().setStack(Collections.emptyList());
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 2)
+                .assertValue(val -> ((Message) val.get(0)).isSendNoResponse())
+                .assertValue(val -> ((Message) val.get(0)).getStack().isEmpty())
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(DECIDER_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(0)).getMessageService().equals(DECIDER_MESSAGE_SERVICE))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getLicensePlate().equals("qwerty-qwertz-azerty"))
+                .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("5"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("3"))
+                .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
+                .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"))
+
+                .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getLicensePlate().equals("qwerty-qwertz-qzerty-zxcvb-azerty"))
+                .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsKey("5"))
+                .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
+                .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
+    }
+
     //TODO TL-30222 Pause transactions
     @Ignore
     @Test

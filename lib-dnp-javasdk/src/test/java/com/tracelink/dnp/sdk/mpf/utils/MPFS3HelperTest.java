@@ -51,6 +51,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -1334,7 +1335,13 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client).putObjectAsBytes(eq(key), any(byte[].class), eq(S3TypeEnum.STATIC), any(Map.class));
+        ArgumentCaptor<Map<String, String>> mapCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mpfs3Client, times(1)).putObjectAsBytes(eq(key), any(byte[].class),
+                eq(S3TypeEnum.STATIC), mapCaptor.capture());
+        Map<String, String> metadata = mapCaptor.getValue();
+        assertEquals("eff65b36-4d15-4b1f-ad35-fc6e0948fdf9", metadata.get("schema-id"));
+        assertEquals("1", metadata.get("schema-data_version"));
+        assertEquals("new", metadata.get("schema-current_base_state"));
     }
 
     @Test
@@ -1349,7 +1356,13 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client).putObjectAsBytes(eq(key), any(byte[].class), eq(S3TypeEnum.STATIC), any(Map.class));
+        ArgumentCaptor<Map<String, String>> mapCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mpfs3Client, times(1)).putObjectAsBytes(eq(key), any(byte[].class),
+                eq(S3TypeEnum.STATIC), mapCaptor.capture());
+        Map<String, String> metadata = mapCaptor.getValue();
+        assertEquals("eff65b36-4d15-4b1f-ad35-fc6e0948fdf9", metadata.get("schema-id"));
+        assertEquals("1", metadata.get("schema-data_version"));
+        assertEquals("new", metadata.get("schema-current_base_state"));
     }
 
     /**************

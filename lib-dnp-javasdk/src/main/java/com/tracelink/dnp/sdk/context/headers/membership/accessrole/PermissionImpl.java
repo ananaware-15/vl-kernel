@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.headers.membership.accessrole;
 
 import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.annotation.JsonValue;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
@@ -14,6 +15,23 @@ public class PermissionImpl implements Permission {
     private String permissionName;
     private Boolean isAdministrationOnly;
     private String permissionType;
+
+    public enum PERMISSION_TYPE {
+        APPLICATION_ACTION("APPLICATION_ACTION"),
+        EXPERIENCE_TASK("EXPERIENCE_TASK"),
+        CUSTOM("CUSTOM"),
+        OBJECT_OPERATION("OBJECT_OPERATION"),
+        MENU("MENU"),
+        MENU_ITEM("MENU_ITEM");
+        private final String value;
+        @Override
+        public String toString() {
+            return this.value;
+        }
+        PERMISSION_TYPE(String value) {
+            this.value = value;
+        }
+    }
 
     /**
      * Map a Permission from the format AuthZ uses to build the token into the Opus API format.

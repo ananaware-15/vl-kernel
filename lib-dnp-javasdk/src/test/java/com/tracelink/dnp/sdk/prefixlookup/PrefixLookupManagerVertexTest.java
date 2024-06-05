@@ -402,7 +402,7 @@ public class PrefixLookupManagerVertexTest {
                 .getMsgHandlerPrefix(app, owner, messageService, messageType, messageClass)
                 .test()
                 .await()
-                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err instanceof KeyNotFoundException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
         //test getMsgHandlerPrefix() with owner prometheus. falls back to check legacy table
         redisClient.rxSetHashWithKeyValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH,
@@ -477,7 +477,7 @@ public class PrefixLookupManagerVertexTest {
                 .getMsgHandlerPrefix(app, owner, messageService, messageType, messageClass)
                 .test()
                 .await()
-                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err instanceof KeyNotFoundException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
 
         //test getMsgHandlerPrefix() for target decider with owner prometheus
@@ -497,7 +497,7 @@ public class PrefixLookupManagerVertexTest {
                 .getMsgHandlerPrefix(app, owner, messageService, "DoesNotExist", messageClass)
                 .test()
                 .await()
-                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err instanceof KeyNotFoundException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
 
         //positive test getMsgHandlerPrefix() for default decider with owner 00000000-0000-0000-0000-000000000000
@@ -577,7 +577,7 @@ public class PrefixLookupManagerVertexTest {
                 .getMsgHandlerPrefix(app, owner, messageService, messageType, messageClass)
                 .test()
                 .await()
-                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err instanceof KeyNotFoundException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
 
         //test getMsgHandlerPrefix() for target decider with owner prometheus
@@ -597,7 +597,7 @@ public class PrefixLookupManagerVertexTest {
                 .getMsgHandlerPrefix(app, owner, messageService, "DoesNotExist", messageClass)
                 .test()
                 .await()
-                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err instanceof KeyNotFoundException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
 
         //positive test getMsgHandlerPrefix() for default decider with owner 00000000-0000-0000-0000-000000000000

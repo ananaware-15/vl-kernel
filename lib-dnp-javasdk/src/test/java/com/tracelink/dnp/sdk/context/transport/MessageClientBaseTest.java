@@ -12,6 +12,7 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -44,6 +46,8 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.wv.common.util.json.JsonAttributes;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -88,6 +92,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_P
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TWR_TEST_JSON;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
@@ -200,6 +205,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
         when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
+                .thenCallRealMethod();
+        when(MPFS3Helper.generateStaticNewS3KeyForV2Message(anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
         when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
                 .thenCallRealMethod();
@@ -1339,6 +1346,29 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         Message responseMessage = createMockDeciderResponseMessage(contextLogger, requestMessage);
         runReplayTest(createMockMultiRegionResponseMessage(responseMessage), requestMessage, false, true);
 
+    }
+
+    @Test
+    public void testUnpauseTransactionWorkflow() {
+        TLJsonObject object = TLJsonObject.tlFromJson(TWR_TEST_JSON).get();
+        object.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.PAUSED);
+        Message existingMessage = createMockDeciderResponseMessage(contextLogger);
+        existingMessage.setPayload(object.toString());
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), any())).thenReturn(Single.just(existingMessage));
+
+        spiedMessageClientBase.unpauseTransactionWorkflowBase(object, "processingId", "ownerId")
+                .doOnComplete(() -> System.out.println("send message succeeded."))
+                .doOnError(e -> System.out.println("send message error encountered: " + e))
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+        assertEquals(existingMessage, outgoingMessage);
     }
 
     /**

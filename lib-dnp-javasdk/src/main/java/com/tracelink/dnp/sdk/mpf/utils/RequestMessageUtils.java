@@ -220,31 +220,6 @@ public class RequestMessageUtils {
     }
 
     /**
-     * Validates that the basic fields for an unpause request message aren't empty.
-     *
-     * @param payload               message payload to unpause
-     * @param messageProcessingId   MessageProcessingID from original MPF Message that was paused
-     * @param originalPublishedDate YYYYMMDD for paused message
-     * @param ownerId               OwnerID from paused message
-     * @return Completable if valid
-     */
-    public static Completable validateUnpauseRequestFields(
-            TLObject payload, String messageProcessingId, String originalPublishedDate, String ownerId) {
-        if (StringUtils.isEmpty(messageProcessingId)) {
-            return Completable.error(new IllegalArgumentException(
-                    "messageProcessingId on outgoing unpause request is empty"));
-        } else if (StringUtils.isEmpty(originalPublishedDate)) {
-            return Completable.error(new IllegalArgumentException(
-                    "originalPublishedDate on outgoing unpause request is empty"));
-        } else if (StringUtils.isEmpty(ownerId)) {
-            return Completable.error(new IllegalArgumentException("ownerId on outgoing unpause request is empty"));
-        } else if (Objects.isNull(payload)) {
-            return Completable.error(new IllegalArgumentException("payload on outgoing unpause request is empty"));
-        }
-        return Completable.complete();
-    }
-
-    /**
      * Validates a request's message service, to make sure it has a Decider or Activity service
      *
      * @param messageService Service to validate

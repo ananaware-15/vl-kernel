@@ -18,6 +18,7 @@ import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -36,6 +37,7 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
@@ -52,6 +54,8 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.micrometer.core.instrument.Counter;
@@ -550,22 +554,17 @@ public class MessageClientBase {
     }
 
     /**
-     * TODO TL-30220 remove this, unpause is no longer an mpf request invoked
-     * Unpauses a message flow with an updated payload.
+     * Unpauses a message flow with an updated payload - for internal SDK use only.
      *
      * @param payload               Updated object information
      * @param messageProcessingId   MessageProcessingID from original MPF Message that was paused
-     * @param originalPublishedDate yyyyMMdd for paused message
      * @param ownerId               OwnerID from paused message
      * @return Completable if successful
      */
-    protected Completable unpauseMessageFlowBase(
-            TLObject payload, String messageProcessingId, String originalPublishedDate, String ownerId) {
-        return RequestMessageUtils.validateUnpauseRequestFields(
-                payload, messageProcessingId, originalPublishedDate, ownerId)
-                .andThen(Completable.defer(() -> Json.encode(payload).toSingle()
-                        .flatMapCompletable(json -> sendUpdatedMessageFlowForUnpause(json, messageProcessingId,
-                                originalPublishedDate, ownerId, new EventClientHolder(context)))));
+    public Completable unpauseTransactionWorkflowBase(
+            TLObject payload, String messageProcessingId, String ownerId) {
+        return Json.encode(payload).toSingle().flatMapCompletable(json ->
+                sendUpdatedTransactionForUnpause(json, messageProcessingId, ownerId, new EventClientHolder(context)));
     }
 
     /**
@@ -881,42 +880,48 @@ public class MessageClientBase {
     }
 
     /**
-     * //TODO TL-30220 remove this, users will not send an MPF request to unpause
-     * Unpauses a message flow.
+     * Unpauses a transaction workflow.
      *
-     * @param payload               Updated payload info for unpause
-     * @param messageProcessingId   MessageProcessingID from original MPF Message that was paused
-     * @param originalPublishedDate yyyyMMdd for paused message
-     * @param ownerId               OwnerID from paused message
-     * @param holder                Object holding event client for large payload support
+     * @param payload             Updated payload info for unpause
+     * @param messageProcessingId MessageProcessingID from original MPF Message that was paused
+     * @param ownerId             OwnerID from paused message
+     * @param holder              Object holding event client for large payload support
      * @return Completable if successful
      */
-    private Completable sendUpdatedMessageFlowForUnpause(String payload, String messageProcessingId,
-                                                         String originalPublishedDate, String ownerId,
-                                                         EventClientHolder holder) {
-        return Single.fromCallable(() -> MPFS3Helper
-                .generateStaticNewS3KeyForV2Message(messageProcessingId, ownerId, header.getDataspace()))
+    private Completable sendUpdatedTransactionForUnpause(
+            String payload, String messageProcessingId, String ownerId, EventClientHolder holder) {
+        return Single.fromCallable(() -> MPFS3Helper.generateStaticNewS3KeyForV2Message(
+                messageProcessingId, ownerId, header.getDataspace()))
                 .flatMapCompletable(s3KeyRelative -> mpfs3Helper.getAndDecodeS3File(s3KeyRelative, logger)
-                        .onErrorResumeNext(throwable -> mpfs3Helper.getAndDecodeS3File(
-                                MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId,
-                                        ownerId, originalPublishedDate, header.getDataspace()), logger))
                         .onErrorResumeNext(err -> Single.error(new BadRequestException(
-                                "Message being unpaused does not exist for " + s3KeyRelative + " or legacy key "
-                                        + MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId, ownerId,
-                                        originalPublishedDate, header.getDataspace()))))
-                        .flatMapCompletable(pausedMessageFlow -> {
-                            if (Objects.isNull(pausedMessageFlow.getMessageFlow())) {
-                                return Completable.error(new BadRequestException(
-                                        "Message being unpaused is not a message flow: "
-                                                + pausedMessageFlow.getS3MessageKey()));
-                            } else if (!pausedMessageFlow.getMessageFlow().isPaused()) {
-                                return Completable.error(new BadRequestException(
-                                        "Message flow being unpaused is not in a paused state: "
-                                                + pausedMessageFlow.getS3MessageKey()));
-                            }
-                            pausedMessageFlow.setPayload(payload);
-                            return sendKafkaMessage(pausedMessageFlow, true, true, true, holder);
+                                "Message being unpaused does not exist for " + s3KeyRelative)))
+                        .flatMap(this::validateTransactionForUnpause)
+                        .flatMapCompletable(pausedTransaction -> {
+                            pausedTransaction.setPayload(payload);
+                            return sendKafkaMessage(pausedTransaction, true, true, true, holder);
                         }));
+    }
+
+    /**
+     * Verifies that a transaction being unpaused exists and was actually paused.
+     *
+     * @param message payload to validate
+     * @return unchanged payload
+     */
+    private Single<Message> validateTransactionForUnpause(Message message) {
+        return JsonObject.fromJson(message.getPayload()).toSingle()
+                .flatMap(pausedTransaction -> {
+                    JsonObject transactionDetails = pausedTransaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+                    if (Objects.isNull(transactionDetails)) {
+                        return Single.error(new BadRequestException(
+                                "Object being unpaused is not a transaction: " + message.getS3MessageKey()));
+                    } else if (!WorldviewWorkflowHelper.isStatusPaused(TransactionProcessStatus.fromValue(
+                            transactionDetails.getString(JsonAttributes.PROCESS_STATUS)))) {
+                        return Single.error(new BadRequestException(
+                                "Transaction being unpaused is not paused: " + message.getS3MessageKey()));
+                    }
+                    return Single.just(message);
+                });
     }
 
     /**

@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -37,6 +38,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.Transit
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionToStateTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
+import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -645,24 +647,60 @@ public class WorldviewWorkflowHelper {
      * @param workflowWorldviewAdapter Adapter that carries out workflow operations against WV client
      * @param redisClient              redis client
      * @param subWorkflowObjectType    Base object type if there is no sub object type
-     * @param workflowData workflow data blob
+     * @param workflowData             workflow data blob
      * @return Status of the transition and write result
      */
-    public static Single<Boolean> processTransition(CommonConditionV1 condition,
-                                                    boolean bypassWorkflow,
-                                                    DnpContextRx context,
-                                                    WorkflowWorldviewAdapter workflowWorldviewAdapter,
-                                                    RedisClient redisClient, String subWorkflowObjectType,
-                                                    WorkflowData workflowData) {
-        context.log().debug("TRANSACTION WORKFLOW: Should process transition: "
-                + !shouldProcessTransition(condition, bypassWorkflow));
-        if (!shouldProcessTransition(condition, bypassWorkflow)) {
-            return Single.just(false);
+    public static Single<Boolean> processTransition(
+            CommonConditionV1 condition, boolean bypassWorkflow, DnpContextRx context,
+            WorkflowWorldviewAdapter workflowWorldviewAdapter, RedisClient redisClient, String subWorkflowObjectType,
+            WorkflowData workflowData) {
+        boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
+        context.log().debug("TRANSACTION WORKFLOW: Should process transition: " + skipWorkflow);
+        if (skipWorkflow) {
+            Completable unpause = Objects.nonNull(condition.getAdditionalProperties()
+                    .get(JsonAttributes.TRANSACTION_DETAILS))
+                    ? unpauseTransactionWorkflowIfSubmitted(context, condition, workflowWorldviewAdapter)
+                    : Completable.complete();
+            return unpause.andThen(Single.defer(() -> Single.just(false)));
         } else {
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
             return startTransition(condition, context, redisClient, subWorkflowObjectType,
                     GlobalConstants.WorkflowType.INTERACTIVE.toString(), workflowData);
         }
+    }
+
+    /**
+     * Checks if a transaction object was PAUSED or PAUSED_WITH_ERROR, and is being updated to SUBMITTED. If so,
+     * send an unpause message for the transaction.
+     *
+     * @param context   DNP Context
+     * @param condition Status information
+     * @param adapter   Object information
+     * @return Completable if successful
+     */
+    protected static Completable unpauseTransactionWorkflowIfSubmitted(
+            DnpContextRx context, CommonConditionV1 condition, WorkflowWorldviewAdapter adapter) {
+        JsonObject originalDetails = (JsonObject) condition.getAdditionalProperties()
+                .get(JsonAttributes.TRANSACTION_DETAILS);
+        TransactionProcessStatus originalStatus = Objects.nonNull(originalDetails)
+                ? TransactionProcessStatus.fromValue(originalDetails.getString(JsonAttributes.PROCESS_STATUS)) : null;
+
+        return JsonObject.fromJson(adapter.getWrittenPayload(condition)).toSingle()
+                .flatMapCompletable(jsonPayload -> {
+                    JsonObject newDetails = jsonPayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+                    TransactionProcessStatus newStatus = Objects.nonNull(newDetails)
+                            ? TransactionProcessStatus.fromValue(newDetails.getString(JsonAttributes.PROCESS_STATUS))
+                            : null;
+                    Completable unpause = Completable.complete();
+                    if (isStatusPaused(originalStatus) && newStatus.equals(TransactionProcessStatus.SUBMITTED)) {
+                        String messageProcessingId = newDetails.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
+                        TLJsonObject payload = TLJsonObject.of(jsonPayload.getMap());
+                        String owner = payload.getString(JsonAttributes.CONTEXTUAL_OWNER_ID);
+                        unpause = ((MessageClientRxImpl) context.transport().messages())
+                                .unpauseTransactionWorkflowInternal(payload, messageProcessingId, owner);
+                    }
+                    return unpause;
+                });
     }
 
     /**
@@ -2529,5 +2567,20 @@ public class WorldviewWorkflowHelper {
     public static String buildTransactionObjectKeyRelative(String guid, String objectType) {
         return String.join("/", S3ClientOwner.TRACELINK_TWF.toString(),
                 StringUtils.substring(guid, 0, 2), "objectType=" + objectType, "id=" + guid);
+    }
+
+    /**
+     * Checks if a transaction process status is paused.
+     *
+     * @param status status for transaction
+     * @return true if one of the paused statuses
+     */
+    public static boolean isStatusPaused(TransactionProcessStatus status) {
+        boolean paused = false;
+        if (Objects.nonNull(status)) {
+            paused = status.equals(TransactionProcessStatus.PAUSED)
+                    || status.equals(TransactionProcessStatus.PAUSED_WTH_ERROR);
+        }
+        return paused;
     }
 }

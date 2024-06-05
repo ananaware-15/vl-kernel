@@ -322,7 +322,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.59.0-integration-TL-37219-introduce-new-transitionpostact-SNAPSHOT</version>
+            <version>5.59.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

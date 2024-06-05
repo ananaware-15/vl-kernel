@@ -629,14 +629,14 @@ public class MPFController {
      * @param messageAdapter message adapter
      * @return pair of message handler FQN (with the prefix) and owner id
      */
-    private Single<Pair<String, String>> includePrefixForFqnForTransactionWorkflow(MessageAdapter messageAdapter) {
+    protected Single<Pair<String, String>> includePrefixForFqnForTransactionWorkflow(MessageAdapter messageAdapter) {
         String owner = messageAdapter.getDefaultMessageHandlerOwner();
         String messageType = messageAdapter.getMessageType();
         String messageService = messageAdapter.getMessageService();
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner))
-                : Single.just(Pair.of(pipelineManager.getModuleContext().getPrefix() + StringUtils.joinWith(
-                        COLON_DELIMITER, messageService, messageType), owner));
+                : Single.just(Pair.of(pipelineManager.getModuleContext().getMessageHandlerPrefix()
+                + StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner));
     }
 
     /**

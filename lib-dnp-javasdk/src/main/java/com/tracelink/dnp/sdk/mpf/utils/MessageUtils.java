@@ -1068,7 +1068,7 @@ public class MessageUtils {
      */
     public static String trimLicensePlate(ContextLogger contextLogger, String licensePlate) {
         String[] licenseParts = licensePlate.split("-");
-        if (licenseParts.length < 4) {
+        if (licenseParts.length < 5) {
             return licensePlate;
         }
         String trimmed = String.join("-", licenseParts[0], licenseParts[1], licenseParts[licenseParts.length - 1]);

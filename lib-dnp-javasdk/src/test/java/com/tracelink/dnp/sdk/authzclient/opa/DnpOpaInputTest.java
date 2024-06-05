@@ -157,9 +157,10 @@ public class DnpOpaInputTest {
         headers.withContext(new HeaderContextV2().withAppName("testapp"));
         headers.withBusinessObject("testobject");
         headers.withOperationType("new");
+        headers.withBaseObjectType("testobject");
         DnpOpaInput input = DnpOpaInput.generate(createTokenClaims(operationAuthzToken), headers, Map.of(), logger);
         var json = input.toJson("analytics:browse-analyticsLot:v1");
-        assertEquals(json.at("input.processingOperationsPermissions[0]", String.class),"testapp:testobject:new");
+        assertEquals(json.at("input.processingOperationsPermissions[0]", String.class),"testapp:testobject-new");
     }
     @Test
     public void ObjectOperationRequestDefault() {

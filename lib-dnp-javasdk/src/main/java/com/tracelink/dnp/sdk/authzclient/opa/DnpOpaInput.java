@@ -23,6 +23,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -145,9 +146,8 @@ public class DnpOpaInput {
         if (Objects.nonNull(internalHeader.getContext().getAppName())
                 && Objects.nonNull(objHeader)
                 && Objects.nonNull(internalHeader.getOperationType())) {
-            this.processingOperationsPermissions
-                    .add(generateObjectOperationPermissionName(internalHeader
-                            .getContext().getAppName(),objHeader, internalHeader.getOperationType()));
+            this.processingOperationsPermissions = new JsonArray(List.of(generateObjectOperationPermissionName(internalHeader
+                            .getContext().getAppName(),objHeader, internalHeader.getOperationType())));
         }
     }
 
@@ -344,7 +344,8 @@ public class DnpOpaInput {
             inputPayload.put("licensePlate", this.logger.getLicensePlate());
         }
 
-        if (CollectionUtils.isNotEmpty(processingOperationsPermissions.getList())) {
+        if (Objects.nonNull(processingOperationsPermissions)
+                && CollectionUtils.isNotEmpty(processingOperationsPermissions.getList())) {
             inputPayload.put("processingOperationsPermissions", processingOperationsPermissions);
         }
 

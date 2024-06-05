@@ -86,6 +86,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -998,6 +999,16 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+    }
+
+    @Test
+    public void includePrefixForFqnForTransactionWorkflow_prefixTest() {
+        spiedController.includePrefixForFqnForTransactionWorkflow(adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertValue(rsp ->
+                    StringUtils.equals(rsp.getLeft(), "mockManifestId:tracelink:ammodule:ambuild:application-manager:app-name:decider-service:v1:app-name:decider:v1")
+                );
     }
 
     @Test

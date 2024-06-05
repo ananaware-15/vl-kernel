@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -55,6 +56,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -320,7 +322,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     HeadObjectResponse.Builder builder = headObjectResponse.toBuilder();
                     Map<String, String> metadataFromS3 = headObjectResponse.metadata();
                     Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataFromS3);
-                    metadata = convertMetadataKeysToCamelCase(metadata);
+                    metadata = S3Utils.convertMetadataKeysToCamelCase(metadata);
                     metadata = removeAccessControlsFieldsFromMetadata(metadata);
                     return builder.metadata(metadata).build();
                 })
@@ -567,7 +569,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .flatMap(getObjectResponse -> {
                     // access control
                     Map<String, String> metadata =
-                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
+                            S3Utils.convertMetadataKeysToCamelCase(
+                                    getObjectResponse.response().metadata());
                     // return empty if user does not have access
                     if (!hasAccess(keyRelative, metadata)) {
                         return Maybe.empty();
@@ -608,8 +611,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .toMaybe()
                 .flatMap(getObjectResponse -> {
                     // access control
-                    Map<String, String> metadata =
-                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
+                    Map<String, String> metadata = S3Utils.convertMetadataKeysToCamelCase(
+                            getObjectResponse.response().metadata());
                     // return empty if user does not have access
                     if (!hasAccess(keyRelative, metadata)) {
                         return Maybe.empty();
@@ -647,7 +650,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .toMaybe()
                         .flatMap(metadataFromS3 -> {
                             // access control
-                            Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                            Map<String, String> metadataWithPrefix = S3Utils
+                                    .convertMetadataKeysToCamelCase(metadataFromS3);
                             Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataWithPrefix);
 
                             // return empty if user does not have access
@@ -860,7 +864,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             }
 
                             // access control
-                            metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
+                            metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(metadataFromS3);
                             // throw exception if user does not have access
                             if (!hasAccess(keyRelative, metadataFromS3, true)) {
                                 throw accessDeniedException();
@@ -1565,13 +1569,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
         return getObjectInternal(s3TypeEnum, keyRelative, versionId)
-                .map(getObjectResponse -> {
-                    Map<String, String> metadata = getObjectResponse.response().metadata();
-                    // construct and return the json object (with metadata and data)
-                    JsonObject jsonObject = constructJsonObjectInternal(convertMetadataKeysToCamelCase(metadata),
-                            getObjectResponse.asUtf8String());
-                    return jsonObject;
-                });
+                .map(getObjectResponse -> S3Utils.convertGetResponseToJsonObject(contextLogger, getObjectResponse));
     }
 
     private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
@@ -1706,12 +1704,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     processNetworkIdExistsInSchema.set(true);
                                 }
                                 return validateJsonObject(jsonObject).get();
-                            }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
-                            .map(metadata -> transformMetadata(metadata,
+                            }).map(isValid -> S3Utils.extractMetadataFromJsonObject(jsonObject))
+                            .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
                                     processNetworkIdExistsInSchema, jsonObject, objectFromStore,
-                                    update, keyRelative))
+                                    update, keyRelative, ownerId, contextualOwner, processNetworkId, getUserId()))
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {
+                                if (!hasAccess(keyRelative, metadataToS3, update)) {
+                                    throw accessDeniedException();
+                                }
                                 byte[] bytes = jsonObject.toBytes().get();
                                 boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
                                 contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);

@@ -143,7 +143,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.113.0-integration-TL-37219-introduce-new-transitionpostact-SNAPSHOT</version>
+            <version>1.115.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

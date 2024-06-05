@@ -1078,6 +1078,9 @@ public class MessageUtils {
 
     /**
      * Trim the stack to only include the last 5 entries. Most policy verification look back up to last 5 entries.
+     * <a href="https://bitbucket.org/tracelinkinc/vl-kernel/pull-requests/1139/integration-tl-25053-mpf-optimizes-kafka#comment-477202032">
+     *     PR comment about removing the stack
+     * </a>
      *
      * @param contextLogger logger
      * @param stack         original stack

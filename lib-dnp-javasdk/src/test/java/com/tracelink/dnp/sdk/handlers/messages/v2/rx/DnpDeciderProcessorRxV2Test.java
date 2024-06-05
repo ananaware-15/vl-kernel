@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -171,7 +171,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         testScheduler = new TestScheduler();
-        RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
     }
 
     @AfterClass
@@ -451,6 +450,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderTimeoutTest() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
@@ -470,6 +470,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
                         deciderMessageHandlerRx.getClass().getSimpleName()));
         verify(deciderMessageHandlerRx, times(1)).processMessage(any(), any());
+        RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
     @Test

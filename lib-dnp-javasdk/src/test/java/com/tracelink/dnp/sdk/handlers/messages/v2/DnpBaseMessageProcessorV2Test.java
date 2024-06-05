@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
@@ -275,7 +276,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
         String messageType = "foo:message-type:v1"; // "foo:message-service:v1" from annotation will be prepended
         StringBuilder businessContextKeysConcat = new StringBuilder();
-
+        ContextLogger contextLogger = mock(ContextLogger.class);
         for (int i=0; i < businessContextKeys.length; i++) {
             // append to the business context json
             if (businessContextKeysConcat.length() > 0) {
@@ -297,9 +298,13 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
             // Based on how we configured the business context rules, we should only get one rule back each time.
             assertEquals(1, rules.size());
             assertEquals(expectedRuleNames[i], rules.get(0).getName());
-            ContextLogger contextLogger = mock(ContextLogger.class);
-            processor.logMessageResponse(contextLogger, "messageServiceFromMessage", messageType, 1L, new TestMpfMessageV2().withName("$.id"));
+            processor.logMessageResponse(contextLogger, "messageServiceFromMessage", messageType, 1L, new PresignedUrlTestClass().withId("testId"));
         }
+        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("typeRule", "testId"))));
+        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("typeVersionRule", "testId"))));
+        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("serviceRule", "testId"))));
+        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("serviceTypeRule", "testId"))));
+        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("serviceTypeVersionRule", "testId"))));
     }
 
     @Test

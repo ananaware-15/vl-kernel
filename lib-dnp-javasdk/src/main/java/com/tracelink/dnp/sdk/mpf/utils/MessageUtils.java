@@ -1072,12 +1072,12 @@ public class MessageUtils {
             return licensePlate;
         }
         String trimmed = String.join("-", licenseParts[0], licenseParts[licenseParts.length - 1]);
-        contextLogger.info(String.format("Trimmed the license plate from %s to %s.", licensePlate, trimmed));
+        contextLogger.info(String.format("Trimmed the license plate from %s to %s", licensePlate, trimmed));
         return trimmed;
     }
 
     /**
-     * Trim the stack to only include the last 5 entries
+     * Trim the stack to only include the last 5 entries. Most policy verification look back up to last 5 entries.
      *
      * @param contextLogger logger
      * @param stack         original stack

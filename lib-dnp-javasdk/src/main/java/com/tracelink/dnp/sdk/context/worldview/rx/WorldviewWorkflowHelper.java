@@ -119,24 +119,24 @@ public class WorldviewWorkflowHelper {
     public static final String NO_DEFAULT_TRANSITIONS_NONE_PROVIDED = "There are no default states to transition "
             + "to and no state was specified.";
     public static final String TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED = "Workflow States are only mutable "
-            + "when process state is PENDING_START.";
+            + "when process status is PENDING_START.";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL = "Cannot update when process status is ACTIVE";
     public static final String TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL = "Cannot update when process status "
             + "is SUBMITTED";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ERROR_RETRYABLE_FAIL = "Cannot update when process status "
-            + "is ERROR_RETRYABLE";
+            + "is RETRYING";
     public static final String TRANSACTION_WORKFLOW_UPDATE_SUCCESS_FAIL = "Cannot update header fields when process "
-            + "status is SUCCESS";
+            + "status is DONE";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL = "Cannot update header fields when "
-            + "process status is ERROR_RETRYABLE";
-    public static final String TRANSACTION_WORKFLOW_UPDATE_PENDING_START_STATE_FAILED = "PENDING_START process state "
+            + "process status is ERROR";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_PENDING_START_STATE_FAILED = "PENDING_START process status "
             + "can only be updated to SUBMITTED";
-    public static final String TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED = "PAUSED process state can only "
-            + "be updated to SUBMITTED or SUCCESS";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED = "PAUSED process status can only "
+            + "be updated to SUBMITTED or DONE";
     public static final String TRANSACTION_WORKFLOW_UPDATE_BTPA_FAILED = "Base State Transition Post Action can only "
-            + "be removed and only if the process state is PAUSED";
+            + "be removed and only if the process status is PAUSED";
     public static final String TRANSACTION_WORKFLOW_UPDATE_CTPA_FAILED = "Custom Transition Post Action can only"
-            + "be removed and only if the process state is PAUSED";
+            + "be removed and only if the process status is PAUSED";
     public static final String TRANSACTION_WORKFLOW_CREATE_FAILED = "New Transaction Workflows must be set to "
             + "PENDING_START or SUBMITTED";
 

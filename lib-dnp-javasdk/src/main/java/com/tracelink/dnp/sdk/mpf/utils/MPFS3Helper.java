@@ -14,11 +14,16 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.json.JsonAttributes;
+
+import org.apache.commons.lang.StringUtils;
+
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -39,6 +44,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -113,6 +119,20 @@ public class MPFS3Helper {
      */
     public Completable putObjectAsBytes(String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum) {
         return mpfs3Client.putObjectAsBytes(fullKey, bytes, s3TypeEnum).ignoreElement();
+    }
+
+    /**
+     * Writes a transaction object to S3 that needs metadata
+     *
+     * @param fullKey    Full key of object
+     * @param bytes      the object in bytes
+     * @param s3TypeEnum S3 bucket type where message object should be written
+     * @param metadata   Metadata for modeled objects such as Transactions
+     * @return the result of the PutObject operation
+     */
+    protected Completable putTransactionObjectAsBytes(
+            String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum, Map<String, String> metadata) {
+        return mpfs3Client.putObjectAsBytes(fullKey, bytes, s3TypeEnum, metadata).ignoreElement();
     }
 
     /**
@@ -288,10 +308,8 @@ public class MPFS3Helper {
                         message.getContext().getHeaders().getDataspace(),
                         appName,
                         message.getContext().getPublishingOwnerId())
-                .map(ResponseBytes::asByteArray)
-                .map(String::new)
-                .map(JsonObject::fromJson)
-                .flatMapMaybe(Try::toMaybe)
+                .map(response -> S3Utils.convertGetResponseToJsonObject(contextLogger, response))
+                .flatMapMaybe(Maybe::just)
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Error retrieving transactionWorkflowObject with transactionObjectId: "
                             + generateTransactionWorkflowObjectId(message, appName), err);
@@ -308,9 +326,16 @@ public class MPFS3Helper {
      * @return  Completable
      */
     public Completable saveTransactionWorkflowObject(Message message, String appName, JsonObject workflowObject) {
+        String processNetwork = message.getContext().getHeaders().getProcessNetworkId();
+        Map<String, String> metadata = S3Utils.transformMetadata(contextLogger,
+                S3Utils.extractMetadataFromJsonObject(workflowObject),
+                new AtomicBoolean(StringUtils.isNotEmpty(processNetwork)), workflowObject, workflowObject, true,
+                message.getTransactionObjectId(), workflowObject.getString(JsonAttributes.OWNER_ID),
+                workflowObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID),
+                processNetwork, workflowObject.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID));
         return workflowObject.toBytes().toSingle()
-                .flatMapCompletable(bytes -> putObjectAsBytes(generateTransactionWorkflowObjectId(message, appName),
-                        bytes, S3TypeEnum.STATIC))
+                .flatMapCompletable(bytes -> putTransactionObjectAsBytes(
+                        generateTransactionWorkflowObjectId(message, appName), bytes, S3TypeEnum.STATIC, metadata))
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Error encountered saving transaction workflow object with "
                             + "transactionObjectId: "

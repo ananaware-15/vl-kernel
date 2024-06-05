@@ -104,7 +104,7 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
 
         Single<String> result = SingleInterop.fromFuture(future);
         if (timeoutMs > 0) {
-            result = result.timeout(timeoutMs, TimeUnit.MILLISECONDS);
+            result = result.timeout(timeoutMs, TimeUnit.MILLISECONDS, Schedulers.io());
         }
 
         return result

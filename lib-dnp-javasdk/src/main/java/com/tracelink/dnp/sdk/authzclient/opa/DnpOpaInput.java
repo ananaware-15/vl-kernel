@@ -81,7 +81,7 @@ public class DnpOpaInput {
                     Map.entry("environment-manager:read-deploymentInformation",
                             Set.of("authorization-manager")),
                     Map.entry("authorization-manager:active-solution-messageService:network-administration:"
-                                    + "msg-solution-activated",
+                            + "msg-solution-activated",
                             Set.of("network-administration")),
                     Map.entry("network-administration:read-service",
                             Set.of("network-administration", "solution-builder")),

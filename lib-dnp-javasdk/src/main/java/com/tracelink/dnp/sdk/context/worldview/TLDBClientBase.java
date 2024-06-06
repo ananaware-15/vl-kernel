@@ -666,7 +666,8 @@ public abstract class TLDBClientBase {
                             }
                             if (ProcessChainUtils.isDeltaCalculationNeeded(
                                     customization.getBusinessRuleValidatorManager(),
-                                    rotSchemaInfo.getFieldRuleValidatorManager(), jsonModel)) {
+                                    rotSchemaInfo != null ? rotSchemaInfo.getFieldRuleValidatorManager() : null,
+                                    jsonModel)) {
                                 pipelineRequestContext.setDataModel(jsonModel);
                                 pipelineRequestContext.setRuleValidatorManager(
                                         rotSchemaInfo != null

@@ -100,19 +100,19 @@ public class RestrictedFileSystem implements CachedFileSystem {
      * @param logger           - Context logger
      */
     private static void writeImportOverrides(Path importsDirectory, ContextLogger logger) {
-        IMPORT_OVERRIDES.forEach((key, value) -> {
-            try (var stream = RestrictedFileSystem.class.getResourceAsStream(key)) {
+        IMPORT_OVERRIDES.forEach((resourcePath, outputFileName) -> {
+            try (var stream = RestrictedFileSystem.class.getResourceAsStream(resourcePath)) {
                 if (stream != null) {
-                    Path outputPath = importsDirectory.resolve(value);
+                    Path outputPath = importsDirectory.resolve(outputFileName);
                     Files.createDirectories(outputPath.getParent());
                     Files.copy(stream, outputPath, StandardCopyOption.REPLACE_EXISTING);
-                    logger.info("Wrote resource file [{}] to [{}]", key, outputPath.toString());
+                    logger.info("Wrote resource file [{}] to [{}]", resourcePath, outputPath.toString());
                 } else {
-                    logger.warn("Failed to read resource file [{}]", key);
+                    logger.warn("Failed to read resource file [{}]", resourcePath);
                 }
             } catch (IOException ex) {
                 String msg = String.format("Failed to write resource file [%s] to [%s]",
-                        key, value);
+                        resourcePath, outputFileName);
                 logger.warn(msg, ex);
             }
         });

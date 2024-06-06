@@ -10,7 +10,17 @@ public class TLProxyArray implements ProxyArray {
 
     private final List<Object> values;
 
-    public TLProxyArray(List<Object> values) {
+    /**
+     * Create a new TLProxyArray from the given list.
+     *
+     * @param values - List to use as base for TLProxyArray
+     * @return new TLProxyArray
+     */
+    public static TLProxyArray fromList(List<Object> values) {
+        return new TLProxyArray(values);
+    }
+
+    private TLProxyArray(List<Object> values) {
         this.values = values;
     }
 

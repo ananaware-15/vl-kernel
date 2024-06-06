@@ -122,6 +122,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
     protected Context.Builder createContextBuilder() {
         Map<String, String> options = Map.of(
                 JSContextOptions.INTL_402_NAME, Boolean.TRUE.toString(),
+                JSContextOptions.FOREIGN_OBJECT_PROTOTYPE_NAME, Boolean.TRUE.toString(),
                 JSContextOptions.ESM_EVAL_RETURNS_EXPORTS_NAME, Boolean.TRUE.toString(),
                 JSContextOptions.COMMONJS_REQUIRE_NAME, Boolean.TRUE.toString(),
                 JSContextOptions.COMMONJS_REQUIRE_CWD_NAME, fileSystem.getRootDirectory().toString()

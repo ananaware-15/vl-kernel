@@ -435,6 +435,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                 baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
 
                         if (StringUtils.isEmpty(btpa)) {
+                            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                    .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
                             transaction.getJsonObject(JsonAttributes.DATA)
                                     .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                                             TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
@@ -465,6 +467,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             String btpa = getMessageSentForBstpaString(
                     baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
             if (StringUtils.isEmpty(btpa)) {
+                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
                 transaction.getJsonObject(JsonAttributes.DATA)
                         .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                                 TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());

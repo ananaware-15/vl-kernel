@@ -279,7 +279,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         } else {
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
-            JsonObject elasticSearchJson = getElasticSearchJson(context, transaction);
+            JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
             return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
                     .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
@@ -290,25 +290,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 .withMessageType(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE);
                     });
         }
-    }
-
-    /**
-     *
-     * Moves data from a transaction JsonObject to a new JsonObject suitable for Elasticsearch indexing.
-     * This method removes the 'data' attribute from the transaction JsonObject and puts it under
-     * the schema ID as a nested object.
-     *
-     * @param context       DNP Context
-     * @param transaction   Status to update
-     * @return Transformed Json Object to be stored to ES
-     */
-    private JsonObject getElasticSearchJson(DnpContextRx context, TLJsonObject transaction) {
-        JsonObject elasticSearchJson = transaction.copy();
-        JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
-        elasticSearchJson.remove(JsonAttributes.DATA);
-        elasticSearchJson.put(transaction.getString(JsonAttributes.SCHEMA_ID), data);
-        context.log().debug("Upserting transaction workflow index to ES: " + elasticSearchJson);
-        return elasticSearchJson;
     }
 
     /**
@@ -369,7 +350,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 }
                                 context.log().debug("Message Service: {}", messageService);
                                 context.log().debug("Message Type: {}", messageType);
-                                JsonObject elasticSearchJson = getElasticSearchJson(context, transaction);
+                                JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
                                 return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                                                 message.getPayloadWrapper().getTransactionObjectId(), transaction)
                                         .flatMap(ignored -> context.worldview().elasticsearch()

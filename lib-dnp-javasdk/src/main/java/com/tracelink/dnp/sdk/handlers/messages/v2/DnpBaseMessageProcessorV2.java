@@ -246,10 +246,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     AtomicBoolean shouldStopTimer = new AtomicBoolean(true);
                     return Single.fromCallable(Timer::start)
                             .flatMap(sample -> handleMessage(in, payload)
-                                    .doOnSuccess(ign -> {
+                                    .doOnSuccess(response -> {
                                         stopProcessMessageTimerIfNeeded(sample,
                                                 intermediateMessage.getMessage(), shouldStopTimer, false);
-                                        logMessageResponse(logger, messageService, messageType, startTime, payload);
+                                        logMessageResponse(logger, messageService, messageType, startTime, response);
                                     }).doOnError(ex -> {
                                         stopProcessMessageTimerIfNeeded(sample, intermediateMessage.getMessage(),
                                                 shouldStopTimer, true);

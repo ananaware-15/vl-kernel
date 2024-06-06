@@ -3,7 +3,7 @@ function testMapAccess(ctx) {
     map.forEach((val, key) => ctx.log(`${key} = ${val}`));
 
     return {
-        mapJson: JSON.stringify(map)
+        mapJson: JSON.stringify([...map])
     };
 }
 
@@ -25,18 +25,20 @@ function testNullAndUndefined(ctx) {
     return data;
 }
 
+function testObjectAssign(ctx, event) {
+    const data = ctx.getData();
+    return Object.assign(event.payload, data);
+}
+
 function testJavaScriptNative(ctx, event) {
     const data = event.data;
     const arrayMap = data.values.filter((num) => num % 2 == 0).map((num) => num + 100);
     data.documents.forEach(doc => ctx.log(`doc = ${doc.idx} | ${doc.name} | ${doc.id}`));
 
     const docMap = data.documentMap;
-    const iterator = docMap.entries();
-    for (const item of iterator) {
-        ctx.log(`itr = ${JSON.stringify(item)}`);
+    for (const [key, value] of Object.entries(docMap)) {
+        ctx.log(`entry = ${key} > ${JSON.stringify(value)}`);
     }
-
-    docMap.forEach((val, key) => ctx.log(`map = ${key} > ${JSON.stringify(val)}`));
 
     return {
         arrayMap: arrayMap,
@@ -96,6 +98,7 @@ function testJsonStringify(ctx, event) {
 module.exports = {
     testMapAccess,
     testNullAndUndefined,
+    testObjectAssign,
     testJavaScriptNative,
     testJsonStringify
 };

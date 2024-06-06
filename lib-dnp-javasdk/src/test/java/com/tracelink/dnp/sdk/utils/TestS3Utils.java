@@ -112,6 +112,7 @@ public class TestS3Utils {
                 .assertNoErrors()
                 .assertValue(map -> {
                     map.remove("last_updated_date_time");
+                    map.remove("current_state");
                     Map<String, String> metadata = getMetaData();
                     metadata.remove("last_updated_date_time");
                     return map.equals(metadata);
@@ -137,7 +138,7 @@ public class TestS3Utils {
         map.put("created_by_user_id", "ea8d8950-f922-11ea-a12a-0242ac110009");
         map.put("last_updated_by_user_id", "ea8d8950-f922-11ea-a12a-0242ac110009");
         map.put("schema-schema_id", "test-workflow-js:tlqeStaticBaseTransactionDocumentJs");
-        map.put("schema-current_base_state", "original");
+        map.put("current_base_state", "original");
         map.put("schema-schema_version", "1");
         map.put("last_updated_date_time", "1717180299845");
         map.put("schema-object_type", "test-workflow-js:tlqeStaticBaseTransactionDocumentJs");

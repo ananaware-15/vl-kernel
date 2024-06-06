@@ -138,6 +138,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -2768,6 +2769,87 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .assertValue(response -> response.getItems()[0].getId().equals("dummyDocId"))
                 .assertValue(response -> response.getItems()[0].getOpType() == DocWriteRequest.OpType.INDEX);
         verify(messageClientRxMock, times(2)).publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class), any(MessageOptions.class));
+    }
+
+    @Test
+    public void testCalculateCurrentStateFromBaseState() {
+        var currentStateExists = true;
+
+        var dataSection = new HashMap<String, String>();
+
+        Map<String, Object> docMap = new HashMap<>();
+        docMap.put("currentBaseState", "BaseState1");
+        docMap.put("currentSubState", "");
+        docMap.put(SCHEMA_ID, "someSchemaId");
+        docMap.put("someSchemaId", dataSection);
+
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
+                null, null, 0, null, false,
+                currentStateExists, null);
+
+        defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
+        Assert.assertEquals("BaseState1", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
+    }
+
+    @Test
+    public void testCalculateCurrentStateFromSubState() {
+        var currentStateExists = true;
+
+        var dataSection = new HashMap<String, String>();
+
+        Map<String, Object> docMap = new HashMap<>();
+        docMap.put("currentBaseState", "BaseState2");
+        docMap.put("currentSubState", "SubStateA");
+        docMap.put(SCHEMA_ID, "someSchemaId");
+        docMap.put("someSchemaId", dataSection);
+
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
+                null, null, 0, null, false,
+                currentStateExists, null);
+
+        defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
+        Assert.assertEquals("SubStateA", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
+    }
+
+    @Test
+    public void testCalculateCurrentStateNonWorkflowObject() {
+        var currentStateExists = true;
+
+        var dataSection = new HashMap<String, String>();
+        dataSection.put("currentState", "NonWorkflowState");
+
+        Map<String, Object> docMap = new HashMap<>();
+        docMap.put("currentBaseState", "");
+        docMap.put("currentSubState", "");
+        docMap.put(SCHEMA_ID, "someSchemaId");
+        docMap.put("someSchemaId", dataSection);
+
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
+                null, null, 0, null, false,
+                currentStateExists, null);
+
+        defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
+        Assert.assertEquals("NonWorkflowState", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
+    }
+
+    @Test
+    public void testCalculateCurrentStateWithWorkflowObjectWithNoState() {
+        var currentStateExists = true;
+
+        var dataSection = new HashMap<String, String>();
+
+        Map<String, Object> docMap = new HashMap<>();
+        docMap.put("currentBaseState", "");
+        docMap.put("currentSubState", "");
+        docMap.put(SCHEMA_ID, "someSchemaId");
+        docMap.put("someSchemaId", dataSection);
+
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
+                null, null, 0, null, false,
+                currentStateExists, null);
+
+        defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
+        Assert.assertNull(((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
     }
 
     /**

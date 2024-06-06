@@ -33,6 +33,9 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNE
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
+import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.CURRENT_BASE_STATE;
+import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.CURRENT_SUB_STATE;
+import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.CURRENT_STATE;
 
 /**
  * Shared S3 Client logic
@@ -76,8 +79,9 @@ public class S3Utils {
             key = key.startsWith(SCHEMA_PREFIX) ? key.substring(SCHEMA_PREFIX.length()) : key;
             switch (key) {
                 case PARTNER_NETWORK_NODE_ID:
+                case CURRENT_STATE:
                 case PROCESS_NETWORK_ID: {
-                    // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID
+                    // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID and CURRENT_STATE
                     // they are not part of standard metadata
                     break;
                 }
@@ -164,6 +168,7 @@ public class S3Utils {
      * @param contextLogger                  Logger
      * @param metadata                       metadata that needs to be transforned
      * @param processNetworkIdExistsInSchema bool value if processNetworkI in schema
+     * @param currentStateExistsInSchema     boolean value if currentState is in schema
      * @param jsonObject                     orgininal jsonObject from
      * @param objectFromStore                jsonObject from aws3
      * @param update                         bool value whether it was an update
@@ -177,8 +182,9 @@ public class S3Utils {
      */
     public static Map<String, String> transformMetadata(
             ContextLogger contextLogger, Map<String, String> metadata, AtomicBoolean processNetworkIdExistsInSchema,
-            JsonObject jsonObject, JsonObject objectFromStore, boolean update, String keyRelative, String ownerId,
-            String contextualOwner, String processNetworkId, String userId) {
+            AtomicBoolean currentStateExistsInSchema, JsonObject jsonObject, JsonObject objectFromStore,
+            boolean update, String keyRelative, String ownerId, String contextualOwner, String processNetworkId,
+            String userId) {
         contextLogger.debug("PutS3ModeldObject: transformMetadata metadata: {}, "
                         + "processNetworkIdExistsInSchema: {}, "
                         + "jsonObject: {}, objectFromStore: {}, "
@@ -223,8 +229,42 @@ public class S3Utils {
                     Pair.of(LAST_UPDATED_BY_USER_ID, userId),
                     Pair.of(LAST_UPDATED_DATE_TIME, currentTime));
         }
+        populateCurrentState(currentStateExistsInSchema, jsonObject, metadata);
 
         return Utils.convertMetadataKeysToSnakeCase(metadata);
+    }
+
+    /**
+     * Populate the value for currentState based on the value of currentBaseState
+     * and/or currentSubState
+     *
+     * @param currentStateExistsInSchema flag to show if currentState field exists or not
+     * @param jsonObject json payload
+     * @param metadata S3 metadata
+     */
+    public static void populateCurrentState(AtomicBoolean currentStateExistsInSchema,
+                                            JsonObject jsonObject,
+                                            Map<String, String> metadata) {
+
+        var currentBaseState = jsonObject.getString(CURRENT_BASE_STATE);
+        var currentSubState = jsonObject.getString(CURRENT_SUB_STATE);
+        String currentState = null;
+
+        if (StringUtils.isNotEmpty(currentBaseState)) {
+            currentState = currentBaseState;
+        }
+
+        if (StringUtils.isNotEmpty(currentSubState)) {
+            currentState = currentSubState;
+        }
+
+        if (currentStateExistsInSchema.get() && currentState != null) {
+            JsonObject dataNode = jsonObject
+                    .getJsonObject(JsonAttributes.DATA);
+            dataNode.put(CURRENT_STATE, currentState);
+            jsonObject.put(JsonAttributes.DATA, dataNode);
+            metadata.put(CURRENT_STATE, currentState);
+        }
     }
 
     /**

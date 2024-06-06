@@ -25,8 +25,6 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,8 +61,8 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     public static final String PROM_KEY = "promKey";
     public static final String PROM_KEY_WILD = "promKeyWild";
     private Pattern messageHandlerPrefixPattern =
-            Pattern.compile("^([A-Za-z0-9-.]*):([A-Za-z0-9-.]*:[A-Za-z0-9-.]*:[A-Za-z0-9-.]*"
-                    + ":[A-Za-z0-9-.]*:[A-Za-z0-9-.]*:)$", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("^([A-Za-z0-9-._]*):([A-Za-z0-9-._]*:[A-Za-z0-9-._]*:[A-Za-z0-9-._]*"
+                    + ":[A-Za-z0-9-._]*:[A-Za-z0-9-._]*:)$", Pattern.CASE_INSENSITIVE);
 
     private final String host;
     private final int port;
@@ -289,7 +287,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     }
 
     private Pair<HeadersInternalRequestHeaderV2, String> mapResponse(Pair<Triple<HeadersInternalRequestHeaderV2,
-            String, String>, Map<String, String>> pair) {
+            String, String>, Map<String, String>> pair) throws KeyNotFoundException {
         HeadersInternalRequestHeaderV2 hdr = pair.getKey().getLeft();
         String custKey = pair.getKey().getMiddle();
         String promKey = pair.getKey().getRight();
@@ -638,7 +636,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     }
 
     private Pair<String, String> setMsgHandlerPrefixWithOwner(Map<String, String> results, String owner,
-                                                              String key, String wildCardKey, boolean isDecider) {
+                String key, String wildCardKey, boolean isDecider) throws KeyNotFoundException {
         String prefix;
         String ownerId;
         if (!isEmpty(results.get(key))) {

@@ -351,6 +351,38 @@ public class MPFS3Client {
                 .bucket(getBucketName(s3TypeEnum))
                 .key(fullKey)
                 .contentEncoding("application/octet-stream");
+        return putObject(bytes, builderRequest);
+    }
+
+    /**
+     * Writes an object to S3 with metadata.
+     *
+     * @param fullKey    Full key of object
+     * @param bytes      the object in bytes
+     * @param s3TypeEnum S3 bucket type where message object should be written
+     * @param metadata   Metadata for modeled objects such as Transactions
+     * @return the result of the PutObject operation
+     */
+    public Single<PutObjectResponse> putObjectAsBytes(
+            String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum, Map<String, String> metadata) {
+        PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
+                .serverSideEncryption(ServerSideEncryption.AES256)
+                .bucket(getBucketName(s3TypeEnum))
+                .key(fullKey)
+                .metadata(metadata)
+                .contentEncoding("application/octet-stream");
+        return putObject(bytes, builderRequest);
+    }
+
+    /**
+     * Puts an object into S3 with specified parameters.
+     *
+     * @param bytes Object
+     * @param builderRequest Parameters
+     * @return Response from S3
+     */
+    private Single<PutObjectResponse> putObject(
+            byte[] bytes, PutObjectRequest.Builder builderRequest) {
         // build and execute the request
         PutObjectRequest request = builderRequest.build();
         CompletableFuture<PutObjectResponse> response =

@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3MultiPartUploadWithJsonParser;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.SimpleS3MultiPartUpload;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
@@ -47,7 +48,6 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -121,7 +121,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -1050,7 +1049,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                     .doOnError(ex -> contextLogger.error(ex.getMessage()))
                     .map(response -> response.response().metadata())
-                    .map(this::convertMetadataKeysToCamelCase)
+                    .map(S3Utils::convertMetadataKeysToCamelCase)
                     .map(this::removeSchemaPrefixFromMetadata);
         } else {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
@@ -1677,19 +1676,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
-     * Convert metadata keys from snake_case to camelCase
-     *
-     * @param metadata metadata with keys in snake_case
-     * @return metadata with keys in camelCase
-     */
-    protected Map<String, String> convertMetadataKeysToCamelCase(Map<String, String> metadata) {
-        Map<String, String> result = new HashMap<>();
-        metadata.keySet().forEach(key ->
-                result.put(CaseUtils.snakeCaseToCamelCase(key), metadata.get(key)));
-        return result;
-    }
-
-    /**
      * Convert metadata keys from snake_case to camelCase and convert schemaVersion from String
      * to Integer
      *
@@ -1707,67 +1693,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
         });
         return result;
-    }
-
-    /**
-     * Construct jsonObject from metadata map and data json string
-     * For metadata - filter out only those defined by schema (prefixed with "schema")
-     * For data - convert the input jsonString to a JsonObject and add it to "data" element
-     *
-     * @param metadata    metadata
-     * @param jsonStr data as json string
-     * @return a json object
-     */
-    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String jsonStr) {
-        // construct the json object
-        JsonObject jsonObject = new JsonObject();
-
-        // add metadata
-        metadata.keySet().forEach(key -> {
-            // schema-defined attributes will have "schema" prefix, need to strip it off
-            String valueAsString = metadata.get(key);
-            key = key.startsWith(SCHEMA_PREFIX) ? key.substring(SCHEMA_PREFIX.length()) : key;
-            switch (key) {
-                case PARTNER_NETWORK_NODE_ID:
-                case CURRENT_STATE:
-                case PROCESS_NETWORK_ID: {
-                    // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID and CURRENT_STATE
-                    // they are not part of standard metadata
-                    break;
-                }
-                case SCHEMA_VERSION:
-                case DATA_VERSION: {
-                    // try converting to int
-                    jsonObject.put(key, Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString));
-                    break;
-                }
-                case CREATION_DATE_TIME:
-                case LAST_UPDATED_DATE_TIME: {
-                    // try converting to long
-                    jsonObject.put(key, Try.of(() -> (Object) Long.parseLong(valueAsString)).orElse(valueAsString));
-                    break;
-                }
-                default: {
-                    jsonObject.put(key, valueAsString);
-                    break;
-                }
-            }
-        });
-        var jsonFromStore = JsonObject.fromJson(jsonStr)
-                .orElseThrow(e -> {
-                    contextLogger.error("PutModeledS3Object: failed to convert S3 object to json");
-                    throw new InternalException("Failed to convert S3 data to json", e);
-                });
-        if (jsonFromStore.containsKey(JsonAttributes.TRANSACTION_DETAILS)) {
-            jsonObject.put(JsonAttributes.TRANSACTION_DETAILS,
-                    jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
-        }
-        if (jsonFromStore.containsKey(DATA_NODE) && jsonFromStore.containsKey(SCHEMA_ID)) {
-            jsonObject.put(JsonAttributes.DATA, jsonFromStore.getJsonObject(DATA_NODE));
-        } else {
-            jsonObject.put(JsonAttributes.DATA, jsonFromStore);
-        }
-        return jsonObject;
     }
 
     /**
@@ -1833,29 +1758,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             throw new BadRequestException("Invalid schemaVersion=" + schemaVersion
                     + " : cannot update to a lower version of the schema");
         }
-    }
-
-    protected Map<String, String> extractMetadataFromJsonObject(JsonObject jsonObject) {
-        Map<String, String> metadata = new HashMap<>();
-        jsonObject.getMap().keySet().forEach(key -> {
-            if (key.equals(JsonAttributes.DATA)) {
-                // try to search for partnerNodeId in "data" element
-                var dataNode = jsonObject.getJsonObject(JsonAttributes.DATA);
-                if (dataNode != null) {
-                    String partnerNodeId = dataNode.getString(PARTNER_NETWORK_NODE_ID);
-                    // if found, add it to metadata
-                    if (!(StringUtils.isEmpty(partnerNodeId)
-                            && StringUtils.isBlank(partnerNodeId))) {
-                        metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
-                    }
-                }
-            } else if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
-                // add to metadata if it is not supposed to be populated internally
-                // prefix with "schema-" to differentiate from system-defined metadata
-                metadata.put(SCHEMA_PREFIX + key, String.valueOf(jsonObject.getMap().get(key)));
-            }
-        });
-        return metadata;
     }
 
     /**
@@ -2240,131 +2142,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
                 s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
         return Single.error(ex);
-    }
-
-    /**
-     * This function transforms metadata for aws s3
-     *
-     * @param metadata                       metadata that needs to be transforned
-     * @param processNetworkIdExistsInSchema boolean value if processNetworkId is in schema
-     * @param currentStateExistsInSchema     boolean value if currentState is in schema
-     * @param jsonObject                     jsonObject from payload
-     * @param objectFromStore                jsonObject from aws s3 object
-     * @param update                         boolean value whether it was an update operation
-     * @param keyRelative                    relative key of the s3 object
-     * @return transformed metadata
-     * @throws Exception if access to aws s3 object is denied
-     */
-    protected Map<String, String> transformMetadata(Map<String, String> metadata,
-                                                    AtomicBoolean processNetworkIdExistsInSchema,
-                                                    AtomicBoolean currentStateExistsInSchema,
-                                                    JsonObject jsonObject,
-                                                    JsonObject objectFromStore, boolean update,
-                                                    String keyRelative)
-            throws Exception {
-
-        contextLogger
-                .debug("PutS3ModeldObject: transformMetadata metadata: {}, "
-                                + "processNetworkIdExistsInSchema: {}, "
-                                + "jsonObject: {}, objectFromStore: {}, "
-                                + "update: {}, keyRelative: {}",
-                        metadata, processNetworkIdExistsInSchema, jsonObject, objectFromStore,
-                        update, keyRelative);
-        // put ownerId
-        putIntoMetadataAndJsonObject(metadata, jsonObject, Pair.of(OWNER_ID, ownerId));
-        // put contextualOwnerId
-        if (StringUtils.isNotEmpty(contextualOwner)) {
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(CONTEXTUAL_OWNER_ID, contextualOwner));
-        }
-        // put processNetworkId in metadata and also overwrite it in jsonObject
-        if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {
-            metadata.put(PROCESS_NETWORK_ID, processNetworkId);
-            JsonObject dataNodeWithProcessNetworkId = jsonObject
-                    .getJsonObject(JsonAttributes.DATA);
-            dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
-            jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
-        }
-
-        // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
-        if (update) {
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(CREATED_BY_USER_ID, objectFromStore
-                            .getString(CREATED_BY_USER_ID, "")),
-                    Pair.of(LAST_UPDATED_BY_USER_ID, objectFromStore
-                            .getString(CREATED_BY_USER_ID, "")));
-            if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
-                putIntoMetadataAndJsonObject(metadata, jsonObject, Pair.of(CREATION_DATE_TIME,
-                        objectFromStore.getLong(CREATION_DATE_TIME)));
-            }
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(LAST_UPDATED_DATE_TIME, DnpUtils.utcNow()));
-        } else {
-            var currentTime = DnpUtils.utcNow();
-            var userId = getUserId();
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(CREATED_BY_USER_ID, userId),
-                    Pair.of(CREATION_DATE_TIME, currentTime));
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(LAST_UPDATED_BY_USER_ID, userId),
-                    Pair.of(LAST_UPDATED_DATE_TIME, currentTime));
-        }
-        populateCurrentState(currentStateExistsInSchema, jsonObject, metadata);
-
-        if (!hasAccess(keyRelative, metadata, update)) {
-            throw accessDeniedException();
-        }
-        return Utils.convertMetadataKeysToSnakeCase(metadata);
-    }
-
-    /**
-     * Populate the value for currentState based on the value of currentBaseState
-     * and/or currentSubState
-     *
-     * @param currentStateExistsInSchema flag to show if currentState field exists or not
-     * @param jsonObject json payload
-     * @param metadata S3 metadata
-     */
-    protected void populateCurrentState(AtomicBoolean currentStateExistsInSchema,
-                                        JsonObject jsonObject,
-                                        Map<String, String> metadata) {
-
-        var currentBaseState = jsonObject.getString(CURRENT_BASE_STATE);
-        var currentSubState = jsonObject.getString(CURRENT_SUB_STATE);
-        String currentState = null;
-
-        if (StringUtils.isNotEmpty(currentBaseState)) {
-            metadata.put(CURRENT_BASE_STATE, currentBaseState);
-            currentState = currentBaseState;
-        }
-
-        if (StringUtils.isNotEmpty(currentSubState)) {
-            metadata.put(CURRENT_SUB_STATE, currentSubState);
-            currentState = currentSubState;
-        }
-
-        if (currentStateExistsInSchema.get() && currentState != null) {
-            JsonObject dataNode = jsonObject
-                    .getJsonObject(JsonAttributes.DATA);
-            dataNode.put(CURRENT_STATE, currentState);
-            jsonObject.put(JsonAttributes.DATA, dataNode);
-            metadata.put(CURRENT_STATE, currentState);
-        }
-    }
-
-    /**
-     * Put into same key and value into jsonObject and Metadata.
-     *
-     * @param metaData   metadata of jsonObject
-     * @param jsonObject jsonObject to be inserted in aws s3
-     * @param pairs      Pairs of key and value
-     */
-    private void putIntoMetadataAndJsonObject(Map<String, String> metaData, JsonObject jsonObject,
-                                              Pair<String, Object>... pairs) {
-        for (Pair<String, Object> pair : pairs) {
-            metaData.put(pair.getLeft(), pair.getRight().toString());
-            jsonObject.put(pair.getLeft(), pair.getRight());
-        }
     }
 
     /**

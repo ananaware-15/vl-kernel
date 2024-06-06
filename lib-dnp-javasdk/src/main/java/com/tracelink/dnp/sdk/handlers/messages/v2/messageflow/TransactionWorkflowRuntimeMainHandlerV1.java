@@ -190,6 +190,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
                 message.getPayloadWrapper().getMessageType())
                 || shouldReprocessBtpa(processStatus, tpaStatus)) {
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
             String[] serviceAndType = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION).split("\\|");
             deciderMessage.setMessageService(serviceAndType[0]);

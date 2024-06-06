@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.functional.Try;
@@ -88,9 +87,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(),
                 EN_LANG, EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
-
-        PolyglotInterop interop = buildPolyglotInterop();
-        Whitebox.setInternalState(dnpContextJs, "translateClient", new TranslateClientJs(translateClient, interop));
+        Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
     }
 
     private void initTranslateTests(String v1, String v2, String v3, String v4) {
@@ -281,9 +278,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
         TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
                 DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(),
                 USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
-        PolyglotInterop interop = buildPolyglotInterop();
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
-        Whitebox.setInternalState(dnpContextJs, "translateClient", new TranslateClientJs(translateClient, interop));
+        Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
         String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
         String v1 = "hello apt default";
@@ -1076,9 +1072,5 @@ public class TranslateClientJsImplTest extends JsTestBase {
     private Single<String> asyncExecute(HelloRequest request, JsTestEntity jsTestEntity) {
         String event = Json.encode(request).orElse("");
         return jsTestEntity.asyncExecute(event);
-    }
-
-    private PolyglotInterop buildPolyglotInterop() {
-        return PolyglotInterop.builder().withLanguage(Language.JavaScript).withLogger(contextLogger).build();
     }
 }

@@ -38,6 +38,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -251,6 +252,18 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             List<MessageStackEntry> updatedMessageStack, String transactionObjectId,
             String destinationRegion, String messageKey) {
 
+        String lp = header.getLicensePlate();
+        Map<String, Object> headerStack = header.getStack();
+
+        if (timerMessage.isSendNoResponse()) {
+            lp = MessageUtils.trimLicensePlate(contextLogger, lp);
+            headerStack = MessageUtils.trimStack(contextLogger, headerStack);
+            updatedMessageStack = Collections.emptyList();
+        }
+
+        Map<String, Object> finalHeaderStack = headerStack;
+        String finalLp = lp;
+        List<MessageStackEntry> finalUpdatedMessageStack = updatedMessageStack;
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
                         !StringUtils.isEmpty(messageKey) ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE :
@@ -268,14 +281,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                 ? timerMessage.getRecurIntervalType()
                                                 .toMillis(timerMessage.getRecurInterval()) : 0L)
                                         .withAuthZToken(header.getContext().getAuthzToken())
-                                        .withLicensePlate(header.getLicensePlate())
+                                        .withLicensePlate(finalLp)
                                         .withLocalizationCode(header.getLocalizationCode())
                                         .withProcessNetworkIdentifier(finalProcessNetworkId)
                                         .withContextualOwner(header.getContextualOwner())
                                         .withMessageKey(StringUtils.isEmpty(messageKey) ? null : messageKey)
                                         .withOwnerIdentifier(header.getContext().getOwnerId())
-                                        .withStack(Json.encode(updatedMessageStack).orElse(""))
-                                        .withHeaderStack(Json.encode(header.getStack()).orElse(""))
+                                        .withStack(Json.encode(finalUpdatedMessageStack).orElse(""))
+                                        .withHeaderStack(Json.encode(finalHeaderStack).orElse(""))
                                         .withRegion(destinationRegion)
                                         .withCurrentRetryCount(currentRetryCount)
                                         .withMaxRetryCount(maxRetryCount)

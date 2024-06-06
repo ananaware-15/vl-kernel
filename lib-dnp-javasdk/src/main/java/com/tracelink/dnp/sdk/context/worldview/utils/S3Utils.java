@@ -251,12 +251,10 @@ public class S3Utils {
         String currentState = null;
 
         if (StringUtils.isNotEmpty(currentBaseState)) {
-            metadata.put(CURRENT_BASE_STATE, currentBaseState);
             currentState = currentBaseState;
         }
 
         if (StringUtils.isNotEmpty(currentSubState)) {
-            metadata.put(CURRENT_SUB_STATE, currentSubState);
             currentState = currentSubState;
         }
 

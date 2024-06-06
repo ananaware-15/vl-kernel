@@ -181,8 +181,6 @@ public class BaseS3ClientTest {
         S3Utils.populateCurrentState(currentStateExistsInSchema,
                     jsonObject,
                     metadata);
-        Assert.assertEquals("BaseState1", metadata.get("currentBaseState"));
-        Assert.assertNull(metadata.get("currentSubState"));
         Assert.assertEquals("BaseState1", jsonObject.getJsonObject("data").getString("currentState"));
     }
 
@@ -203,8 +201,6 @@ public class BaseS3ClientTest {
         S3Utils.populateCurrentState(currentStateExistsInSchema,
                 jsonObject,
                 metadata);
-        Assert.assertEquals("BaseState2", metadata.get("currentBaseState"));
-        Assert.assertEquals("SubStateA", metadata.get("currentSubState"));
         Assert.assertEquals("SubStateA", jsonObject.getJsonObject("data").getString("currentState"));
     }
 

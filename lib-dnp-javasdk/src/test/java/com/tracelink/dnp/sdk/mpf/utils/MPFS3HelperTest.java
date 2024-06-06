@@ -1341,7 +1341,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         Map<String, String> metadata = mapCaptor.getValue();
         assertEquals("eff65b36-4d15-4b1f-ad35-fc6e0948fdf9", metadata.get("schema-id"));
         assertEquals("1", metadata.get("schema-data_version"));
-        assertEquals("new", metadata.get("current_base_state"));
+        assertEquals("new", metadata.get("schema-current_base_state"));
     }
 
     @Test
@@ -1362,7 +1362,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         Map<String, String> metadata = mapCaptor.getValue();
         assertEquals("eff65b36-4d15-4b1f-ad35-fc6e0948fdf9", metadata.get("schema-id"));
         assertEquals("1", metadata.get("schema-data_version"));
-        assertEquals("new", metadata.get("current_base_state"));
+        assertEquals("new", metadata.get("schema-current_base_state"));
     }
 
     /**************

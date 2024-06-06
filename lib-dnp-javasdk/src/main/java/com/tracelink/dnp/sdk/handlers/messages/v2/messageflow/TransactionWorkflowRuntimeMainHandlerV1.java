@@ -188,8 +188,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             deciderMessage.setMessageType(serviceAndType[1]);
             return Single.just(deciderMessage);
         } else {
-            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
             transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                     TransitionPostActionStatus.BTPA_COMPLETED.value());
             String objectId = message.getPayloadWrapper().getTransactionObjectId();

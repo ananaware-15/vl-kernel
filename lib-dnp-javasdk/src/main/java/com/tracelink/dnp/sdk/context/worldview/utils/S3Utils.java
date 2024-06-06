@@ -182,7 +182,7 @@ public class S3Utils {
      */
     public static Map<String, String> transformMetadata(
             ContextLogger contextLogger, Map<String, String> metadata, AtomicBoolean processNetworkIdExistsInSchema,
-            AtomicBoolean currentStateExistsInSchema,JsonObject jsonObject, JsonObject objectFromStore,
+            AtomicBoolean currentStateExistsInSchema, JsonObject jsonObject, JsonObject objectFromStore,
             boolean update, String keyRelative, String ownerId, String contextualOwner, String processNetworkId,
             String userId) {
         contextLogger.debug("PutS3ModeldObject: transformMetadata metadata: {}, "
@@ -242,9 +242,9 @@ public class S3Utils {
      * @param jsonObject json payload
      * @param metadata S3 metadata
      */
-    protected static void populateCurrentState(AtomicBoolean currentStateExistsInSchema,
-                                               JsonObject jsonObject,
-                                               Map<String, String> metadata) {
+    public static void populateCurrentState(AtomicBoolean currentStateExistsInSchema,
+                                            JsonObject jsonObject,
+                                            Map<String, String> metadata) {
 
         var currentBaseState = jsonObject.getString(CURRENT_BASE_STATE);
         var currentSubState = jsonObject.getString(CURRENT_SUB_STATE);

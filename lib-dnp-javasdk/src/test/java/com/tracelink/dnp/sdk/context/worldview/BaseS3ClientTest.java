@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -177,7 +178,7 @@ public class BaseS3ClientTest {
                 );
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(true);
         Map<String, String> metadata = new HashMap<>();
-        baseS3ClientUnderTest.populateCurrentState(currentStateExistsInSchema,
+        S3Utils.populateCurrentState(currentStateExistsInSchema,
                     jsonObject,
                     metadata);
         Assert.assertEquals("BaseState1", metadata.get("currentBaseState"));
@@ -199,7 +200,7 @@ public class BaseS3ClientTest {
                 );
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(true);
         Map<String, String> metadata = new HashMap<>();
-        baseS3ClientUnderTest.populateCurrentState(currentStateExistsInSchema,
+        S3Utils.populateCurrentState(currentStateExistsInSchema,
                 jsonObject,
                 metadata);
         Assert.assertEquals("BaseState2", metadata.get("currentBaseState"));
@@ -222,7 +223,7 @@ public class BaseS3ClientTest {
                 );
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
         Map<String, String> metadata = new HashMap<>();
-        baseS3ClientUnderTest.populateCurrentState(currentStateExistsInSchema,
+        S3Utils.populateCurrentState(currentStateExistsInSchema,
                 jsonObject,
                 metadata);
         Assert.assertEquals("NonWorkflowState", jsonObject.getJsonObject("data").getString("currentState"));
@@ -242,7 +243,7 @@ public class BaseS3ClientTest {
                 );
         AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(true);
         Map<String, String> metadata = new HashMap<>();
-        baseS3ClientUnderTest.populateCurrentState(currentStateExistsInSchema,
+        S3Utils.populateCurrentState(currentStateExistsInSchema,
                 jsonObject,
                 metadata);
         Assert.assertNull(jsonObject.getJsonObject("data").getString("currentState"));

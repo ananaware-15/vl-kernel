@@ -111,7 +111,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
                         removeTransactionNullOrEmptyFields(transaction);
-                        JsonObject elasticSearchJson = getElasticSearchJson(context, transaction);
+                        JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
+                                transaction);
                         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                                         message.getPayloadWrapper().getTransactionObjectId(), transaction)
                                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,

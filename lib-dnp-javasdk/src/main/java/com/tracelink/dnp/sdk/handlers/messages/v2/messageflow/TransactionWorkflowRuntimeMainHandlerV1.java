@@ -190,12 +190,14 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                     TransitionPostActionStatus.BTPA_COMPLETED.value());
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
-
-            JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
-            context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE, List.of(elasticSearchJson.toString()),
-                    ESApiVersionEnum.V2);
             return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
-                    .flatMap(s3Response -> Single.just(deciderMessage));
+                    .flatMap(s3Response -> {
+                        JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
+                                transaction);
+                        return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                                List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
+                    })
+                    .flatMap(esResponse -> Single.just(deciderMessage));
         }
     }
 

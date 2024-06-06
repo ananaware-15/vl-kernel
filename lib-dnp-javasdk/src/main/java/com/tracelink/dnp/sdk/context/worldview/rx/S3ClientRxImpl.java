@@ -1623,9 +1623,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                     .getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                             .withSubState(originalJsonObject
                                                     .getString(JsonAttributes.WORKFLOW_SUB_STATE)))
-                                    .withFromState(fromState))
-                            .withAdditionalProperty(JsonAttributes.TRANSACTION_DETAILS,
-                                    objectFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
+                                    .withFromState(fromState));
+                    if (Objects.nonNull(objectFromStore)) {
+                        condition.getAdditionalProperties().put(JsonAttributes.TRANSACTION_DETAILS,
+                                objectFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
+                    }
                     condition.getAdditionalProperties().put(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
                     Pair<String, String> subWorkflowAndVersion = Pair.of(
                             subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle());

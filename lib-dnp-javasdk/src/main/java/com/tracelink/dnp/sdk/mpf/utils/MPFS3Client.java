@@ -375,7 +375,7 @@ public class MPFS3Client {
     }
 
     /**
-     * Puts an objec tinto S3 with specified parameters.
+     * Puts an object into S3 with specified parameters.
      *
      * @param bytes Object
      * @param builderRequest Parameters

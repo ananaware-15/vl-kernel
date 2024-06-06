@@ -122,7 +122,7 @@ public class MPFS3Helper {
     }
 
     /**
-     * Writes a transaction object to S3 that need metadata
+     * Writes a transaction object to S3 that needs metadata
      *
      * @param fullKey    Full key of object
      * @param bytes      the object in bytes

@@ -2570,6 +2570,25 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     *
+     * Moves data from a transaction JsonObject to a new JsonObject suitable for Elasticsearch indexing.
+     * This method removes the 'data' attribute from the transaction JsonObject and puts it under
+     * the schema ID as a nested object.
+     *
+     * @param context       DNP Context
+     * @param transaction   Status to update
+     * @return Transformed Json Object to be stored to ES
+     */
+    public static JsonObject getElasticSearchJson(DnpContextRx context, TLJsonObject transaction) {
+        JsonObject elasticSearchJson = transaction.copy();
+        JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
+        elasticSearchJson.remove(JsonAttributes.DATA);
+        elasticSearchJson.put(transaction.getString(JsonAttributes.SCHEMA_ID), data);
+        context.log().debug("Upserting transaction workflow index to ES: " + elasticSearchJson);
+        return elasticSearchJson;
+    }
+    
+    /**
      * Checks if a transaction process status is paused.
      *
      * @param status status for transaction

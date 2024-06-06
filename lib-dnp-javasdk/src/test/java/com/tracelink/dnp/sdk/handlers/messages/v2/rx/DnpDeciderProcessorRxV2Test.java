@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -37,8 +37,8 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
@@ -171,7 +171,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         testScheduler = new TestScheduler();
-        RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
     }
 
     @AfterClass
@@ -184,7 +183,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
         classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -451,6 +450,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderTimeoutTest() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
@@ -470,6 +470,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
                         deciderMessageHandlerRx.getClass().getSimpleName()));
         verify(deciderMessageHandlerRx, times(1)).processMessage(any(), any());
+        RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
     @Test

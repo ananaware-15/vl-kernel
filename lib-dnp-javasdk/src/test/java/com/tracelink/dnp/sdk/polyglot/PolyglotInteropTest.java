@@ -72,6 +72,29 @@ public class PolyglotInteropTest extends PolyglotTestBase {
 
     @SuppressWarnings("unchecked")
     @Test
+    public void testNullAndUndefined() throws IOException {
+        String func = "testNullAndUndefined";
+        runTest(func,
+                ctx -> Pair.of(new TestNullAndUndefinedContext(ctx, logger), new TestEvent()),
+                json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
+                        .map(resp -> {
+                            assertThat(resp.get("name"), is("testNullAndUndefined"));
+                            assertThat(resp.get("index"), is(5));
+                            assertThat(resp.containsKey("isNull"), is(false));
+                            assertThat(resp.containsKey("isUndefined"), is(false));
+                            assertThat(resp.containsKey("data"), is(true));
+
+                            Map<String, Object> subData = (Map<String, Object>) resp.get("data");
+                            assertThat(subData.get("id"), is("0123456789"));
+                            assertThat(subData.get("valid"), is(true));
+                            assertThat(subData.containsKey("isNull"), is(false));
+                            assertThat(subData.containsKey("isUndefined"), is(false));
+                            return resp;
+                        }));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
     public void testJavaScriptNative() throws IOException {
         String func = "testJavaScriptNative";
         int docCount = 5;
@@ -79,7 +102,7 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         TestJavaScriptNativeEventData eventData = new TestJavaScriptNativeEventData(docCount, valCount, "native-");
 
         runTest(func,
-                ctx -> Pair.of(new TestJavaScriptNativeContext(ctx, logger), new TestJavaScriptNativeEvent(eventData)),
+                ctx -> Pair.of(new TestContext(ctx, logger), new TestJavaScriptNativeEvent(eventData)),
                 json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
                         .map(resp -> {
                             List<Integer> arrayMap = IntStream.range(0, valCount)
@@ -147,11 +170,11 @@ public class PolyglotInteropTest extends PolyglotTestBase {
 
                             JsonObject jsObj = new JsonObject(resp.get("stringify").toString());
                             assertThat(jsObj.getInteger("schemaVersion"), is(1));
-                            assertThat(jsObj.getString("id"), is("u792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d"));
+                            assertThat(jsObj.getString("id"), is("u653c0ba-b0c0-4831-bdb0-97025d7d0fc8"));
 
                             JsonObject data = jsObj.getJsonObject("data");
                             assertThat(data, is(notNullValue()));
-                            assertThat(data.getLong("firstTriggerTimestamp"), is(1713951799812L));
+                            assertThat(data.getLong("firstTriggerTimestamp"), is(1716273873214L));
 
                             assertTrue(resp.containsKey("stringify2"));
                             var statusResponses = new JsonObject(resp.get("stringify2").toString())
@@ -288,10 +311,25 @@ public class PolyglotInteropTest extends PolyglotTestBase {
     }
 
     @PolyglotHostObject
-    public static class TestJavaScriptNativeContext extends TestContext {
-
-        private TestJavaScriptNativeContext(PolyglotContext context, ContextLogger logger) {
+    public static class TestNullAndUndefinedContext extends TestContext {
+        private TestNullAndUndefinedContext(PolyglotContext context, ContextLogger logger) {
             super(context, logger);
+        }
+
+        @HostAccess.Export
+        public void setData(JsonObject data) {
+            assertThat(data, is(notNullValue()));
+            assertThat(data.getString("name"), is("testNullAndUndefined"));
+            assertThat(data.getInteger("index"), is(5));
+            assertThat(data.containsKey("isNull"), is(false));
+            assertThat(data.containsKey("isUndefined"), is(false));
+            assertThat(data.containsKey("data"), is(true));
+
+            JsonObject subData = data.getJsonObject("data");
+            assertThat(subData.getString("id"), is("0123456789"));
+            assertThat(subData.getBoolean("valid"), is(true));
+            assertThat(subData.containsKey("isNull"), is(false));
+            assertThat(subData.containsKey("isUndefined"), is(false));
         }
     }
 

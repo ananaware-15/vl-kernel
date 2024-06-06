@@ -101,6 +101,7 @@ public class TestS3Utils {
         Single.fromCallable(() -> {
                     Map<String, String> metadata = S3Utils.extractMetadataFromJsonObject(converted);
                     return S3Utils.transformMetadata(contextLogger, metadata, new AtomicBoolean(false),
+                            new AtomicBoolean(true),
                             converted, converted, true, "",
                             "b2db5557-41c8-499a-90a3-6736294a2e18", "b2db5557-41c8-499a-90a3-6736294a2e18",
                             "", "ea8d8950-f922-11ea-a12a-0242ac110009");
@@ -111,6 +112,7 @@ public class TestS3Utils {
                 .assertNoErrors()
                 .assertValue(map -> {
                     map.remove("last_updated_date_time");
+                    map.remove("current_state");
                     Map<String, String> metadata = getMetaData();
                     metadata.remove("last_updated_date_time");
                     return map.equals(metadata);

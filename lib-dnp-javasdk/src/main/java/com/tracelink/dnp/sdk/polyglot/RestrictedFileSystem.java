@@ -40,7 +40,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
     private static final Map<String, Object> RESOURCE_FILE_ATTR = Map.of("isRegularFile", true);
     private static final List<String> RESOURCE_FILES = Arrays.asList(
             "node_modules/uuid/package.json",
-            "node_modules/uuid/index.js");
+            "node_modules/uuid/dist/index.js");
 
     private static final FileSystemProvider FILE_SYSTEM_PROVIDER = FileSystems.getDefault().provider();
     private final ContextLogger logger;
@@ -86,6 +86,34 @@ public class RestrictedFileSystem implements CachedFileSystem {
                 logger.warn("Failed to create directory [" + importsDirectory + "]", ex);
             }
         }
+
+        createDummyFilesIfNeeded(rootDirectory, logger);
+    }
+
+    /**
+     * With Graal 22 we were able to fake the importing of select files with changes to
+     * readAttributes and newByteChannel to read the file contents from resources, but this isn't enough for Graal 21 -
+     * with Graal 21 the files must exist on disk.  The file contents are not used (they are still read from resources
+     * in newByteChannel) but the files themselves must exist.
+     *
+     * @param rootDirectory - Root directory in the file system
+     * @param logger        - Context logger
+     */
+    private static void createDummyFilesIfNeeded(Path rootDirectory, ContextLogger logger) {
+        RESOURCE_FILES.forEach(relativeFile -> {
+            Path fullPath = rootDirectory.resolve(relativeFile);
+            if (!fullPath.toFile().exists()) {
+                try (var stream = RestrictedFileSystem.class.getResourceAsStream("/" + relativeFile)) {
+                    if (stream != null) {
+                        Files.createDirectories(fullPath.getParent());
+                        Files.copy(stream, fullPath);
+                    }
+                    logger.info("Created dummy resource file [{}]", relativeFile);
+                } catch (IOException ex) {
+                    logger.warn("Failed to create dummy resource file [" + relativeFile + "]", ex);
+                }
+            }
+        });
     }
 
     /**
@@ -419,7 +447,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
         if (isPathInRoot(cacheDirectory, path) && fileNotExists(path)) {
             path = rootDirectory.resolve(cacheDirectory.relativize(path));
         }
-        return path;
+        return path.normalize();
     }
 
     private boolean isPathNonTraceLinkNodeModule(Path maybeChild) {

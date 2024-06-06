@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -118,24 +119,24 @@ public class WorldviewWorkflowHelper {
     public static final String NO_DEFAULT_TRANSITIONS_NONE_PROVIDED = "There are no default states to transition "
             + "to and no state was specified.";
     public static final String TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED = "Workflow States are only mutable "
-            + "when process state is PENDING_START.";
+            + "when process status is PENDING_START.";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL = "Cannot update when process status is ACTIVE";
     public static final String TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL = "Cannot update when process status "
             + "is SUBMITTED";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ERROR_RETRYABLE_FAIL = "Cannot update when process status "
-            + "is ERROR_RETRYABLE";
+            + "is RETRYING";
     public static final String TRANSACTION_WORKFLOW_UPDATE_SUCCESS_FAIL = "Cannot update header fields when process "
-            + "status is SUCCESS";
+            + "status is DONE";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL = "Cannot update header fields when "
-            + "process status is ERROR_RETRYABLE";
-    public static final String TRANSACTION_WORKFLOW_UPDATE_PENDING_START_STATE_FAILED = "PENDING_START process state "
+            + "process status is ERROR";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_PENDING_START_STATE_FAILED = "PENDING_START process status "
             + "can only be updated to SUBMITTED";
-    public static final String TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED = "PAUSED process state can only "
-            + "be updated to SUBMITTED or SUCCESS";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED = "PAUSED process status can only "
+            + "be updated to SUBMITTED or DONE";
     public static final String TRANSACTION_WORKFLOW_UPDATE_BTPA_FAILED = "Base State Transition Post Action can only "
-            + "be removed and only if the process state is PAUSED";
+            + "be removed and only if the process status is PAUSED";
     public static final String TRANSACTION_WORKFLOW_UPDATE_CTPA_FAILED = "Custom Transition Post Action can only"
-            + "be removed and only if the process state is PAUSED";
+            + "be removed and only if the process status is PAUSED";
     public static final String TRANSACTION_WORKFLOW_CREATE_FAILED = "New Transaction Workflows must be set to "
             + "PENDING_START or SUBMITTED";
 
@@ -2529,5 +2530,24 @@ public class WorldviewWorkflowHelper {
     public static String buildTransactionObjectKeyRelative(String guid, String objectType) {
         return String.join("/", S3ClientOwner.TRACELINK_TWF.toString(),
                 StringUtils.substring(guid, 0, 2), "objectType=" + objectType, "id=" + guid);
+    }
+
+    /**
+     *
+     * Moves data from a transaction JsonObject to a new JsonObject suitable for Elasticsearch indexing.
+     * This method removes the 'data' attribute from the transaction JsonObject and puts it under
+     * the schema ID as a nested object.
+     *
+     * @param context       DNP Context
+     * @param transaction   Status to update
+     * @return Transformed Json Object to be stored to ES
+     */
+    public static JsonObject getElasticSearchJson(DnpContextRx context, TLJsonObject transaction) {
+        JsonObject elasticSearchJson = transaction.copy();
+        JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
+        elasticSearchJson.remove(JsonAttributes.DATA);
+        elasticSearchJson.put(transaction.getString(JsonAttributes.SCHEMA_ID), data);
+        context.log().debug("Upserting transaction workflow index to ES: " + elasticSearchJson);
+        return elasticSearchJson;
     }
 }

@@ -146,7 +146,8 @@ public class DnpOpaInput {
         if (Objects.nonNull(internalHeader.getContext().getAppName())
                 && Objects.nonNull(objHeader)
                 && Objects.nonNull(internalHeader.getOperationType())) {
-            this.processingOperationsPermissions = new JsonArray(List.of(generateObjectOperationPermissionName(internalHeader
+            this.processingOperationsPermissions = new JsonArray(List
+                    .of(generateObjectOperationPermissionName(internalHeader
                             .getContext().getAppName(),objHeader, internalHeader.getOperationType())));
         }
     }

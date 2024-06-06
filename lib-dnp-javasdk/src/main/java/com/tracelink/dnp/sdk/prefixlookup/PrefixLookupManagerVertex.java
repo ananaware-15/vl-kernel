@@ -387,13 +387,19 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         logger.debug("Retrieving message handler routes");
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH + owner, values, logger)
                 .map(results -> setMsgHandlerPrefixWithOwner(results, owner, key, wildCardKey, isDecider))
-                .onErrorResumeNext(err -> redisClient.rxGetMultiHashFieldValue(
-                        REDIS_MESSAGE_ROUTING_HASH + PROMETHEUS_OWNER_ID, values, logger)
-                        .map(results -> setMsgHandlerPrefixWithOwner(results, PROMETHEUS_OWNER_ID, key,
-                                wildCardKey, isDecider)))
-                .onErrorResumeNext(err ->
-                        getMsgHandlerPrefixLegacy(appName, owner, messageService, messageType, messageClass));
-
+                .onErrorResumeNext(err -> {
+                    logger.warn("Failed message route lookup in MESSAGE_ROUTING_TABLE with owner: " + owner
+                            + ". Checking prometheus owner.", err);
+                    return redisClient.rxGetMultiHashFieldValue(
+                                    REDIS_MESSAGE_ROUTING_HASH + PROMETHEUS_OWNER_ID, values, logger)
+                            .map(results -> setMsgHandlerPrefixWithOwner(results, PROMETHEUS_OWNER_ID, key,
+                                    wildCardKey, isDecider));
+                })
+                .onErrorResumeNext(err -> {
+                    logger.warn("Failed prometheus owner message route lookup in MESSAGE_ROUTING_TABLE: "
+                            + ". Checking legacy table", err);
+                    return getMsgHandlerPrefixLegacy(appName, owner, messageService, messageType, messageClass);
+                });
     }
 
     /**
@@ -445,7 +451,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                         ownerId = PROMETHEUS_OWNER_ID;
 
                     } else {
-                        throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH,
+                        throw new KeyNotFoundException(REDIS_GLOBAL_MESSAGE_ROUTING_HASH,
                                 prefixKeys.get(isOwnerPrometheus ? PROM_KEY : OWNER_KEY));
                     }
                     Matcher matcher = messageHandlerPrefixPattern.matcher(prefix);

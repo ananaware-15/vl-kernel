@@ -70,7 +70,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     private final TLDBDelegator dbRx;
     private DnpContextRx dnpContext;
-    protected ModuleContext moduleContext;
+    private ModuleContext moduleContext;
     private TLAuthzTokenClient tokenClient;
     private boolean linking;
     private Set<String> linkingOff;

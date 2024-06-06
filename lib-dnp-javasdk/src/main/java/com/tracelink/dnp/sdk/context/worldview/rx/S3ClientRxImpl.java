@@ -1697,7 +1697,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
                             })
                             .onErrorResumeNext(e -> {
-                                contextLogger.error("Failed to retrieve customizations from Redis", e);
+                                contextLogger.error("Failed to retrieve customizations / ROT from Redis", e);
                                 recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample,
                                         e);
                                 recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);

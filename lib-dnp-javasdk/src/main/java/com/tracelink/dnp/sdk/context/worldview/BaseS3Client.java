@@ -1794,8 +1794,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param objectFromRequest      objectFromRequest
      * @param action                 action
      * @param customization          customization
-     * @param rotSchemaInfo          The ROT schema info containing field rule validator manager.
-     * @param pipelineRequestContext The context of the pipeline request being processed.
+     * @param rotSchemaInfo          ROT schema info
+     * @param pipelineRequestContext context of the pipeline request being processed
      * @return PipelineRequestContextPack
      */
     protected Single<PipelineRequestContextPack> processPipelineRequest(
@@ -2328,7 +2328,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     .map(rotSchemaInfoMap -> rotSchemaInfoMap.values().stream().findFirst())
                     .onErrorResumeNext(throwable -> {
                         contextLogger.error("Error fetching ROT schema info: {}", throwable.getMessage());
-                        return Single.just(Optional.empty());
+                        return Single.error(throwable);
                     });
         } else {
             return Single.just(Optional.empty());

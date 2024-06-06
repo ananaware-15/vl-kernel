@@ -350,7 +350,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 }
                                 context.log().debug("Message Service: {}", messageService);
                                 context.log().debug("Message Type: {}", messageType);
-                                JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
+                                JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
+                                        transaction);
                                 return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                                                 message.getPayloadWrapper().getTransactionObjectId(), transaction)
                                         .flatMap(ignored -> context.worldview().elasticsearch()

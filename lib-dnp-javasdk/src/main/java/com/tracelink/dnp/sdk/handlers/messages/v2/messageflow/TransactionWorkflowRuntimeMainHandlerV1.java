@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -21,7 +22,6 @@ import com.tracelink.wv.common.util.json.JsonAttributes;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
-import org.elasticsearch.action.bulk.BulkResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -188,9 +188,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             deciderMessage.setMessageType(serviceAndType[1]);
             return Single.just(deciderMessage);
         } else {
-            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
+            transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                    TransitionPostActionStatus.BTPA_COMPLETED.value());
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
+
+            JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
+            context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE, List.of(elasticSearchJson.toString()),
+                    ESApiVersionEnum.V2);
             return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
                     .flatMap(s3Response -> Single.just(deciderMessage));
         }
@@ -402,8 +406,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                 message.getPayloadWrapper().getTransactionObjectId(), transaction)
                 .flatMap(s3Response -> {
-                    JsonObject json = TransactionWorkflowRuntimeTransitionHandlerV1
-                            .getElasticSearchJson(context, transaction);
+                    JsonObject json = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(json.toString()), ESApiVersionEnum.V2);
                 })

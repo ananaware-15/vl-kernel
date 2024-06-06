@@ -74,7 +74,7 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
 
         // Build Graal Engine
         final var logHandler = new TlLogHandler(logger);
-        Engine.Builder engineBuilder = Engine.newBuilder(language.id())
+        Engine.Builder engineBuilder = Engine.newBuilder()
                 .logHandler(logHandler)
                 .option("engine.WarnInterpreterOnly", "false");
 
@@ -172,7 +172,6 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
                 .allowBufferAccess(true)
                 .allowListAccess(true)
                 .allowMapAccess(true)
-                .allowAccessInheritance(true)
 
                 // map native Object to TLJsonObject
                 .targetTypeMapping(

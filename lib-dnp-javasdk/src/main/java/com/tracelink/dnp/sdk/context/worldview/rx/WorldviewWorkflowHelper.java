@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -2529,5 +2530,24 @@ public class WorldviewWorkflowHelper {
     public static String buildTransactionObjectKeyRelative(String guid, String objectType) {
         return String.join("/", S3ClientOwner.TRACELINK_TWF.toString(),
                 StringUtils.substring(guid, 0, 2), "objectType=" + objectType, "id=" + guid);
+    }
+
+    /**
+     *
+     * Moves data from a transaction JsonObject to a new JsonObject suitable for Elasticsearch indexing.
+     * This method removes the 'data' attribute from the transaction JsonObject and puts it under
+     * the schema ID as a nested object.
+     *
+     * @param context       DNP Context
+     * @param transaction   Status to update
+     * @return Transformed Json Object to be stored to ES
+     */
+    public static JsonObject getElasticSearchJson(DnpContextRx context, TLJsonObject transaction) {
+        JsonObject elasticSearchJson = transaction.copy();
+        JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
+        elasticSearchJson.remove(JsonAttributes.DATA);
+        elasticSearchJson.put(transaction.getString(JsonAttributes.SCHEMA_ID), data);
+        context.log().debug("Upserting transaction workflow index to ES: " + elasticSearchJson);
+        return elasticSearchJson;
     }
 }

@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
@@ -44,6 +45,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
+import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -185,7 +187,7 @@ public class WorldviewWorkflowHelperTest {
         redisClient = mock(RedisClient.class);
         tlRedisClient = mock(TLRedisClient.class);
         when(redisClient.init()).thenReturn(Single.just(tlRedisClient));
-        messages = mock(MessageClientRx.class);
+        messages = mock(MessageClientRxImpl.class);
         when(transport.messages()).thenReturn(messages);
         cacheClient = mock(InstanceCacheClient.class);
         cache = mock(ContextCache.class);
@@ -200,6 +202,8 @@ public class WorldviewWorkflowHelperTest {
                 .thenReturn(Single.just("false"));
         when(messages.publishFact(anyString(), any(WorkflowManagerRebuildCacheMessageV1.class)))
             .thenReturn(Completable.complete());
+        when(((MessageClientRxImpl) messages).unpauseTransactionWorkflowInternal(
+                any(), anyString(), anyString())).thenReturn(Completable.complete());
         PowerMockito.mockStatic(WorkflowUtils.class);
         when(context.instanceCache()).thenReturn(cacheClient);
         when(cacheClient.createCache()).thenReturn(cache);
@@ -1121,6 +1125,31 @@ public class WorldviewWorkflowHelperTest {
         JsonObject notTransactionWorkflow = mockedTransactionWorkflow()
                 .putNull(JsonAttributes.TRANSACTION_DETAILS);
         assertFalse(isTransactionWorkflow(notTransactionWorkflow));
+    }
+
+    @Test
+    public void testSuccess_unpauseTransactionWorkflow() {
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+        JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+
+        JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
+        CommonConditionV1 condition = new CommonConditionV1().withAdditionalProperty(JsonAttributes.TRANSACTION_DETAILS, oldDetails)
+                .withId(transactionWorkflow.getString(JsonAttributes.ID));
+        when(s3Client.createWorkflowWorldviewAdapter(any())).thenCallRealMethod();
+        WorkflowS3Adapter adapter = s3Client.createWorkflowWorldviewAdapter(S3TypeEnum.STATIC);
+        adapter.setData(transactionWorkflow);
+
+        WorldviewWorkflowHelper.processTransition(condition, false, context, adapter, redisClient, "",
+                null)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+
+        verify(((MessageClientRxImpl) messages), times(1))
+                .unpauseTransactionWorkflowInternal(any(), any(), any());
     }
 
     private JsonObject mockedTransactionWorkflow() {

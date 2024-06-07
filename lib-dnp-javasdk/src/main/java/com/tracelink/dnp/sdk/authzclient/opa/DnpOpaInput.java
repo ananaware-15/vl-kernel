@@ -34,6 +34,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONDITION_HANDLER_EVENT;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.LIBRARY_SOURCE_EVENT_NAME;
@@ -459,7 +460,7 @@ public class DnpOpaInput {
                             json.at("CompanyMemberships", CompanyMembership[].class));
                     claims.put("ProcessNetworkMemberships",
                             json.at("ProcessNetworkMemberships", ProcessNetworkMembership[].class));
-                    claims.put("User", json.at("User", User.class));
+                    claims.put(USER, json.at(USER, User.class));
                     claims.put("Roles", json.at("Roles", Roles.class));
                     //translating the claims to v2
                     toTokenV2Claims(claims, logger);

@@ -381,9 +381,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private Flowable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(
             Pair<InternalDelegate, TLAppScannerResults> pair) {
 
-        return pair.getKey().initialize(moduleContext)
-                .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, pair.getValue()))
-                .map(delegate -> pair);
+        return pair.getKey().initialize(moduleContext).map(delegate -> pair);
     }
 
     private Single<Pair<InternalDelegate, TLAppScannerResults>> registerDelegateConsumers(

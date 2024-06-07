@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
@@ -176,7 +177,8 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     @Override
     public Completable unpauseMessageFlow(
             TLObject payload, String messageProcessingId, String originalPublishedDate, String ownerId) {
-        return unpauseMessageFlowBase(payload, messageProcessingId, originalPublishedDate, ownerId);
+        return Completable.error(new MPFBadRequestException("Unpause is now started by updating ProcessStatus on"
+                + "your transaction object to \"SUBMITTED\"."));
     }
 
     /**
@@ -300,5 +302,18 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     public Completable timerPublishRequestOrResponse(TimerRequestHolder requestHolder) {
         return super.timerPublishRequestOrResponseBase(requestHolder)
                 .doOnError(err -> logger.error("Fail to publish request or response from timer", err));
+    }
+
+    /**
+     * Allows Worldview to unpause a transaction if it's being updated from PAUSED to SUBMITTED processStatus.
+     *
+     * @param payload             Updated payload for transaction
+     * @param messageProcessingId Original message that was paused
+     * @param ownerId             Owner for object
+     * @return Completable if successful
+     */
+    public Completable unpauseTransactionWorkflowInternal(
+            TLObject payload, String messageProcessingId, String ownerId) {
+        return unpauseTransactionWorkflowBase(payload, messageProcessingId, ownerId);
     }
 }

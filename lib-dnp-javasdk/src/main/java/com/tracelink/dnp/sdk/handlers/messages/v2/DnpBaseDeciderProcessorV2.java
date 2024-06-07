@@ -229,7 +229,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
         List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
         long numTimerRequests = timerMessages.stream().filter(tlTimerMessageV2 ->
-                StringUtils.isNotEmpty(tlTimerMessageV2.getMessageService())).count();
+                StringUtils.isNotEmpty(tlTimerMessageV2.getMessageService())
+                        && !tlTimerMessageV2.isSendNoResponse()).count();
 
         Single<List<Message>> requestMessages = getRequestListMessages(translatedClient, mpfIntermediateMessage,
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey, s3VersionId,

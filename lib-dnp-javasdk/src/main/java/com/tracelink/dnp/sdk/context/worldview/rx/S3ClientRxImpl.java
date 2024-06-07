@@ -1625,6 +1625,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             .withSubState(originalJsonObject
                                                     .getString(JsonAttributes.WORKFLOW_SUB_STATE)))
                                     .withFromState(fromState));
+                    if (Objects.nonNull(objectFromStore)) {
+                        condition.getAdditionalProperties().put(JsonAttributes.TRANSACTION_DETAILS,
+                                objectFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
+                    }
                     condition.getAdditionalProperties().put(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
                     Pair<String, String> subWorkflowAndVersion = Pair.of(
                             subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle());
@@ -1652,6 +1656,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     String subType = getSubtypeFromJsonObject(jsonObject);
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
                     AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
+                    AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
                     AtomicReference<String> solutionId = new AtomicReference<>(null);
                     AtomicReference<TLCustomizationCache.Customization> customization =
                             new AtomicReference<>(null);
@@ -1711,14 +1716,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
                                         && schema.getDataNode().get(PROPERTIES_NODE) != null
                                         && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
-                                    contextLogger.info("ProcessNetworkId is found in schema");
+                                    contextLogger.debug("ProcessNetworkId field is found in schema");
                                     processNetworkIdExistsInSchema.set(true);
+                                }
+                                if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
+                                        && schema.getDataNode().get(PROPERTIES_NODE) != null
+                                        && schema.getDataNode().get(PROPERTIES_NODE).get(CURRENT_STATE) != null) {
+                                    contextLogger.debug("currentState field is found in schema");
+                                    currentStateExistsInSchema.set(true);
                                 }
                                 return validateJsonObject(jsonObject).get();
                             }).map(isValid -> S3Utils.extractMetadataFromJsonObject(jsonObject))
-                            .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
-                                    processNetworkIdExistsInSchema, jsonObject, objectFromStore,
-                                    update, keyRelative, ownerId, contextualOwner, processNetworkId, getUserId()))
+                                    .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
+                                            processNetworkIdExistsInSchema, currentStateExistsInSchema,
+                                            jsonObject, objectFromStore, update, keyRelative,
+                                            ownerId, contextualOwner, processNetworkId, getUserId()))
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {
                                 if (!hasAccess(keyRelative, metadataToS3, update)) {

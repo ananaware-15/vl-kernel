@@ -1,0 +1,116 @@
+{
+  "authorization": {
+    "action": {
+      "currentMethod": "analytics:browse-analyticsLot:v1"
+    },
+    "environment": {
+      "applicationId": "appId1",
+      "applicationName": "solution-builder",
+      "cluster": "empty",
+      "contextualOwnerId": "00000000-0000-0000-0000-000000000000",
+      "currentTimeMillis": 1682553457879,
+      "dataspace": "default",
+      "environment": "plattest03",
+      "ownerId": "00000000-0000-0000-0000-000000000000",
+      "processNetworkId": "",
+      "solutionId": "solutionId11"
+    },
+    "origin": {
+      "appName": "tlqe-secure-runtime",
+      "environment": "plattest03",
+      "fromMethod": "tlqe-secure-runtime:browse-tlqeSimpleTest:v1"
+    },
+    "principal": {
+      "ApplicationMemberships": [
+        {
+          "applicationName": "tde",
+          "applicationOwnerNetworkNodeId": "27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11",
+          "id": "2585f920-bb69-11ec-b25d-0242ac11000f",
+          "networkNodeId": "27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11",
+          "roles": [],
+          "serviceId": "2564cae0-cdfb-11eb-96df-0242ac110017"
+        },
+        {
+          "applicationName": "solution-builder",
+          "applicationOwnerNetworkNodeId": "00000000-0000-0000-0000-000000000000",
+          "id": "479b73e0-850a-11ec-981e-0242ac11000a",
+          "networkNodeId": "00000000-0000-0000-0000-000000000000",
+          "roles": [
+            "4511b200-5bb1-11ed-afef-0242ac110031"
+          ],
+          "serviceId": "9e519930-9bd1-11eb-ac73-0242ac110012"
+        }
+      ],
+      "CompanyMemberships": [
+        {
+          "id": "cfd00be0-f9b0-11ea-978c-0242ac11000e",
+          "name": "PROMETHEUS_APPLICATION",
+          "networkNodeId": "00000000-0000-0000-0000-000000000000"
+        }
+      ],
+      "ProcessNetworkMemberships": [
+        {
+          "id": "48fdc2b7-46a4-4279-a14e-15229a7819fb",
+          "networkNodeId": "27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11",
+          "processNetworkId": "62bf5cde-bdec-4561-9b2e-61347546df98",
+          "processNetworkName": "pn1",
+          "roles": []
+        }
+      ],
+      "Roles": {
+        "4511b200-5bb1-11ed-afef-0242ac110031": {
+          "applicationActions": [
+            "metadata-manager:browse-relationshipDelta",
+            "application-manager:query-applicationConfigurationAssembly"
+          ],
+          "custom": [
+            "deployToEnv_develop"
+          ],
+          "experienceTasks": [
+            "Developer Studio"
+          ],
+          "id": "4511b200-5bb1-11ed-afef-0242ac110031",
+          "name": "DeveloperJCyLtg",
+          "objectOperations": [
+            "testapp:testobject-new"
+          ]
+        },
+        "793d6880-5bb1-11ed-afef-0242ac110031": {
+          "applicationActions": [
+            "tde:delete-releaseArtifactContainer",
+            "tde:get-releaseArtifactContainer",
+            "tde:apply-releaseArtifactContainer"
+          ],
+          "custom": [],
+          "experienceTasks": [],
+          "id": "793d6880-5bb1-11ed-afef-0242ac110031",
+          "name": "ApplyRACVAQCVf"
+        }
+      },
+      "User": {
+        "active": true,
+        "email": "glazari+admin@tracelink.com",
+        "givenName": "Grigorii",
+        "id": "ee2b13b0-f928-11ea-a12a-0242ac110009",
+        "language": "en-US",
+        "locale": "en-US",
+        "surname": "Lazari",
+        "timezone": "GMT"
+      },
+      "exp": 1683155809,
+      "iat": 1682551009,
+      "iss": "TraceLink",
+      "sub": "e2567b78-dcff-478d-868d-23a431752d12"
+    },
+    "stack": {
+      "0": "plattest03|eventgateway|module-eventgateway|tlqe-secure-runtime:browse-tlqeSimpleTest:v1",
+      "1": "plattest03|tlqe-secure-runtime|module-qa-secure-runtime|tlqe-secure-runtime:browse-tlqeSimpleTest:v1"
+    }
+  },
+  "data": {},
+  "enforcementPoint": "analytics:browse-analyticsLot:v1",
+  "licensePlate": "CjYUfB-Ke4DW4",
+  "processingOperationsPermissions": [
+    "testapp:testobject-new"
+  ]
+}

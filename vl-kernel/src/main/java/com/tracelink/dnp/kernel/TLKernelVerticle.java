@@ -417,17 +417,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 try {
                     ConfigChange configChange = configChangeQueue.pollFirst(30, TimeUnit.SECONDS);
                     if (configChange != null) {
-                        kernelLogger.info("onConfigChange : Accepted configuration change {}",
-                                configChange.toJson().toString());
+                        kernelLogger.info("onConfigChange : accepted configuration change {}",
+                                configChange.getNewConfiguration().toString());
                         configChangeSemaphore.acquire();
                         handleConfigChange(configChange)
                                 .timeout(10, TimeUnit.MINUTES)
                                 .doFinally(configChangeSemaphore::release)
                                 .subscribeOn(Schedulers.io())
                                 .subscribe(
-                                        () -> kernelLogger.info("onConfigChange : Complete"),
+                                        () -> kernelLogger.info("onConfigChange : complete"),
                                         ex -> {
-                                            kernelLogger.warn("onConfigChange : Error applying changes", ex);
+                                            kernelLogger.warn("onConfigChange : error applying changes", ex);
                                             if (configChangeQueue.isEmpty()) {
                                                 // Resubmit to the queue
                                                 onConfigChange(configChange);
@@ -515,7 +515,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .andThen(undeployWork)
                 .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
-                .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"))
+                .doOnSuccess(ids -> kernelLogger.info("onConfigChange : finished applying config changes"))
                 .flatMap(dd -> triggerDeploymentFinished(affectedApps).andThen(Single.just(dd)))
                 .onErrorResumeNext(ex -> triggerDeploymentFinished(affectedApps).andThen(Single.error(ex)))
                 .ignoreElement();

@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -75,6 +76,7 @@ public abstract class BaseWorldviewClient {
     protected final SolutionClient solutionClient;
     protected final RedisClient redisClient;
     protected final TLCustomizationCache tlCustomizationCache;
+    protected final TLROTSchemaInfoCache tlrotSchemaInfoCache;
     protected final TLAuthzTokenClient tokenClient;
 
     protected BaseWorldviewClient(
@@ -110,6 +112,7 @@ public abstract class BaseWorldviewClient {
         this.worldviewMetricRegistry = worldviewMetricRegistry;
         this.redisClient = redisClient;
         this.tlCustomizationCache = new TLCustomizationCache(eventClientRx);
+        this.tlrotSchemaInfoCache = new TLROTSchemaInfoCache(contextLogger);
         this.solutionClient = solutionClient;
         this.tokenClient = wvAccessControls.getTokenClient();
     }

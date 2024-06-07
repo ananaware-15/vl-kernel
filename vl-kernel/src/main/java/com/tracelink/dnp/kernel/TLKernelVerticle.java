@@ -498,6 +498,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(ctx -> Pair.of(ctx, mapModuleToDeployIdAndIsoGroup.get(ctx)))
                 .flatMapSingle(pair -> undeployVerticle(pair.getRight().getDeploymentId()).toSingle(pair::getLeft))
                 .doOnNext(ctx -> {
+                    MessageRegistries.get().getLeft().handleManifestUndeploy(ctx.getAppName(), ctx.getManifestId());
                     var depId = mapModuleToDeployIdAndIsoGroup.get(ctx).getDeploymentId();
                     loaderManager.removeByDeploymentId(depId);
                     mapModuleToDeployIdAndIsoGroup.remove(ctx);

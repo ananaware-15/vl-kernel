@@ -550,8 +550,6 @@ public class ElasticsearchIndexUtils {
                 String responseBody = response.body();
                 JsonObject aliasInfo = JsonObject.fromJson(responseBody).get();
                 Optional<String> writeIndexName = aliasInfo.getMap().keySet().stream().findFirst();
-
-
                 staticLogger.info("getCurrentWriteIndexName : Index pointed by {} alias is {} ", alias, writeIndexName);
                 // Add alias vs currently pointed index name in local cache
                 writeIndexName.ifPresent(name -> WRITE_ALIAS_VS_CUR_INDEX_CACHE.putIfAbsent(alias, name));

@@ -12,6 +12,7 @@ import com.tracelink.dnp.pojos.authorization.tokenv4.User;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.DnpFileUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;
@@ -131,6 +132,8 @@ public class DnpOpaInputTest {
                     "    \"timezone\": \"PST\"\n" +
                     "  }\n" +
                     "}";
+    private final String operationAuthzToken = DnpFileUtils.readFile("/objectOperation-authzToken.json")
+            .orElse(authzToken);
     ContextLogger logger = UnitTestUtils.createUnitTestLogger(this.getClass());
 
     @Test
@@ -149,16 +152,36 @@ public class DnpOpaInputTest {
     }
 
     @Test
+    public void ObjectOperationRequestSuccess() {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2().withAppName("testapp"));
+        headers.withBusinessObject("testobject");
+        headers.withOperationType("new");
+        headers.withBaseObjectType("testobject");
+        DnpOpaInput input = DnpOpaInput.generate(createTokenClaims(operationAuthzToken), headers, Map.of(), logger);
+        var json = input.toJson("analytics:browse-analyticsLot:v1");
+        assertEquals(json.at("input.processingOperationsPermissions[0]", String.class),"testapp:testobject-new");
+    }
+    @Test
+    public void ObjectOperationRequestDefault() {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2().withAppName("testapp"));
+        DnpOpaInput input = DnpOpaInput.generate(createTokenClaims(operationAuthzToken), headers, Map.of(), logger);
+        var json = input.toJson("analytics:browse-analyticsLot:v1");
+        assertFalse(json.getJsonObject("input").containsKey("processingOperationsPermissions"));
+    }
+
+    @Test
     public void userBelongsToPrometheusCompany() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
         headers.withContext(new HeaderContextV2());
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
         Claims authzTokenJson1 = new DefaultClaims();
-        var company1 = new CompanyMembership()
+        var company1 = new com.tracelink.dnp.pojos.authorization.tokenv4.CompanyMembership()
                 .withName("PROMETHEUS_APPLICATION")
                 .withNetworkNodeId("00000000-0000-0000-0000-000000000000");
-        CompanyMembership[] companies1 = {company1};
+        com.tracelink.dnp.pojos.authorization.tokenv4.CompanyMembership[] companies1 = {company1};
         authzTokenJson1.put("CompanyMemberships", companies1);
         DnpOpaInput input = DnpOpaInput.generate(authzTokenJson1, headers, Map.of(), logger);
         assertTrue(input.userBelongsToPrometheusCompany());

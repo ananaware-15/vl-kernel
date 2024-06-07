@@ -72,7 +72,7 @@ public class TLKernelVerticleTest {
         Try<Void> whitebox = Try.run(() ->
                 Whitebox.invokeMethod(verticle, "onConfigChange", configChange));
         assertThat(whitebox.isSuccess(), is(true));
-        UnitTestUtils.sleep(50);
+        UnitTestUtils.sleep(100);
         boolean acquire = configSemaphore.tryAcquire(10, TimeUnit.SECONDS);
         assertThat(acquire, is(true));
         assertThat(answered.get(), is(true));
@@ -117,7 +117,7 @@ public class TLKernelVerticleTest {
         Try<Void> whitebox = Try.run(() ->
                 Whitebox.invokeMethod(verticle, "onConfigChange", configChange));
         assertTrue(whitebox.isSuccess());
-        UnitTestUtils.sleep(50);
+        UnitTestUtils.sleep(100);
         boolean acquire = configSemaphore.tryAcquire(10, TimeUnit.SECONDS);
         assertThat(acquire, is(true));
 

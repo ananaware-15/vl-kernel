@@ -655,7 +655,7 @@ public class WorldviewWorkflowHelper {
             WorkflowWorldviewAdapter workflowWorldviewAdapter, RedisClient redisClient, String subWorkflowObjectType,
             WorkflowData workflowData) {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
-        context.log().debug("TRANSACTION WORKFLOW: Should process transition: " + skipWorkflow);
+        context.log().debug("TRANSACTION WORKFLOW: Should process transition: " + !skipWorkflow);
         if (skipWorkflow) {
             Completable unpause = Objects.nonNull(condition.getAdditionalProperties()
                     .get(JsonAttributes.TRANSACTION_DETAILS))
@@ -2595,11 +2595,7 @@ public class WorldviewWorkflowHelper {
      * @return true if one of the paused statuses
      */
     public static boolean isStatusPaused(TransactionProcessStatus status) {
-        boolean paused = false;
-        if (Objects.nonNull(status)) {
-            paused = status.equals(TransactionProcessStatus.PAUSED)
-                    || status.equals(TransactionProcessStatus.PAUSED_WTH_ERROR);
-        }
-        return paused;
+        return TransactionProcessStatus.PAUSED.equals(status)
+                || TransactionProcessStatus.PAUSED_WTH_ERROR.equals(status);
     }
 }

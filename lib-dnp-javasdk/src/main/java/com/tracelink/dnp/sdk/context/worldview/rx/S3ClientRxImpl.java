@@ -1702,7 +1702,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
                                         && schema.getDataNode().get(PROPERTIES_NODE) != null
                                         && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
-
                                     contextLogger.debug("ProcessNetworkId is found in schema");
                                     processNetworkIdExistsInSchema.set(true);
                                 }

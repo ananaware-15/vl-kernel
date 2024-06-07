@@ -145,7 +145,6 @@ public class WvAccessControls {
                              SchemaValidator schemaValidator) throws Exception {
 
         if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
-
             contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
                     + "WvAccessControls is set to true or the app is running locally.");
             return true;

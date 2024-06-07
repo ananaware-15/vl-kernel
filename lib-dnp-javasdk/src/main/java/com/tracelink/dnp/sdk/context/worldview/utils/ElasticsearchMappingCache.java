@@ -190,8 +190,7 @@ public class ElasticsearchMappingCache {
 
                     if (isDeltaDetected(redisCacheEntry.getEsMapping(),
                             localCacheEntry.getEsMapping())) {
-
-                        contextLogger.debug("OS_SUBTYPE: Delta detected for subtype: {} between "
+                        contextLogger.info("OS_SUBTYPE: Delta detected for subtype: {} between "
                                         + "the esMappingFromLocalCache: {} and esMappingFromRedis: {}",
                                 subTypeName,
                                 localCacheEntry.getEsMapping(),

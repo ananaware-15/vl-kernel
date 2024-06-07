@@ -118,7 +118,6 @@ public class ElasticsearchIndexUtils {
             finalIndexName = indexName;
         }
 
-
         staticLogger.info("isValidIndexNotExists: {} for alias {} and finalIndexName : {}",
                 isValidIndexNotExists, alias, finalIndexName);
         skipWhenExists(() -> {

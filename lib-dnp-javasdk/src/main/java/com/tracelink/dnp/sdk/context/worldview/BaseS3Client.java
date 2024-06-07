@@ -1867,7 +1867,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             JsonNode model = null;
             String modelAsString = customization.getModel();
             if (StringUtils.isEmpty(modelAsString)) {
-
                 contextLogger.debug("objectModel inside customization is empty, hence will skip fact generation");
             } else {
                 model = ProcessChainUtils.convertToJsonNode(modelAsString);

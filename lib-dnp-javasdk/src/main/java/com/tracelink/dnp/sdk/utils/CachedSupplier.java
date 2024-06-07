@@ -1,12 +1,14 @@
 package com.tracelink.dnp.sdk.utils;
 
+import java.lang.ref.WeakReference;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 public class CachedSupplier<T> {
 
     private final Object lock = new Object();
     private final Supplier<T> delegate;
-    private T data = null;
+    private WeakReference<T> dataRef;
 
     /**
      * Construct a CachedSupplier.
@@ -23,15 +25,15 @@ public class CachedSupplier<T> {
      * @return A result
      */
     public T get() {
-        if (data == null) {
+        if (isEmpty()) {
             synchronized (lock) {
-                if (data == null) {
-                    data = delegate.get();
+                if (isEmpty()) {
+                    dataRef = new WeakReference<>(delegate.get());
                 }
             }
         }
 
-        return data;
+        return dataRef.get();
     }
 
     /**
@@ -39,7 +41,12 @@ public class CachedSupplier<T> {
      */
     public void invalidate() {
         synchronized (lock) {
-            data = null;
+            Optional.ofNullable(dataRef).ifPresent(WeakReference::clear);
+            dataRef = null;
         }
+    }
+
+    private boolean isEmpty() {
+        return dataRef == null || dataRef.get() == null;
     }
 }

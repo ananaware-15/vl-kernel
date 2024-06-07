@@ -20,7 +20,7 @@ public class CompanyMembershipImpl implements CompanyMembership {
      * @return Company Membership in API flavor
      */
     public static CompanyMembership from(
-            com.tracelink.dnp.pojos.authorization.tokenv3.CompanyMembership authzCompanyMembership) {
+            com.tracelink.dnp.pojos.authorization.tokenv4.CompanyMembership authzCompanyMembership) {
         return new CompanyMembershipImpl()
                 .withId(authzCompanyMembership.getId())
                 .withName(authzCompanyMembership.getName())

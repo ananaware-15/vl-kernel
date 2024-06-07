@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -174,7 +174,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         testScheduler = new TestScheduler();
-        RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
     }
 
     @AfterClass
@@ -378,6 +377,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void activityTimeoutTest() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId("1231231");
         messagePayload.setName("LIBSDK");
@@ -398,6 +398,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         activityMessageHandlerRx.getClass().getSimpleName()));
         verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
         assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, true);
+        RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
     @Test

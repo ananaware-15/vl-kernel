@@ -13,10 +13,11 @@ async function sleep(ctx, ms) {
     await ctx.sleep(ms);
 }
 
-function work(ctx) {
-    return new Promise((resolve, reject) => {
+async function work(ctx) {
+    return new Promise(async (resolve, reject) => {
         const map = ctx.getMap();
         map.forEach((val, key) => ctx.log(`${key} = ${val}`));
+        await sleep(ctx, 1000);
         reject(new Error('This was supposed to crash...'));
     });
 }

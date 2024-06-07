@@ -2,11 +2,13 @@ package com.tracelink.dnp.sdk.polyglot.js;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchJsonMapper;
-import com.tracelink.dnp.sdk.polyglot.TLProxyArray;
-import com.tracelink.dnp.sdk.polyglot.TLProxyObject;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInteropBuilder;
+import com.tracelink.dnp.sdk.polyglot.TLProxyArray;
+import com.tracelink.dnp.sdk.polyglot.TLProxyObject;
+import com.tracelink.dnp.sdk.utils.CachedSupplier;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
@@ -25,6 +27,7 @@ public class JavaScriptInterop implements PolyglotInterop {
 
     private final PolyglotContext context;
     private final ContextLogger logger;
+    private final CachedSupplier<Value> arrayConstruct;
 
     /**
      * Construct JavaScriptInterop.
@@ -34,6 +37,7 @@ public class JavaScriptInterop implements PolyglotInterop {
     public JavaScriptInterop(PolyglotInteropBuilder builder) {
         this.context = builder.getContext();
         this.logger = builder.getLogger();
+        this.arrayConstruct = new CachedSupplier<>(() -> context.getBindings().getMember("ArrayBuffer"));
     }
 
     /**
@@ -145,6 +149,7 @@ public class JavaScriptInterop implements PolyglotInterop {
      * @param <T>  - Object type
      * @return Guest object
      */
+    @Override
     public <T> Value toGuestObject(T data) {
         if (data instanceof String) {
             return toGuestObjectFromJson((String) data);
@@ -161,6 +166,7 @@ public class JavaScriptInterop implements PolyglotInterop {
      * @param data - JSON string to convert
      * @return Guest object
      */
+    @Override
     public Value toGuestObjectFromJson(String data) {
         return Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT)
                 .map(this::toGuestObjectInternal)
@@ -174,8 +180,9 @@ public class JavaScriptInterop implements PolyglotInterop {
      * @param byteBuffer - Byte buffer to convert
      * @return Guest object
      */
+    @Override
     public Value toGuestObjectFromByteBuffer(ByteBuffer byteBuffer) {
-        return context.getBindings().getMember("ArrayBuffer").newInstance(byteBuffer);
+        return arrayConstruct.get().newInstance(byteBuffer);
     }
 
     private Value toGuestObjectList(List<?> list) {
@@ -223,6 +230,6 @@ public class JavaScriptInterop implements PolyglotInterop {
     }
 
     private Value toProxy(List<Object> list) {
-        return Value.asValue(new TLProxyArray(list));
+        return Value.asValue(TLProxyArray.fromList(list));
     }
 }

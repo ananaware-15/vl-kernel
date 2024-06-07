@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
+import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -35,7 +36,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
@@ -259,11 +259,11 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     @Test
     public void testGetLogConfig() {
         String[] businessContextKeys = new String[] {
-            "\"foo:message-type\":[{\"expression\":\"$.id\",\"name\":\"typeRule\"}]",
-            "\"foo:message-type:v1\":[{\"expression\":\"$.id\",\"name\":\"typeVersionRule\"}]",
-            "\"foo:message-service:v1:*\":[{\"expression\":\"$.id\",\"name\":\"serviceRule\"}]",
-            "\"foo:message-service:v1:foo:message-type\":[{\"expression\":\"$.id\",\"name\":\"serviceTypeRule\"}]",
-            "\"foo:message-service:v1:foo:message-type:v1\":[{\"expression\":\"$.id\",\"name\":\"serviceTypeVersionRule\"}]",
+            "\"foo:message-type\":[{\"expression\":\"$.actionType\",\"name\":\"typeRule\"}]",
+            "\"foo:message-type:v1\":[{\"expression\":\"$.actionType\",\"name\":\"typeVersionRule\"}]",
+            "\"foo:message-service:v1:*\":[{\"expression\":\"$.actionType\",\"name\":\"serviceRule\"}]",
+            "\"foo:message-service:v1:foo:message-type\":[{\"expression\":\"$.actionType\",\"name\":\"serviceTypeRule\"}]",
+            "\"foo:message-service:v1:foo:message-type:v1\":[{\"expression\":\"$.actionType\",\"name\":\"serviceTypeVersionRule\"}]",
         };
 
         String[] expectedRuleNames = {
@@ -298,13 +298,14 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
             // Based on how we configured the business context rules, we should only get one rule back each time.
             assertEquals(1, rules.size());
             assertEquals(expectedRuleNames[i], rules.get(0).getName());
-            processor.logMessageResponse(contextLogger, "messageServiceFromMessage", messageType, 1L, new PresignedUrlTestClass().withId("testId"));
+            processor.logMessageResponse(contextLogger, "messageServiceFromMessage",
+                    messageType, 1L, new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE));
         }
-        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("typeRule", "testId"))));
-        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("typeVersionRule", "testId"))));
-        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("serviceRule", "testId"))));
-        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("serviceTypeRule", "testId"))));
-        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("serviceTypeVersionRule", "testId"))));
+        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("typeRule", "DECIDER_RESPONSE"))));
+        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("typeVersionRule", "DECIDER_RESPONSE"))));
+        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("serviceRule", "DECIDER_RESPONSE"))));
+        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("serviceTypeRule", "DECIDER_RESPONSE"))));
+        verify(contextLogger).addBusinessContext(eq(Map.ofEntries(Map.entry("serviceTypeVersionRule", "DECIDER_RESPONSE"))));
     }
 
     @Test

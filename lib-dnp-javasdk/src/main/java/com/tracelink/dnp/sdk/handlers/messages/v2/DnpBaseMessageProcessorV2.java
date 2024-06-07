@@ -408,8 +408,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
-                                      String messageTypeFromMessage, long startTime, Object payload) {
-        setBusinessContextLog(logger, messageTypeFromMessage, payload);
+                                      String messageTypeFromMessage, long startTime, Object returnObject) {
+        setBusinessContextLog(logger, messageTypeFromMessage, returnObject);
         long diff = System.currentTimeMillis() - startTime;
         String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
                 + messageTypeFromMessage;

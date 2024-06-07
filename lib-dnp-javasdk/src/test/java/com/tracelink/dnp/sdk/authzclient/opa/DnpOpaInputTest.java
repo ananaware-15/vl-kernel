@@ -21,6 +21,7 @@ import org.junit.Test;
 
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -218,7 +219,7 @@ public class DnpOpaInputTest {
         assertEquals(1, companyMemberships.length);
         var processNetworkMemberships = principal.at("ProcessNetworkMemberships", ProcessNetworkMembership[].class);
         assertEquals(1, processNetworkMemberships.length);
-        var user = principal.at("User", User.class);
+        var user = principal.at(USER, User.class);
         assertEquals("jdoe@tracelink.com", user.getEmail());
         //encoding the input
         JsonObject inputJson = Json.encode(input.toJson()).flatMap(JsonObject::fromJson).get();
@@ -272,7 +273,7 @@ public class DnpOpaInputTest {
         assertEquals(1, companyMemberships.length);
         var processNetworkMemberships = principal.at("ProcessNetworkMemberships", com.tracelink.dnp.pojos.authorization.tokenv2.ProcessNetworkMembership[].class);
         assertEquals(1, processNetworkMemberships.length);
-        var user = principal.at("User", com.tracelink.dnp.pojos.authorization.tokenv2.User.class);
+        var user = principal.at(USER, com.tracelink.dnp.pojos.authorization.tokenv2.User.class);
         assertEquals("jdoe@tracelink.com", user.getEmail());
         //encoding the input
         JsonObject inputJson = Json.encode(input.toJson()).flatMap(JsonObject::fromJson).get();
@@ -1155,7 +1156,7 @@ public class DnpOpaInputTest {
         result.put("ApplicationMemberships", json.at("ApplicationMemberships", ApplicationMembership[].class));
         result.put("CompanyMemberships", json.at("CompanyMemberships", CompanyMembership[].class));
         result.put("ProcessNetworkMemberships", json.at("ProcessNetworkMemberships", ProcessNetworkMembership[].class));
-        result.put("User", json.at("User", User.class));
+        result.put(USER, json.at("User", User.class));
         result.put("Roles", json.at("Roles", Roles.class));
         return result;
     }

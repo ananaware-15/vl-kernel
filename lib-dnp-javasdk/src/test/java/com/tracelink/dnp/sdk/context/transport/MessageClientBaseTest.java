@@ -609,11 +609,13 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message capturedMessage = s3MessageCaptor.getValue();
         assertTrue(capturedMessage.getStack().isEmpty());
+        assertTrue(capturedMessage.isSendNoResponse());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
                 isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertTrue(capturedMessage.getStack().isEmpty());
+        assertTrue(capturedMessage.isSendNoResponse());
     }
 
     /**

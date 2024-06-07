@@ -329,7 +329,9 @@ public class MPFS3Helper {
         String processNetwork = message.getContext().getHeaders().getProcessNetworkId();
         Map<String, String> metadata = S3Utils.transformMetadata(contextLogger,
                 S3Utils.extractMetadataFromJsonObject(workflowObject),
-                new AtomicBoolean(StringUtils.isNotEmpty(processNetwork)), workflowObject, workflowObject, true,
+                new AtomicBoolean(StringUtils.isNotEmpty(processNetwork)),
+                new AtomicBoolean(true),
+                workflowObject, workflowObject, true,
                 message.getTransactionObjectId(), workflowObject.getString(JsonAttributes.OWNER_ID),
                 workflowObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID),
                 processNetwork, workflowObject.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID));

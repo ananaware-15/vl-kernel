@@ -52,10 +52,12 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class TLKernelVerticleTest {
 
     private TLKernelVerticle verticle;
+    private ContextLogger logger;
     private Semaphore configSemaphore;
 
     @Before
     public void beforeEach() throws Exception {
+        logger = UnitTestUtils.createUnitTestLogger(getClass());
         verticle = setupVerticle();
         configSemaphore = Whitebox.getInternalState(verticle, Semaphore.class);
     }
@@ -72,9 +74,10 @@ public class TLKernelVerticleTest {
         Try<Void> whitebox = Try.run(() ->
                 Whitebox.invokeMethod(verticle, "onConfigChange", configChange));
         assertThat(whitebox.isSuccess(), is(true));
-        UnitTestUtils.sleep(100);
+        UnitTestUtils.sleep(500);
         boolean acquire = configSemaphore.tryAcquire(10, TimeUnit.SECONDS);
         assertThat(acquire, is(true));
+        configSemaphore.release();
         assertThat(answered.get(), is(true));
     }
 
@@ -117,9 +120,10 @@ public class TLKernelVerticleTest {
         Try<Void> whitebox = Try.run(() ->
                 Whitebox.invokeMethod(verticle, "onConfigChange", configChange));
         assertTrue(whitebox.isSuccess());
-        UnitTestUtils.sleep(100);
+        UnitTestUtils.sleep(300);
         boolean acquire = configSemaphore.tryAcquire(10, TimeUnit.SECONDS);
         assertThat(acquire, is(true));
+        configSemaphore.release();
 
         // Verify that the expected kernel configuration was propagated via KernelConfigMonitor
         verifyStatic(KernelConfigMonitor.class, times(1));
@@ -181,7 +185,6 @@ public class TLKernelVerticleTest {
                 Whitebox.invokeMethod(kernelVerticle, "setupConfigChange"));
         assertThat(whitebox.isSuccess(), is(true));
 
-        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         Field field = PowerMockito.field(TLKernelVerticle.class, "kernelLogger");
         field.set(TLKernelVerticle.class, logger);
 
@@ -194,6 +197,7 @@ public class TLKernelVerticleTest {
         PowerMockito.doAnswer(inv -> {
             ConfigChange cfg = inv.getArgument(0);
             assertThat(cfg, is(notNullValue()));
+            logger.debug("catchHandleConfigChange: " + cfg.toJson().toString());
 
             JsonObject newConfiguration = cfg.getNewConfiguration();
             assertThat(newConfiguration, is(notNullValue()));

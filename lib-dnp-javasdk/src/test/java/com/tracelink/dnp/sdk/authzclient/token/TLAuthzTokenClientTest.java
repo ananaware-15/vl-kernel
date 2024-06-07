@@ -43,6 +43,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory.KEYS_AND_SIGNATURE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
@@ -82,7 +83,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .compact();
 
@@ -123,7 +124,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .compact();
 
         TLAuthzTokenClient tknClient = createTokenClient();
@@ -149,7 +150,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .compact();
 
         TLAuthzTokenClient tknClient = createTokenClient();
@@ -176,7 +177,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .compact();
 
         TLAuthzTokenClient tknClient = createTokenClient();
@@ -250,7 +251,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, generateUser())
+                .claim(USER, generateUser())
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(generateCompany(), generateCompany()))
                 .compact();
 
@@ -272,7 +273,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, generateUser())
+                .claim(USER, generateUser())
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(generateCompany(), generateCompany()))
                 .compact();
 
@@ -297,7 +298,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .compact();
 
@@ -365,7 +366,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m1, m4, m5))
                 .compact();
@@ -382,7 +383,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m2, m4, m5))
                 .compact();
@@ -399,7 +400,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m4))
                 .compact();
@@ -416,7 +417,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .compact();
         createTokenClient().initialize(jwt4)
@@ -432,7 +433,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m1, m3))
                 .compact();
@@ -445,7 +446,7 @@ public class TLAuthzTokenClientTest {
                 .awaitDone(10, TimeUnit.SECONDS);
         assertEquals(5, TLAuthzTokenClient.getCacheView().size());
         var cachedUser = TLAuthzTokenClient.getCacheView().values().stream()
-                .findFirst().map(claims -> claims.get(TLAuthzTokenClient.USER, User.class)).orElse(new User());
+                .findFirst().map(claims -> claims.get(USER, User.class)).orElse(new User());
         assertEquals(user.get("id"), cachedUser.getId());
         assertEquals(user.get("email"), cachedUser.getEmail());
 
@@ -459,7 +460,7 @@ public class TLAuthzTokenClientTest {
                 .awaitDone(10, TimeUnit.SECONDS);
         assertEquals(5, TLAuthzTokenClient.getCacheView().size());
         var cachedUser1 = TLAuthzTokenClient.getCacheView().values().stream()
-                .findFirst().map(claims -> claims.get(TLAuthzTokenClient.USER, User.class)).orElse(new User());
+                .findFirst().map(claims -> claims.get(USER, User.class)).orElse(new User());
         assertEquals(user.get("id"), cachedUser1.getId());
         assertEquals(user.get("email"), cachedUser1.getEmail());
 
@@ -468,7 +469,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m4, m6))
                 .compact();
@@ -521,7 +522,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(companyMembership))
                 .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, appMemberships1)
                 .compact();
@@ -542,7 +543,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(companyMembership))
                 .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, appMemberships2)
                 .compact();
@@ -563,7 +564,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(companyMembership))
                 .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, appMemberships3)
                 .compact();
@@ -582,7 +583,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(companyMembership))
                 .compact();
         createTokenClient().initialize(jwt4)
@@ -600,7 +601,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(companyMembership))
                 .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, appMemberships4)
                 .compact();
@@ -649,7 +650,7 @@ public class TLAuthzTokenClientTest {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim(TLAuthzTokenClient.USER, user)
+                .claim(USER, user)
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .claim(TLAuthzTokenClient.PROCESS_NETWORK_MEMBERSHIPS, processNetworkMemberships)
                 .compact();

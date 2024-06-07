@@ -58,24 +58,23 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.QUERY_
 public class ElasticsearchUtils {
 
     /**
-     * Load Elasticsearch mapping from schema repo or local path into Elasticsearch server
+     * Load Elasticsearch mapping using Esmapping input
      *
      * @param restHighLevelClient   Elasticsearch Java REST High Level Client
-     * @param vertx                 vertx instance
-     * @param appName               Application name
      * @param contextLogger         contextLogger
+     * @param newEsMappings         Esmapping to load
      * @return Responses for mapping loading operations {@code List<{@link AcknowledgedResponse}>}
      */
     public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
-                                                                      Vertx vertx,
-                                                                      String appName,
-                                                                      ContextLogger contextLogger) {
-        return getElasticsearchMapping(vertx, appName, contextLogger).stream()
-                .flatMap(mapping ->
-                        Arrays.stream(ESIndexTypeEnum.values()).distinct()
-                                .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger)))
-                .collect(Collectors.toList());
+                                                                      ContextLogger contextLogger,
+                                                                      List<String> newEsMappings) {
 
+        return newEsMappings.stream()
+                .flatMap(mapping -> {
+                    return Arrays.stream(ESIndexTypeEnum.values()).distinct()
+                            .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger));
+                })
+                .collect(Collectors.toList());
     }
 
     /**

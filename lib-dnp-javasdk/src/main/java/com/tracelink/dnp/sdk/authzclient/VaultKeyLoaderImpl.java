@@ -28,6 +28,8 @@ import java.io.StringReader;
 import java.security.PublicKey;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
+
 public class VaultKeyLoaderImpl implements VaultKeyLoader {
 
     private static final String AUTH_SM_PUBLIC_KEY_PATH = "/keys";
@@ -120,7 +122,7 @@ public class VaultKeyLoaderImpl implements VaultKeyLoader {
         this.tokenParser = Jwts.parserBuilder()
                 .setSigningKey(key)
                 .deserializeJsonWith(new JacksonDeserializer<>(Map.of(
-                        "User", User.class,
+                        USER, User.class,
                         "CompanyMemberships", CompanyMembership[].class,
                         "ApplicationMemberships", ApplicationMembership[].class,
                         "ProcessNetworkMemberships", ProcessNetworkMembership[].class,
@@ -131,7 +133,7 @@ public class VaultKeyLoaderImpl implements VaultKeyLoader {
         this.tokenParserV2 = Jwts.parserBuilder()
                 .setSigningKey(key)
                 .deserializeJsonWith(new JacksonDeserializer<>(Map.of(
-                        "User",
+                        USER,
                         com.tracelink.dnp.pojos.authorization.tokenv2.User.class,
                         "CompanyMemberships",
                         com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership[].class,

@@ -43,6 +43,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
+
 /**
  * The Authorization Token Client.
  */
@@ -50,7 +52,6 @@ public class TLAuthzTokenClient {
     static final String COMPANY_ID = "id";
     static final String COMPANY_NAME = "name";
     static final String COMPANY_ACTIVE = "active";
-    static final String USER = "User";
     static final String USER_ID = "id";
     static final String USER_EMAIL = "email";
     static final String MEMBERSHIP_NETWORK_NODE_ID = "networkNodeId";

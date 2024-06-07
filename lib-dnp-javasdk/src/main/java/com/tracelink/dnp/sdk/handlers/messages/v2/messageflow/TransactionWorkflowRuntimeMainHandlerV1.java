@@ -142,6 +142,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .withPayload(transaction);
         TransactionProcessStatus processStatus = TransactionProcessStatus.fromValue(message.getPayload()
                 .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.PROCESS_STATUS));
+        String tpaStatusString = transaction.getJsonObject(JsonAttributes.DATA)
+                .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS);
+        TransitionPostActionStatus tpaStatus = StringUtils.isEmpty(tpaStatusString) ? TransitionPostActionStatus.PENDING
+                : TransitionPostActionStatus.valueOf(tpaStatusString);
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
             context.log().debug("TWF Start the workflow for: {}", message.getMessageProcessingId());
             beginTransactionWorkflow(context, message, transaction);
@@ -154,9 +158,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             return pauseTransactionWorkflow(context, transaction, processStatus, message);
         } else if (StringUtils.isNotEmpty(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))) {
+                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))
+                && !tpaStatus.equals(TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED)) {
             //TODO TL-37305 Add CTPA check to if and handling here
-            return handleBtpaOperations(message, deciderMessage, transaction, context);
+            return handleBtpaOperations(message, deciderMessage, transaction, context, processStatus, tpaStatus);
         } else if (!TransactionProcessStatus.ACTIVE.equals(processStatus)
                 && !TransactionProcessStatus.SUBMITTED.equals(processStatus)) {
             //TODO TL-30219 Error handling for invalid responses of some kind
@@ -176,12 +181,17 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param deciderMessage Outgoing response
      * @param transaction    Current state information
      * @param context        DNP Context
+     * @param processStatus  Process status on the request
+     * @param tpaStatus      Transaction Post Action status from request
      */
     private Single<TLRequestMessageV2> handleBtpaOperations(
             SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction,
-            DnpContextRx context) {
+            DnpContextRx context, TransactionProcessStatus processStatus, TransitionPostActionStatus tpaStatus) {
         if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
-                message.getPayloadWrapper().getMessageType())) {
+                message.getPayloadWrapper().getMessageType())
+                || shouldReprocessBtpa(processStatus, tpaStatus)) {
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
             String[] serviceAndType = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION).split("\\|");
             deciderMessage.setMessageService(serviceAndType[0]);
@@ -200,6 +210,18 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     })
                     .flatMap(esResponse -> Single.just(deciderMessage));
         }
+    }
+
+    /**
+     * Checks if a message to TWR is replaying a BTPA from paused.
+     *
+     * @param processStatus Process status on the request
+     * @param tpaStatus     Transaction Post Action status from requests
+     * @return true if the process status is SUBMITTED and tpaStatus is PENDING
+     */
+    private boolean shouldReprocessBtpa(TransactionProcessStatus processStatus, TransitionPostActionStatus tpaStatus) {
+        return processStatus.equals(TransactionProcessStatus.SUBMITTED)
+                && tpaStatus.equals(TransitionPostActionStatus.PENDING);
     }
 
     /**

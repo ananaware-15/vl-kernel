@@ -1555,7 +1555,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     // filter out rows only for the provided key relative
                     List<ObjectVersion> versions = response.versions().stream()
                             .filter(objectVersion -> {
-                                contextLogger.info("objectVersion: {}, equals: {}",
+                                contextLogger.debug("objectVersion: {}, equals: {}",
                                         objectVersion.key(), objectVersion.key().equals(fullKey));
                                 return objectVersion.key().equals(fullKey);
                             })
@@ -1567,7 +1567,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     }
                     List<DeleteMarkerEntry> deleteMarkers = response.deleteMarkers().stream()
                             .filter(deleteMarker -> {
-                                contextLogger.info("deleteMarker: {}, equals: {}",
+                                contextLogger.debug("deleteMarker: {}, equals: {}",
                                         deleteMarker.key(), deleteMarker.key().equals(fullKey));
                                 return deleteMarker.key().equals(fullKey);
                             })
@@ -1775,7 +1775,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             JsonNode model = null;
             String modelAsString = customization.getModel();
             if (StringUtils.isEmpty(modelAsString)) {
-                contextLogger.info("objectModel inside customization is empty, hence will skip fact generation");
+                contextLogger.debug("objectModel inside customization is empty, hence will skip fact generation");
             } else {
                 model = ProcessChainUtils.convertToJsonNode(modelAsString);
             }
@@ -1862,7 +1862,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
         Single<PipelineRequestContextPack> contextPackSingle = writeRequestProcessorChain.handle(pack)
                 .doOnSuccess(contextPack -> {
-                    contextLogger.info("ProcessPipelineRequest: Successfully processed pipeline request");
+                    contextLogger.debug("ProcessPipelineRequest: Successfully processed pipeline request");
                 })
                 .doOnError(e -> {
                     contextLogger.error("ProcessPipelineRequest: Failed to process pipeline request", e);
@@ -1887,7 +1887,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     boolean isDatameshFact = attribute.get(JsonAttributes.DATA_MESH)
                             .get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
                     String path = attribute.get(JsonAttributes.OBJECT_TYPE).asText();
-                    contextLogger.info("Adding key to attribute map:" + path);
+                    contextLogger.debug("Adding key to attribute map:" + path);
                     map.put(path, isDatameshFact);
                 }
             }

@@ -32,7 +32,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -208,7 +207,7 @@ public class BaseElasticsearchClientTest {
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, appName, contextLogger);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
     }
 
     @Test
@@ -227,6 +226,34 @@ public class BaseElasticsearchClientTest {
                     .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+            Assert.assertNull(results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeId());
+            Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).currentStateExists());
+            Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).processNetworkIdExists());
+        } catch (Throwable t) {
+            Assert.fail("Unexpected Exception thrown: " + t.toString());
+        }
+    }
+
+    @Test
+    public void testValidateWithValidDocumentsWithPNIDAndPNNID() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        try {
+            Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
+                    .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+            Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+            Assert.assertEquals("partnerNetworkNodeId1", results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeId());
+            Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).currentStateExists());
+            Assert.assertEquals(true, results.get(Boolean.TRUE).get(0).processNetworkIdExists());
+
         } catch (Throwable t) {
             Assert.fail("Unexpected Exception thrown: " + t.toString());
         }

@@ -246,10 +246,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     AtomicBoolean shouldStopTimer = new AtomicBoolean(true);
                     return Single.fromCallable(Timer::start)
                             .flatMap(sample -> handleMessage(in, payload)
-                                    .doOnSuccess(ign -> {
+                                    .doOnSuccess(response -> {
                                         stopProcessMessageTimerIfNeeded(sample,
                                                 intermediateMessage.getMessage(), shouldStopTimer, false);
-                                        logMessageResponse(logger, messageService, messageType, startTime);
+                                        logMessageResponse(logger, messageService, messageType, startTime, response);
                                     }).doOnError(ex -> {
                                         stopProcessMessageTimerIfNeeded(sample, intermediateMessage.getMessage(),
                                                 shouldStopTimer, true);
@@ -408,7 +408,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
-                                      String messageTypeFromMessage, long startTime) {
+                                      String messageTypeFromMessage, long startTime, Object returnObject) {
+        setBusinessContextLog(logger, messageTypeFromMessage, returnObject);
         long diff = System.currentTimeMillis() - startTime;
         String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
                 + messageTypeFromMessage;

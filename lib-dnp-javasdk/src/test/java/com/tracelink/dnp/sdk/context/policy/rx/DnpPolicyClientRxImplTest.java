@@ -27,6 +27,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory.KEYS_AND_SIGNATURE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
@@ -127,7 +128,7 @@ public class DnpPolicyClientRxImplTest extends ContextTestHelper {
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(KEYS_AND_SIGNATURE.getKey().getPrivate(), KEYS_AND_SIGNATURE.getValue())
-                .claim("User", user)
+                .claim(USER, user)
                 .compact();
     }
 }

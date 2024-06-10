@@ -53,6 +53,8 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RES
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.TRANSACTION_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlate;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
@@ -215,31 +217,6 @@ public class RequestMessageUtils {
             return Completable.error(new IllegalArgumentException("messageService on outgoing request is empty"));
         } else if (payload == null) {
             return Completable.error(new IllegalArgumentException("payload on outgoing request is empty"));
-        }
-        return Completable.complete();
-    }
-
-    /**
-     * Validates that the basic fields for an unpause request message aren't empty.
-     *
-     * @param payload               message payload to unpause
-     * @param messageProcessingId   MessageProcessingID from original MPF Message that was paused
-     * @param originalPublishedDate YYYYMMDD for paused message
-     * @param ownerId               OwnerID from paused message
-     * @return Completable if valid
-     */
-    public static Completable validateUnpauseRequestFields(
-            TLObject payload, String messageProcessingId, String originalPublishedDate, String ownerId) {
-        if (StringUtils.isEmpty(messageProcessingId)) {
-            return Completable.error(new IllegalArgumentException(
-                    "messageProcessingId on outgoing unpause request is empty"));
-        } else if (StringUtils.isEmpty(originalPublishedDate)) {
-            return Completable.error(new IllegalArgumentException(
-                    "originalPublishedDate on outgoing unpause request is empty"));
-        } else if (StringUtils.isEmpty(ownerId)) {
-            return Completable.error(new IllegalArgumentException("ownerId on outgoing unpause request is empty"));
-        } else if (Objects.isNull(payload)) {
-            return Completable.error(new IllegalArgumentException("payload on outgoing unpause request is empty"));
         }
         return Completable.complete();
     }
@@ -523,24 +500,34 @@ public class RequestMessageUtils {
      * @return Request Message
      */
     private static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
-                                                TLObject payload, HeadersInternalRequestHeaderV2 header,
-                                                Optional<TranslateClient> translateClient,
-                                                List<MessageStackEntry> stack, MessageOptions messageOptions,
-                                                String transactionObjectId,
-                                                ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
-                                                String messageProcessingId, String currentRegion,
-                                                boolean isSendNoResponse) {
+                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
+                                                        Optional<TranslateClient> translateClient,
+                                                        List<MessageStackEntry> stack, MessageOptions messageOptions,
+                                                        String transactionObjectId,
+                                                        ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
+                                                        String messageProcessingId, String currentRegion,
+                                                        boolean isSendNoResponse) {
+
         MPFMessageClass messageClass = null != redisMessageType.getMessageClass()
                 ? MPFMessageClass.valueOf(redisMessageType.getMessageClass().name())
                 : null;
         return checkTransactionDetails(transactionObjectId, payload, messageClass)
-                .map(payloadToSend -> MessageUtils.createMessage(
-                        logger, messageType, messageService, payloadToSend, header, redisMessageType,
-                                messageProcessingId, MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
-                                .orElse(currentRegion), currentRegion, messageOptions.getPartitionGroupConfiguration(),
-                                translateClient, stack, transactionObjectId)
-                .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
-                .withSendNoResponse(isSendNoResponse));
+                .map(payloadToSend -> {
+                    Message message = MessageUtils.createMessage(logger, messageType, messageService, payloadToSend,
+                                    header, redisMessageType, messageProcessingId,
+                                    MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
+                                            .orElse(currentRegion), currentRegion,
+                                    messageOptions.getPartitionGroupConfiguration(), translateClient, stack,
+                                    transactionObjectId)
+                            .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
+                            .withSendNoResponse(isSendNoResponse);
+                    if (isSendNoResponse) {
+                        message.getContext().getHeaders().setLicensePlate(trimLicensePlate(logger,
+                                header.getLicensePlate()));
+                        message.getContext().getHeaders().setStack(trimStack(logger, header.getStack()));
+                    }
+                    return message;
+                });
     }
 
     /**

@@ -2,9 +2,7 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 import org.apache.commons.io.FileUtils;
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.io.FileSystem;
 
@@ -23,32 +21,34 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.FileAttributeView;
 import java.nio.file.spi.FileSystemProvider;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 
 public class RestrictedFileSystem implements CachedFileSystem {
 
-    private static final Map<String, Object> RESOURCE_FILE_ATTR = Map.of("isRegularFile", true);
-    private static final List<String> RESOURCE_FILES = Arrays.asList(
-            "node_modules/uuid/package.json",
-            "node_modules/uuid/index.js");
-
     private static final FileSystemProvider FILE_SYSTEM_PROVIDER = FileSystems.getDefault().provider();
+    private static final Map<String, String> IMPORT_OVERRIDES;
     private final ContextLogger logger;
     private final Path rootDirectory;
     private final Path importsDirectory;
     private final Path tracelinkPackagesDirectory;
     private final Path cacheDirectory;
     private final ConcurrentMap<Path, CachedFile> fileCache = Maps.newConcurrentMap();
+
+    static {
+        // Key is path to resource, value is relative path in imports directory
+        IMPORT_OVERRIDES = Maps.newHashMap();
+        IMPORT_OVERRIDES.put("/node_modules/uuid/package.json", "uuid/package.json");
+        IMPORT_OVERRIDES.put("/node_modules/uuid/index.js", "uuid/index.js");
+    }
 
     /**
      * Construct RestrictedFileSystem.
@@ -86,6 +86,36 @@ public class RestrictedFileSystem implements CachedFileSystem {
                 logger.warn("Failed to create directory [" + importsDirectory + "]", ex);
             }
         }
+
+        writeImportOverrides(importsDirectory, logger);
+    }
+
+    /**
+     * With Graal 22 we were able to fake the importing of select files with changes to
+     * readAttributes and newByteChannel to read the file contents from resources, but this isn't enough for Graal 21 -
+     * with Graal 21 the files must exist on disk.  The file contents are not used (they are still read from resources
+     * in newByteChannel) but the files themselves must exist.
+     *
+     * @param importsDirectory - Imports directory in the file system
+     * @param logger           - Context logger
+     */
+    private static void writeImportOverrides(Path importsDirectory, ContextLogger logger) {
+        IMPORT_OVERRIDES.forEach((resourcePath, outputFileName) -> {
+            try (var stream = RestrictedFileSystem.class.getResourceAsStream(resourcePath)) {
+                if (stream != null) {
+                    Path outputPath = importsDirectory.resolve(outputFileName);
+                    Files.createDirectories(outputPath.getParent());
+                    Files.copy(stream, outputPath, StandardCopyOption.REPLACE_EXISTING);
+                    logger.info("Wrote resource file [{}] to [{}]", resourcePath, outputPath.toString());
+                } else {
+                    logger.warn("Failed to read resource file [{}]", resourcePath);
+                }
+            } catch (IOException ex) {
+                String msg = String.format("Failed to write resource file [%s] to [%s]",
+                        resourcePath, outputFileName);
+                logger.warn(msg, ex);
+            }
+        });
     }
 
     /**
@@ -215,10 +245,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
     public void checkAccess(Path path, Set<? extends AccessMode> modes, LinkOption... linkOptions) throws IOException {
         path = getRealPath(path);
 
-        if (isResourceFile(path)) {
-            return;
-        }
-
         if (fileNotExists(path)) {
             throw new IOException("File not found");
         }
@@ -276,15 +302,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
     public SeekableByteChannel newByteChannel(Path path,
                                               Set<? extends OpenOption> options,
                                               FileAttribute<?>... attrs) throws IOException {
-        var resource = getResourceFile(path);
-        if (resource.isPresent()) {
-            try (var stream = RestrictedFileSystem.class.getResourceAsStream("/" + resource.get())) {
-                if (stream != null) {
-                    return new SeekableInMemoryByteChannel(IOUtils.toByteArray(stream));
-                }
-            }
-        }
-
         Path cachePath = getCachedFile(path).getPath();
         try {
             return FILE_SYSTEM_PROVIDER.newFileChannel(cachePath, options, attrs);
@@ -369,10 +386,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public Map<String, Object> readAttributes(Path path, String attributes, LinkOption... options) throws IOException {
         path = getRealPath(path);
-
-        return isResourceFile(path)
-                ? RESOURCE_FILE_ATTR
-                : FILE_SYSTEM_PROVIDER.readAttributes(path, attributes, options);
+        return FILE_SYSTEM_PROVIDER.readAttributes(path, attributes, options);
     }
 
     private CachedFile cacheFileInternal(Path path) {
@@ -405,21 +419,11 @@ public class RestrictedFileSystem implements CachedFileSystem {
         }
     }
 
-    private boolean isResourceFile(Path path) {
-        return getResourceFile(path).isPresent();
-    }
-
-    private Optional<String> getResourceFile(Path path) {
-        return RESOURCE_FILES.stream()
-                .filter(res -> rootDirectory.resolve(res).equals(path))
-                .findFirst();
-    }
-
     private Path getRealPath(Path path) {
         if (isPathInRoot(cacheDirectory, path) && fileNotExists(path)) {
             path = rootDirectory.resolve(cacheDirectory.relativize(path));
         }
-        return path;
+        return path.normalize();
     }
 
     private boolean isPathNonTraceLinkNodeModule(Path maybeChild) {

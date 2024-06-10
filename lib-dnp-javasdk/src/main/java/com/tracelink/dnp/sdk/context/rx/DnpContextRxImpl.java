@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
+import com.tracelink.dnp.sdk.authzclient.AuthzConstants;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -86,6 +87,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getExcludeTldbForApps;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
@@ -251,11 +253,19 @@ public class DnpContextRxImpl implements DnpContextRx {
         };
         EventHeaderUtils.getAuthZUser = (DnpContextRx dnpContextRx) -> {
             DnpContextRxImpl dnpContextRxImpl = (DnpContextRxImpl) dnpContextRx;
-            return Try.ofNullable(dnpContextRxImpl.tokenClient.getAuthzClaims().get("User"))
+            return Try.ofNullable(dnpContextRxImpl.tokenClient.getAuthzClaims().get(USER))
                     .flatMapTry(user -> Json.convertValue(user, User.class)
                             .onFailure(ex ->
                                     dnpContextRxImpl.log().error("Error deserializing User portion of the token", ex)))
                     .orElse((User) null);
+        };
+        EventHeaderUtils.getAuthZUserJson = (DnpContextRx dnpContextRx) -> {
+            DnpContextRxImpl dnpContextRxImpl = (DnpContextRxImpl) dnpContextRx;
+            return Try.ofNullable(dnpContextRxImpl.tokenClient.getAuthzClaims().get(USER))
+                    .flatMapTry(userObject -> JsonObject.mapFrom(userObject).onFailure(ex ->
+                            dnpContextRxImpl.log()
+                                    .error("Error deserializing User portion of the token into JsonObject", ex)))
+                    .orElse((JsonObject) null);
         };
     }
 

@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -285,15 +286,16 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             s3Client.getObject(request, ResponseTransformer.toBytes());
 
                     // access control
-                    Map<String, String> metadata =
-                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
+                    Map<String, String> metadata = S3Utils.convertMetadataKeysToCamelCase(
+                            getObjectResponse.response().metadata());
                     // return null if user does not have access
                     if (!hasAccess(keyRelative, metadata)) {
                         return null;
                     }
 
                     // construct and return the json object (with metadata and data)
-                    return constructJsonObjectInternal(metadata, getObjectResponse.asUtf8String());
+                    return S3Utils.constructJsonObjectInternal(
+                            contextLogger, metadata, getObjectResponse.asUtf8String());
                 })));
     }
 
@@ -322,8 +324,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             s3Client.getObject(request, ResponseTransformer.toBytes());
 
                     // access control
-                    Map<String, String> metadata =
-                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
+                    Map<String, String> metadata = S3Utils.convertMetadataKeysToCamelCase(
+                            getObjectResponse.response().metadata());
                     // return null if user does not have access
                     if (!hasAccess(keyRelative, metadata)) {
                         return null;
@@ -364,8 +366,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             s3Client.getObject(request, ResponseTransformer.toBytes());
 
                     // access control
-                    Map<String, String> metadata =
-                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
+                    Map<String, String> metadata = S3Utils.convertMetadataKeysToCamelCase(
+                            getObjectResponse.response().metadata());
                     // return null if user does not have access
                     if (!hasAccess(keyRelative, metadata)) {
                         return null;
@@ -389,7 +391,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                     generateKey(s3TypeEnum, keyRelative));
 
                     // access control
-                    Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                    Map<String, String> metadataWithPrefix = S3Utils.convertMetadataKeysToCamelCase(
+                            metadataFromS3);
                     Map<String, String> metadata = new HashMap<>();
                     for (String key : metadataWithPrefix.keySet()) {
                         // schema-defined attributes will have "schema" prefix
@@ -558,14 +561,15 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // access control
-                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
+                    metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(metadataFromS3);
                     // throw exception if user does not have access
                     if (!hasAccess(keyRelative, metadataFromS3)) {
                         throw accessDeniedException();
                     }
 
                     // need to remove the prefix "schema" in schema-defined attributes
-                    Map<String, String> metadataFromS3WithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                    Map<String, String> metadataFromS3WithPrefix = S3Utils.convertMetadataKeysToCamelCase(
+                            metadataFromS3);
                     metadataFromS3 = removeSchemaPrefixFromMetadata(metadataFromS3WithPrefix);
 
                     // validate jsonObject
@@ -655,7 +659,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // access control
-                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
+                    metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(metadataFromS3);
                     // throw exception if user does not have  access
                     if (!hasAccess(keyRelative, metadataFromS3)) {
                         throw accessDeniedException();
@@ -699,7 +703,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // access control
-                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
+                    metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(metadataFromS3);
                     // throw exception if user does not have access
                     if (!hasAccess(keyRelative, metadataFromS3)) {
                         throw accessDeniedException();
@@ -730,7 +734,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                 if (metadataFromS3 != null) {
 
                                     // access control
-                                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
+                                    metadataFromS3 = S3Utils.convertMetadataKeysToCamelCase(
+                                            metadataFromS3);
                                     // throw exception if user does not have access
                                     if (!hasAccess(keyRelative, metadataFromS3)) {
                                         contextLogger.error(

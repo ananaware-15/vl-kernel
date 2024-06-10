@@ -1082,11 +1082,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .collect(Collectors.toList());
 
             defaultLogger.info("Schemas to insert {}", schemas.size());
-            insertSchema(internalDatabase, SchemaUtils.toRegistryInfoList(schemas).get(), defaultLogger)
+            if (schemas.size() > 0) {
+                insertSchema(internalDatabase, SchemaUtils.toRegistryInfoList(schemas).get(), defaultLogger)
                         .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
                                 schemas.size(), appName, dataspace),
                                 e -> defaultLogger.error("error in loading schema for app {} in dataspace {}.",
                                         appName, dataspace, e));
+            }
         }
     }
 

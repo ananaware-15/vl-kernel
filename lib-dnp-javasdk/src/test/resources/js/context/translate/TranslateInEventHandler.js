@@ -12,7 +12,7 @@ function testBasicTranslateOperations(context, event) {
     console.log('** Performing Translation: ');
     keys = [k1, k2];
     const translationResult = context.translate().translate(keys);
-    context.log().trace('* translationResult=' + JSON.stringify(translationResult));
+    context.log().trace('* translationResult=' + JSON.stringify([...translationResult]));
     translationResult.forEach((translation, resourceKey) => context.log().trace(`**** ${resourceKey} => ${translation}`));
     return {
         [k1]: translationResult[k1],
@@ -144,7 +144,7 @@ function testPayloadSubstitutionNull(context, event) {
     let k2 = "i18n.solution.incident.farewellMessage.i18n";
     keys = [k1, k2];
     const translationResult = context.translate().translate("solutionId", null, null, null, keys);
-    context.log().trace('* translationResult=' + JSON.stringify(translationResult));
+    context.log().trace('* translationResult=' + JSON.stringify([...translationResult]));
     translationResult.forEach((translation, resourceKey) => context.log().trace(`**** ${resourceKey} => ${translation}`));
     return {
         [k1]: translationResult[k1],

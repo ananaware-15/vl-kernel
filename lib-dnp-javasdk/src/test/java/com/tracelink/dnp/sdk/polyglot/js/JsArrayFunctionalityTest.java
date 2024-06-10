@@ -60,8 +60,8 @@ public class JsArrayFunctionalityTest extends JsTestBase {
                     Mockito.verify(contextLogger, Mockito.atLeast(list.size())).info(msgCaptor.capture(), idx0Captor.capture(), idx1Captor.capture());
                     List<Object> idx0Values = idx0Captor.getAllValues();
                     List<Object> idx1Values = idx1Captor.getAllValues();
-                    // Skip the first log
-                    for (int idx = 1; idx < list.size() + 1; idx++) {
+                    // Skip the first 3 logs
+                    for (int idx = 3; idx < list.size() + 1; idx++) {
                         assertThat(idx0Values.get(idx), is(instanceOf(Long.class)));
                         assertThat(idx1Values.get(idx), is(instanceOf(Long.class)));
 

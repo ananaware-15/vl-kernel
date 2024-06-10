@@ -36,7 +36,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class ElasticsearchClientRxFactory extends ClientFactory implements ElasticsearchCoreClientFactory {
 
-    private static AtomicBoolean bootstrapElasticsearchIndex = new AtomicBoolean(true);
     private final DnpContextRx dnpContextRx;
 
     /**
@@ -197,11 +196,12 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     }
 
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
-        if (AwsHub.getBootstrapElasticsearchIndexFlag(moduleContext)) {
+        if (AwsHub.getSkipBootstrapElasticsearchIndex()) {
             return;
         }
+
         contextLogger.debug("Bootstrap method getting called with flag value: " + AwsHub
-                .getBootstrapElasticsearchIndexFlag(moduleContext) + " for manifest: " + moduleContext.getManifestId());
+                .getSkipBootstrapElasticsearchIndex() + " for manifest: " + moduleContext.getManifestId());
         String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
         if (!esEndpoint.equals("disabled")) {
             if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) { // when running ES in the cloud
@@ -235,10 +235,8 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE,
                         esEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
             }
-            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
-                    contextLogger);
         }
-        AwsHub.setBootstrapElasticsearchIndexFlag(moduleContext);
+        AwsHub.setSkipBootstrapElasticsearchIndex(true);
     }
 
     /**

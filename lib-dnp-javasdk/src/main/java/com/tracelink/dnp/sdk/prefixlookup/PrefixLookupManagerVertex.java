@@ -414,7 +414,8 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
      * @param messageClass   - MessageClass for type
      * @return the pair of prefix for message handler and owner id
      */
-    private Single<Pair<String, String>> getMsgHandlerPrefixLegacy(String appName, String owner,
+    @Override
+    public Single<Pair<String, String>> getMsgHandlerPrefixLegacy(String appName, String owner,
                                                             String messageService, String messageType,
                                                             MPFMessageClass messageClass) {
         boolean isDecider = isDeciderMessageClass(messageClass);
@@ -523,6 +524,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
      * @param defaultErrorMessageHandlerOwner Owner id that would be used for default error message handler.
      * @return Single with a pair of prefix and owner
      */
+    @Override
     public Single<Pair<String, String>> getErrorMsgHandlerPrefixLegacy(String appName, String owner,
                                                                        String messageService,
                                                                        String moduleContextPrefix,

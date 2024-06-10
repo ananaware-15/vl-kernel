@@ -181,7 +181,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>4.3.0</version>
+            <version>4.5.0-integration-TL-7122-shard-ccm-message-routing-table-SNAPSHOT</version>
         </dependency>
 
         <dependency>

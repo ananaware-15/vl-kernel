@@ -55,7 +55,6 @@ import io.reactivex.Scheduler;
 import io.reactivex.Single;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
-import io.reactivex.subjects.PublishSubject;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -85,9 +84,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.BlockingDeque;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -111,8 +113,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private static ContextLogger kernelLogger;
     private final ConfigChange configChangeItem = new ConfigChange();
     private final TLLoaderManager loaderManager = new TLLoaderManager();
-    private Router router;
-    private PublishSubject<ConfigChange> configChangePublisher;
+    private final Semaphore configChangeSemaphore = new Semaphore(1);
+    private final BlockingDeque<ConfigChange> configChangeQueue = new LinkedBlockingDeque<>();
     private final Map<Integer, TLApplicationVerticle> moduleKeyToVerticle = Maps.newConcurrentMap();
     private final AtomicBoolean isShutdown = new AtomicBoolean();
     private final MeterRegistry meterRegistry = BackendRegistries.getDefaultNow();
@@ -121,6 +123,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final Scheduler deployScheduler;
     private final AtomicReference<String> runtimeStartupCompleteMsg = new AtomicReference<>(StringUtils.EMPTY);
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
+    private Router router;
 
     /**
      * Construct TLKernelVerticle.
@@ -408,18 +411,43 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
     private void setupConfigChange() {
-        configChangePublisher = PublishSubject.create();
-        configChangePublisher.concatMapCompletable(this::handleConfigChange)
-                .timeout(10, TimeUnit.MINUTES)
-                .subscribeOn(Schedulers.io())
-                .subscribe(
-                        () -> kernelLogger.info("onConfigChange : Complete"),
-                        ex -> kernelLogger.warn("onConfigChange : Error applying changes", ex));
+        ExecutorService configChangeExecutor = Executors.newSingleThreadExecutor();
+        configChangeExecutor.submit(() -> {
+            while (!this.isShutdown.get()) {
+                try {
+                    ConfigChange configChange = configChangeQueue.pollFirst(30, TimeUnit.SECONDS);
+                    if (configChange != null) {
+                        kernelLogger.info("onConfigChange : accepted configuration change {}",
+                                configChange.getNewConfiguration().toString());
+                        configChangeSemaphore.acquire();
+                        handleConfigChange(configChange)
+                                .timeout(10, TimeUnit.MINUTES)
+                                .doFinally(configChangeSemaphore::release)
+                                .subscribeOn(Schedulers.io())
+                                .subscribe(
+                                        () -> kernelLogger.info("onConfigChange : complete"),
+                                        ex -> {
+                                            kernelLogger.warn("onConfigChange : error applying changes", ex);
+                                            if (configChangeQueue.isEmpty()) {
+                                                // Resubmit to the queue
+                                                onConfigChange(configChange);
+                                            }
+                                        });
+                    }
+                } catch (InterruptedException ex) {
+                    // Ignore
+                }
+            }
+        });
     }
 
     private void onConfigChange(ConfigChange configChange) {
         if (!configChange.getNewConfiguration().isEmpty() && !this.isShutdown.get()) {
-            configChangePublisher.onNext(configChange);
+            try {
+                configChangeQueue.put(configChange);
+            } catch (InterruptedException ex) {
+                kernelLogger.warn("onConfigChange : Failed to queue config change " + configChange.toJson(), ex);
+            }
         } else {
             kernelLogger.info("onConfigChange : Ignoring configuration notification: isEmpty? {}, isShutdown? {}",
                     configChange.getNewConfiguration().isEmpty(), this.isShutdown.get());
@@ -487,7 +515,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .andThen(undeployWork)
                 .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
-                .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"))
+                .doOnSuccess(ids -> kernelLogger.info("onConfigChange : finished applying config changes"))
                 .flatMap(dd -> triggerDeploymentFinished(affectedApps).andThen(Single.just(dd)))
                 .onErrorResumeNext(ex -> triggerDeploymentFinished(affectedApps).andThen(Single.error(ex)))
                 .ignoreElement();

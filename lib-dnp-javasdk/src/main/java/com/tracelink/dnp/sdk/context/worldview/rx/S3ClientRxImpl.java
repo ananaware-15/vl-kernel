@@ -42,6 +42,7 @@ import com.tracelink.wv.common.schema.SchemaManager;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -49,9 +50,9 @@ import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
-import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
@@ -293,7 +294,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         Single<Boolean> action = doesObjectExistInternal(s3TypeEnum, keyRelative, versionId)
                 .onErrorResumeNext(ex -> {
-                    contextLogger.info("Unknown error = " + ex.getMessage(), ex);
+                    contextLogger.warn("Unknown error = " + ex.getMessage(), ex);
                     return Single.error(ex);
                 });
         return wrapInMetricsSingle(action, S3MetricsEnum.DOES_OBJECT_EXISTS);
@@ -1659,6 +1660,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     AtomicReference<String> solutionId = new AtomicReference<>(null);
                     AtomicReference<TLCustomizationCache.Customization> customization =
                             new AtomicReference<>(null);
+                    AtomicReference<TLROTSchemaInfoCache.ROTSchemaInfo> rotSchemaInfo =
+                            new AtomicReference<>(null);
                     AtomicReference<PipelineRequestContext> pipelineRequestContext =
                             new AtomicReference<>(null);
 
@@ -1685,13 +1688,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         customizationFromRedis.ifPresent(customization::set);
                                         return customization;
                                     })
+                                    .flatMap(customizationRef -> getROTSchemaInfo(getSolutionId(), schemaId, subType,
+                                            customizationRef.get() != null
+                                                    && customizationRef.get().isPrimaryObjectType(),
+                                            contextLogger))
+                                    .map(rotSchemaInfoRedis -> {
+                                        rotSchemaInfoRedis.ifPresent(rotSchemaInfo::set);
+                                        return rotSchemaInfo;
+                                    })
                             .doOnSuccess(c -> {
                                 recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample,
                                         null);
                                 recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
                             })
                             .onErrorResumeNext(e -> {
-                                contextLogger.error("Failed to retrieve customizations from Redis", e);
+                                contextLogger.error("Failed to retrieve customizations / ROT from Redis", e);
                                 recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample,
                                         e);
                                 recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
@@ -1726,7 +1737,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     throw accessDeniedException();
                                 }
                                 byte[] bytes = jsonObject.toBytes().get();
-                                boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
+                                boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get(),
+                                        rotSchemaInfo.get());
                                 contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
                                 FactGenerator.Action action;
                                 // if an update operation check for PARTNER_NODE_ID & PROCESS_NETWORK_ID immutability
@@ -1772,7 +1784,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     S3Options options = S3Options.builder().build();
                                     return getPreviousObjectUrl(keyRelative,s3TypeEnum, update).flatMap(prevUrl -> {
                                         return processPipelineRequest(fullKey, jsonObject, action,
-                                                customization.get(), pipelineRequestContext.get())
+                                                customization.get(), rotSchemaInfo.get(), pipelineRequestContext.get())
                                                 .flatMap(contextPack -> putObjectInternal(s3TypeEnum, keyRelative,
                                                         bytes,
                                                         "application/octet-stream",
@@ -1835,7 +1847,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                             "application/octet-stream", metadataToS3, update)
                                             .doOnSuccess(response ->
-                                                    contextLogger.info("VersionId: {}", response.versionId()));
+                                                    contextLogger.debug("VersionId: {}", response.versionId()));
                                 }
                             });
 
@@ -1859,7 +1871,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         return doesObjectExistInternal(s3TypeEnum, keyRelative)
                                                 .flatMap(isObjectExist -> {
                                                     if (!isObjectExist) {
-                                                        contextLogger.info("Additional Check for "
+                                                        contextLogger.debug("Additional Check for "
                                                                 + "doesObjectExistInternal false");
                                                         invalidateCacheKey(cacheKey).subscribeOn(Schedulers.io())
                                                                 .subscribe();
@@ -2053,9 +2065,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.error(e);
                     })
                     .flatMap(c -> {
-                        if (isDeltaCalculationNeeded(customization.get())) {
+                        if (isDeltaCalculationNeeded(customization.get(), null)) {
                             return processPipelineRequest(fullKey, new JsonObject(),
-                                    FactGenerator.Action.DELETE, customization.get(), pipelineRequestContext.get())
+                                    FactGenerator.Action.DELETE, customization.get(), null,
+                                    pipelineRequestContext.get())
                                     .flatMap(contextPack -> {
                                         var factMessage = contextPack.getPipelineRequestContextList().stream()
                                                 .filter(context -> context.getDataMeshFactMessage() != null)
@@ -2228,12 +2241,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.error(e);
                     })
                     .flatMap(c -> {
-                        if (isDeltaCalculationNeeded(customization.get())) {
+                        if (isDeltaCalculationNeeded(customization.get(), null)) {
                             return (deletingADeleteMarker.get()
                                     ? processPipelineRequest(fullKey, objectFromStore.get(),
-                                    FactGenerator.Action.CREATE, customization.get(), pipelineRequestContext.get())
+                                    FactGenerator.Action.CREATE, customization.get(), null,
+                                    pipelineRequestContext.get())
                                     : processPipelineRequest(fullKey, new JsonObject(),
-                                    FactGenerator.Action.DELETE, customization.get(), pipelineRequestContext.get()))
+                                    FactGenerator.Action.DELETE, customization.get(), null,
+                                    pipelineRequestContext.get()))
                                     .flatMap(contextPack -> {
                                         var factMessage = contextPack.getPipelineRequestContextList().stream()
                                                 .filter(context -> context.getDataMeshFactMessage() != null)

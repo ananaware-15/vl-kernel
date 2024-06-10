@@ -25,6 +25,7 @@ import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.common.util.DbUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
@@ -41,6 +42,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.HashSet;
+import java.util.HashMap;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
@@ -80,10 +83,17 @@ public abstract class TLDBClientBase {
                                 getCustomization(String solutionId, List<Pair<String, String>> schemaIdsAndSubTypes,
                                                  ContextLogger contextLogger);
 
+    protected abstract Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
+            String solutionId,
+            List<Pair<String, String>> schemaIdsAndSubTypes,
+            Set<String> primaryObjectTypes,
+            ContextLogger contextLogger) throws Exception;
+
     protected abstract Single<PipelineRequestContextPack> sendFactMessageRequest(
                                                                 PipelineRequestContextPack pipelineRequestContextPack);
 
     protected TLCustomizationCache tlCustomizationCache;
+    protected TLROTSchemaInfoCache tlrotSchemaInfoCache;
     protected WriteRequestProcessorChain writeRequestProcessorChain;
     protected TLDBMetricRegistry tldbMetricRegistry;
 
@@ -162,7 +172,7 @@ public abstract class TLDBClientBase {
                 .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx,
                         primaryKeyContextualOwnerIdMap))
                 .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
-                .flatMap(ctx -> getAndProcessCustomization(packContext.getSolutionId(), contextMap, packContext,
+                .flatMap(ctx -> getAndProcessCustomizationAndROT(packContext.getSolutionId(), contextMap, packContext,
                         ctx, dbRx))
                 .flatMap(ctx -> handleCustomizationThroughProcessorChain(contextLogger, ctx))
                 .flatMap(this::publishFactMessage)
@@ -517,7 +527,17 @@ public abstract class TLDBClientBase {
         return Single.error(exception);
     }
 
-    protected Single<PipelineRequestContextPack> getAndProcessCustomization(
+    /**
+     * Fetches and processes customizations and ROT based on the provided solution ID and context map.
+     *
+     * @param solutionId                The solution ID.
+     * @param contextMap                The context map.
+     * @param packContext               The write context pack.
+     * @param pipelineRequestContextPack The pipeline request context pack.
+     * @param dbRx                      The database delegator.
+     * @return A Single emitting the processed PipelineRequestContextPack.
+     */
+    protected Single<PipelineRequestContextPack> getAndProcessCustomizationAndROT(
             String solutionId,
             Map<String, List<PipelineRequestContext>> contextMap,
             TLDBDelegator.WriteContextPack packContext,
@@ -526,21 +546,67 @@ public abstract class TLDBClientBase {
 
         ContextLogger contextLogger = packContext.getContextLogger();
         String effectiveSolutionId = PropertiesUtils.isLocal() ? "" : solutionId;
+        List<Pair<String, String>> schemaIdsAndSubTypes = contextMap.entrySet().stream().flatMap(entry ->
+                        entry.getValue().stream()
+                        .filter(context -> !(context.getAction().equals(FactGenerator.Action.DELETE)
+                                && context.getObjectFromStore().isEmpty()))
+                        .map(context -> Pair.of(entry.getKey(), context.getSubType())))
+                .collect(Collectors.toList());
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_AND_PROCESS_CUSTOMIZATION_TIME)
                 .record(() ->
-                        getCustomization(effectiveSolutionId,
-                                contextMap.entrySet().stream().flatMap(entry -> entry.getValue().stream()
-                                        .filter(context -> !(context.getAction().equals(FactGenerator.Action.DELETE)
-                                                && context.getObjectFromStore().isEmpty()))
-                                        .map(context -> Pair.of(entry.getKey(), context.getSubType())))
-                                        .collect(Collectors.toList()), contextLogger))
-                                .flatMap(customizationMap -> processCustomization(customizationMap,
-                                        effectiveSolutionId, contextMap, packContext,
-                                        pipelineRequestContextPack, dbRx));
+                        getCustomization(effectiveSolutionId, schemaIdsAndSubTypes, contextLogger))
+                .flatMap(customizationMap -> {
+                    Map<String, String> singleSubTypeMap = new HashMap<>();
+                    Set<String> primaryObjectTypes = new HashSet<>();
+
+                    // Process customizationMap to find single subType Schema
+                    customizationMap.forEach((key, value) -> {
+                        // Collect all primary objectType
+                        if (value.isPrimaryObjectType()) {
+                            primaryObjectTypes.add(key.getMiddle());
+                        }
+                        // If subType is null
+                        if (key.getRight() == null) {
+                            contextLogger.debug("getAndProcessCustomizationAndROT subType is null & schemaId : {}",
+                                    key.getMiddle());
+                            SchemaRegistryInfo schemaRegistryInfo = value.getSchemaRegistryInfo();
+                            if (schemaRegistryInfo != null) {
+                                // In case of single subType case, schemaId set in schemaRegistryInfo is
+                                // actually subType Name
+                                String schemaId = schemaRegistryInfo.getSchemaId();
+                                contextLogger.debug("getAndProcessCustomizationAndROT subType is null & "
+                                        + "schemaRegistryInfo schemaId: {}", schemaId);
+                                if (schemaId != null && schemaId.contains(":ext_")) {
+                                    String[] parts = schemaId.split(":");
+                                    if (parts.length > 1 && parts[1].startsWith("ext_")) {
+                                        singleSubTypeMap.put(key.getMiddle(), parts[1]);
+                                        schemaIdsAndSubTypes.add(Pair.of(key.getMiddle(), parts[1]));
+                                    }
+                                }
+                            }
+                        }
+                    });
+
+                    contextLogger.debug("getAndProcessCustomizationAndROT singleSubTypeMap {}", singleSubTypeMap);
+                    contextLogger.debug("getAndProcessCustomizationAndROT schemaIdsAndSubTypes {}",
+                            schemaIdsAndSubTypes);
+
+                    // Combine results into a Pair
+                    return getROTSchemaInfo(effectiveSolutionId, schemaIdsAndSubTypes,
+                            primaryObjectTypes, contextLogger)
+                            .map(rotSchemaInfoMap -> Triple.of(customizationMap, rotSchemaInfoMap, singleSubTypeMap));
+                })
+                .flatMap(triple -> processCustomizationAndROT(triple.getLeft(),
+                        triple.getMiddle(),
+                        triple.getRight(),
+                        effectiveSolutionId, contextMap, packContext,
+                        pipelineRequestContextPack, dbRx));
     }
 
-    protected Single<PipelineRequestContextPack> processCustomization(
+    protected Single<PipelineRequestContextPack> processCustomizationAndROT(
             Map<Triple<String, String, String>, TLCustomizationCache.Customization> customizationMap,
+            Map<String, TLROTSchemaInfoCache.ROTSchemaInfo> rotSchemaInfoMap,
+            Map<String, String> singleSubTypeMap,
             String solutionId,
             Map<String, List<PipelineRequestContext>> contextMap,
             TLDBDelegator.WriteContextPack packContext,
@@ -573,6 +639,9 @@ public abstract class TLDBClientBase {
                                         + "base schemaId: {} and subType {}", schemaId, subType);
                                 continue;
                             }
+                            String subTypeOrDefault = subType != null ? subType : singleSubTypeMap
+                                    .getOrDefault(schemaId, null);
+                            String key = TLROTSchemaInfoCache.genKey(solutionId, schemaId, subTypeOrDefault);
                             SchemaRegistryInfo schemaRegistryInfo = customization.getSchemaRegistryInfo();
                             if (schemaRegistryInfo != null && !customization.isBaseSchema()) {
                                 contextLogger.debug("TLDBDelegator CustomizationProcessor: adding schemaRegistryInfo "
@@ -585,6 +654,7 @@ public abstract class TLDBClientBase {
                                                 schemaRegistryInfo.getSchemaVersion(),
                                                 schemaRegistryInfo.getSubVersion()));
                             }
+                            TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo = rotSchemaInfoMap.get(key);
                             // only if request has rule or data mesh is true, then we need to add it to
                             // context pack for further pipeline validation
                             String model = customization.getModel();
@@ -595,10 +665,20 @@ public abstract class TLDBClientBase {
                                 jsonModel = ProcessChainUtils.convertToJsonNode(customization.getModel());
                             }
                             if (ProcessChainUtils.isDeltaCalculationNeeded(
-                                    customization.getBusinessRuleValidatorManager(), jsonModel)) {
+                                    customization.getBusinessRuleValidatorManager(),
+                                    rotSchemaInfo != null ? rotSchemaInfo.getFieldRuleValidatorManager() : null,
+                                    jsonModel)) {
                                 pipelineRequestContext.setDataModel(jsonModel);
-                                pipelineRequestContext.setBusinessRuleValidatorManager(
-                                        customization.getBusinessRuleValidatorManager());
+                                pipelineRequestContext.setRuleValidatorManager(
+                                        rotSchemaInfo != null
+                                                ? rotSchemaInfo.getFieldRuleValidatorManager()
+                                                : customization.getBusinessRuleValidatorManager()
+                                );
+                                contextLogger.debug(
+                                        rotSchemaInfo != null
+                                                ? "FieldRuleValidatorManager is set in pipelineRequestContext"
+                                                : "BusinessRuleValidatorManager is set in pipelineRequestContext"
+                                );
                                 contextLogger.debug("TLDBDelegator CustomizationProcessor: "
                                                 + "adding PayloadFromRequest: {}, "
                                                 + "PayloadFromStore: {} to pipelineRequestContextPack",
@@ -610,6 +690,9 @@ public abstract class TLDBClientBase {
                                 pipelineRequestContext.setIsAudited(isAudited);
                                 pipelineRequestContextPack.getPipelineRequestContextList()
                                         .add(pipelineRequestContext);
+                            } else {
+                                contextLogger.debug("DeltaCalculationNeeded is not needed so "
+                                        + "RuleValidatorManager is not getting set");
                             }
 
                         }

@@ -53,14 +53,17 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
-import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
+import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import com.tracelink.wv.utils.pipeline.rule.RuleValidatorManager;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import com.tracelink.wv.utils.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -1552,7 +1555,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     // filter out rows only for the provided key relative
                     List<ObjectVersion> versions = response.versions().stream()
                             .filter(objectVersion -> {
-                                contextLogger.info("objectVersion: {}, equals: {}",
+                                contextLogger.debug("objectVersion: {}, equals: {}",
                                         objectVersion.key(), objectVersion.key().equals(fullKey));
                                 return objectVersion.key().equals(fullKey);
                             })
@@ -1564,7 +1567,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     }
                     List<DeleteMarkerEntry> deleteMarkers = response.deleteMarkers().stream()
                             .filter(deleteMarker -> {
-                                contextLogger.info("deleteMarker: {}, equals: {}",
+                                contextLogger.debug("deleteMarker: {}, equals: {}",
                                         deleteMarker.key(), deleteMarker.key().equals(fullKey));
                                 return deleteMarker.key().equals(fullKey);
                             })
@@ -1765,16 +1768,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @return if true if delta calculation is needed, else return false
      */
-    protected boolean isDeltaCalculationNeeded(TLCustomizationCache.Customization customization) throws Exception {
+    protected boolean isDeltaCalculationNeeded(
+            TLCustomizationCache.Customization customization,
+            TLROTSchemaInfoCache.ROTSchemaInfo  rotSchemaInfo) throws Exception {
         if (Objects.nonNull(customization)) {
             JsonNode model = null;
             String modelAsString = customization.getModel();
             if (StringUtils.isEmpty(modelAsString)) {
-                contextLogger.info("objectModel inside customization is empty, hence will skip fact generation");
+                contextLogger.debug("objectModel inside customization is empty, hence will skip fact generation");
             } else {
                 model = ProcessChainUtils.convertToJsonNode(modelAsString);
             }
-            return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(), model);
+            return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(),
+                    rotSchemaInfo != null ? rotSchemaInfo.getFieldRuleValidatorManager() : null, model);
         }
         return false;
     }
@@ -1785,15 +1791,17 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * - custom business rules validation
      * - generating fact message
      *
-     * @param objectFromRequest objectFromRequest
-     * @param objectFromStore   objectFromStore
-     * @param action            action
-     * @param customization     customization
+     * @param objectFromRequest      objectFromRequest
+     * @param action                 action
+     * @param customization          customization
+     * @param rotSchemaInfo          ROT schema info
+     * @param pipelineRequestContext context of the pipeline request being processed
      * @return PipelineRequestContextPack
      */
     protected Single<PipelineRequestContextPack> processPipelineRequest(
             String fullKey, JsonObject objectFromRequest, FactGenerator.Action action,
             TLCustomizationCache.Customization customization,
+            TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo,
             PipelineRequestContext pipelineRequestContext) {
 
 
@@ -1833,10 +1841,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.debug("BaseS3Client object level isAudited flag value is : {}", isAudited);
 
         // get business rule validator from customization
-        BusinessRuleValidatorManager businessRuleValidatorManager = customization.getBusinessRuleValidatorManager();
-
+        RuleValidatorManager ruleValidatorManager;
+        if (rotSchemaInfo != null) {
+            ruleValidatorManager = rotSchemaInfo.getFieldRuleValidatorManager();
+        } else {
+            ruleValidatorManager = customization.getBusinessRuleValidatorManager();
+        }
         pipelineRequestContext.setDataModel(model);
-        pipelineRequestContext.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        pipelineRequestContext.setRuleValidatorManager(ruleValidatorManager);
         pipelineRequestContext.setObjectId(fullKey);
         pipelineRequestContext.setAction(action);
         pipelineRequestContext.setAttributeVsDataMeshFlagMap(attributeMap);
@@ -1850,7 +1862,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
         Single<PipelineRequestContextPack> contextPackSingle = writeRequestProcessorChain.handle(pack)
                 .doOnSuccess(contextPack -> {
-                    contextLogger.info("ProcessPipelineRequest: Successfully processed pipeline request");
+                    contextLogger.debug("ProcessPipelineRequest: Successfully processed pipeline request");
                 })
                 .doOnError(e -> {
                     contextLogger.error("ProcessPipelineRequest: Failed to process pipeline request", e);
@@ -1875,7 +1887,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     boolean isDatameshFact = attribute.get(JsonAttributes.DATA_MESH)
                             .get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
                     String path = attribute.get(JsonAttributes.OBJECT_TYPE).asText();
-                    contextLogger.info("Adding key to attribute map:" + path);
+                    contextLogger.debug("Adding key to attribute map:" + path);
                     map.put(path, isDatameshFact);
                 }
             }
@@ -2292,5 +2304,34 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return SubTypeUtils.validateSubTypeFieldAgainstSchema(List.of(pipelineRequestContextPack),
                                 contextLogger, schemaValidator, null)
                 .andThen(Single.defer(() -> Single.just(pipelineRequestContextPack)));
+    }
+
+    /**
+     * Retrieves ROT schema info based on the provided parameters.
+     *
+     * @param solutionId the solution ID
+     * @param schemaId the schema ID
+     * @param subType the subtype
+     * @param isPrimaryObjectType flag indicating if the schema is of primary object type
+     * @param contextLogger the context logger
+     * @return a Single emitting an Optional containing the ROT schema info if found, or empty if not
+     */
+    protected Single<Optional<TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
+            String solutionId, String schemaId, String subType, boolean isPrimaryObjectType,
+            ContextLogger contextLogger) {
+        contextLogger.debug("getROTSchemaInfo solutionId:{}, schemaId:{}, subType:{}, isPrimaryObjectType:{}",
+                solutionId, schemaId, subType, isPrimaryObjectType);
+        if (isPrimaryObjectType) {
+            return redisClient.init()
+                    .flatMap(client -> tlrotSchemaInfoCache.getROTSchemaInfo(
+                            solutionId, List.of(Pair.of(schemaId, subType)), client, contextLogger))
+                    .map(rotSchemaInfoMap -> rotSchemaInfoMap.values().stream().findFirst())
+                    .onErrorResumeNext(throwable -> {
+                        contextLogger.error("Error fetching ROT schema info: {}", throwable.getMessage());
+                        return Single.error(throwable);
+                    });
+        } else {
+            return Single.just(Optional.empty());
+        }
     }
 }

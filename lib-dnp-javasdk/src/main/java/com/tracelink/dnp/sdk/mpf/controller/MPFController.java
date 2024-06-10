@@ -474,7 +474,8 @@ public class MPFController {
                         .orElseGet(Set::of);
             }
             return Observable.fromIterable(messageServices)
-                    .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService, useLegacyRoutes))
+                    .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService,
+                            useLegacyRoutes))
                     .toMap(Pair::getLeft, Pair::getRight);
         } else {
             //Is Error Message Response
@@ -662,7 +663,8 @@ public class MPFController {
      *                       false if new table is checked and then legacy if error occurs.
      * @return pair of message handler FQN (with the prefix) and owner id
      */
-    private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter, boolean useLegacyRoutes) {
+    private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter,
+                                                                            boolean useLegacyRoutes) {
         String owner = messageAdapter.getContextualOwner();
 
         return PropertiesUtils.disableRouting()

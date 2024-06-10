@@ -14,8 +14,9 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
-import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
+import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.pipeline.rule.FieldRuleValidatorManager;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 
 import java.util.ArrayList;
@@ -118,12 +119,14 @@ public class ProcessChainUtils {
     /**
      * if DeltaCalculation is needed
      * @param businessRuleValidatorManager businessRuleValidatorManager
+     * @param fieldRuleValidatorManager fieldRuleValidatorManager
      * @param dataModel dataModel
      * @return if DeltaCalculation is needed or not
      */
     public static boolean isDeltaCalculationNeeded(BusinessRuleValidatorManager businessRuleValidatorManager,
+                                                   FieldRuleValidatorManager fieldRuleValidatorManager,
                                                    JsonNode dataModel) {
-        return businessRuleValidatorManager != null || getDataMeshFact(dataModel);
+        return fieldRuleValidatorManager != null || businessRuleValidatorManager != null || getDataMeshFact(dataModel);
     }
 
     /**

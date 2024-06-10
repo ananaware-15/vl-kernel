@@ -32,8 +32,8 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
      * @return Application Membership in API flavor
      */
     public static ApplicationMembership from(
-            com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership authzAppMembership,
-            com.tracelink.dnp.pojos.authorization.tokenv3.Roles roles) {
+            com.tracelink.dnp.pojos.authorization.tokenv4.ApplicationMembership authzAppMembership,
+            com.tracelink.dnp.pojos.authorization.tokenv4.Roles roles) {
         return new ApplicationMembershipImpl()
                 .withId(authzAppMembership.getId())
                 .withServiceId(authzAppMembership.getServiceId())

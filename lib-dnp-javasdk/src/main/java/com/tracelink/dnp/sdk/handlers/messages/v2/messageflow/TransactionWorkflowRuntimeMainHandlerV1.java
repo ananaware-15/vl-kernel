@@ -1,7 +1,10 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -20,7 +23,7 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 
-import java.util.AbstractMap;
+import java.util.List;
 import java.util.UUID;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
@@ -139,32 +142,35 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .withPayload(transaction);
         TransactionProcessStatus processStatus = TransactionProcessStatus.fromValue(message.getPayload()
                 .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.PROCESS_STATUS));
-        Single<TLRequestMessageV2> modifiedDeciderMessage = Single.just(deciderMessage);
+        String tpaStatusString = transaction.getJsonObject(JsonAttributes.DATA)
+                .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS);
+        TransitionPostActionStatus tpaStatus = StringUtils.isEmpty(tpaStatusString) ? TransitionPostActionStatus.PENDING
+                : TransitionPostActionStatus.valueOf(tpaStatusString);
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
             context.log().debug("TWF Start the workflow for: {}", message.getMessageProcessingId());
             beginTransactionWorkflow(context, message, transaction);
-            modifiedDeciderMessage = Single.just(deciderMessage);
-        } else if (TransactionProcessStatus.SUCCESS.equals(processStatus)) {
+            return Single.just(deciderMessage);
+        } else if (TransactionProcessStatus.DONE.equals(processStatus)) {
             context.log().debug("TWF ProcessStatus is SUCCESS, processing End TWF");
-            modifiedDeciderMessage = endTransactionWorkflow(transaction, context, response, deciderMessage, message);
-        } else if (TransactionProcessStatus.PAUSED.equals(processStatus)) {
-            //TODO TL-30222 pause transaction workflow
-            deciderMessage = new TLRequestMessageV2();
+            return endTransactionWorkflow(transaction, context, response, deciderMessage, message);
+        } else if (TransactionProcessStatus.PAUSED.equals(processStatus)
+                || TransactionProcessStatus.PAUSED_WTH_ERROR.equals(processStatus)) {
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-            modifiedDeciderMessage = Single.just(deciderMessage);
+            return pauseTransactionWorkflow(context, transaction, processStatus, message);
         } else if (StringUtils.isNotEmpty(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))) {
-            //TODO TL-[number pending] Add CTPA check to if and handling here
-            handleBtpaOperations(message, deciderMessage, transaction, context);
-            modifiedDeciderMessage = Single.just(deciderMessage);
+                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))
+                && !tpaStatus.equals(TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED)) {
+            //TODO TL-37305 Add CTPA check to if and handling here
+            return handleBtpaOperations(message, deciderMessage, transaction, context, processStatus, tpaStatus);
         } else if (!TransactionProcessStatus.ACTIVE.equals(processStatus)
                 && !TransactionProcessStatus.SUBMITTED.equals(processStatus)) {
             //TODO TL-30219 Error handling for invalid responses of some kind
             deciderMessage = new TLRequestMessageV2();
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-            modifiedDeciderMessage = Single.just(deciderMessage);
+            return Single.just(deciderMessage);
+        } else {
+            return Single.just(deciderMessage);
         }
-        return modifiedDeciderMessage;
     }
 
     /**
@@ -175,22 +181,47 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param deciderMessage Outgoing response
      * @param transaction    Current state information
      * @param context        DNP Context
+     * @param processStatus  Process status on the request
+     * @param tpaStatus      Transaction Post Action status from request
      */
-    private void handleBtpaOperations(
+    private Single<TLRequestMessageV2> handleBtpaOperations(
             SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction,
-            DnpContextRx context) {
+            DnpContextRx context, TransactionProcessStatus processStatus, TransitionPostActionStatus tpaStatus) {
         if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
-                message.getPayloadWrapper().getMessageType())) {
+                message.getPayloadWrapper().getMessageType())
+                || shouldReprocessBtpa(processStatus, tpaStatus)) {
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
             String[] serviceAndType = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION).split("\\|");
             deciderMessage.setMessageService(serviceAndType[0]);
             deciderMessage.setMessageType(serviceAndType[1]);
+            return Single.just(deciderMessage);
         } else {
-            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
+            transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                    TransitionPostActionStatus.BTPA_COMPLETED.value());
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
-            context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction);
+            return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
+                    .flatMap(s3Response -> {
+                        JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
+                                transaction);
+                        return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                                List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
+                    })
+                    .flatMap(esResponse -> Single.just(deciderMessage));
         }
+    }
+
+    /**
+     * Checks if a message to TWR is replaying a BTPA from paused.
+     *
+     * @param processStatus Process status on the request
+     * @param tpaStatus     Transaction Post Action status from requests
+     * @return true if the process status is SUBMITTED and tpaStatus is PENDING
+     */
+    private boolean shouldReprocessBtpa(TransactionProcessStatus processStatus, TransitionPostActionStatus tpaStatus) {
+        return processStatus.equals(TransactionProcessStatus.SUBMITTED)
+                && tpaStatus.equals(TransitionPostActionStatus.PENDING);
     }
 
     /**
@@ -264,13 +295,16 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         if (isRequest
                 || StringUtils.equals(
                         MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, message.getPayloadWrapper().getMessageType())
-                ||  (requestStatus.equals(TransactionProcessStatus.SUCCESS) && !existingStatus.equals(
-                        TransactionProcessStatus.SUCCESS))) {
+                ||  (requestStatus.equals(TransactionProcessStatus.DONE) && !existingStatus.equals(
+                        TransactionProcessStatus.DONE))) {
             return processEndTransactionWorkflow(transaction, context, response, deciderMessage, message);
         } else {
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
+            JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
             return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
+                    .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                            List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                     .map(putObjectResponse -> {
                         context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
                         return deciderMessage
@@ -294,7 +328,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             TLJsonObject transaction, DnpContextRx context, TLDeciderReturnV2 response,
             TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
-                TransactionProcessStatus.SUCCESS.value());
+                TransactionProcessStatus.DONE.value());
         return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(context, transaction, redisClient, false)
                 .flatMap(subWorkflowVersionOwner -> {
                     context.log().debug("Retrieved subWorkflow details: " + subWorkflowVersionOwner);
@@ -338,8 +372,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 }
                                 context.log().debug("Message Service: {}", messageService);
                                 context.log().debug("Message Type: {}", messageType);
+                                JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
+                                        transaction);
                                 return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                                                 message.getPayloadWrapper().getTransactionObjectId(), transaction)
+                                        .flatMap(ignored -> context.worldview().elasticsearch()
+                                                .index(ESIndexTypeEnum.MUTABLE, List.of(elasticSearchJson.toString()),
+                                                        ESApiVersionEnum.V2))
                                         .map(objectResponse -> deciderMessage
                                                 .withMessageService(messageService).withMessageType(messageType));
                             }));
@@ -381,4 +420,28 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 : message.getPayloadWrapper().getMessageService();
     }
 
+    /**
+     * Pause transaction in S3.
+     *
+     * @param context                DNP Context
+     * @param transaction            Current state information
+     * @param processStatus          Transaction process status
+     * @param message                Incoming message
+     */
+    private Single<TLRequestMessageV2> pauseTransactionWorkflow(DnpContextRx context, TLJsonObject transaction,
+                                          TransactionProcessStatus processStatus,
+                                          SingleMessage<TLJsonObject> message) {
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PROCESS_STATUS, processStatus.value())
+                .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, message.getMessageProcessingId());
+        context.log().debug("Pausing transaction: " + transaction);
+        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
+                message.getPayloadWrapper().getTransactionObjectId(), transaction)
+                .flatMap(s3Response -> {
+                    JsonObject json = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
+                    return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                            List.of(json.toString()), ESApiVersionEnum.V2);
+                })
+                .flatMap(esResponse -> Single.just(new TLRequestMessageV2()));
+    }
 }

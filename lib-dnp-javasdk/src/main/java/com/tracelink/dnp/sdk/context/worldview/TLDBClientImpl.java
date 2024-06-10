@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -399,6 +400,17 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
             .flatMap(client -> tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIds,
                     client, contextLogger, true))
             .onErrorResumeNext(Single::error);
+    }
+
+    @Override
+    protected Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
+            String solutionId, List<Pair<String, String>> schemaIdsAndSubTypes,
+            Set<String> primaryObjectTypes, ContextLogger contextLogger) {
+        // Log the unsupported operation
+        contextLogger.warn("getROTSchemaInfo is not supported for no rx tldb client");
+
+        // Return an empty map instead of throwing an error
+        return Single.just(new HashMap<>());
     }
 
     @Override

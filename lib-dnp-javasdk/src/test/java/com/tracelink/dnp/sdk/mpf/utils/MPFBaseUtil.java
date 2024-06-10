@@ -21,10 +21,10 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ThrottlingOptOutTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
@@ -96,6 +96,7 @@ import static org.mockito.Mockito.when;
 public class MPFBaseUtil {
     public static final String APP_NAME = "app-name";
     public static final String MOCK_DEPLOYMENT_ID = "mockDeploymentId";
+    public static final String MOCK_MANIFEST_ID = "mockManifestId";
     public static final String MOCK_MODULE_NAME = "ammodule";
     public static final String MOCK_PROVIDER = "tracelink";
     public static final String MOCK_BUILD_NAME = "ambuild";
@@ -140,7 +141,7 @@ public class MPFBaseUtil {
     public static final String PRESIGNED_URL_PAYLOAD_SCHEMA_NAME = APP_NAME + ":presignedUrlPayload:v1.json";
 
     public static final String DATASPACE = "dataspace";
-    public static final String LICENSE_PLATE = "licensePlate";
+    public static final String LICENSE_PLATE = "licens-ePlate";
     public static final String LOCALIZATION_CODE = "localizationCode";
     public static final String OWNER_ID = "ownerId";
     public static final String OWNER_ID_2 = "ownerId2";
@@ -218,7 +219,8 @@ public class MPFBaseUtil {
         moduleConfigMap.put("initialOwner", MOCK_INITIAL_OWNER);
         moduleConfigMap.put("moduleHealthcheck", new ModuleHealthCheckConfig()
                 .withMilliSecondFrequency(HEALTH_CHECK_FREQUENCY_MS));
-        defaultConfigMap.put("deploymentId", MOCK_DEPLOYMENT_ID);
+        defaultConfigMap.put("deploymentName", MOCK_DEPLOYMENT_ID);
+        defaultConfigMap.put("manifestId", MOCK_MANIFEST_ID);
         defaultConfigMap.put("moduleName", MOCK_MODULE_NAME);
         defaultConfigMap.put("provider", MOCK_PROVIDER);
         defaultConfigMap.put("buildName", MOCK_BUILD_NAME);
@@ -935,6 +937,44 @@ public class MPFBaseUtil {
                 .withServiceId(SERVICE_ID);
     }
 
+    public static MPFIntermediateMessageV2 updateIntermediateMessageHeadersForDecoupled(MPFIntermediateMessageV2 message) {
+        String lp = "qwerty-qwertz-qzerty-zxcvb-azerty";
+        Map<String, Object> stack = Map.ofEntries(
+                Map.entry("0", "headerStackEntry0"),
+                Map.entry("1", "headerStackEntry1"),
+                Map.entry("2", "headerStackEntry2"),
+                Map.entry("3", "headerStackEntry3"),
+                Map.entry("4", "headerStackEntry4"),
+                Map.entry("5", "headerStackEntry5"),
+                Map.entry("6", "headerStackEntry6"),
+                Map.entry("7", "headerStackEntry7"),
+                Map.entry("8", "headerStackEntry8"),
+                Map.entry("9", "headerStackEntry9"),
+                Map.entry("10", "headerStackEntry10"),
+                Map.entry("11", "headerStackEntry11"),
+                Map.entry("12", "headerStackEntry12"));
+
+        message.getUpdatedHeader().setLicensePlate(lp);
+        message.getUpdatedHeader().setStack(stack);
+        return message;
+    }
+
+    public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeader(String lp,
+                                                                                        Map<String, Object> stack) {
+        return new HeadersInternalRequestHeaderV2()
+                .withDataspace(DATASPACE)
+                .withContext(new HeaderContextV2()
+                        .withAppName(APP_NAME)
+                        .withOwnerId(OWNER_ID)
+                        .withAuthzToken("a".repeat(100)))
+                .withLicensePlate(lp)
+                .withLocalizationCode(LOCALIZATION_CODE)
+                .withPartnerNetworkNodeId(NETWORK_NODE_ID)
+                .withContextualOwner(CONTEXTUAL_OWNER_ID)
+                .withServiceId(SERVICE_ID)
+                .withStack(stack);
+    }
+
     public static ResponseBytes<GetObjectResponse> createMockGetObjectResponse(String responseString,
                                                                                String versionId) {
         GetObjectResponse response = GetObjectResponse.builder().versionId(versionId).build();
@@ -1097,7 +1137,6 @@ public class MPFBaseUtil {
     }
 
     public static final String TWR_TEST_JSON = "{    \n" +
-            "    \"payload\": {\n" +
             "\t\t\"id\": \"eff65b36-4d15-4b1f-ad35-fc6e0948fdf9\",\n" +
             "\t\t\"dataVersion\": 1,\n" +
             "\t\t\"ownerId\": \"b2db5557-41c8-499a-90a3-6736294a2e18\",\n" +
@@ -1139,7 +1178,6 @@ public class MPFBaseUtil {
             "\t\t\t\t\"testPersonEmail\": \"\"\n" +
             "\t\t\t}\n" +
             "\t\t}\n" +
-            "\t}\n" +
             "}";
 
     public static String getTransactionObjectId() {

@@ -2,12 +2,13 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.MessageFlowProcessingException;
+import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
@@ -22,7 +23,6 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.MessageFlowStatusTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.WorkflowManagerPausedMessageFlowV2;
-import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -109,14 +109,19 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     if (workflowNextStatesOwner.getMiddle().isEmpty()) {
                         context.log().debug("TWF NO NEXT STATE WE'RE DONE");
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUCCESS);
+                                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
                         removeTransactionNullOrEmptyFields(transaction);
-
+                        JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
+                                transaction);
                         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                                         message.getPayloadWrapper().getTransactionObjectId(), transaction)
+                                .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                                        List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                                 .flatMap(response -> Single.just(Pair.of(null, transaction)));
                     } else if (useBeginState) {
-                        return handleBeginTransaction(context, transaction, workflowNextStatesOwner);
+                        String transactionObjectId = message.getPayloadWrapper().getTransactionObjectId();
+                        return handleBeginTransaction(context, transaction, workflowNextStatesOwner,
+                                transactionObjectId);
                     } else {
                         return processValidTransition(context, transaction, message, workflowNextStatesOwner);
                     }
@@ -145,8 +150,11 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         .flatMap(conditions -> evaluateCustomTransitionConditions(
                                 context, workflowNextStatesOwner.getLeft(), transaction, conditions, message,
                                 updatedStateMap))
-                        .flatMap(evaluatedConditions -> processWorkflow(
-                                context, transaction, workflowNextStatesOwner.getLeft(), evaluatedConditions, false)));
+                        .flatMap(evaluatedConditions -> {
+                            String transactionObjectId = message.getPayloadWrapper().getTransactionObjectId();
+                            return processWorkflow(context, transaction, workflowNextStatesOwner.getLeft(),
+                                    evaluatedConditions, false, transactionObjectId);
+                        }));
     }
 
     /**
@@ -155,11 +163,13 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @param context DNP Context
      * @param transaction Workflow object
      * @param workflowNextStatesOwner workflow data
+     * @param transactionObjectId     Transaction object identifier
      * @return Pair of transition and transaction object
      */
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> handleBeginTransaction(
             DnpContextRx context, TLJsonObject transaction,
-            Triple<WorkflowData, List<WorkflowUtils.WorkflowState>, String> workflowNextStatesOwner) {
+            Triple<WorkflowData, List<WorkflowUtils.WorkflowState>, String> workflowNextStatesOwner,
+            String transactionObjectId) {
         Optional<WorkflowUtils.WorkflowState> startingState = null;
 
         if (StringUtils.isEmpty(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
@@ -214,7 +224,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         .withPayloadRef(transaction.toString()))
                 .withAdditionalProperty(ROUTE_OWNER_ID, workflowNextStatesOwner.getRight());
         return processWorkflow(context, transaction, workflowNextStatesOwner.getLeft(),
-                List.of(condition), true);
+                List.of(condition), true, transactionObjectId);
     }
 
     /**
@@ -340,14 +350,15 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @param workflow               Workflow and next states
      * @param conditions             List of condition evaluations
      * @param isBeginTransition      flag if we are transitioning from begin
+     * @param transactionObjectId    Transaction object identifier
      * @return Transition information and updated message flow state
      */
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> processWorkflow(
             DnpContextRx context, TLJsonObject transaction, WorkflowData workflow,
-            List<CommonConditionV1> conditions, boolean isBeginTransition) {
+            List<CommonConditionV1> conditions, boolean isBeginTransition, String transactionObjectId) {
         context.log().debug("List of condition results: {}", conditions.toString());
         context.log().debug("TRANSACTION WORKFLOW: List of condition results: {}", conditions.toString());
-        return 1 != conditions.size() ? pauseTransaction(context, transaction, workflow, conditions)
+        return 1 != conditions.size() ? failTransactionWorkflow(context, transaction, transactionObjectId)
                 : findPerformedTransition(context, conditions.get(0), workflow, transaction)
                         .flatMap(result -> performTransition(context, transaction, conditions.get(0), isBeginTransition)
                                 .map(ign -> result));
@@ -358,16 +369,19 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      *
      * @param context                DNP Context
      * @param transaction            Current state information
-     * @param workflow               Has pause fact type
-     * @param conditions             Next state info for log
      * @return Error to terminate MF
      */
-    private Single<Pair<WorkflowData.Transition, TLJsonObject>> pauseTransaction(
-            DnpContextRx context, TLJsonObject transaction, WorkflowData workflow, List<CommonConditionV1> conditions) {
+    private Single<Pair<WorkflowData.Transition, TLJsonObject>> failTransactionWorkflow(
+            DnpContextRx context, TLJsonObject transaction, String transactionObjectId) {
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
-                TransactionProcessStatus.PAUSED);
-        //TODO TL-30222 Pause Transactions Implicitly
-        return Single.error(new MessageFlowProcessingException("Pause isn't implemented yet oops"));
+                TransactionProcessStatus.ERROR.value());
+        JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
+        
+        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)
+                .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                        List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
+                .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException("Zero or More than 1"
+                        + " Conditional Handlers returned True")));
     }
 
     /**
@@ -417,8 +431,24 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                             substateTransition.toSubState))
                             .findAny())
                     .flatMap(optionalCustomTransition -> {
+                        transaction.getJsonObject(JsonAttributes.DATA)
+                                .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                        TransitionPostActionStatus.PENDING.value());
                         String btpa = getMessageSentForBstpaString(
                                 baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
+
+                        if (StringUtils.isEmpty(btpa)) {
+                            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                    .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
+                            transaction.getJsonObject(JsonAttributes.DATA)
+                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                            TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+                        } else {
+                            transaction.getJsonObject(JsonAttributes.DATA)
+                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                            TransitionPostActionStatus.PENDING.value());
+                        }
+
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
                         if (optionalCustomTransition.isPresent()) {
@@ -439,6 +469,17 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         } else {
             String btpa = getMessageSentForBstpaString(
                     baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
+            if (StringUtils.isEmpty(btpa)) {
+                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
+                transaction.getJsonObject(JsonAttributes.DATA)
+                        .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+            } else {
+                transaction.getJsonObject(JsonAttributes.DATA)
+                        .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                TransitionPostActionStatus.PENDING.value());
+            }
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
             return Single.just(Pair.of(baseStateTransition, transaction));
@@ -528,11 +569,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                             : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction);
                 })
                 .flatMap(putResponse -> {
-                    JsonObject elasticSearchJson = transaction.copy();
-                    JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
-                    elasticSearchJson.remove(JsonAttributes.DATA);
-                    elasticSearchJson.put(transaction.getString(JsonAttributes.SCHEMA_ID), data);
-                    context.log().debug("Upserting transaction workflow index to ES: " + elasticSearchJson);
+                    JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                                     List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2)
                             .map(bulkResponse -> putResponse);

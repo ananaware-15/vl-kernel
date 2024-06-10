@@ -406,19 +406,27 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return Completable.complete();
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     private void setupConfigChange() {
         configChangePublisher = PublishSubject.create();
-        configChangePublisher.concatMapSingle(this::handleConfigChange).subscribe();
+        configChangePublisher.concatMapCompletable(this::handleConfigChange)
+                .timeout(10, TimeUnit.MINUTES)
+                .subscribeOn(Schedulers.io())
+                .subscribe(
+                        () -> kernelLogger.info("onConfigChange : Complete"),
+                        ex -> kernelLogger.warn("onConfigChange : Error applying changes", ex));
     }
 
     private void onConfigChange(ConfigChange configChange) {
-        kernelLogger.info("onConfigChange : notify : " + configChange.toJson().toString());
         if (!configChange.getNewConfiguration().isEmpty() && !this.isShutdown.get()) {
             configChangePublisher.onNext(configChange);
+        } else {
+            kernelLogger.info("onConfigChange : Ignoring configuration notification: isEmpty? {}, isShutdown? {}",
+                    configChange.getNewConfiguration().isEmpty(), this.isShutdown.get());
         }
     }
 
-    private Single<List<DeploymentData>> handleConfigChange(ConfigChange configChange) {
+    private Completable handleConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
@@ -481,7 +489,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"))
                 .flatMap(dd -> triggerDeploymentFinished(affectedApps).andThen(Single.just(dd)))
-                .onErrorResumeNext(ex -> triggerDeploymentFinished(affectedApps).andThen(Single.error(ex)));
+                .onErrorResumeNext(ex -> triggerDeploymentFinished(affectedApps).andThen(Single.error(ex)))
+                .ignoreElement();
     }
 
     private Single<List<ModuleContext>> createUndeployWork(Collection<ModuleContext> modulesToUndeploy) {
@@ -489,6 +498,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(ctx -> Pair.of(ctx, mapModuleToDeployIdAndIsoGroup.get(ctx)))
                 .flatMapSingle(pair -> undeployVerticle(pair.getRight().getDeploymentId()).toSingle(pair::getLeft))
                 .doOnNext(ctx -> {
+                    MessageRegistries.get().getLeft().handleManifestUndeploy(ctx.getAppName(), ctx.getManifestId());
                     var depId = mapModuleToDeployIdAndIsoGroup.get(ctx).getDeploymentId();
                     loaderManager.removeByDeploymentId(depId);
                     mapModuleToDeployIdAndIsoGroup.remove(ctx);

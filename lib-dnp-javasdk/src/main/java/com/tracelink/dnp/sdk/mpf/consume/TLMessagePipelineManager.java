@@ -9,9 +9,9 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -55,7 +55,7 @@ public class TLMessagePipelineManager {
     private MPFContextReqsCarrier contextReqs;
     private String deadletterQueueTopicName = "";
     private final AtomicBoolean started = new AtomicBoolean(false);
-    protected static final long CONFIG_CHECK_INTERVAL = 5000;
+    protected static final long CONFIG_CHECK_INTERVAL_MS = 30000;
     private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
     private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);
     private final AtomicInteger consecutiveEmptyPollResponses = new AtomicInteger(0);
@@ -175,11 +175,11 @@ public class TLMessagePipelineManager {
                                     }
                                 })
                                 .doOnComplete(() -> {
-                                    vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId ->
+                                    vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                                             checkAndConfigChange(appName)
-                                                    .doOnError(err ->
-                                                            contextLogger.error("Fail to check and apply "
-                                                                    + "config"))
+                                                    .doOnError(err -> contextLogger.error("Fail to check and apply "
+                                                            + "pipeline config for " + appName, err))
+                                                    .subscribeOn(Schedulers.io())
                                                     .subscribe());
                                     contextLogger.info("Successfully started message pipeline manager for "
                                             + "app {}", appName);
@@ -453,7 +453,13 @@ public class TLMessagePipelineManager {
                                             .andThen(updateCompletable)));
 
                         })
-                        : Completable.complete());
+                        : Completable.complete())
+                .doFinally(() -> vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
+                        checkAndConfigChange(appName)
+                                .doOnError(err -> contextLogger.error("Fail to check and apply "
+                                        + "pipeline config for " + appName, err))
+                                .subscribeOn(Schedulers.io())
+                                .subscribe()));
     }
 
     /**

@@ -58,24 +58,23 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.QUERY_
 public class ElasticsearchUtils {
 
     /**
-     * Load Elasticsearch mapping from schema repo or local path into Elasticsearch server
+     * Load Elasticsearch mapping using Esmapping input
      *
      * @param restHighLevelClient   Elasticsearch Java REST High Level Client
-     * @param vertx                 vertx instance
-     * @param appName               Application name
      * @param contextLogger         contextLogger
+     * @param newEsMappings         Esmapping to load
      * @return Responses for mapping loading operations {@code List<{@link AcknowledgedResponse}>}
      */
     public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
-                                                                      Vertx vertx,
-                                                                      String appName,
-                                                                      ContextLogger contextLogger) {
-        return getElasticsearchMapping(vertx, appName, contextLogger).stream()
-                .flatMap(mapping ->
-                        Arrays.stream(ESIndexTypeEnum.values()).distinct()
-                                .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger)))
-                .collect(Collectors.toList());
+                                                                      ContextLogger contextLogger,
+                                                                      List<String> newEsMappings) {
 
+        return newEsMappings.stream()
+                .flatMap(mapping -> {
+                    return Arrays.stream(ESIndexTypeEnum.values()).distinct()
+                            .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger));
+                })
+                .collect(Collectors.toList());
     }
 
     /**
@@ -229,22 +228,18 @@ public class ElasticsearchUtils {
                                                                      Map<String, Object> mappingFromServer) {
 
         return Try.of(() -> {
-            GetSettingsResponse response = null;
-            GetSettingsRequest getSettingsRequest = new GetSettingsRequest();
-            getSettingsRequest.indices(BaseElasticsearchClient
-                    .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
-
-            response = restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
 
             if (ex.getMessage().contains("Limit of total fields")) {
                 contextLogger.debug("Increasing Limit of total fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
-                return updateIndexSettings(restHighLevelClient, response ,type, mappingFromServer, mapping,
+                return updateIndexSettings(restHighLevelClient, getIndexSettings(restHighLevelClient, type) ,type,
+                        mappingFromServer, mapping,
                         contextLogger, true);
             } else if (ex.getMessage().contains("Limit of nested fields")) {
                 contextLogger.debug("Increasing Limit of nested fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
-                return updateIndexSettings(restHighLevelClient, response ,type, mappingFromServer, mapping,
+                return updateIndexSettings(restHighLevelClient, getIndexSettings(restHighLevelClient, type) ,type,
+                        mappingFromServer, mapping,
                         contextLogger, false);
             } else {
                 contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
@@ -254,6 +249,22 @@ public class ElasticsearchUtils {
             contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
             throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", exc);
         });
+    }
+
+    /**
+     * To fetch existing index settings
+     * @param restHighLevelClient The ES Client used to fetch and update settings.
+     * @param type elasticsearch index type
+     * @return get settings response
+     * @throws IOException IOException
+     */
+    private static GetSettingsResponse getIndexSettings(RestHighLevelClient restHighLevelClient, ESIndexTypeEnum type)
+            throws IOException {
+        GetSettingsRequest getSettingsRequest = new GetSettingsRequest();
+        getSettingsRequest.indices(BaseElasticsearchClient
+                .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
+
+        return restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
     }
 
     /**

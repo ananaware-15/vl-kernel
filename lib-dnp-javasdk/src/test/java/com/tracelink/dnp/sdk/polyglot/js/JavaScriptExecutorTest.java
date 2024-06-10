@@ -40,7 +40,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -268,6 +270,12 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         SimpleTestEvent testEvent = new SimpleTestEvent(1, "testCancel");
         TestContext testContext = new TestContext(logger, context, testEvent);
 
+        var cancelContextFuture = Executors.newSingleThreadScheduledExecutor().scheduleAtFixedRate(() -> {
+            if (testContext.didGetMap.get()) {
+                context.close(true);
+            }
+        }, 50, 50, TimeUnit.MILLISECONDS);
+
         AtomicReference<CancellationToken> tokenRef = new AtomicReference<>();
         executor.execute(context, source, logger, 0, FUNC, testContext, testEvent)
                 .doOnError(Throwable::printStackTrace)
@@ -275,6 +283,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
                 .test()
                 .awaitCount(1)
                 .assertError(PolyglotException.class);
+        cancelContextFuture.cancel(true);
 
         CancellationToken token = tokenRef.get();
         assertThat(token, is(notNullValue()));
@@ -287,7 +296,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         } catch (CompletionException cex) {
             Throwable cause = cex.getCause();
             assertThat(cause, is(instanceOf(PolyglotException.class)));
-            assertThat(cause.getMessage(), containsString("com.oracle.truffle.api.dsl.UnsupportedSpecializationException"));
+            assertThat(cause.getMessage(), containsString("Context execution was cancelled"));
         }
 
         ArgumentCaptor<String> errMsg = ArgumentCaptor.forClass(String.class);
@@ -398,6 +407,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         private final SimpleTestEvent workResult;
         private final Class<? extends Throwable> exceptionClass;
         private final String exceptionText;
+        public AtomicBoolean didGetMap = new AtomicBoolean(false);
 
         TestContext(ContextLogger logger) {
             this(logger, null, null, null, null);
@@ -449,6 +459,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
         @HostAccess.Export
         public Map<String, String> getMap() {
+            didGetMap.set(true);
             return Map.of("key", "value");
         }
 

@@ -49,8 +49,8 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getMaxPayloadSizeKb;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getWarnPayloadSizeKb;
-import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
-import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
+import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
 
 /**
  * Base for shared functionalities for tldb client delegators.

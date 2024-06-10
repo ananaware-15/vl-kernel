@@ -9,7 +9,9 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.CompletableSource;
 import io.reactivex.Maybe;
+import io.reactivex.rxjava3.core.Completable;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Set;
@@ -90,11 +92,11 @@ public class TLDBDelegatorsCache implements TLCache {
                 if (key != null && key.getAppName() != null && key.getAppName().equals(appName)) {
                     var client = tldbClients.getIfPresent(key);
                     if (client != null) {
-                        client.doOnSuccess(del -> {
+                        client.flatMapCompletable(del -> {
                             SchemasRepo.getInstance(vertx, LOG).removeListener(del);
                             tldbClients.invalidate(key);
-                        }).subscribe();
-
+                            return (CompletableSource) Completable.complete();
+                        }).blockingAwait();
                     }
                 }
             }

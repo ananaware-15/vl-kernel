@@ -32,8 +32,8 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
      * @return Process Network Membership in API flavor
      */
     public static ProcessNetworkMembership from(
-            com.tracelink.dnp.pojos.authorization.tokenv3.ProcessNetworkMembership authzPnMembership,
-            com.tracelink.dnp.pojos.authorization.tokenv3.Roles roles) {
+            com.tracelink.dnp.pojos.authorization.tokenv4.ProcessNetworkMembership authzPnMembership,
+            com.tracelink.dnp.pojos.authorization.tokenv4.Roles roles) {
         return new ProcessNetworkMembershipImpl()
                 .withId(authzPnMembership.getId())
                 .withProcessNetworkId(authzPnMembership.getProcessNetworkId())

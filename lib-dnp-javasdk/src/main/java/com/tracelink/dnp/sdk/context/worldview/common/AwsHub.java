@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.google.common.collect.Maps;
-import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
@@ -21,14 +20,20 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_SCHEMAS_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_MAPPINGS_KEY;
 
 public class AwsHub implements SchemaRepoObserver {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private static final Map<SchemaType, SchemaValidator> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
-    private static final Set<Integer> BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG = Sets.newConcurrentHashSet();
+    private static final AtomicBoolean SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX =  new AtomicBoolean(false);
     private final AwsClientConfiguration clientConfig;
     private final CoreClientsCache clientsCache;
     private final ContextLogger logger;
@@ -60,9 +65,9 @@ public class AwsHub implements SchemaRepoObserver {
      */
     private AwsHub initialize(ModuleContext moduleContext) {
         SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, logger);
-        logger.info("Adding AwsHub schema listener...");
+        logger.debug("Adding AwsHub schema listener...");
         schemasRepo.addListener(this);
-        logger.info("Adding schemas to SchemaValidator...");
+        logger.debug("Adding schemas to SchemaValidator...");
         refreshSchemas(schemasRepo, moduleContext.getAppName());
         return this;
     }
@@ -205,25 +210,33 @@ public class AwsHub implements SchemaRepoObserver {
 
     @Override
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
-        logger.info("New schemas detected, refreshing SchemaValidator...");
-        refreshSchemas(repo, appName);
-        loadElasticsearchMappings(repo, appName);
+        logger.debug("New schemas detected, refreshing SchemaValidator...");
+        loadNewSchemas(newItems);
+        var newEsMappings = newItems.entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
+                .map(Map.Entry::getValue)
+                .map(SchemasRepo::removeTopLevelFields)
+                .collect(Collectors.toList());
+        loadElasticsearchMappings(newEsMappings);
     }
 
     @Override
     public void remove(SchemasRepo repo, String appName) {
     }
 
-    private void loadElasticsearchMappings(SchemasRepo repo, String appName) {
+    /**
+     * Loads mappings to Es
+     * @param newEsMappings es mappings
+     */
+    private void loadElasticsearchMappings(List<String> newEsMappings) {
 
         var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
-        // Load Elasticsearch mappings when they have been loaded into SchemaRepo
-        if (awsHubMapIterator.hasNext() && repo.getESMappingsForApp(appName).size() > 0) {
+        if (awsHubMapIterator.hasNext() && newEsMappings.size() > 0) {
             // User whatever key of the first instance AwsHub cached in the map
             var moduleName = awsHubMapIterator.next();
             var client = new InternalElasticsearchClientFactory(logger, vertx,
                     ModuleContext.builder().withModuleName(moduleName).build()).getClient();
-            ElasticsearchUtils.loadElasticsearchMapping(client, vertx, appName, logger);
+            ElasticsearchUtils.loadElasticsearchMapping(client, logger, newEsMappings);
         }
     }
 
@@ -244,31 +257,65 @@ public class AwsHub implements SchemaRepoObserver {
                 schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName);
             }
 
-            if (schemas.size() > 0) {
-                List<String> finalSchemas = schemas;
-                schemaValidator.toRegistryInfoList(schemas)
-                        .flatMap((schemasInfo -> Try.run(() -> schemaValidator.loadSchema(schemasInfo))))
-                        .onSuccess(() -> {
-                            logger.info("Loaded schemas into SchemaValidator : " + finalSchemas.size());
-                            schemaValidator.getAllSchemas()
-                                    .forEach(schema -> logger.info("id:" + schema.getSchemaId()
-                                            + ", version:" + schema.getSchemaVersion()));
-                        })
-                        .onFailure(throwable -> logger.error("Failed to initialize SchemaValidator", throwable))
-                        .get();
-                //Calling the get at the end to propagate the failure of the Try if the above logic fails.
-                //Normally is should be chained with other Trys.
-            } else {
-                logger.warn("No app schemas found to validate. Skipping registry.");
-            }
+            refreshSchemasHelper(schemaValidator, schemas);
+        }
+
+    }
+
+    /**
+     * Load new items inside SchemaValidator
+     * @param newItems items to be loaded inside SchemaValidator
+     */
+    private void loadNewSchemas(Map<String,String> newItems) {
+        for (var schemaType: SchemaType.values()) {
+            SchemaValidator schemaValidator = getSchemaValidator(schemaType);
+
+            var schemas = newItems.entrySet().stream()
+                    .filter(entry -> {
+                        if (schemaType.equals(SchemaType.S3) || schemaType.equals(SchemaType.TLDB)) {
+                            return entry.getKey().startsWith(TYPES_KEY)
+                                    || entry.getKey().startsWith(RELATIONSHIPS_KEY);
+                        }
+                        return entry.getKey().startsWith(ES_SCHEMAS_KEY);
+                    })
+                    .map(Map.Entry::getValue)
+                    .collect(Collectors.toList());
+
+            refreshSchemasHelper(schemaValidator, schemas);
         }
     }
 
-    public static void setBootstrapElasticsearchIndexFlag(ModuleContext moduleContext) {
-        BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG.add(moduleContext.moduleHash());
+    /**
+     * Helper function to load schemas inside schemaValidator
+     * @param schemaValidator schemaValidator
+     * @param schemas schemas to be loaded
+     */
+    private void refreshSchemasHelper(SchemaValidator schemaValidator, List<String> schemas) {
+
+        if (schemas.size() > 0) {
+            List<String> finalSchemas = schemas;
+            schemaValidator.toRegistryInfoList(schemas)
+                    .flatMap((schemasInfo -> Try.run(() -> schemaValidator.loadSchema(schemasInfo))))
+                    .onSuccess(() -> {
+                        logger.info("Loaded schemas into SchemaValidator : " + finalSchemas.size());
+                        schemaValidator.getAllSchemas()
+                                .forEach(schema -> logger.info("id:" + schema.getSchemaId()
+                                        + ", version:" + schema.getSchemaVersion()));
+                    })
+                    .onFailure(throwable -> logger.error("Failed to initialize SchemaValidator", throwable))
+                    .get();
+            //Calling the get at the end to propagate the failure of the Try if the above logic fails.
+            //Normally is should be chained with other Trys.
+        } else {
+            logger.warn("No app schemas found to validate. Skipping registry.");
+        }
     }
 
-    public static boolean getBootstrapElasticsearchIndexFlag(ModuleContext moduleContext) {
-        return BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG.contains(moduleContext.moduleHash());
+    public static boolean getSkipBootstrapElasticsearchIndex() {
+        return SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX.get();
+    }
+
+    public static void setSkipBootstrapElasticsearchIndex(boolean value) {
+        AwsHub.SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX.set(value);
     }
 }

@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -50,10 +51,9 @@ public abstract class BaseWorldviewClient {
     public static final String CREATION_DATE_TIME = "creationDateTime";
     public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
     public static final String TRANSACTION_DETAILS = "transactionDetails";
-    public static final String NAME = "name";
-    public static final String ATTRIBUTES = "attributes";
-    public static final String TYPE_DEF = "typedef";
-    public static final String IS_DATA_MESH_FACT = "isDataMeshFact";
+    public static final String CURRENT_BASE_STATE = "currentBaseState";
+    public static final String CURRENT_SUB_STATE = "currentSubState";
+    public static final String CURRENT_STATE = "currentState";
 
     public static final String AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG =
             "Operation can't be performed on the restricted folder for : ";
@@ -61,7 +61,7 @@ public abstract class BaseWorldviewClient {
     public static final List<String> INTERNALLY_POPULATED_METADATA_FIELDS = List.of(
             OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PROCESS_NETWORK_ID,
             CREATED_BY_USER_ID, LAST_UPDATED_BY_USER_ID, CREATION_DATE_TIME,
-            LAST_UPDATED_DATE_TIME);
+            LAST_UPDATED_DATE_TIME, CURRENT_STATE);
 
     protected final DnpHeaderData dnpHeaderData;
     protected final String dataspace;
@@ -76,6 +76,7 @@ public abstract class BaseWorldviewClient {
     protected final SolutionClient solutionClient;
     protected final RedisClient redisClient;
     protected final TLCustomizationCache tlCustomizationCache;
+    protected final TLROTSchemaInfoCache tlrotSchemaInfoCache;
     protected final TLAuthzTokenClient tokenClient;
 
     protected BaseWorldviewClient(
@@ -111,6 +112,7 @@ public abstract class BaseWorldviewClient {
         this.worldviewMetricRegistry = worldviewMetricRegistry;
         this.redisClient = redisClient;
         this.tlCustomizationCache = new TLCustomizationCache(eventClientRx);
+        this.tlrotSchemaInfoCache = new TLROTSchemaInfoCache(contextLogger);
         this.solutionClient = solutionClient;
         this.tokenClient = wvAccessControls.getTokenClient();
     }

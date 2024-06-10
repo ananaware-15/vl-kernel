@@ -126,8 +126,8 @@ public class ElasticsearchUtilsTest {
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
                 .willReturn(testMapping);
-        List<AcknowledgedResponse> response = ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
-                vertx, "appName", contextLogger);
+        List<AcknowledgedResponse> response =
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
         assertTrue(response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
@@ -164,8 +164,8 @@ public class ElasticsearchUtilsTest {
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
                 .willReturn(testMapping);
-        List<AcknowledgedResponse> response = ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
-                vertx, "appName", contextLogger);
+        List<AcknowledgedResponse> response =
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
         assertTrue(response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
@@ -205,8 +205,7 @@ public class ElasticsearchUtilsTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(any(), anyString(), any())).willReturn(mappings);
 
         try {
-            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
-                    vertx, "appName", contextLogger);
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, mappings);
         } catch (ElasticsearchInitializationException exception) {
             assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;

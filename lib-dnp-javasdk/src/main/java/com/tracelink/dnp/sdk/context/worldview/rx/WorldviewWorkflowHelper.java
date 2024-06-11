@@ -655,6 +655,8 @@ public class WorldviewWorkflowHelper {
             WorkflowWorldviewAdapter workflowWorldviewAdapter, RedisClient redisClient, String subWorkflowObjectType,
             WorkflowData workflowData) {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
+        context.log().info("akarande condition" + condition);
+        context.log().info("akarande condition properties" + condition.getAdditionalProperties());
         context.log().debug("TRANSACTION WORKFLOW: Should process transition: " + !skipWorkflow);
         if (skipWorkflow) {
             Completable unpause = Objects.nonNull(condition.getAdditionalProperties()
@@ -718,6 +720,8 @@ public class WorldviewWorkflowHelper {
                 .flatMapSingle(modifiedJson -> Single.defer(() -> {
                             String objectType = WorldviewWorkflowHelper.getObjectTypeFromJson(context,
                                     JsonObject.fromJson(modifiedJson).get());
+                            context.log().info("akarande: bulkOperationHelper conditionMap"
+                                    + bulkOperationHelper.getConditionMap());
                             return WorldviewWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
                                                     .get(JsonObject.fromJson(modifiedJson).get()
                                                             .getString(JsonAttributes.ID)),

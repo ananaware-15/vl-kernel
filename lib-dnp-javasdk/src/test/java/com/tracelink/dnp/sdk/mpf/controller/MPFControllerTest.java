@@ -197,6 +197,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static OffsetTracker offsetTracker;
     private static TLMessagePipelineManager pipelineManager;
     private int s3ThrottlingErrorCount;
+    private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -409,9 +410,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                         .withModuleContext(moduleContext)
                         .withLicensePlate(LICENSE_PLATE)
                         .withScanRecord(createScanRecord(handler));
-        DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1 =
-                new TLMessagePipelineTest.DeciderTestProcessorV2(messageProcessorBuilder,
-                        PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
+        dnpBaseDeciderProcessor1 = new TLMessagePipelineTest.DeciderTestProcessorV2(messageProcessorBuilder,
+                PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
         DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor2 =
                 new TLMessagePipelineTest.DeciderTestProcessorV2(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
@@ -721,6 +721,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).processMessage(any(), eq(dnpBaseDeciderProcessor1));
         verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), any());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
@@ -731,7 +732,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecordProcessorNotFoundUseLegacyFailureNoStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
-                Single.just(Pair.of("badPrefix2", "ownerId")));
+                Single.just(Pair.of("badPrefix", "ownerId")));
 
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
@@ -747,6 +748,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2, never()).processMessage(any(), eq(dnpBaseDeciderProcessor1));
         verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), any());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),

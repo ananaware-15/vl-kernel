@@ -629,12 +629,16 @@ public class MPFController {
         String messageType = messageAdapter.getMessageType();
         String owner = messageAdapter.getContextualOwner();
 
-        return PropertiesUtils.disableRouting()
-                ? Single.just(
-                Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner))
-                : useLegacyRoutes ? prefixLookupManager.getMsgHandlerPrefixLegacy(appName, owner, messageServiceName,
-                messageType, messageAdapter.getMessageClass()) : prefixLookupManager.getMsgHandlerPrefix(appName, owner,
-                        messageServiceName, messageType, messageAdapter.getMessageClass())
+        if (PropertiesUtils.disableRouting()) {
+            return Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner));
+        }
+
+        return useLegacyRoutes ? prefixLookupManager.getMsgHandlerPrefixLegacy(appName, owner, messageServiceName,
+                        messageType, messageAdapter.getMessageClass())
+                .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
+                        messageType), pair.getRight()))
+                : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType,
+                        messageAdapter.getMessageClass())
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
                         messageType), pair.getRight()));
     }

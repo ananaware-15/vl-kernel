@@ -32,6 +32,14 @@ public interface PolyglotContext extends Cancelable {
     void leave();
 
     /**
+     * Use this method to interrupt this context. The interruption is non-destructive meaning the
+     * context is still usable after this method finishes. Please note that guest finally blocks are
+     * executed during interrupt. A context thread may not be interruptable if it uses
+     * non-interruptable waiting or executes non-interruptable host code.
+     */
+    void interrupt();
+
+    /**
      * Closes this context and frees up potentially allocated native resources.
      *
      * @param cancelIfExecuting - If true then currently executing contexts will be cancelled,

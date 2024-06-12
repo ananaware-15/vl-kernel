@@ -143,6 +143,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         return Completable.complete();
                     }
                 })
+                .andThen(Completable.defer(() -> loadSchemasToCacheRepo(moduleContext, scannerResults).ignoreElement()))
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> logRegisterError("event handlers", err))
                 .andThen(Completable.defer(() -> registerProxyEventHandlers(config, scannerResults.getProxyHandlers())))

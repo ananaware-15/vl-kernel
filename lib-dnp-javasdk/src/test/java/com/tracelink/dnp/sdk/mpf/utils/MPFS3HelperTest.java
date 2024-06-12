@@ -51,6 +51,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -207,6 +208,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         when(mpfs3Client.getTransactionWorkflowObject(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), TWR_TEST_JSON.getBytes())));
         when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class))).thenReturn(getMockSinglePutObjectResponse());
+        when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class), any())).thenReturn(getMockSinglePutObjectResponse());
         when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString())).thenReturn(Single.just(1L));
         when(mpfs3Client.generatePresignedUrl(anyString(), any(ContextLogger.class))).thenReturn(Single.just(MOCK_PRESIGNED_URL));
         when(mpfs3Client.generatePresignedUrlTransfer(anyString(), any(ContextLogger.class))).thenReturn(Single.just(MOCK_PRESIGNED_URL));
@@ -1289,7 +1291,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         mpfs3Helper.getTransactionWorkflowObject(message, APP_NAME)
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> TransactionProcessStatus.ACTIVE.value().equals(val.at("payload.transactionDetails.processStatus", String.class)));
+                .assertValue(val -> TransactionProcessStatus.ACTIVE.value().equals(val.at("transactionDetails.processStatus", String.class)));
 
         verify(mpfs3Client).getTransactionWorkflowObject(eq(transactionObjectId), eq(DATASPACE), eq(APP_NAME), eq(OWNER_ID_2));
     }
@@ -1333,7 +1335,13 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client).putObjectAsBytes(eq(key), any(byte[].class), eq(S3TypeEnum.STATIC));
+        ArgumentCaptor<Map<String, String>> mapCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mpfs3Client, times(1)).putObjectAsBytes(eq(key), any(byte[].class),
+                eq(S3TypeEnum.STATIC), mapCaptor.capture());
+        Map<String, String> metadata = mapCaptor.getValue();
+        assertEquals("eff65b36-4d15-4b1f-ad35-fc6e0948fdf9", metadata.get("schema-id"));
+        assertEquals("1", metadata.get("schema-data_version"));
+        assertEquals("new", metadata.get("schema-current_base_state"));
     }
 
     @Test
@@ -1348,7 +1356,13 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client).putObjectAsBytes(eq(key), any(byte[].class), eq(S3TypeEnum.STATIC));
+        ArgumentCaptor<Map<String, String>> mapCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(mpfs3Client, times(1)).putObjectAsBytes(eq(key), any(byte[].class),
+                eq(S3TypeEnum.STATIC), mapCaptor.capture());
+        Map<String, String> metadata = mapCaptor.getValue();
+        assertEquals("eff65b36-4d15-4b1f-ad35-fc6e0948fdf9", metadata.get("schema-id"));
+        assertEquals("1", metadata.get("schema-data_version"));
+        assertEquals("new", metadata.get("schema-current_base_state"));
     }
 
     /**************

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -30,8 +30,8 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -174,7 +174,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         testScheduler = new TestScheduler();
-        RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
     }
 
     @AfterClass
@@ -187,7 +186,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
         classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -378,6 +377,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void activityTimeoutTest() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId("1231231");
         messagePayload.setName("LIBSDK");
@@ -398,6 +398,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         activityMessageHandlerRx.getClass().getSimpleName()));
         verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
         assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, true);
+        RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
     @Test

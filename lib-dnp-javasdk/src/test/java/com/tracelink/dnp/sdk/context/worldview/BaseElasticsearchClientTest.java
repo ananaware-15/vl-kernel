@@ -32,7 +32,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -61,8 +60,13 @@ import org.testcontainers.elasticsearch.ElasticsearchContainer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SUBTYPE;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 
@@ -203,7 +207,7 @@ public class BaseElasticsearchClientTest {
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, appName, contextLogger);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
     }
 
     @Test
@@ -222,6 +226,34 @@ public class BaseElasticsearchClientTest {
                     .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+            Assert.assertNull(results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeId());
+            Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).currentStateExists());
+            Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).processNetworkIdExists());
+        } catch (Throwable t) {
+            Assert.fail("Unexpected Exception thrown: " + t.toString());
+        }
+    }
+
+    @Test
+    public void testValidateWithValidDocumentsWithPNIDAndPNNID() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        try {
+            Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
+                    .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+            Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+            Assert.assertEquals("partnerNetworkNodeId1", results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeId());
+            Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).currentStateExists());
+            Assert.assertEquals(true, results.get(Boolean.TRUE).get(0).processNetworkIdExists());
+
         } catch (Throwable t) {
             Assert.fail("Unexpected Exception thrown: " + t.toString());
         }
@@ -420,5 +452,120 @@ public class BaseElasticsearchClientTest {
         Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
         String absoluteFieldPath = "tlqe:dnpHike.notes.height.conversion";
         Assert.assertFalse(defaultElasticsearchClientRx.isImmediateParentFieldNested(absoluteFieldPath));
+    }
+
+    @Test
+    public void testTopLevelFieldsAreNotStrippedOff() {
+        String requestPayload = ResourceUtils.loadResource("elasticsearch/data/dnpUser2.data.json");
+        Set<String> storedFields = Set.of("dnpUser.username", "dnpUser.high-school", "dnpUser.age", "dnpUser.college",
+                "dnpUser.address.country", "dnpUser.address.state", "dnpUser.address.city", "dnpUser.hobbies.name", "dnpUser.hobbies.location");
+        JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
+        JsonObject strippedOffJson = BaseElasticsearchClient.stripOffAttributesFromPayload(payloadJson,
+                storedFields,
+                null,
+                payloadJson.getString(SCHEMA_ID),
+                payloadJson.getString(SUBTYPE));
+        contextLogger.debug(strippedOffJson.toString());
+
+        //Verify Top Level Fields.
+        assertTrue(strippedOffJson.containsKey("appName"));
+        assertTrue(strippedOffJson.containsKey("dataspace"));
+        assertTrue(strippedOffJson.containsKey("ownerId"));
+        assertTrue(strippedOffJson.containsKey("id"));
+        assertTrue(strippedOffJson.containsKey("schemaId"));
+        assertTrue(strippedOffJson.containsKey("dataVersion"));
+        assertTrue(strippedOffJson.containsKey("schemaVersion"));
+        assertTrue(strippedOffJson.containsKey("objectType"));
+    }
+
+    @Test
+    public void testTopLevelTypeDefFieldsAreNotStrippedOff() {
+        String requestPayload = ResourceUtils.loadResource("elasticsearch/data/dnpUser3.data.json");
+        Set<String> storedFields = Set.of("dnpUser.username", "dnpUser.high-school", "dnpUser.age", "dnpUser.college",
+                "dnpUser.address.country", "dnpUser.address.state", "dnpUser.address.city", "dnpUser.hobbies.name", "dnpUser.hobbies.location");
+        JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
+        JsonObject strippedOffJson = BaseElasticsearchClient.stripOffAttributesFromPayload(payloadJson,
+                storedFields,
+                null,
+                payloadJson.getString(SCHEMA_ID),
+                payloadJson.getString(SUBTYPE));
+        contextLogger.debug(strippedOffJson.toString());
+
+        //Verify TypeDef
+        assertTrue(strippedOffJson.containsKey("transactionDetails"));
+        assertTrue(strippedOffJson.getJsonObject("transactionDetails").containsKey("processStatus"));
+        assertEquals("23", strippedOffJson.getJsonObject("transactionDetails").getString("processStatus"));
+        assertTrue(strippedOffJson.getJsonObject("transactionDetails").containsKey("pausedMessageProcessingId"));
+        assertEquals("testID", strippedOffJson.getJsonObject("transactionDetails").getString("pausedMessageProcessingId"));
+        assertTrue(strippedOffJson.getJsonObject("transactionDetails").containsKey("messageService"));
+        assertEquals("testMessageService", strippedOffJson.getJsonObject("transactionDetails").getString("messageService"));
+        assertTrue(strippedOffJson.getJsonObject("transactionDetails").containsKey("baseTransitionPostAction"));
+        assertEquals("testAction", strippedOffJson.getJsonObject("transactionDetails").getString("baseTransitionPostAction"));
+        assertTrue(strippedOffJson.getJsonObject("transactionDetails").containsKey("baseTransitionPostAction"));
+        assertEquals("testPostAction", strippedOffJson.getJsonObject("transactionDetails")
+                .getString("customTransitionPostAction"));
+
+        assertTrue(strippedOffJson.containsKey("appName"));
+        assertTrue(strippedOffJson.containsKey("dataspace"));
+        assertTrue(strippedOffJson.containsKey("ownerId"));
+        assertTrue(strippedOffJson.containsKey("id"));
+        assertTrue(strippedOffJson.containsKey("schemaId"));
+        assertTrue(strippedOffJson.containsKey("dataVersion"));
+        assertTrue(strippedOffJson.containsKey("schemaVersion"));
+        assertTrue(strippedOffJson.containsKey("objectType"));
+    }
+
+    @Test
+    public void testDataLevelFieldsAreCorrectlyStrippedOff() {
+        String requestPayload = ResourceUtils.loadResource("elasticsearch/data/dnpUser3.data.json");
+        Set<String> storedFields = Set.of("dnpUser.username",
+                "dnpUser.address.country",
+                "dnpUser.hobbies.name");
+        JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
+        JsonObject strippedOffJson = BaseElasticsearchClient.stripOffAttributesFromPayload(payloadJson,
+                storedFields,
+                null,
+                payloadJson.getString(SCHEMA_ID),
+                payloadJson.getString(SUBTYPE));
+        contextLogger.debug(strippedOffJson.toString());
+
+        //Verify TypeDef
+        assertTrue(strippedOffJson.containsKey("transactionDetails"));
+        assertTrue(strippedOffJson.getJsonObject("transactionDetails").containsKey("processStatus"));
+        assertEquals("23", strippedOffJson.getJsonObject("transactionDetails").getString("processStatus"));
+        assertTrue(strippedOffJson.getJsonObject("transactionDetails").containsKey("pausedMessageProcessingId"));
+        assertEquals("testID", strippedOffJson.getJsonObject("transactionDetails").getString("pausedMessageProcessingId"));
+        assertTrue(strippedOffJson.getJsonObject("transactionDetails").containsKey("messageService"));
+        assertEquals("testMessageService", strippedOffJson.getJsonObject("transactionDetails").getString("messageService"));
+        assertTrue(strippedOffJson.getJsonObject("transactionDetails").containsKey("baseTransitionPostAction"));
+        assertEquals("testAction", strippedOffJson.getJsonObject("transactionDetails").getString("baseTransitionPostAction"));
+        assertTrue(strippedOffJson.getJsonObject("transactionDetails").containsKey("baseTransitionPostAction"));
+        assertEquals("testPostAction", strippedOffJson.getJsonObject("transactionDetails")
+                .getString("customTransitionPostAction"));
+
+        assertTrue(strippedOffJson.containsKey("appName"));
+        assertTrue(strippedOffJson.containsKey("dnpUser"));
+        assertTrue(strippedOffJson.getJsonObject("dnpUser").containsKey("username"));
+        assertEquals("testUserName", strippedOffJson.getJsonObject("dnpUser").getString("username"));
+        assertNull(strippedOffJson.getJsonObject("dnpUser").getString("age"));
+        assertTrue(strippedOffJson.getJsonObject("dnpUser").containsKey("address"));
+        assertTrue(strippedOffJson.getJsonObject("dnpUser").getJsonObject("address").containsKey("country"));
+        assertEquals("CA", strippedOffJson.getJsonObject("dnpUser")
+                .getJsonObject("address").getString("country"));
+        assertTrue(strippedOffJson.getJsonObject("dnpUser").getJsonObject("address").containsKey("state"));
+        assertNull(strippedOffJson.getJsonObject("dnpUser")
+                .getJsonObject("address").getString("state"));
+        assertTrue(strippedOffJson.getJsonObject("dnpUser").containsKey("hobbies"));
+        assertTrue(strippedOffJson.getJsonObject("dnpUser").getJsonArray("hobbies")
+                .getJsonObject(0).containsKey("name"));
+        assertEquals("ice skating", strippedOffJson.getJsonObject("dnpUser")
+                .getJsonArray("hobbies")
+                .getJsonObject(0).getString("name"));
+        assertNull(strippedOffJson.getJsonObject("dnpUser")
+                .getJsonArray("hobbies")
+                .getJsonObject(0).getString("location"));
+        assertNull(strippedOffJson.getJsonObject("dnpUser")
+                .getJsonArray("hobbies")
+                .getJsonObject(0).getString("tag"));
     }
 }

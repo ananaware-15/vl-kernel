@@ -34,8 +34,10 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import com.tracelink.wv.utils.util.schema.SchemaUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -54,6 +56,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 
@@ -104,6 +107,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      */
     public TLDBClientRxImpl initProcessorChain() {
         tlCustomizationCache = new TLCustomizationCache(dnpContext.transport().events());
+        tlrotSchemaInfoCache = new TLROTSchemaInfoCache(getContextLogger());
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
         return this;
@@ -193,7 +197,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             .toSingle()
                             .map(objType -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, objType))
                             .flatMap(subWorkflowObjectType ->
-                                    WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
+                                    WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
+                                            dnpContext,
                                             workflowTLDBAdapter, redisClient, subWorkflowObjectType, workflowData))
                             .map(pair -> result);
                 });
@@ -594,6 +599,37 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .onErrorResumeNext(Single::error);
     }
 
+    /**
+     * Retrieves ROT schema information for the specified solution ID and list of schema IDs and subtypes,
+     * filtered by a list of primary object types.
+     *
+     * @param solutionId           The ID of the solution.
+     * @param schemaIdsAndSubTypes A list of pairs representing schema IDs and their corresponding subtypes.
+     * @param primaryObjectTypes   A list of primary object types used for filtering the schema IDs.
+     * @param contextLogger        The context logger for logging.
+     * @return A Single emitting a map of schema IDs to ROT schema info, if available.
+     */
+    @Override
+    protected Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
+            String solutionId,
+            List<Pair<String, String>> schemaIdsAndSubTypes,
+            Set<String> primaryObjectTypes,
+            ContextLogger contextLogger) {
+
+        // Filter schemaIdsAndSubTypes based on primaryObjectTypes
+        List<Pair<String, String>> filteredSchemaIdsAndSubTypes = schemaIdsAndSubTypes.stream()
+                .filter(pair -> primaryObjectTypes.contains(pair.getLeft()))
+                .collect(Collectors.toList());
+
+        contextLogger.debug("Filtered schemaIdsAndSubTypes: {}", filteredSchemaIdsAndSubTypes);
+
+        // Fetch ROT schema info from cache for filtered schema IDs
+        return redisClient.init()
+                .flatMap(client -> tlrotSchemaInfoCache.getROTSchemaInfo(
+                        solutionId, filteredSchemaIdsAndSubTypes, client, contextLogger))
+                .onErrorResumeNext(Single::error);
+    }
+
     @Override
     protected Single<PipelineRequestContextPack> sendFactMessageRequest(PipelineRequestContextPack contextPack) {
         return Single.just(contextPack)
@@ -679,8 +715,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample ->
                         action.doAfterSuccess(success -> {
-                            recordRequestCount(metric);
-                            recordTimerMetricData(metric, sample);
+                            if (tldbMetricRegistry != null) {
+                                recordRequestCount(metric);
+                                recordTimerMetricData(metric, sample);
+                            }
                         })).observeOn(Schedulers.io());
     }
 

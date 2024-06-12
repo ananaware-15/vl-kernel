@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.NullNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -121,6 +123,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return new UpdateRequest(indexName, docId.toString()).doc(doc);
     }
 
+    protected String getProcessNetworkIdToSubstitute(ContextLogger logger) {
+        //Use regex if processNetworkId is null or empty.
+        if (StringUtils.isEmpty(dnpHeaderData.getProcessNetworkId())) {
+            logger.debug("Process network id in DNP Header was empty. "
+                    + " Using regex \\* as a substitution in any present custom attributes");
+            return "\\*";
+        }
+        return dnpHeaderData.getProcessNetworkId();
+    }
+
     /**
      * Internal get method to get all documents requested for further access control and content validation
      *
@@ -203,31 +215,29 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                     docId = generateDocId(docMap.get(SCHEMA_ID).toString(),
                                             docMap.get("id").toString());
                                 }
-                                var partnerNetworkNodeId = schema.getDataNode().get(PROPERTIES_NODE) == null
-                                        || (schema.getDataNode().get(PROPERTIES_NODE) != null
-                                        && schema.getDataNode().get(PROPERTIES_NODE)
-                                        .get(PARTNER_NETWORK_NODE_ID) == null) ? null :
-                                        Optional.ofNullable(((Map<String, Object>) docMap
-                                                        .get(docMap.get(SCHEMA_ID).toString()))
-                                                        .get(PARTNER_NETWORK_NODE_ID))
-                                                .map(Object::toString).orElse(null);
+                                JsonNode propertiesNode = Optional.ofNullable(schema.getDataNode().get(PROPERTIES_NODE))
+                                        .orElseGet(NullNode::getInstance);
+                                var partnerNetworkNodeId = propertiesNode.get(PARTNER_NETWORK_NODE_ID) != null
+                                        ? Optional.ofNullable(((Map<String, Object>) docMap
+                                        .get(docMap.get(SCHEMA_ID).toString()))
+                                        .get(PARTNER_NETWORK_NODE_ID))
+                                        .map(Object::toString).orElse(null) : null;
 
                                 return new ElasticsearchValidationResult(doc,
                                         jsonObject,
                                         docMap.get(SCHEMA_ID).toString(),
                                         (Integer) docMap.get(SCHEMA_VERSION),
                                         partnerNetworkNodeId,
-                                        schema.getDataNode().get(PROPERTIES_NODE) != null
-                                                && schema.getDataNode().get(PROPERTIES_NODE)
-                                                .get(PROCESS_NETWORK_ID) != null,
+                                        propertiesNode.get(PROCESS_NETWORK_ID) != null,
+                                        propertiesNode.get(CURRENT_STATE) != null,
                                         docId);
                             } catch (Throwable t) {
                                 return new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
-                                        null, false, null);
+                                        null, false, false, null);
                             }
                         }))
                 .onErrorReturn(t -> new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
-                        null, false, null));
+                        null, false, false, null));
     }
 
     /**
@@ -772,22 +782,40 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return idToIndexMap;
     }
 
-    protected void parseQuery(SearchSourceBuilder searchSourceBuilder,
-                              String query,
-                              String subTypeNameToSubstitute,
-                              boolean isSortQuery) throws IOException {
+    protected void parseSortAggregationQuery(SearchSourceBuilder searchSourceBuilder,
+                                             String query,
+                                             String subTypeNameToSubstitute,
+                                             boolean isSortQuery) throws IOException, BadRequestException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
-        String updatedQueryAfterSubstitution = ElasticsearchUtils
-                .performCommonCustomAttributeSubstitution(contextLogger,
-                dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
-                query);
 
-        XContentParser parser = XContentFactory
-                .xContent(XContentType.JSON)
-                .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
-                        null,
-                        updatedQueryAfterSubstitution);
         if (isSortQuery) {
+            /***
+             * Regex Explanation:
+             * For Sorting(nested path):
+             *            Allow matches for regex ending with colon so that if a ext_CustomTypeDef is mentioned in
+             *            nested path variable in this sorting query - that is not substituted.
+             * For keyword/normalized:
+             *            Allow for an optional keyword/normalized to follow custom attribute name.
+             *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
+             *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
+             */
+            String custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[\"]{1}[\\s]*[:]{1}";
+
+            //Sorting and Aggregation Queries do not support regex in fieldNames.
+            String updatedQueryAfterSubstitution = ElasticsearchUtils
+                    .performCommonCustomAttributeSubstitution(contextLogger,
+                            custAttrRegex,
+                            dnpHeaderData.getProcessNetworkId(),
+                            subTypeNameToSubstitute,
+                            query,
+                            false);
+
+            XContentParser parser = XContentFactory
+                    .xContent(XContentType.JSON)
+                    .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
+                            null,
+                            updatedQueryAfterSubstitution);
+
             // To maintain API consistency with aggregation query, we require user to pass the sort field name
             // Prior to passing it to the builder, we have to skip the first three tokens
             parser.nextToken();
@@ -797,6 +825,32 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             sortBuilders.forEach(searchSourceBuilder::sort);
             searchSourceBuilder.sort(new FieldSortBuilder(TIEBREAKER_ID).order(SortOrder.ASC));
         } else {
+            /***
+             * Regex Explanation:
+             * For Aggregation(field):
+             *            Allow matches for attr ending with "(Double Quote).
+             * For keyword/normalized:
+             *            Allow for an optional keyword/normalized to follow custom attribute name.
+             *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
+             *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
+             */
+            String custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+
+            //Sorting and Aggregation Queries do not support regex in fieldNames.
+            String updatedQueryAfterSubstitution = ElasticsearchUtils
+                    .performCommonCustomAttributeSubstitution(contextLogger,
+                            custAttrRegex,
+                            dnpHeaderData.getProcessNetworkId(),
+                            subTypeNameToSubstitute,
+                            query,
+                            false);
+
+            XContentParser parser = XContentFactory
+                    .xContent(XContentType.JSON)
+                    .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
+                            null,
+                            updatedQueryAfterSubstitution);
+
             searchSourceBuilder.parseXContent(parser);
         }
     }
@@ -1005,6 +1059,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     JsonObject payloadJson = JsonObject.fromJson(payload).get();
                     return stripOffAttributesFromPayload(payloadJson,
                             fieldSet, null,
+                            payloadJson.getString(SCHEMA_ID),
                             payloadJson.getString(SUBTYPE));
                 })
                 .map(JsonObject::toString);
@@ -1019,8 +1074,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param parentField  The name of the parent field, if any.
      * @return The validated JSON object with false attributes removed.
      */
-    private static JsonObject stripOffAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
+    protected static JsonObject stripOffAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
                                                             String parentField,
+                                                            String basetypeName,
                                                             String subtypeName) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
         Map<String, Pair<String, Object>> subTypeFieldModifications = new HashMap<>();
@@ -1031,6 +1087,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             if (jsonObject.getValue(field) instanceof JsonObject) {
                 stripOffAttributesFromPayload(jsonObject.getJsonObject(field), storedFields,
                         absoluteField,
+                        basetypeName,
                         subtypeName);
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 // If the field is an array, validate each item in the array
@@ -1040,6 +1097,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
                         stripOffAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
                                 absoluteField,
+                                basetypeName,
                                 subtypeName);
                     } else {
                         doesJsonArrayNotContainJsonObject = true;
@@ -1048,7 +1106,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 }
 
                 if (doesJsonArrayNotContainJsonObject) {
-                    if (absoluteField.contains(".") && !storedFields.contains(absoluteField)) {
+                    if (absoluteField.startsWith(basetypeName) && !storedFields.contains(absoluteField)) {
                         Object currentValueOfField = jsonObject.getValue(field);
                         jsonObject.putNull(field);
 
@@ -1104,7 +1162,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             } else {
                 // This field is not valid, remove it from the object
                 // Skip top level (metadata fields)
-                if (absoluteField.contains(".") && !storedFields.contains(absoluteField)) {
+                if (absoluteField.startsWith(basetypeName) && !storedFields.contains(absoluteField)) {
                     Object currentValueOfField = jsonObject.getValue(field);
                     jsonObject.putNull(field);
 

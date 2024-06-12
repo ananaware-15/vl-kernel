@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
@@ -15,6 +14,7 @@ import org.apache.commons.lang3.builder.HashCodeBuilder;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyObject;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -22,6 +22,7 @@ import org.mockito.Mockito;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -50,15 +51,17 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         String func = "testMapAccess";
         Map<Object, Object> map = Map.of(
                 "foo", "bar",
-                9, true);
+                "isValid", true,
+                9, 10);
 
         runTest(func,
                 ctx -> Pair.of(new TestMapContext(ctx, logger, map), new TestEvent()),
                 json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
                         .map(resp -> {
                             assertThat(resp.containsKey("mapJson"), is(true));
-                            assertThat(resp.get("mapJson").toString(), containsString("\"foo\":\"bar\""));
-                            assertThat(resp.get("mapJson").toString(), containsString("\"9\":true"));
+                            assertThat(resp.get("mapJson").toString(), containsString("[\"foo\",\"bar\"]"));
+                            assertThat(resp.get("mapJson").toString(), containsString("[\"isValid\",true]"));
+                            assertThat(resp.get("mapJson").toString(), containsString("[9,10]"));
                             return resp;
                         }));
 
@@ -72,6 +75,54 @@ public class PolyglotInteropTest extends PolyglotTestBase {
 
     @SuppressWarnings("unchecked")
     @Test
+    public void testNullAndUndefined() throws IOException {
+        String func = "testNullAndUndefined";
+        runTest(func,
+                ctx -> Pair.of(new TestNullAndUndefinedContext(ctx, logger), new TestEvent()),
+                json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
+                        .map(resp -> {
+                            assertThat(resp.get("name"), is("testNullAndUndefined"));
+                            assertThat(resp.get("index"), is(5));
+                            assertThat(resp.containsKey("isNull"), is(false));
+                            assertThat(resp.containsKey("isUndefined"), is(false));
+                            assertThat(resp.containsKey("data"), is(true));
+
+                            Map<String, Object> subData = (Map<String, Object>) resp.get("data");
+                            assertThat(subData.get("id"), is("0123456789"));
+                            assertThat(subData.get("valid"), is(true));
+                            assertThat(subData.containsKey("isNull"), is(false));
+                            assertThat(subData.containsKey("isUndefined"), is(false));
+                            return resp;
+                        }));
+    }
+
+    @Test
+    public void testObjectAssign() throws IOException {
+        String func = "testObjectAssign";
+        Map<String, Object> event = new HashMap<>();
+        event.put("foo", "bar");
+        event.put("valid", false);
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("foo2", "bar2");
+        data.put("foo3", "bar3");
+        data.put("valid", true);
+
+        runTest(func,
+                ctx -> Pair.of(new TestObjectAssignContext(ctx, logger, data), new TestObjectAssignEvent(event)),
+                json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
+                        .map(resp -> {
+                            assertThat(resp.size(), is(4));
+                            assertThat(resp.get("foo"), is(event.get("foo")));
+                            assertThat(resp.get("valid"), is(data.get("valid")));
+                            assertThat(resp.get("foo2"), is(data.get("foo2")));
+                            assertThat(resp.get("foo3"), is(data.get("foo3")));
+                            return resp;
+                        }));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
     public void testJavaScriptNative() throws IOException {
         String func = "testJavaScriptNative";
         int docCount = 5;
@@ -79,7 +130,7 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         TestJavaScriptNativeEventData eventData = new TestJavaScriptNativeEventData(docCount, valCount, "native-");
 
         runTest(func,
-                ctx -> Pair.of(new TestJavaScriptNativeContext(ctx, logger), new TestJavaScriptNativeEvent(eventData)),
+                ctx -> Pair.of(new TestContext(ctx, logger), new TestJavaScriptNativeEvent(eventData)),
                 json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
                         .map(resp -> {
                             List<Integer> arrayMap = IntStream.range(0, valCount)
@@ -91,13 +142,13 @@ public class PolyglotInteropTest extends PolyglotTestBase {
                             assertThat(resp.get("arrayMap"), is(arrayMap));
                             assertThat(resp.get("arrayStr"), is(arrayStr));
                             assertThat((List<String>) resp.get("objKeys"),
-                                    containsInAnyOrder("id", "documents", "values", "documentMap", "forEach"));
+                                    containsInAnyOrder("id", "documents", "values", "documentMap"));
                             assertThat(resp.get("hasOwnId"), is(eventData.getId()));
                             return resp;
                         }));
 
         ArgumentCaptor<String> infoMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(logger, Mockito.times(docCount * 3)).info(infoMsg.capture());
+        Mockito.verify(logger, Mockito.times(docCount * 2)).info(infoMsg.capture());
         List<String> allLogs = infoMsg.getAllValues();
 
         List<String> docLogs = allLogs.stream().filter(str -> str.startsWith("doc")).collect(Collectors.toList());
@@ -108,19 +159,7 @@ public class PolyglotInteropTest extends PolyglotTestBase {
                     is(String.format("doc = %d | %s | %s", doc.getIdx(), doc.getName(), doc.getId())));
         }
 
-        List<String> itrLogs = allLogs.stream().filter(str -> str.startsWith("itr")).collect(Collectors.toList());
-        assertThat(itrLogs.size(), is(docCount));
-        itrLogs.forEach(log -> {
-            String[] parts = log.split("=");
-            JsonArray jsonArray = JsonArray.fromJson(parts[1].trim()).get();
-            String id = jsonArray.getString(0);
-            var logDoc = jsonArray.getJsonObject(1).mapTo(TestJavaScriptNativeEventDataDoc.class).get();
-            var mapDoc = eventData.getDocumentMap().get(id);
-            assertNotNull("No document with ID " + id, mapDoc);
-            assertThat(logDoc, is(mapDoc));
-        });
-
-        List<String> mapLogs = allLogs.stream().filter(str -> str.startsWith("map")).collect(Collectors.toList());
+        List<String> mapLogs = allLogs.stream().filter(str -> str.startsWith("entry")).collect(Collectors.toList());
         assertThat(mapLogs.size(), is(docCount));
         mapLogs.forEach(log -> {
             String[] baseParts = log.split("=");
@@ -147,11 +186,11 @@ public class PolyglotInteropTest extends PolyglotTestBase {
 
                             JsonObject jsObj = new JsonObject(resp.get("stringify").toString());
                             assertThat(jsObj.getInteger("schemaVersion"), is(1));
-                            assertThat(jsObj.getString("id"), is("u792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d"));
+                            assertThat(jsObj.getString("id"), is("u653c0ba-b0c0-4831-bdb0-97025d7d0fc8"));
 
                             JsonObject data = jsObj.getJsonObject("data");
                             assertThat(data, is(notNullValue()));
-                            assertThat(data.getLong("firstTriggerTimestamp"), is(1713951799812L));
+                            assertThat(data.getLong("firstTriggerTimestamp"), is(1716273873214L));
 
                             assertTrue(resp.containsKey("stringify2"));
                             var statusResponses = new JsonObject(resp.get("stringify2").toString())
@@ -283,19 +322,61 @@ public class PolyglotInteropTest extends PolyglotTestBase {
 
         @HostAccess.Export
         public Value getMap() {
-            return interop.toGuestObject(map);
+            return Value.asValue(map);
         }
     }
 
     @PolyglotHostObject
-    public static class TestJavaScriptNativeContext extends TestContext {
-
-        private TestJavaScriptNativeContext(PolyglotContext context, ContextLogger logger) {
+    public static class TestNullAndUndefinedContext extends TestContext {
+        private TestNullAndUndefinedContext(PolyglotContext context, ContextLogger logger) {
             super(context, logger);
+        }
+
+        @HostAccess.Export
+        public void setData(JsonObject data) {
+            assertThat(data, is(notNullValue()));
+            assertThat(data.getString("name"), is("testNullAndUndefined"));
+            assertThat(data.getInteger("index"), is(5));
+            assertThat(data.containsKey("isNull"), is(false));
+            assertThat(data.containsKey("isUndefined"), is(false));
+            assertThat(data.containsKey("data"), is(true));
+
+            JsonObject subData = data.getJsonObject("data");
+            assertThat(subData.getString("id"), is("0123456789"));
+            assertThat(subData.getBoolean("valid"), is(true));
+            assertThat(subData.containsKey("isNull"), is(false));
+            assertThat(subData.containsKey("isUndefined"), is(false));
+        }
+    }
+
+    @PolyglotHostObject
+    public static class TestObjectAssignContext extends TestContext {
+        private final Map<String, Object> data;
+
+        private TestObjectAssignContext(PolyglotContext context, ContextLogger logger, Map<String, Object> data) {
+            super(context, logger);
+            this.data = data;
+        }
+
+        @HostAccess.Export
+        public Value getData() {
+            return Value.asValue(ProxyObject.fromMap(data));
         }
     }
 
     public static class TestEvent {
+    }
+
+    public static class TestObjectAssignEvent extends TestEvent {
+        private final Map<String, Object> payload;
+
+        public TestObjectAssignEvent(Map<String, Object> payload) {
+            this.payload = payload;
+        }
+
+        public Map<String, Object> getPayload() {
+            return payload;
+        }
     }
 
     public static class TestJavaScriptNativeEvent extends TestEvent {

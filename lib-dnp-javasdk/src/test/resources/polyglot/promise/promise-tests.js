@@ -41,6 +41,24 @@ async function testEmpty(ctx) {
     }
 }
 
+async function testObject(ctx) {
+    ctx.log('testObject');
+    try {
+        const value = await ctx.getValue();
+        ctx.log(`Success: ${value.id} ${value.name} ${JSON.stringify(value)}`);
+        return {
+            id: value.id,
+            name: value.name,
+            map: value.map,
+            embedded: value.map["0"],
+            special: value.map["0"].map["0"],
+            value: value
+        };
+    } catch (err) {
+        handleError(ctx, err);
+    }
+}
+
 async function testJson(ctx) {
     ctx.log('testJson');
     try {
@@ -79,6 +97,7 @@ module.exports = {
     testArrayBuffer,
     testBoolean,
     testEmpty,
+    testObject,
     testJson,
     testString
 };

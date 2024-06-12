@@ -9,9 +9,8 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
-import io.reactivex.CompletableSource;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
-import io.reactivex.rxjava3.core.Completable;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Set;
@@ -29,6 +28,7 @@ public class TLDBDelegatorsCache implements TLCache {
     private Cache<DbConfig, Maybe<TLDBDelegator>> tldbClients;
     private static volatile boolean initialized = false;
     private Vertx vertx;
+    private long timeout = 30000L;
 
 
     private TLDBDelegatorsCache() {}
@@ -82,11 +82,11 @@ public class TLDBDelegatorsCache implements TLCache {
     
     /**
      * Remove all TLDBClients with appName being the given String appName
-     * @param appName         - appName
-     * @return Try of void
+     *
+     * @param appName - appName
      */
-    public Try<Void> removeClientsForApp(String appName) {
-        return Try.run(() -> {
+    public void removeClientsForApp(String appName) {
+        Try.run(() -> {
             Set<DbConfig> keys = tldbClients.asMap().keySet();
             for (DbConfig key : keys) {
                 if (key != null && key.getAppName() != null && key.getAppName().equals(appName)) {
@@ -95,17 +95,17 @@ public class TLDBDelegatorsCache implements TLCache {
                         client.flatMapCompletable(del -> {
                             SchemasRepo.getInstance(vertx, LOG).removeListener(del);
                             tldbClients.invalidate(key);
-                            return (CompletableSource) Completable.complete();
-                        }).blockingAwait();
+                            return Completable.complete();
+                        }).blockingAwait(timeout, TimeUnit.MILLISECONDS);
                     }
                 }
             }
-        });
+        }).onFailure(ex -> LOG.error("Failed to remove TLDB clients for app " + appName, ex));
     }
 
     /**
      * Remove all TLDBClients with given dataspace name
-     * @param dataspace         - dataspace name
+     * @param dataspace - dataspace name
      * @return Try of void
      */
     public Try<Void> removeClientsWithDataspace(String dataspace) {

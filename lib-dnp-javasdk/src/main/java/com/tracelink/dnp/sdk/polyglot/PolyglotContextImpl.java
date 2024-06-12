@@ -89,7 +89,7 @@ public class PolyglotContextImpl implements PolyglotContext {
      * non-interruptable waiting or executes non-interruptable host code.
      */
     public void interrupt() {
-        Try.run(() -> context.interrupt(Duration.ofMillis(1000)))
+        Try.run(() -> context.interrupt(Duration.ofMillis(100)))
                 .onFailure(ex -> {
                     logger.warn("Failed to interrupt polyglot execution", ex);
                     if (ex instanceof TimeoutException) {

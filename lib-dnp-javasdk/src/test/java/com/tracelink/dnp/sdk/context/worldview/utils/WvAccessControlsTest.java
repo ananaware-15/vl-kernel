@@ -10,7 +10,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
@@ -33,13 +33,13 @@ public class WvAccessControlsTest {
     private static final String objectType = "dnpObjectType";
     private static final String partnerId = "partnerId";
     private static final String processNetworkId = "processNetworkId";
-    private static SchemaValidator schemaValidator;
+    private static ClientSchemaManager clientSchemaManager;
 
     @BeforeClass
     public static void before() throws Exception {
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
-        schemaValidator = ElasticsearchClientRxImplTest.loadSchemaValidator();
+        clientSchemaManager = ElasticsearchClientRxImplTest.loadSchemaValidator();
 
     }
 
@@ -83,7 +83,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                schemaValidator);
+                clientSchemaManager);
     }
 
     @Test
@@ -113,7 +113,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                schemaValidator));
+                clientSchemaManager));
 
     }
 
@@ -145,7 +145,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                schemaValidator));
+                clientSchemaManager));
 
     }
 
@@ -188,7 +188,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 true,
-                schemaValidator);
+                clientSchemaManager);
     }
 
     @Test
@@ -226,7 +226,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 true,
-                schemaValidator);
+                clientSchemaManager);
     }
 
     @Test
@@ -276,7 +276,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                schemaValidator);
+                clientSchemaManager);
     }
 
     @Test
@@ -318,7 +318,7 @@ public class WvAccessControlsTest {
                 accessControlField,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 false,
-                schemaValidator);
+                clientSchemaManager);
     }
 
 

@@ -11,7 +11,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import org.junit.Before;
@@ -87,7 +87,7 @@ public class S3ClientTestBaseAC {
 
 
     public static WorldviewMetricRegistry worldviewMetricRegistry;
-    public static SchemaValidator schemaValidator;
+    public static ClientSchemaManager clientSchemaManager;
 
     public static S3ClientRxCacheAdapter cacheAdapterMock = Mockito.mock(S3ClientRxCacheAdapter.class);
 

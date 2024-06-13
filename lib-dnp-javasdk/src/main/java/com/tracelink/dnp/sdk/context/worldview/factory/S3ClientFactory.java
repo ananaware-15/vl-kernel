@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
-import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 /**
@@ -40,7 +40,7 @@ public class S3ClientFactory extends ClientFactory implements S3CoreClientFactor
                 this::createS3AsyncClient);
 
         return s3ClientBuilder.withWorldviewMetricRegistry(worldviewMetricRegistry)
-                .withSchemaValidator(this.awsHub.getSchemaValidator(SchemaType.S3))
+                .withSchemaValidator(this.awsHub.getSchemaValidator(com.tracelink.wv.utils.common.schema.SchemaType.S3))
                 .withAwsClientConfiguration(this.awsClientConfiguration)
                 .withS3Client(awsS3Client)
                 .withS3AsyncClient(awsS3AsyncClient)

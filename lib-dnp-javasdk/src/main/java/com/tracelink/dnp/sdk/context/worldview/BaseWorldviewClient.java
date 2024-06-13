@@ -10,9 +10,9 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -70,7 +70,7 @@ public abstract class BaseWorldviewClient {
     protected String contextualOwner;
     protected final String processNetworkId;
     protected final ContextLogger contextLogger;
-    protected final SchemaValidator schemaValidator;
+    protected final ClientSchemaManager clientSchemaManager;
     protected final WvAccessControls wvAccessControls;
     protected final WorldviewMetricRegistry worldviewMetricRegistry;
     protected final SolutionClient solutionClient;
@@ -82,19 +82,19 @@ public abstract class BaseWorldviewClient {
     protected BaseWorldviewClient(
             ContextLogger contextLogger,
             DnpHeaderData dnpHeaderData,
-            SchemaValidator schemaValidator,
+            ClientSchemaManager clientSchemaManager,
             WvAccessControls wvAccessControls,
             WorldviewMetricRegistry worldviewMetricRegistry,
             RedisClient redisClient,
             SolutionClient solutionClient) {
-        this(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+        this(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
                 solutionClient, null);
     }
 
     protected BaseWorldviewClient(
             ContextLogger contextLogger,
             DnpHeaderData dnpHeaderData,
-            SchemaValidator schemaValidator,
+            ClientSchemaManager clientSchemaManager,
             WvAccessControls wvAccessControls,
             WorldviewMetricRegistry worldviewMetricRegistry,
             RedisClient redisClient,
@@ -107,7 +107,7 @@ public abstract class BaseWorldviewClient {
         this.contextualOwner = dnpHeaderData.getContextualOwner();
         this.application = dnpHeaderData.getAppName();
         this.contextLogger = contextLogger;
-        this.schemaValidator = schemaValidator;
+        this.clientSchemaManager = clientSchemaManager;
         this.wvAccessControls = wvAccessControls;
         this.worldviewMetricRegistry = worldviewMetricRegistry;
         this.redisClient = redisClient;
@@ -245,7 +245,7 @@ public abstract class BaseWorldviewClient {
                                         String.format("Redis did not return any customization for solutionId: %s "
                                                 + "and schemaIds and subTypes: %s", solutionId, schemaIdsAndSubTypes));
                             } else {
-                                schemaValidator.loadSchema(customizationMap.values().stream()
+                                clientSchemaManager.loadSchema(customizationMap.values().stream()
                                         .filter(customization -> !customization.isBaseSchema())
                                         .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
                                         .collect(Collectors.toList()),

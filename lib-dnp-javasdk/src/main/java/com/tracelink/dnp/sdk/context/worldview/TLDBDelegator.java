@@ -61,7 +61,7 @@ import com.tracelink.wv.utils.common.internal.communication.DataWrapper;
 import com.tracelink.wv.utils.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.utils.common.model.query.QueryWithScope;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
-import com.tracelink.wv.utils.common.schema.SchemaManager;
+import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.common.util.DbUtils;
 import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
@@ -163,7 +163,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     protected TLDBMetricRegistry tldbMetricRegistry;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
     private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
-    private static SchemaManager schemaManager = GlobalSchemaManager.getInstance();
+    private static ServerSchemaManager serverSchemaManager = GlobalSchemaManager.getInstance();
 
     // when cache is enabled and memcached client fails with any of these errors, fallback to TLDB for read operations
     private static final List<CacheException.Code> CACHE_FALLBACK_ERRORS = List.of(CacheException.Code.SERVER_BUSY,
@@ -1170,7 +1170,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Observable.fromIterable(contextMap.entrySet())
                 .flatMap(entry ->
                         Observable.fromCallable(() -> SubTypeUtils.validateSubTypeFieldAgainstSchema(entry.getValue(),
-                                        contextLogger, null, schemaManager))
+                                        contextLogger, null, serverSchemaManager))
                                 .subscribeOn(Schedulers.computation())
                 )
                 .concatMapCompletable(completable -> completable)

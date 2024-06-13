@@ -21,10 +21,10 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
@@ -73,7 +73,7 @@ public class ElasticsearchClientImplTest {
     private static ElasticsearchClientImpl elasticsearchClient;
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
-    private static SchemaValidator schemaValidator;
+    private static ClientSchemaManager clientSchemaManager;
     private static SolutionClient solutionClient;
     private static String ownerId = "prometheus";
     private static String appName = "ESClientApp-Tester";
@@ -137,7 +137,7 @@ public class ElasticsearchClientImplTest {
                 true
         );
 
-        schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
+        clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.ELASTICSEARCH);
 
         TestUtils.setupMicrometerMetrics();
 
@@ -151,7 +151,7 @@ public class ElasticsearchClientImplTest {
 
         elasticsearchClient = PowerMockito.spy(new ElasticsearchClientImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeadersMock),
-                schemaValidator,
+                clientSchemaManager,
                 wvAccessControls,
                 restHighLevelClient,
                 worldviewMetricRegistry,
@@ -185,8 +185,8 @@ public class ElasticsearchClientImplTest {
                 }
             }
             if (schemasMatched.size() > 0) {
-                List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
-                schemaValidator.loadSchema(schemaRegistryInfoList);
+                List<SchemaRegistryInfo> schemaRegistryInfoList = clientSchemaManager.toRegistryInfoList(schemasMatched).get();
+                clientSchemaManager.loadSchema(schemaRegistryInfoList);
                 customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             }
             return Single.just(customization);

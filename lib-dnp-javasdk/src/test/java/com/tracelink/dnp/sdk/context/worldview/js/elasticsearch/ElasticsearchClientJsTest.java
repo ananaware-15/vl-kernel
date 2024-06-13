@@ -37,7 +37,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -113,7 +113,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     private static String dnpUserPayloadKey;
 
     private static WorldviewMetricRegistry worldviewMetricRegistry;
-    private static SchemaValidator schemaValidator;
+    private static ClientSchemaManager clientSchemaManager;
     private static DnpContextRx dnpContextRx;
     private static SolutionClient solutionClient;
     private static final String appName = "ESClientAppJs-Tester";
@@ -209,7 +209,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
+        clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.ELASTICSEARCH);
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -250,7 +250,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
-                schemaValidator,
+                clientSchemaManager,
                 wvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
@@ -259,7 +259,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 dnpContextRx,
                 null));
 
-        ElasticsearchClientRxImplTest.mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);
+        ElasticsearchClientRxImplTest.mockCustomizationFromRedis(elasticsearchClientRx, clientSchemaManager);
         PowerMockito.when(elasticsearchClientRx, "initialize").thenReturn(Completable.complete());
 
         WorldviewClientRx worldviewClientRx = PowerMockito.mock(WorldviewClientRx.class);

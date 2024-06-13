@@ -11,8 +11,8 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 
@@ -32,7 +32,8 @@ import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_MAPPINGS_KEY;
 public class AwsHub implements SchemaRepoObserver {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
-    private static final Map<SchemaType, SchemaValidator> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
+    private static final Map<com.tracelink.wv.utils.common.schema.SchemaType,
+            ClientSchemaManager> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
     private static final AtomicBoolean SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX =  new AtomicBoolean(false);
     private final AwsClientConfiguration clientConfig;
     private final CoreClientsCache clientsCache;
@@ -67,7 +68,7 @@ public class AwsHub implements SchemaRepoObserver {
         SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, logger);
         logger.debug("Adding AwsHub schema listener...");
         schemasRepo.addListener(this);
-        logger.debug("Adding schemas to SchemaValidator...");
+        logger.debug("Adding schemas to ClientSchemaManager...");
         refreshSchemas(schemasRepo, moduleContext.getAppName());
         return this;
     }
@@ -90,10 +91,10 @@ public class AwsHub implements SchemaRepoObserver {
      * Getter
      *
      * @param schemaType Schema type e.g. S3, Elasticsearch
-     * @return SchemaValidator
+     * @return ClientSchemaManager
      */
-    public SchemaValidator getSchemaValidator(SchemaType schemaType) {
-        return SCHEMA_VALIDATOR_MAP.computeIfAbsent(schemaType, validator -> new SchemaValidator(schemaType));
+    public ClientSchemaManager getSchemaValidator(com.tracelink.wv.utils.common.schema.SchemaType schemaType) {
+        return SCHEMA_VALIDATOR_MAP.computeIfAbsent(schemaType, validator -> new ClientSchemaManager(schemaType));
     }
 
     /**
@@ -210,7 +211,7 @@ public class AwsHub implements SchemaRepoObserver {
 
     @Override
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
-        logger.debug("New schemas detected, refreshing SchemaValidator...");
+        logger.debug("New schemas detected, refreshing ClientSchemaManager...");
         loadNewSchemas(newItems);
         var newEsMappings = newItems.entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
@@ -241,34 +242,34 @@ public class AwsHub implements SchemaRepoObserver {
     }
 
     private void refreshSchemas(SchemasRepo schemasRepo, String appName) {
-        for (var schemaType: SchemaType.values()) {
-            SchemaValidator schemaValidator = getSchemaValidator(schemaType);
+        for (var schemaType: com.tracelink.wv.utils.common.schema.SchemaType.values()) {
+            ClientSchemaManager clientSchemaManager = getSchemaValidator(schemaType);
 
             // TODO: This is hardcoded for now, but we want to create a generic method to support more backend tech
             //  that takes two params: appName and schemaType
             //  Note that SchemaType.TLDB is pointing to SchemaType.S3. This needs to change when TLDB ports schema
-            //  validation to consume the sdk SchemaValidator.
+            //  validation to consume the sdk ClientSchemaManager.
             List<String> schemas = Collections.EMPTY_LIST;
-            if (schemaType == SchemaType.S3) {
+            if (schemaType == com.tracelink.wv.utils.common.schema.SchemaType.S3) {
                 schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(appName);
-            } else if (schemaType == SchemaType.TLDB) {
+            } else if (schemaType == com.tracelink.wv.utils.common.schema.SchemaType.TLDB) {
                 schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(appName);
-            } else if (schemaType == SchemaType.ELASTICSEARCH) {
+            } else if (schemaType == com.tracelink.wv.utils.common.schema.SchemaType.ELASTICSEARCH) {
                 schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName);
             }
 
-            refreshSchemasHelper(schemaValidator, schemas);
+            refreshSchemasHelper(clientSchemaManager, schemas);
         }
 
     }
 
     /**
-     * Load new items inside SchemaValidator
-     * @param newItems items to be loaded inside SchemaValidator
+     * Load new items inside ClientSchemaManager
+     * @param newItems items to be loaded inside ClientSchemaManager
      */
     private void loadNewSchemas(Map<String,String> newItems) {
-        for (var schemaType: SchemaType.values()) {
-            SchemaValidator schemaValidator = getSchemaValidator(schemaType);
+        for (var schemaType: com.tracelink.wv.utils.common.schema.SchemaType.values()) {
+            ClientSchemaManager clientSchemaManager = getSchemaValidator(schemaType);
 
             var schemas = newItems.entrySet().stream()
                     .filter(entry -> {
@@ -281,28 +282,28 @@ public class AwsHub implements SchemaRepoObserver {
                     .map(Map.Entry::getValue)
                     .collect(Collectors.toList());
 
-            refreshSchemasHelper(schemaValidator, schemas);
+            refreshSchemasHelper(clientSchemaManager, schemas);
         }
     }
 
     /**
-     * Helper function to load schemas inside schemaValidator
-     * @param schemaValidator schemaValidator
+     * Helper function to load schemas inside clientSchemaManager
+     * @param clientSchemaManager clientSchemaManager
      * @param schemas schemas to be loaded
      */
-    private void refreshSchemasHelper(SchemaValidator schemaValidator, List<String> schemas) {
+    private void refreshSchemasHelper(ClientSchemaManager clientSchemaManager, List<String> schemas) {
 
         if (schemas.size() > 0) {
             List<String> finalSchemas = schemas;
-            schemaValidator.toRegistryInfoList(schemas)
-                    .flatMap((schemasInfo -> Try.run(() -> schemaValidator.loadSchema(schemasInfo))))
+            clientSchemaManager.toRegistryInfoList(schemas)
+                    .flatMap((schemasInfo -> Try.run(() -> clientSchemaManager.loadSchema(schemasInfo))))
                     .onSuccess(() -> {
-                        logger.info("Loaded schemas into SchemaValidator : " + finalSchemas.size());
-                        schemaValidator.getAllSchemas()
+                        logger.info("Loaded schemas into ClientSchemaManager : " + finalSchemas.size());
+                        clientSchemaManager.getAllSchemas()
                                 .forEach(schema -> logger.info("id:" + schema.getSchemaId()
                                         + ", version:" + schema.getSchemaVersion()));
                     })
-                    .onFailure(throwable -> logger.error("Failed to initialize SchemaValidator", throwable))
+                    .onFailure(throwable -> logger.error("Failed to initialize ClientSchemaManager", throwable))
                     .get();
             //Calling the get at the end to propagate the failure of the Try if the above logic fails.
             //Normally is should be chained with other Trys.

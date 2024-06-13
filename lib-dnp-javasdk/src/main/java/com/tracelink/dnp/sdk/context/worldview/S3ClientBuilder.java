@@ -109,7 +109,7 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
                 + ", redisClient=" + this.getRedisClient()
                 + ", eventClient=" + this.getEventClient()
                 + ", vertx=" + this.getVertx()
-                + ", schemaValidator=" + this.getSchemaValidator()
+                + ", clientSchemaManager=" + this.getSchemaValidator()
                 + ", worldviewMetricRegistry=" + this.getWorldviewMetricRegistry()
                 + ", s3Client=" + this.getS3Client()
                 + ", s3AsyncClient=" + this.getS3AsyncClient()

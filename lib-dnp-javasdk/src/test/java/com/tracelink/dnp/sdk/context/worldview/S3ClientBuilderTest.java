@@ -16,7 +16,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
@@ -54,7 +54,7 @@ public class S3ClientBuilderTest {
     private static EventHeaders eventHeadersMock;
     private static ContextLogger loggerMock;
     private static WorldviewMetricRegistry worldviewMetricRegistryMock;
-    private static SchemaValidator schemaValidatorMock;
+    private static ClientSchemaManager clientSchemaManagerMock;
     private static AwsClientConfiguration awsClientConfigurationMock;
     private static S3Configuration s3ConfigurationMock;
     private static Vertx vertxMock;
@@ -80,7 +80,7 @@ public class S3ClientBuilderTest {
         eventHeadersMock = mock(EventHeaders.class);
         loggerMock = mock(ContextLogger.class);
         worldviewMetricRegistryMock = mock(WorldviewMetricRegistry.class);
-        schemaValidatorMock = mock(SchemaValidator.class);
+        clientSchemaManagerMock = mock(ClientSchemaManager.class);
         vertxMock = mock(Vertx.class);
         awsS3ClientMock = mock(software.amazon.awssdk.services.s3.S3Client.class);
         s3AsyncClientMock = mock(S3AsyncClient.class);
@@ -103,8 +103,8 @@ public class S3ClientBuilderTest {
     public void testWithStatements() {
         S3ClientBuilder temp = null;
 
-        temp = s3ClientBuilderUnderTest.withSchemaValidator(schemaValidatorMock);
-        Assert.assertEquals(temp.getSchemaValidator(), schemaValidatorMock);
+        temp = s3ClientBuilderUnderTest.withSchemaValidator(clientSchemaManagerMock);
+        Assert.assertEquals(temp.getSchemaValidator(), clientSchemaManagerMock);
         Assert.assertEquals(false, temp.isReady());
 
         temp = s3ClientBuilderUnderTest.withPolicyClient(dnpPolicyClientImplMock);
@@ -164,9 +164,9 @@ public class S3ClientBuilderTest {
 
     @Test
     public void testBuild_ThrowsExceptionWhenNotPopulated() {
-        SchemaValidator schemaValidatorMock = mock(SchemaValidator.class);
-        S3ClientBuilder temp = s3ClientBuilderUnderTest.withSchemaValidator(schemaValidatorMock);
-        Assert.assertEquals(temp.getSchemaValidator(), schemaValidatorMock);
+        ClientSchemaManager clientSchemaManagerMock = mock(ClientSchemaManager.class);
+        S3ClientBuilder temp = s3ClientBuilderUnderTest.withSchemaValidator(clientSchemaManagerMock);
+        Assert.assertEquals(temp.getSchemaValidator(), clientSchemaManagerMock);
 
         try {
             S3Client impl = temp.build();
@@ -179,9 +179,9 @@ public class S3ClientBuilderTest {
 
     @Test
     public void testToString_WhenLogReturnsNull() {
-        SchemaValidator schemaValidatorMock = mock(SchemaValidator.class);
-        S3ClientBuilder temp = s3ClientBuilderUnderTest.withSchemaValidator(schemaValidatorMock);
-        Assert.assertEquals(temp.getSchemaValidator(), schemaValidatorMock);
+        ClientSchemaManager clientSchemaManagerMock = mock(ClientSchemaManager.class);
+        S3ClientBuilder temp = s3ClientBuilderUnderTest.withSchemaValidator(clientSchemaManagerMock);
+        Assert.assertEquals(temp.getSchemaValidator(), clientSchemaManagerMock);
 
         try {
             S3Client impl = temp.build();
@@ -195,7 +195,7 @@ public class S3ClientBuilderTest {
 
     private S3ClientBuilder getFullyPopulatedBuilder() {
         S3ClientBuilder bldr = new S3ClientBuilder();
-        bldr.withSchemaValidator(schemaValidatorMock)
+        bldr.withSchemaValidator(clientSchemaManagerMock)
                 .withWorldviewMetricRegistry(worldviewMetricRegistryMock)
                 .withS3Client(awsS3ClientMock)
                 .withS3AsyncClient(s3AsyncClientMock)

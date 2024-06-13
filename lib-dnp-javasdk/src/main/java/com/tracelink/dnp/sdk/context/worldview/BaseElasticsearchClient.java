@@ -25,9 +25,9 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.util.Guid;
-import com.tracelink.wv.utils.schema.Schema;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Completable;
@@ -85,12 +85,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
-                                      SchemaValidator schemaValidator,
+                                      ClientSchemaManager clientSchemaManager,
                                       WvAccessControls wvAccessControls,
                                       WorldviewMetricRegistry worldviewMetricRegistry,
                                       RedisClient redisClient,
                                       SolutionClient solutionClient) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
                 solutionClient);
     }
 
@@ -208,7 +208,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                     throw new NoSuchFieldException(
                                             "field id not found, required for elasticsearch update operation");
                                 }
-                                schemaValidator.validateData(schema, JsonUtils.fromString(doc)).get();
+                                clientSchemaManager.validateData(schema, JsonUtils.fromString(doc)).get();
                                 String docId = null;
                                 var docMap = jsonObject.get().getMap();
                                 if (docMap.get("id") != null) {
@@ -318,7 +318,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     protected boolean validateAccessControl(String docId, Map<String, Object> accessControlFields, boolean isUpdate)
             throws Exception {
-        if (wvAccessControls.hasAccess(docId, accessControlFields, dnpHeaderData, isUpdate, schemaValidator)) {
+        if (wvAccessControls.hasAccess(docId, accessControlFields, dnpHeaderData, isUpdate, clientSchemaManager)) {
             return true;
         } else {
             throw new AccessDeniedException("User doesn't have permission for doc:" + docId);
@@ -391,8 +391,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
         try {
             return loadLatestSchemaFromRedis(schemaId)
-                    .toSingle(() -> Optional.ofNullable(schemaValidator.getSchema(schemaId, schemaVersion))
-                            .orElseThrow(() -> new Exception("SchemaManager: invalid input: schema is null")));
+                    .toSingle(() -> Optional.ofNullable(clientSchemaManager.getSchema(schemaId, schemaVersion).get())
+                            .orElseThrow(() -> new Exception("ServerSchemaManager: invalid input: schema is null")));
         } catch (Throwable t) {
             return Single.error(t);
         }
@@ -537,7 +537,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 wvAccessControls.getLinkingOffObjectTypes());
 
         var propertiesNode =
-                Optional.ofNullable(schemaValidator.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE));
+                Optional.ofNullable(clientSchemaManager.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE));
 
         if (propertiesNode.map(node -> node.get(PROCESS_NETWORK_ID))
                 .map(node -> isLinkingEnabled)
@@ -918,7 +918,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     if (schemaId == null || schemaId.trim().length() == 0) {
                         throw new BadRequestException(SCHEMA_IDS + " cannot have a empty schemaId");
                     }
-                    if (schemaValidator.getSchema(schemaId) == null) {
+                    if (clientSchemaManager.getSchema(schemaId) == null) {
                         throw new BadRequestException("Schema for " + schemaId + " is not found");
                     }
                     return new StringBuilder()

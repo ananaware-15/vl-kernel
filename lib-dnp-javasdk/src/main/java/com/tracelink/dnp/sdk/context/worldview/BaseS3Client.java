@@ -51,19 +51,17 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
-import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.pipeline.rule.RuleValidatorManager;
-import com.tracelink.wv.utils.schema.Schema;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
-import com.tracelink.wv.utils.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -198,7 +196,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig,
                            ContextLogger contextLogger,
-                           SchemaValidator schemaValidator,
+                           ClientSchemaManager clientSchemaManager,
                            WorldviewMetricRegistry worldviewMetricRegistry,
                            MessageClient messageClient,
                            MessageClientRx messageClientRx,
@@ -207,7 +205,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
-        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
                 worldviewMetricRegistry, messageClient, messageClientRx, redisClient, solutionClient,
                 wvFactGenerationConfig, wvAccessControls, moduleContext, null);
     }
@@ -218,7 +216,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig,
                            ContextLogger contextLogger,
-                           SchemaValidator schemaValidator,
+                           ClientSchemaManager clientSchemaManager,
                            WorldviewMetricRegistry worldviewMetricRegistry,
                            MessageClient messageClient,
                            MessageClientRx messageClientRx,
@@ -228,7 +226,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext,
                            EventClientRx eventClientRx) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
                 solutionClient, eventClientRx);
         this.vertx = vertx;
         this.s3Configuration = clientConfig.getS3Configuration();
@@ -262,22 +260,22 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
-                           SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
+                           ClientSchemaManager clientSchemaManager, WorldviewMetricRegistry worldviewMetricRegistry,
                            MessageClient messageClient, RedisClient redisClient, SolutionClient solutionClient,
                            WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
-        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
                 worldviewMetricRegistry, messageClient, null, redisClient, solutionClient, wvFactGenerationConfig,
                 wvAccessControls, moduleContext);
     }
 
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
-                           SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
+                           ClientSchemaManager clientSchemaManager, WorldviewMetricRegistry worldviewMetricRegistry,
                            MessageClientRx messageClientRx, RedisClient redisClient, SolutionClient solutionClient,
                            WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
                            ModuleContext moduleContext, EventClientRx eventClientRx) {
-        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
                 worldviewMetricRegistry, null, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
                 wvAccessControls, moduleContext, eventClientRx);
     }
@@ -1656,7 +1654,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .map(this::convertMetadataForAccessControl)
                 .map(accessControlFields -> {
                     return wvAccessControls.hasAccess(keyRelative, accessControlFields, dnpHeaderData,
-                            isUpdate, schemaValidator);
+                            isUpdate, clientSchemaManager);
                 });
     }
 
@@ -1675,7 +1673,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected boolean hasAccess(String keyRelative, Map<String, String> metadata, boolean isUpdate) throws Exception {
         metadata = removeSchemaPrefixFromMetadata(metadata);
         return wvAccessControls.hasAccess(keyRelative, convertMetadataForAccessControl(metadata),
-                dnpHeaderData, isUpdate, schemaValidator);
+                dnpHeaderData, isUpdate, clientSchemaManager);
     }
 
     /**
@@ -1969,11 +1967,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Try<Boolean> validateJsonObject(JsonObject jsonObject) throws Exception {
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-        Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+        Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).get();
         if (schema == null) {
             throw schemaNotFoundException(schemaId, schemaVersion);
         }
-        return schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
+        return clientSchemaManager.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
                 .map(() -> true);
     }
 
@@ -2032,7 +2030,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .map(accessControlFields -> {
                     // if user does not have access, return false
                     if (!wvAccessControls.hasAccess(s3Object.key(), accessControlFields,
-                            dnpHeaderData, false, schemaValidator)) {
+                            dnpHeaderData, false, clientSchemaManager)) {
                         return false;
                     } else {
                         return true;
@@ -2294,15 +2292,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * Validates the subType field against schema for each {@link PipelineRequestContext} in the {@code contextMap}.
      * @param pipelineRequestContextPack {@link PipelineRequestContextPack} to return after validation
      * @param contextLogger the {@link ContextLogger} to use for logging
-     * @param schemaValidator schemaValidator
+     * @param clientSchemaManager clientSchemaManager
      * @return {@link Single} of {@link PipelineRequestContextPack}
      */
     public Single<PipelineRequestContext> validateSubTypeField(PipelineRequestContext
                                                                            pipelineRequestContextPack,
                                                                    ContextLogger contextLogger,
-                                                               SchemaValidator schemaValidator) {
+                                                               ClientSchemaManager clientSchemaManager) {
         return SubTypeUtils.validateSubTypeFieldAgainstSchema(List.of(pipelineRequestContextPack),
-                                contextLogger, schemaValidator, null)
+                                contextLogger, clientSchemaManager, null)
                 .andThen(Single.defer(() -> Single.just(pipelineRequestContextPack)));
     }
 

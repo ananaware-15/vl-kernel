@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.ExplicitCacheMetricsEnum;
@@ -11,7 +10,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.ImplicitCacheMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
@@ -32,10 +31,10 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     private MemcachedClientRxImpl(ContextLogger logger,
                                   MemcachedClientDelegate delegate,
                                   DnpHeaderData dnpHeaderData,
-                                  SchemaValidator schemaValidator,
+                                  ClientSchemaManager clientSchemaManager,
                                   WvAccessControls wvAccessControls,
                                   WorldviewMetricRegistry metricRegistry) {
-        super(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls, metricRegistry);
+        super(logger, delegate, dnpHeaderData, clientSchemaManager, wvAccessControls, metricRegistry);
     }
 
     /**
@@ -45,7 +44,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
      * @param moduleContext module context
      * @param delegate the wvcache delegate
      * @param dnpHeaderData request header data
-     * @param schemaValidator schema validator to use
+     * @param clientSchemaManager schema validator to use
      * @param wvAccessControls access control utils
      * @return the Memcached client object
      */
@@ -53,14 +52,14 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
                                                             ModuleContext moduleContext,
                                                             MemcachedClientDelegate delegate,
                                                             DnpHeaderData dnpHeaderData,
-                                                            SchemaValidator schemaValidator,
+                                                            ClientSchemaManager clientSchemaManager,
                                                             WvAccessControls wvAccessControls) {
         WorldviewMetricRegistry metricRegistry =
                 new WorldviewMetricRegistry(MemcachedClientRxImpl.class, moduleContext);
         return new MemcachedClientRxImpl(logger,
                 delegate,
                 dnpHeaderData,
-                schemaValidator,
+                clientSchemaManager,
                 wvAccessControls,
                 metricRegistry);
     }

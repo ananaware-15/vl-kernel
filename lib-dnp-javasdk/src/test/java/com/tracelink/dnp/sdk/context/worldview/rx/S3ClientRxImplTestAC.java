@@ -30,7 +30,7 @@ import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -90,7 +90,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 ResourceUtils.loadResource("s3/schemas/user-schema-v2.json"),
                 ResourceUtils.loadResource("s3/schemas/user-schema-ext.json"));
 
-        schemaValidator = new SchemaValidator(SchemaType.S3);
+        clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.S3);
 
         // mock event headers
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
@@ -147,7 +147,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 awsS3Client,
                 awsAsyncS3Client,
                 worldviewMetricRegistry,
-                schemaValidator,
+                clientSchemaManager,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
                 Mockito.mock(RedisClient.class),
@@ -174,8 +174,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                     schemasMatched.add(schemaStr);
                 }
             }
-            List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
-            schemaValidator.loadSchema(schemaRegistryInfoList);
+            List<SchemaRegistryInfo> schemaRegistryInfoList = clientSchemaManager.toRegistryInfoList(schemasMatched).get();
+            clientSchemaManager.loadSchema(schemaRegistryInfoList);
             customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
@@ -190,7 +190,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 awsS3Client,
                 awsAsyncS3Client,
                 worldviewMetricRegistry,
-                schemaValidator,
+                clientSchemaManager,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
                 Mockito.mock(RedisClient.class),
@@ -227,8 +227,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                     schemasMatched.add(schemaStr);
                 }
             }
-            List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
-            schemaValidator.loadSchema(schemaRegistryInfoList);
+            List<SchemaRegistryInfo> schemaRegistryInfoList = clientSchemaManager.toRegistryInfoList(schemasMatched).get();
+            clientSchemaManager.loadSchema(schemaRegistryInfoList);
             customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));

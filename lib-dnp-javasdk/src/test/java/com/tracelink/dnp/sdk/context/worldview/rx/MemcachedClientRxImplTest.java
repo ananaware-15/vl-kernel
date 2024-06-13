@@ -15,7 +15,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.model.context.ReadContext;
 import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -415,9 +415,9 @@ public class MemcachedClientRxImplTest {
                 wvAccessControls);
     }
 
-    public static SchemaValidator loadSchemaValidator() throws Exception {
+    public static ClientSchemaManager loadSchemaValidator() throws Exception {
         // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.TLDB);
 
         // load the schemas for these tests
         var schemas = List.of(
@@ -426,8 +426,8 @@ public class MemcachedClientRxImplTest {
                 ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-owner-partner-process.v1.json")
         );
 
-        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
-        return schemaValidator;
+        clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(schemas).get());
+        return clientSchemaManager;
     }
 
     private RequestAccessControl.Builder prepareRequestAccessControlBuilder(ReadContext readContext) {

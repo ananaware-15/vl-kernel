@@ -27,8 +27,8 @@ public class TLDBDelegatorsCache implements TLCache {
      */
     private Cache<DbConfig, Maybe<TLDBDelegator>> tldbClients;
     private static volatile boolean initialized = false;
+    private static final long timeout = 30000L;
     private Vertx vertx;
-    private long timeout = 30000L;
 
 
     private TLDBDelegatorsCache() {}

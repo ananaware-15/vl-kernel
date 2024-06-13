@@ -22,12 +22,12 @@ public class TLDBDelegatorsCache implements TLCache {
 
     private static final ContextLogger LOG = DnpLoggerFactory.builder().createLogger(TLDBDelegatorsCache.class);
     private static final TLDBDelegatorsCache INSTANCE = new TLDBDelegatorsCache();
+    private static final long TIMEOUT = 30000L;
     /**
      * The pair has dbName as left part, appName as right part.
      */
     private Cache<DbConfig, Maybe<TLDBDelegator>> tldbClients;
     private static volatile boolean initialized = false;
-    private static final long timeout = 30000L;
     private Vertx vertx;
 
 
@@ -96,7 +96,7 @@ public class TLDBDelegatorsCache implements TLCache {
                             SchemasRepo.getInstance(vertx, LOG).removeListener(del);
                             tldbClients.invalidate(key);
                             return Completable.complete();
-                        }).blockingAwait(timeout, TimeUnit.MILLISECONDS);
+                        }).blockingAwait(TIMEOUT, TimeUnit.MILLISECONDS);
                     }
                 }
             }

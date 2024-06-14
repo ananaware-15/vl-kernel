@@ -2532,4 +2532,43 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 bucketAndKeyRelativePair.getRight(), s3Options));
     }
 
+    /**
+     * Creates or Replaces the modeled JSON object in Amazon S3 under the specified bucket and key.
+     *
+     * @param type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param jsonObject        - Data to upload
+     * @param s3Options   - Specific S3Options about the object to be uploaded
+     * @return An object containing the information returned by Amazon S3
+     */
+    @Override
+    public Single<PutObjectResponse> upsertModeledObject(S3TypeEnum type,
+                                                         String keyRelative,
+                                                         JsonObject jsonObject,
+                                                         S3Options s3Options) {
+
+        contextLogger.debug("Invoked upsertModeledObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                type, keyRelative);
+        if (isEmpty(keyRelative)) {
+            return Single.error(emptyKeyRelativeException());
+        }
+        Single<PutObjectResponse> action = doesObjectExist(type, keyRelative, s3Options)
+                .flatMap(exists -> {
+                    if (exists) {
+                        return updateModeledObject(type, keyRelative, jsonObject, s3Options);
+                    }
+                    s3FileToBeCheckedOnOldPath.remove(keyRelative);
+                    generateDefaultIdIfIdNotPresent(jsonObject, type, keyRelative);
+                    return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
+                            WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
+                            .flatMap(authorizedJsonObject -> putModeledObjectInternal(type, keyRelative,
+                                    jsonObject, false, null));
+                })
+                .onErrorResumeNext(e -> {
+                    contextLogger.error("Error in upsertModeledObject: {}", e.getMessage(), e);
+                    return Single.error(e);
+                });
+        return wrapInMetricsSingle(action, S3MetricsEnum.UPSERT_MODELED_OBJECT);
+    }
+
 }

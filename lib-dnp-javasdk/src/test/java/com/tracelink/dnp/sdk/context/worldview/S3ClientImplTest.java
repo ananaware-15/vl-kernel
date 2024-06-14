@@ -21,7 +21,6 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
-import com.tracelink.wv.utils.schema.SchemaType;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;

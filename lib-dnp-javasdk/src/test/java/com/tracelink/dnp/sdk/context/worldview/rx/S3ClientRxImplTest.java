@@ -45,7 +45,6 @@ import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
-import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Single;

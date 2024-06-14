@@ -24,7 +24,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
-import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;

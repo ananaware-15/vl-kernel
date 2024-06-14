@@ -14,7 +14,6 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.model.context.ReadContext;
 import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
-import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.datacache.DataLoader;

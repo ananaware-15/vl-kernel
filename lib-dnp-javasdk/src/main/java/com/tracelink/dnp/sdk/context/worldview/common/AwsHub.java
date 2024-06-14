@@ -12,9 +12,9 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
-import com.tracelink.wv.utils.schema.SchemaType;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 
 import java.util.Arrays;
 import java.util.Collections;

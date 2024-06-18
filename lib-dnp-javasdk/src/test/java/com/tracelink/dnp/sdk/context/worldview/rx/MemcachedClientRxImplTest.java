@@ -416,7 +416,7 @@ public class MemcachedClientRxImplTest {
 
     public static ClientSchemaManager loadSchemaValidator() throws Exception {
         // initialize the schema validator
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.TLDB);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.S3);
 
         // load the schemas for these tests
         var schemas = List.of(

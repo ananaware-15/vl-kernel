@@ -6,7 +6,7 @@
   "schemaId": "masterSchema",
   "schemaVersion": 1,
   "dataVersion": 1,
-  "objectType": "wv:dnp-user-schema",
+  "objectType": "wv:dnp-user-schema-owner",
   "javaInterfaces": [
     "com.tracelink.dnp.api.TLObject",
     "com.tracelink.dnp.api.TLPersistence"

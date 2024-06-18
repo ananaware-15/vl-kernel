@@ -4065,10 +4065,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testUpsertModeledObject() throws Exception {
         String testKey = "upsertModeledData";
-        // get previous metrics
         var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
         var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
-        //To turn off the cache
         Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
         Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
         Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
@@ -4092,70 +4090,86 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         )
                 );
         // put the object
-        final Object[] out1 = {null};
-        final Throwable[] err1 = {null};
-        s3ClientRxUnderTest.upsertModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
-                .doOnSuccess(response -> {
-                    out1[0] = response;
-                    Assert.assertNotNull(response);
-                })
-                .doOnError(throwable -> {
-                    err1[0] = throwable;
-                    Assert.fail();
-                })
-                .test().awaitCount(1);
-        Assert.assertNotNull(out1[0]);
-        Assert.assertNull(err1[0]);
-        // get the object
-        final JsonObject[] out2 = {null};
-        final Throwable[] err2 = {null};
-        final Boolean[] empty2 = {false};
+        final PutObjectResponse[] putObjectOutput = {null};
+        final JsonObject[] getObjectOutput = {null};
+        final Throwable[] err = {null};
+        final Boolean[] empty = {false};
         s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
-                    out2[0] = response;
+                    getObjectOutput[0] = response;
                 })
                 .doOnError(throwable -> {
-                    err2[0] = throwable;
+                    err[0] = throwable;
                 })
                 .isEmpty()
                 .map(isEmpty -> {
-                    empty2[0] = isEmpty;
+                    empty[0] = isEmpty;
                     return isEmpty;
                 })
                 .test().awaitCount(1);
-        Assert.assertNotNull(out2[0]);          // expecting the result
-        Assert.assertNull(err2[0]);
-        // must contain all the metadata attributes
-        Assert.assertEquals(out2[0].getString("schemaId"), "user-schema.json");
+        Assert.assertNull(getObjectOutput[0]);
+        s3ClientRxUnderTest.upsertModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    putObjectOutput[0] = response;
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(putObjectOutput[0]);
+        Assert.assertNull(err[0]);
+        // get the object
+        err[0] = null;
+        empty[0] = false;
+        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    getObjectOutput[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(getObjectOutput[0]);          // expecting the result
+        Assert.assertNull(err[0]);
+        putObjectOutput[0] = null;
+        Assert.assertEquals(getObjectOutput[0].getString("schemaId"), "user-schema.json");
         jsonObject.put("schemaId", "user-schema-temp.json");
         s3ClientRxUnderTest.upsertModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
-                    out1[0] = response;
+                    putObjectOutput[0] = response;
                     Assert.assertNotNull(response);
                 })
                 .doOnError(throwable -> {
-                    err1[0] = throwable;
+                    err[0] = throwable;
                     Assert.fail();
                 })
                 .test().awaitCount(1);
-        Assert.assertNotNull(out1[0]);
-        Assert.assertNull(err1[0]);
+        Assert.assertNotNull(putObjectOutput[0]);
+        Assert.assertNull(err[0]);
+        getObjectOutput[0] = null;
         s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
-                    out2[0] = response;
+                    getObjectOutput[0] = response;
                 })
                 .doOnError(throwable -> {
-                    err2[0] = throwable;
+                    err[0] = throwable;
                 })
                 .isEmpty()
                 .map(isEmpty -> {
-                    empty2[0] = isEmpty;
+                    empty[0] = isEmpty;
                     return isEmpty;
                 })
                 .test().awaitCount(1);
-        Assert.assertNotNull(out2[0]);          // expecting the result
-        Assert.assertNull(err2[0]);
-        Assert.assertEquals(out2[0].getString("schemaId"), "user-schema-temp.json");
+        Assert.assertNotNull(getObjectOutput[0]);          // expecting the result
+        Assert.assertNull(err[0]);
+        Assert.assertEquals(getObjectOutput[0].getString("schemaId"), "user-schema-temp.json");
         s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     Assert.assertTrue(response.containsKey(BaseWorldviewClient.LAST_UPDATED_DATE_TIME));

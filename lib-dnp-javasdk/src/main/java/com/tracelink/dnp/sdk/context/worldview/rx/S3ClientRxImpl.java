@@ -2533,7 +2533,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
-     * Creates or Replaces the modeled JSON object in Amazon S3 under the specified bucket and key.
+     * Creates or Replaces the modeled JSON object in Amazon S3 under the specified s3Type and keyRelative.
      *
      * @param type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
@@ -2552,11 +2552,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
         }
-        Single<PutObjectResponse> action = doesObjectExist(type, keyRelative, s3Options)
+
+        String versionId = isVersioningSupported(type) && Objects.nonNull(s3Options)
+                ? s3Options.getVersionId()
+                : null;
+
+        Single<PutObjectResponse> action = doesObjectExistInternal(type, keyRelative, versionId)
                 .flatMap(exists -> {
                     if (exists) {
+                        contextLogger.debug("Upsert is performing update operation s3TypeEnum:{}, keyRelative:{}",
+                                type, keyRelative);
                         return updateModeledObject(type, keyRelative, jsonObject, s3Options);
                     }
+                    contextLogger.debug("Upsert is performing put operation s3TypeEnum:{}, keyRelative:{}",
+                            type, keyRelative);
                     s3FileToBeCheckedOnOldPath.remove(keyRelative);
                     generateDefaultIdIfIdNotPresent(jsonObject, type, keyRelative);
                     return authorizeByS3ClientOwner(jsonObject, new JsonObject(),

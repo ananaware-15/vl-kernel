@@ -586,9 +586,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 destinationKeyRelative, processNetworkId)
                 .flatMapMaybe(isModeledAndPutObjectResponsePair -> {
                     // If not modeled object then go for unmodeled object logic
-
-                    // Reset the InputStream to the beginning to ensure it starts fresh for unmodeled objects,
-                    // as the same InputStream is shared between modeled and unmodeled processes.
                     byteArrayInputStream.reset();
                     if (!isModeledAndPutObjectResponsePair.getLeft()) {
                         return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,

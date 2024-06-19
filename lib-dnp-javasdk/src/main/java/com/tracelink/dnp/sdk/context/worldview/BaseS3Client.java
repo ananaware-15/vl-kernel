@@ -838,7 +838,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String processNetworkId) {
 
         final HttpClient[] httpClient = {HttpClient.newBuilder().build()};
-        contextLogger.info("HttpConnect has been created");
 
         return Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
                 .flatMap((request) -> {

@@ -2031,7 +2031,7 @@ public class S3ClientJs {
     }
 
     /**
-     * Creates or Replaces the modeled JSON object in Amazon S3 under the specified bucket and key.
+     * Creates or Replaces the modeled JSON object in Amazon S3 under the specified s3Type and keyRelative.
      *
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
@@ -2058,7 +2058,7 @@ public class S3ClientJs {
     }
 
     /**
-     * Creates or Replaces the modeled JSON object in Amazon S3 under the specified bucket and key.
+     * Creates or Replaces the modeled JSON object in Amazon S3 under the specified s3Type and keyRelative.
      *
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix

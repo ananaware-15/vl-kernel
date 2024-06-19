@@ -837,11 +837,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             boolean isObjectModeled,
             String processNetworkId) {
 
-        final HttpClient[] httpClient = {HttpClient.newBuilder().build()};
-
-        return Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
+        return Single.fromCallable(
+                () -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
                 .flatMap((request) -> {
-                    var completableFutureResponse = httpClient[0]
+                    var completableFutureResponse = HttpClient.newBuilder().build()
                             .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
 
                     return ScheduledRxUtils.singleFromFuture(completableFutureResponse);

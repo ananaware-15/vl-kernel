@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.factory.HttpClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3MultiPartUploadWithJsonParser;
@@ -840,7 +841,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return Single.fromCallable(
                 () -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
                 .flatMap((request) -> {
-                    var completableFutureResponse = HttpClient.newBuilder().build()
+                    var completableFutureResponse = HttpClientFactory.getInstance().getHttpClient()
                             .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
 
                     return ScheduledRxUtils.singleFromFuture(completableFutureResponse);

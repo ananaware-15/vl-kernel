@@ -9,9 +9,11 @@ import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -81,6 +83,23 @@ public class PolyglotContextImpl implements PolyglotContext {
     }
 
     /**
+     * Use this method to interrupt this context. The interruption is non-destructive meaning the
+     * context is still usable after this method finishes. Please note that guest finally blocks are
+     * executed during interrupt. A context thread may not be interruptable if it uses
+     * non-interruptable waiting or executes non-interruptable host code.
+     */
+    public void interrupt() {
+        Try.run(() -> context.interrupt(Duration.ofMillis(100)))
+                .onFailure(ex -> {
+                    logger.warn("Failed to interrupt polyglot execution", ex);
+                    if (ex instanceof TimeoutException) {
+                        // The interrupt was not successful, force close the context
+                        closeContext(true);
+                    }
+                });
+    }
+
+    /**
      * Closes this context and frees up potentially allocated native resources.
      */
     @Override
@@ -88,7 +107,7 @@ public class PolyglotContextImpl implements PolyglotContext {
         if (contextLock.isLocked()) {
             closeOnLeave.set(cancelIfExecuting);
         } else {
-            context.close(cancelIfExecuting);
+            closeContext(cancelIfExecuting);
         }
     }
 
@@ -162,5 +181,9 @@ public class PolyglotContextImpl implements PolyglotContext {
             Timer timer = metricRegistry.timer(METRIC_PREFIX + "execute", tags);
             sample.stop(timer);
         });
+    }
+
+    private void closeContext(boolean cancelIfExecuting) {
+        Try.run(() -> context.close(cancelIfExecuting));
     }
 }

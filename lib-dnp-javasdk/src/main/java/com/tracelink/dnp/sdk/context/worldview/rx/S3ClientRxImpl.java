@@ -288,9 +288,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked doesObjectExist on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
-        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
-                ? s3Options.getVersionId()
-                : null;
+        String versionId = getVersionId(s3TypeEnum, s3Options);
 
         Single<Boolean> action = doesObjectExistInternal(s3TypeEnum, keyRelative, versionId)
                 .onErrorResumeNext(ex -> {
@@ -313,9 +311,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
-                ? s3Options.getVersionId()
-                : null;
+        String versionId = getVersionId(s3TypeEnum, s3Options);
 
         Maybe<HeadObjectResponse> action = headObjectInternal(s3TypeEnum, keyRelative, versionId)
                 .map(headObjectResponse -> {
@@ -528,6 +524,25 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     }
 
+    /**
+     * Checks whether user has rights to update jsonObject
+     * @param keyRelative s3 keyRelative
+     * @param metadata s3 metadata
+     * @param jsonObject jsonObject to be validated
+     * @throws Exception Exception
+     */
+    private void canUpdateJsonObject(String keyRelative, Map<String,String> metadata,
+                                     JsonObject jsonObject) throws Exception {
+        boolean hasAccess = hasAccess(keyRelative, metadata, true);
+
+        if (!hasAccess) {
+            throw accessDeniedException();
+        }
+        String schemaId = getSchemaIdFromJsonObject(jsonObject);
+        int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+        isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
+    }
+
     private Maybe<JsonObject> getModeledObjectWithFullKeyWithVersion(String fullKeyWithVersion) {
         var s3PathComponents = getS3ObjectPathComponents(fullKeyWithVersion);
         var s3TypeEnum = s3PathComponents.getLeft();
@@ -563,9 +578,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private Maybe<byte[]> getUnmodeledObjectAsBytesInternal(S3TypeEnum s3TypeEnum, String keyRelative,
                                                             S3Options s3Options) {
-        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
-                ? s3Options.getVersionId()
-                : null;
+        String versionId = getVersionId(s3TypeEnum, s3Options);
         Maybe<byte[]> action = getObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe()
                 .flatMap(getObjectResponse -> {
                     // access control
@@ -643,9 +656,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
-                ? s3Options.getVersionId()
-                : null;
+        String versionId = getVersionId(s3TypeEnum, s3Options);
         Maybe<Map<String, String>> action =
                 getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
                         .toMaybe()
@@ -683,9 +694,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
-                ? s3Options.getVersionId()
-                : null;
+        String versionId = getVersionId(s3TypeEnum, s3Options);
         Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectTaggingResponse ->
                         getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))
@@ -810,13 +819,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         Single<PutObjectResponse> action = getObjectMetadata(s3TypeEnum, keyRelative)
                 .map(metadata -> {
-                    boolean hasAccess = hasAccess(keyRelative, metadata, true);
-                    if (!hasAccess) {
-                        throw accessDeniedException();
-                    }
-                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
-                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
+                    canUpdateJsonObject(keyRelative, metadata, jsonObject);
                     return metadata;
                 })
                 .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
@@ -1052,9 +1055,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Single.error(emptyKeyRelativeException());
         }
 
-        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
-                ? s3Options.getVersionId()
-                : null;
+        String versionId = getVersionId(s3TypeEnum, s3Options);
 
         // if versionId is a deleteMarker, get the latest object version
         Single<Map<String, String>> getObjectMetadataMaybe = authorizeByS3ClientOwner(keyRelative)
@@ -1259,9 +1260,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         + " destinationS3Type:{}, destinationKeyRelative:{} ",
                 sourceS3Type, sourceKeyRelative, destinationS3Type, destinationKeyRelative);
 
-        String sourceVersionId = isVersioningSupported(sourceS3Type) && Objects.nonNull(s3Options)
-                ? s3Options.getVersionId()
-                : null;
+        String sourceVersionId = getVersionId(sourceS3Type, s3Options);
 
         Single<PutObjectResponse> action = authorizeByS3ClientOwner(destinationKeyRelative)
                 .andThen(doesObjectExistInternal(sourceS3Type, sourceKeyRelative, sourceVersionId)
@@ -2533,42 +2532,53 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     @Override
-    public Single<PutObjectResponse> upsertModeledObject(S3TypeEnum type,
+    public Single<PutObjectResponse> upsertModeledObject(S3TypeEnum s3TypeEnum,
                                                          String keyRelative,
                                                          JsonObject jsonObject,
                                                          S3Options s3Options) {
 
         contextLogger.debug("Invoked upsertModeledObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
-                type, keyRelative);
+                s3TypeEnum, keyRelative);
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
         }
-
-        String versionId = isVersioningSupported(type) && Objects.nonNull(s3Options)
-                ? s3Options.getVersionId()
-                : null;
-
-        Single<PutObjectResponse> action = doesObjectExistInternal(type, keyRelative, versionId)
-                .flatMap(exists -> {
-                    if (exists) {
-                        contextLogger.debug("Upsert is performing update operation s3TypeEnum:{}, keyRelative:{}",
-                                type, keyRelative);
-                        return updateModeledObject(type, keyRelative, jsonObject, s3Options);
+        String versionId = getVersionId(s3TypeEnum, s3Options);
+        generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
+        Single<PutObjectResponse> action = getModeledObjectInternal(s3TypeEnum, keyRelative, versionId)
+                .flatMap(originalJsonObject -> {
+                    if (Objects.isNull(originalJsonObject) || originalJsonObject.isEmpty()) {
+                        return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
+                                WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
+                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative,
+                                        jsonObject, false, null));
                     }
-                    contextLogger.debug("Upsert is performing put operation s3TypeEnum:{}, keyRelative:{}",
-                            type, keyRelative);
-                    s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                    generateDefaultIdIfIdNotPresent(jsonObject, type, keyRelative);
-                    return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
-                            WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
-                            .flatMap(authorizedJsonObject -> putModeledObjectInternal(type, keyRelative,
-                                    jsonObject, false, null));
-                })
-                .onErrorResumeNext(e -> {
+                    var metadata = S3Utils.extractMetadataFromJsonObject(originalJsonObject);
+                    canUpdateJsonObject(keyRelative, metadata, jsonObject);
+                    return authorizeByS3ClientOwner(jsonObject, originalJsonObject,
+                            WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
+                            .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
+                                    keyRelative, jsonObject,
+                                    true, originalJsonObject));
+                }).onErrorResumeNext(e -> {
                     contextLogger.error("Error in upsertModeledObject: {}", e.getMessage(), e);
                     return Single.error(e);
                 });
+
+
         return wrapInMetricsSingle(action, S3MetricsEnum.UPSERT_MODELED_OBJECT);
+    }
+
+    /**
+     * Get versionId of S3
+     * @param s3TypeEnum s3TypeEnum
+     * @param s3Options s3Options
+     * @return version id
+     */
+    private String getVersionId(S3TypeEnum s3TypeEnum, S3Options s3Options) {
+        return isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
+                && s3Options.getVersionId() != null
+                ? s3Options.getVersionId()
+                : null;
     }
 
 }

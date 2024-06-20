@@ -482,8 +482,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
         kernelLogger.info("Artifacts to deploy: {}", modulesToDeploy);
         kernelLogger.info("Affected applications: {}", affectedApps);
 
-        MessageRegistries.get().getLeft().updateModuleContexts(configurationModuleContexts);
-
         var undeployWork = createUndeployWork(modulesToUndeploy)
                 .doOnSuccess(list -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
                         list.size()))
@@ -512,6 +510,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .ignoreElements();
 
         return triggerDeploymentStarted(affectedApps)
+                .andThen(Completable.fromAction(() ->
+                        MessageRegistries.get().getLeft().updateModuleContexts(configurationModuleContexts)))
                 .andThen(undeployWork)
                 .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
@@ -526,7 +526,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(ctx -> Pair.of(ctx, mapModuleToDeployIdAndIsoGroup.get(ctx)))
                 .flatMapSingle(pair -> undeployVerticle(pair.getRight().getDeploymentId()).toSingle(pair::getLeft))
                 .doOnNext(ctx -> {
-                    MessageRegistries.get().getLeft().handleManifestUndeploy(ctx.getAppName(), ctx.getManifestId());
                     var depId = mapModuleToDeployIdAndIsoGroup.get(ctx).getDeploymentId();
                     loaderManager.removeByDeploymentId(depId);
                     mapModuleToDeployIdAndIsoGroup.remove(ctx);

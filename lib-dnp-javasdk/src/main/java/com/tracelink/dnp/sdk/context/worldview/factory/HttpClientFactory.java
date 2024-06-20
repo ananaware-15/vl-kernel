@@ -7,8 +7,8 @@ import java.net.http.HttpClient;
  */
 public class HttpClientFactory {
 
-    private HttpClient httpClient;
-    private static HttpClientFactory instance;
+    private volatile HttpClient httpClient;
+    private static volatile HttpClientFactory instance;
 
     /**
      * Constructs object of HttpClientFactory

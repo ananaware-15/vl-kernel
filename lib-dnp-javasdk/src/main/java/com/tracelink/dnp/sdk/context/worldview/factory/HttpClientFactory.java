@@ -2,18 +2,26 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import java.net.http.HttpClient;
 
+/**
+ * HttpClientFactory produces singleton object of HttpClient
+ */
 public class HttpClientFactory {
 
     private HttpClient httpClient;
     private static HttpClientFactory instance;
 
-    // Private constructor to prevent instantiation
+    /**
+     * Constructs object of HttpClientFactory
+     */
     private HttpClientFactory() {
         httpClient = HttpClient.newBuilder()
                 .build();
     }
 
-    // Public method to provide access to the instance
+    /**
+     * Get singleton instance of HttpClientFactory
+     * @return HttpClientFactory
+     */
     public static synchronized HttpClientFactory getInstance() {
         if (instance == null) {
             instance = new HttpClientFactory();
@@ -21,7 +29,10 @@ public class HttpClientFactory {
         return instance;
     }
 
-    // Public method to get the HttpClient instance
+    /**
+     * Get HttpClient
+     * @return HttpClient
+     */
     public HttpClient getHttpClient() {
         return httpClient;
     }

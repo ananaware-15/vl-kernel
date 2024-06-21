@@ -455,7 +455,33 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 ? s3Options.getVersionId()
                 : LATEST_VERSION_GUID;
 
-        var action = getModeledObjectHelper(s3TypeEnum, keyRelative, versionId);
+        var action = Maybe.<JsonObject>empty();
+        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
+            action = cacheAdapter.getWithLoader(getCacheKey(s3TypeEnum, keyRelative, versionId),
+                    createDataLoader(),
+                    contextLogger,
+                    dnpHeaderData,
+                    isLinkingOn,
+                    linkingOffObjectTypes,
+                    false,
+                    tokenClient
+            ).onErrorResumeNext(throwable -> {
+                // if memcached server error belongs to any of the following, fetch object from S3 as fallback strategy
+                List<CacheException.Code> errCodes = List.of(
+                        CacheException.Code.SERVER_UNREACHABLE,
+                        CacheException.Code.SERVER_BUSY,
+                        CacheException.Code.SERVER_OTHERS,
+                        CacheException.Code.UNKNOWN);
+                if (throwable instanceof CacheException && errCodes.contains(((CacheException) throwable).getCode())) {
+                    s3FileToBeCheckedOnOldPath.remove(keyRelative);
+                    return getModeledObjectWithFullKeyWithVersion(getCacheKey(s3TypeEnum, keyRelative, versionId));
+                } else {
+                    return Maybe.error(throwable);
+                }
+            });
+        } else {
+            action = getModeledObjectWithFullKeyWithVersion(getCacheKey(s3TypeEnum, keyRelative, versionId));
+        }
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
     }
@@ -496,65 +522,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         return Maybe.just(Pair.of(splittedStr[0], splittedStr[1]));
 
-    }
-
-    /**
-     * Helper function for getModeledObject
-     * @param s3TypeEnum s3 s3TypeEnum
-     * @param keyRelative s3 keyRelative
-     * @param versionId s3 versionId
-     * @return jsonObject
-     */
-    private Maybe<JsonObject> getModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
-
-        Maybe<JsonObject> jsonObjectMaybe;
-        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
-            jsonObjectMaybe = cacheAdapter.getWithLoader(getCacheKey(s3TypeEnum, keyRelative, versionId),
-                    createDataLoader(),
-                    contextLogger,
-                    dnpHeaderData,
-                    isLinkingOn,
-                    linkingOffObjectTypes,
-                    false,
-                    tokenClient
-            ).onErrorResumeNext(throwable -> {
-                // if memcached server error belongs to any of the following, fetch object from S3 as fallback strategy
-                List<CacheException.Code> errCodes = List.of(
-                        CacheException.Code.SERVER_UNREACHABLE,
-                        CacheException.Code.SERVER_BUSY,
-                        CacheException.Code.SERVER_OTHERS,
-                        CacheException.Code.UNKNOWN);
-                if (throwable instanceof CacheException && errCodes.contains(((CacheException) throwable).getCode())) {
-                    s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                    return getModeledObjectWithFullKeyWithVersion(getCacheKey(s3TypeEnum, keyRelative, versionId));
-                } else {
-                    return Maybe.error(throwable);
-                }
-            });
-        } else {
-            jsonObjectMaybe = getModeledObjectWithFullKeyWithVersion(getCacheKey(s3TypeEnum, keyRelative, versionId));
-        }
-
-        return jsonObjectMaybe;
-    }
-
-    /**
-     * Checks whether user has rights to update jsonObject
-     * @param keyRelative s3 keyRelative
-     * @param metadata s3 metadata
-     * @param jsonObject jsonObject to be validated
-     * @throws Exception Exception
-     */
-    private void canUpdateJsonObject(String keyRelative, Map<String,String> metadata,
-                                     JsonObject jsonObject) throws Exception {
-        boolean hasAccess = hasAccess(keyRelative, metadata, true);
-
-        if (!hasAccess) {
-            throw accessDeniedException();
-        }
-        String schemaId = getSchemaIdFromJsonObject(jsonObject);
-        int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-        isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
     }
 
     private Maybe<JsonObject> getModeledObjectWithFullKeyWithVersion(String fullKeyWithVersion) {
@@ -830,17 +797,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
         }
+        String versionId = getVersionId(s3TypeEnum, s3Options);
         generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
-        Single<PutObjectResponse> action = getObjectMetadata(s3TypeEnum, keyRelative)
-                .map(metadata -> {
-                    canUpdateJsonObject(keyRelative, metadata, jsonObject);
-                    return metadata;
-                })
-                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
-                .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
-                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
-                        .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                true, objectFromStore)))
+        Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, versionId)
                 .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
                         () -> {
@@ -986,6 +945,35 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             }
         }
         return Completable.complete();
+    }
+
+    /**
+     * Helper method for update modeled object.
+     *
+     * @param s3TypeEnum s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param jsonObject jsonObject
+     * @param versionId versionId
+     * @return jsonObject
+     */
+    private Single<PutObjectResponse> updateModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                JsonObject jsonObject, String versionId) {
+        return getObjectMetadata(s3TypeEnum, keyRelative, versionId)
+                .map(metadata -> {
+                    boolean hasAccess = hasAccess(keyRelative, metadata, true);
+                    if (!hasAccess) {
+                        throw accessDeniedException();
+                    }
+                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
+                    return metadata;
+                })
+                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
+                .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
+                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
+                        .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
+                                true, objectFromStore)));
     }
 
     /**
@@ -2556,32 +2544,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
         }
-        String versionId = getVersionId(s3TypeEnum, s3Options);
-        generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
-        Single<PutObjectResponse> action = getModeledObjectHelper(s3TypeEnum, keyRelative, versionId)
-                .switchIfEmpty(Maybe.just(new JsonObject()))
-                .toSingle()
-                .flatMap(originalJsonObject -> {
-                    contextLogger.info("usharma incoming object {}", originalJsonObject);
-                    if (originalJsonObject.isEmpty()) {
-                        contextLogger.info("usharma creating new object {}", originalJsonObject);
-                        return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
+
+        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
+                ? s3Options.getVersionId()
+                : null;
+
+        Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, versionId)
+                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
+                        () -> authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                                 WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
-                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative,
-                                        jsonObject, false, null));
-                    }
-                    var metadata = S3Utils.extractMetadataFromJsonObject(originalJsonObject);
-                    canUpdateJsonObject(keyRelative, metadata, jsonObject);
-                    contextLogger.info("usharma updating new object {}", jsonObject);
-                    return authorizeByS3ClientOwner(jsonObject, originalJsonObject,
-                            WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
-                            .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
-                                    keyRelative, jsonObject,
-                                    true, originalJsonObject));
-                }).onErrorResumeNext(e -> {
-                    contextLogger.error("Error in upsertModeledObject: {}", e.getMessage(), e);
-                    return Single.error(e);
-                });
+                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
+                                        keyRelative, jsonObject, false, null)),
+                        () -> {
+                            contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
+                            return Single.error(ex);
+                        },
+                        Single.class));
 
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPSERT_MODELED_OBJECT);

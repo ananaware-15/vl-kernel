@@ -460,6 +460,44 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
     }
 
+    @Override
+    public Maybe<JsonObject> getModeledObject(String id, S3Options s3Options) {
+
+        return getS3BucketTypeAndKeyRelative(id)
+                .flatMap(bucketAndKeyRelativePair ->
+                        getModeledObject(S3TypeEnum.valueOf(bucketAndKeyRelativePair.getLeft()),
+                                bucketAndKeyRelativePair.getRight(),
+                                s3Options));
+    }
+
+    private Maybe<Pair<String,String>> getS3BucketTypeAndKeyRelative(String id) {
+
+        if (isEmpty(id)) {
+            return Maybe.error(new BadRequestException("The default Id cannot be empty or null"));
+        }
+
+        String[] splittedStr = id.split("#", 2);
+
+        if (splittedStr.length != 2) {
+            return Maybe.error(new BadRequestException(
+                    "The default Id should be in the correct format: <bucket-type>#<keyRelative>"));
+        }
+
+        if (!Arrays.stream(S3TypeEnum.values())
+                .filter(x -> splittedStr[0].equals(x.toString()))
+                .findFirst()
+                .isPresent()) {
+            return Maybe.error(new BadRequestException(
+                    "Bucket name" + splittedStr[0]
+                            + " is invalid. It can be any of "
+                            + Arrays.toString(S3TypeEnum.values())
+                            + " only"));
+        }
+
+        return Maybe.just(Pair.of(splittedStr[0], splittedStr[1]));
+
+    }
+
     /**
      * Helper function for getModeledObject
      * @param s3TypeEnum s3 s3TypeEnum
@@ -498,44 +536,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         return jsonObjectMaybe;
-    }
-
-    @Override
-    public Maybe<JsonObject> getModeledObject(String id, S3Options s3Options) {
-
-        return getS3BucketTypeAndKeyRelative(id)
-                .flatMap(bucketAndKeyRelativePair ->
-                        getModeledObject(S3TypeEnum.valueOf(bucketAndKeyRelativePair.getLeft()),
-                                bucketAndKeyRelativePair.getRight(),
-                                s3Options));
-    }
-
-    private Maybe<Pair<String,String>> getS3BucketTypeAndKeyRelative(String id) {
-
-        if (isEmpty(id)) {
-            return Maybe.error(new BadRequestException("The default Id cannot be empty or null"));
-        }
-
-        String[] splittedStr = id.split("#", 2);
-
-        if (splittedStr.length != 2) {
-            return Maybe.error(new BadRequestException(
-                    "The default Id should be in the correct format: <bucket-type>#<keyRelative>"));
-        }
-
-        if (!Arrays.stream(S3TypeEnum.values())
-                .filter(x -> splittedStr[0].equals(x.toString()))
-                .findFirst()
-                .isPresent()) {
-            return Maybe.error(new BadRequestException(
-                    "Bucket name" + splittedStr[0]
-                            + " is invalid. It can be any of "
-                            + Arrays.toString(S3TypeEnum.values())
-                            + " only"));
-        }
-
-        return Maybe.just(Pair.of(splittedStr[0], splittedStr[1]));
-
     }
 
     /**

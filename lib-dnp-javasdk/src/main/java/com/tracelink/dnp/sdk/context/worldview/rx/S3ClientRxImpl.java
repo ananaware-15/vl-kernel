@@ -2547,6 +2547,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Single<PutObjectResponse> action = getModeledObjectInternal(s3TypeEnum, keyRelative, versionId)
                 .flatMap(originalJsonObject -> {
                     if (Objects.isNull(originalJsonObject) || originalJsonObject.isEmpty()) {
+                        contextLogger.info("usharma creating new object {}", originalJsonObject);
                         return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                                 WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
                                 .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative,
@@ -2554,6 +2555,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                     var metadata = S3Utils.extractMetadataFromJsonObject(originalJsonObject);
                     canUpdateJsonObject(keyRelative, metadata, jsonObject);
+                    contextLogger.info("usharma updating new object {}", jsonObject);
                     return authorizeByS3ClientOwner(jsonObject, originalJsonObject,
                             WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
                             .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,

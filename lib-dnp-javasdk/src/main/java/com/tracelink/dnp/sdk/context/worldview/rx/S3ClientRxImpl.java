@@ -2559,10 +2559,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         String versionId = getVersionId(s3TypeEnum, s3Options);
         generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         Single<PutObjectResponse> action = getModeledObjectHelper(s3TypeEnum, keyRelative, versionId)
+                .switchIfEmpty(Maybe.just(new JsonObject()))
                 .toSingle()
                 .flatMap(originalJsonObject -> {
                     contextLogger.info("usharma incoming object {}", originalJsonObject);
-                    if (Objects.isNull(originalJsonObject) || originalJsonObject.isEmpty()) {
+                    if (originalJsonObject.isEmpty()) {
                         contextLogger.info("usharma creating new object {}", originalJsonObject);
                         return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                                 WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)

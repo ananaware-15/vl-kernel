@@ -798,19 +798,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
         }
-        String versionId = getVersionId(s3TypeEnum, s3Options);
+
         generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
-        Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, versionId)
-                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
-                        () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
-                        () -> {
-                            if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                                return Single.error(keyRelativeNotFoundException(keyRelative));
-                            }
-                            contextLogger.error("Error in putModeledObject: {}", ex.getMessage(), ex);
-                            return Single.error(ex);
-                        },
-                        Single.class));
+        Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options);
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_MODELED_OBJECT);
     }
@@ -954,11 +944,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param s3TypeEnum s3TypeEnum
      * @param keyRelative keyRelative
      * @param jsonObject jsonObject
-     * @param versionId versionId
+     * @param s3Options s3Options
      * @return jsonObject
      */
     private Single<PutObjectResponse> updateModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                                JsonObject jsonObject, String versionId) {
+                                                                JsonObject jsonObject, S3Options s3Options) {
+        String versionId = getVersionId(s3TypeEnum, s3Options);
+
         return getObjectMetadata(s3TypeEnum, keyRelative, versionId)
                 .map(metadata -> {
                     boolean hasAccess = hasAccess(keyRelative, metadata, true);
@@ -974,7 +966,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
                         WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
                         .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                true, objectFromStore)));
+                                true, objectFromStore)))
+                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
+                        () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
+                        () -> {
+                            if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                                return Single.error(keyRelativeNotFoundException(keyRelative));
+                            }
+                            contextLogger.error("Error in putModeledObject: {}", ex.getMessage(), ex);
+                            return Single.error(ex);
+                        },
+                        Single.class));
     }
 
     /**
@@ -2550,11 +2552,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 ? s3Options.getVersionId()
                 : null;
 
-        Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, versionId)
-                .onErrorResumeNext(authorizeByS3ClientOwner(jsonObject, new JsonObject(),
-                        WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
-                        .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
-                                keyRelative, jsonObject, false, null)));
+        Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options)
+                .onErrorResumeNext(ex ->  {
+                    s3FileToBeCheckedOnOldPath.remove(keyRelative);
+                    if (ex instanceof NoSuchKeyException
+                            || ex.getMessage().contains("NoSuchKeyException")) {
+                        return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
+                                WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
+                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
+                                        keyRelative, jsonObject, false, null));
+                    }
+                    contextLogger.error("Error in putModeledObject: {}", ex.getMessage(), ex);
+                    return Single.error(ex);
+                });
+
+
 
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPSERT_MODELED_OBJECT);

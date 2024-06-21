@@ -455,9 +455,23 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 ? s3Options.getVersionId()
                 : LATEST_VERSION_GUID;
 
-        var action = Maybe.<JsonObject>empty();
+        var action = getModeledObjectHelper(s3TypeEnum, keyRelative, versionId);
+
+        return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
+    }
+
+    /**
+     * Helper function for getModeledObject
+     * @param s3TypeEnum s3 s3TypeEnum
+     * @param keyRelative s3 keyRelative
+     * @param versionId s3 versionId
+     * @return jsonObject
+     */
+    private Maybe<JsonObject> getModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+
+        Maybe<JsonObject> jsonObjectMaybe;
         if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
-            action = cacheAdapter.getWithLoader(getCacheKey(s3TypeEnum, keyRelative, versionId),
+            jsonObjectMaybe = cacheAdapter.getWithLoader(getCacheKey(s3TypeEnum, keyRelative, versionId),
                     createDataLoader(),
                     contextLogger,
                     dnpHeaderData,
@@ -480,10 +494,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 }
             });
         } else {
-            action = getModeledObjectWithFullKeyWithVersion(getCacheKey(s3TypeEnum, keyRelative, versionId));
+            jsonObjectMaybe = getModeledObjectWithFullKeyWithVersion(getCacheKey(s3TypeEnum, keyRelative, versionId));
         }
 
-        return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
+        return jsonObjectMaybe;
     }
 
     @Override
@@ -2544,8 +2558,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
         String versionId = getVersionId(s3TypeEnum, s3Options);
         generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
-        Single<PutObjectResponse> action = getModeledObjectInternal(s3TypeEnum, keyRelative, versionId)
+        Single<PutObjectResponse> action = getModeledObjectHelper(s3TypeEnum, keyRelative, versionId)
+                .toSingle()
                 .flatMap(originalJsonObject -> {
+                    contextLogger.info("usharma incoming object {}", originalJsonObject);
                     if (Objects.isNull(originalJsonObject) || originalJsonObject.isEmpty()) {
                         contextLogger.info("usharma creating new object {}", originalJsonObject);
                         return authorizeByS3ClientOwner(jsonObject, new JsonObject(),

@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.exceptions.S3ClientInternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -2550,16 +2551,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 : null;
 
         Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, versionId)
-                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
-                        () -> authorizeByS3ClientOwner(jsonObject, new JsonObject(),
-                                WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
-                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
-                                        keyRelative, jsonObject, false, null)),
-                        () -> {
-                            contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
-                            return Single.error(ex);
-                        },
-                        Single.class));
+                .onErrorResumeNext(authorizeByS3ClientOwner(jsonObject, new JsonObject(),
+                        WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
+                        .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
+                                keyRelative, jsonObject, false, null)));
 
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPSERT_MODELED_OBJECT);

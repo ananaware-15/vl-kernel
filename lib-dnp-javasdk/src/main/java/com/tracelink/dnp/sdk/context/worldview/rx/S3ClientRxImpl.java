@@ -2553,9 +2553,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options)
                 .onErrorResumeNext(ex ->  {
-                    s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                    if (ex instanceof NoSuchKeyException
-                            || ex.getMessage().contains("NoSuchKeyException")) {
+                    if (ex.getMessage().contains("keyRelativeNotFoundException")) {
+                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
                         return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                                 WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
                                 .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,

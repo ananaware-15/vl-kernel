@@ -2554,9 +2554,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options)
                 .onErrorResumeNext(ex ->  {
-                    contextLogger.info("usharma find error: " + ex);
-                    contextLogger.info("usharma find error1: " + ex.getMessage());
-                    contextLogger.info("usharma find error2: " + ex.getCause());
                     if (ex instanceof NotFoundException) {
                         s3FileToBeCheckedOnOldPath.remove(keyRelative);
                         return authorizeByS3ClientOwner(jsonObject, new JsonObject(),

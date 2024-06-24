@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
@@ -2553,7 +2554,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options)
                 .onErrorResumeNext(ex ->  {
-                    if (ex.getMessage().contains("keyRelativeNotFoundException")) {
+                    contextLogger.info("usharma find error: " + ex);
+                    contextLogger.info("usharma find error1: " + ex.getMessage());
+                    contextLogger.info("usharma find error2: " + ex.getCause());
+                    if (ex instanceof NotFoundException) {
                         s3FileToBeCheckedOnOldPath.remove(keyRelative);
                         return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                                 WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)

@@ -2550,7 +2550,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
                 ? s3Options.getVersionId()
                 : null;
-
+        generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options)
                 .onErrorResumeNext(ex ->  {
                     if (ex.getMessage().contains("keyRelativeNotFoundException")) {

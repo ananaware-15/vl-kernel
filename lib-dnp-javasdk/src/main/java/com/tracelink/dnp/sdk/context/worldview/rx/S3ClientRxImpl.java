@@ -2561,7 +2561,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
                                         keyRelative, jsonObject, false, null));
                     }
-                    contextLogger.error("Error in putModeledObject: {}", ex.getMessage(), ex);
+                    contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
                     return Single.error(ex);
                 });
 

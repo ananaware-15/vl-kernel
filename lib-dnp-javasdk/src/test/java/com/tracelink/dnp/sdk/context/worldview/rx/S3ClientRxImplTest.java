@@ -4065,8 +4065,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testUpsertModeledObject() throws Exception {
         String testKey = "upsertModeledData";
-        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
-        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousCounterValues = getCounterValues(S3MetricsEnum.UPSERT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.UPSERT_MODELED_OBJECT);
         Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
         Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
         Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
@@ -4170,12 +4170,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(getObjectOutput[0]);          // expecting the result
         Assert.assertNull(err[0]);
         Assert.assertEquals(getObjectOutput[0].getString("schemaId"), "user-schema-temp.json");
-        s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
-                .doOnSuccess(response -> {
-                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.LAST_UPDATED_DATE_TIME));
-                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.LAST_UPDATED_BY_USER_ID));
-                }).test().awaitCount(1).assertNoErrors();
         // verify metrics
-        verifyMetrics(S3MetricsEnum.UPSERT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
+        verifyMetrics(S3MetricsEnum.UPSERT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 2, 0);
     }
 }

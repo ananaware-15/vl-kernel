@@ -90,7 +90,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
      * @return TLDBClientImpl
      */
     public TLDBClientImpl initProcessorChain() {
-        tlCustomizationCache = new TLCustomizationCache(dbRx.getVertx(), dnpContext.transport().events());
+        tlCustomizationCache = new TLCustomizationCache(dbRx.getVertx(), dnpContext.transport().events(),
+                dbRx.getInternalDatabase().getSchemaManager());
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientImpl.class, moduleContext);
         return this;

@@ -1964,14 +1964,28 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param jsonObject jsonObject
      * @return true if valid
      */
-    protected Try<Boolean> validateJsonObject(JsonObject jsonObject) throws Exception {
+    protected Try<Boolean> validateJsonObject(JsonObject jsonObject,
+                                              boolean isPrimaryObject,
+                                              String solutionId,
+                                              String subType) throws Exception {
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-        Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).get();
+        clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
+        String owningAppName = schemaId.split(":")[0];
+        String subtypeName;
+        Schema schema;
+        if (subType != null) {
+            subtypeName = owningAppName + ":" + subType;
+            schema =  clientSchemaManager.getSchema(subtypeName);
+        } else {
+            schema =  clientSchemaManager.getSchema(schemaId, schemaVersion).get();
+        }
+
         if (schema == null) {
             throw schemaNotFoundException(schemaId, schemaVersion);
         }
-        return clientSchemaManager.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
+        return clientSchemaManager.rotCheckAndValidateData(schema, schema.getSchemaNode(), isPrimaryObject,
+                        solutionId, subType)
                 .map(() -> true);
     }
 

@@ -111,7 +111,7 @@ public abstract class BaseWorldviewClient {
         this.wvAccessControls = wvAccessControls;
         this.worldviewMetricRegistry = worldviewMetricRegistry;
         this.redisClient = redisClient;
-        this.tlCustomizationCache = new TLCustomizationCache(eventClientRx);
+        this.tlCustomizationCache = new TLCustomizationCache(eventClientRx, clientSchemaManager);
         this.tlrotSchemaInfoCache = new TLROTSchemaInfoCache(contextLogger);
         this.solutionClient = solutionClient;
         this.tokenClient = wvAccessControls.getTokenClient();

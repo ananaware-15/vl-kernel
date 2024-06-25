@@ -1726,7 +1726,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     contextLogger.debug("currentState field is found in schema");
                                     currentStateExistsInSchema.set(true);
                                 }
-                                return validateJsonObject(jsonObject).get();
+                                return validateJsonObject(jsonObject,
+                                        TLCustomizationCache.isPrimaryObjectType(customization.get().getModel()),
+                                        getSolutionId(), subType).get();
                             }).map(isValid -> S3Utils.extractMetadataFromJsonObject(jsonObject))
                                     .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
                                             processNetworkIdExistsInSchema, currentStateExistsInSchema,

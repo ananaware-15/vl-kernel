@@ -656,16 +656,18 @@ public class WorldviewWorkflowHelper {
             WorkflowData workflowData) {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
         context.log().debug("TRANSACTION WORKFLOW: Should process transition: " + !skipWorkflow);
-        if (skipWorkflow) {
+        if (skipWorkflow && Objects.nonNull(condition)) {
             Completable unpause = Objects.nonNull(condition.getAdditionalProperties()
                     .get(JsonAttributes.TRANSACTION_DETAILS))
                     ? unpauseTransactionWorkflowIfSubmitted(context, condition, workflowWorldviewAdapter)
                     : Completable.complete();
             return unpause.andThen(Single.defer(() -> Single.just(false)));
-        } else {
+        } else if (!skipWorkflow) {
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
             return startTransition(condition, context, redisClient, subWorkflowObjectType,
                     GlobalConstants.WorkflowType.INTERACTIVE.toString(), workflowData);
+        } else {
+            return Single.just(false);
         }
     }
 

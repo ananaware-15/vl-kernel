@@ -43,7 +43,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -51,7 +53,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -72,6 +74,7 @@ public class EventClientRxImplTest {
     private static final String INVALID_EVENT = "Invalid Event";
     private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
     private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
+    private final AtomicReference<String> requestHeaders = new AtomicReference<>();
 
     @Mock
     private Vertx vertx;
@@ -120,6 +123,8 @@ public class EventClientRxImplTest {
         moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
         ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
         setupThreading();
+
+        requestHeaders.set(null);
     }
 
     @After
@@ -142,11 +147,11 @@ public class EventClientRxImplTest {
                 .assertNoErrors()
                 .values();
 
-        assertThat(responses, is(not(nullValue())));
+        assertThat(responses, is(notNullValue()));
         assertThat(responses.size(), is(1));
 
         HelloResponse response = responses.get(0);
-        assertThat(response, is(not(nullValue())));
+        assertThat(response, is(notNullValue()));
         assertThat(response.getMessage(), is(RESP_MSG));
     }
 
@@ -159,20 +164,25 @@ public class EventClientRxImplTest {
 
         EventClientRx eventClient = createClient(builder);
 
+        String processNetworkId = "test";
         HelloRequest request = new HelloRequest(REQ_MSG);
         List<HelloResponse> responses =
                 eventClient.send(eventName, request, HelloResponse.class,
-                        new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
+                        new EventClientRx.HeadersOverride().withProcessNetworkId(processNetworkId))
                 .test()
                 .assertNoErrors()
                 .values();
 
-        assertThat(responses, is(not(nullValue())));
+        assertThat(responses, is(notNullValue()));
         assertThat(responses.size(), is(1));
 
         HelloResponse response = responses.get(0);
-        assertThat(response, is(not(nullValue())));
+        assertThat(response, is(notNullValue()));
         assertThat(response.getMessage(), is(RESP_MSG));
+
+        assertThat(requestHeaders.get(), is(notNullValue()));
+        Map<String, Object> headers = Json.decodeValue(requestHeaders.get(), Map.class);
+        assertThat(headers.get("processNetworkId"), is(processNetworkId));
     }
 
     @Test
@@ -184,20 +194,25 @@ public class EventClientRxImplTest {
 
         EventClientRx eventClient = createClient(builder);
 
+        String processNetworkId = "test";
         HelloRequest request = new HelloRequest(REQ_MSG);
         List<HelloResponse> responses =
                 eventClient.send(eventName, "foo", request, HelloResponse.class,
-                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
+                            new EventClientRx.HeadersOverride().withProcessNetworkId(processNetworkId))
                         .test()
                         .assertNoErrors()
                         .values();
 
-        assertThat(responses, is(not(nullValue())));
+        assertThat(responses, is(notNullValue()));
         assertThat(responses.size(), is(1));
 
         HelloResponse response = responses.get(0);
-        assertThat(response, is(not(nullValue())));
+        assertThat(response, is(notNullValue()));
         assertThat(response.getMessage(), is(RESP_MSG));
+
+        assertThat(requestHeaders.get(), is(notNullValue()));
+        Map<String, Object> headers = Json.decodeValue(requestHeaders.get(), Map.class);
+        assertThat(headers.get("processNetworkId"), is(processNetworkId));
     }
 
     @Test
@@ -209,19 +224,24 @@ public class EventClientRxImplTest {
 
         EventClientRx eventClient = createClient(builder);
 
+        String processNetworkId = "test";
         HelloRequest request = new HelloRequest(REQ_MSG);
         List<String> responses =
                 eventClient.send(eventName, request,
-                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
+                            new EventClientRx.HeadersOverride().withProcessNetworkId(processNetworkId))
                         .test()
                         .assertNoErrors()
                         .values();
 
-        assertThat(responses, is(not(nullValue())));
+        assertThat(responses, is(notNullValue()));
         assertThat(responses.size(), is(1));
 
         String response = responses.get(0);
-        assertThat(response, is(not(nullValue())));
+        assertThat(response, is(notNullValue()));
+
+        assertThat(requestHeaders.get(), is(notNullValue()));
+        Map<String, Object> headers = Json.decodeValue(requestHeaders.get(), Map.class);
+        assertThat(headers.get("processNetworkId"), is(processNetworkId));
     }
 
     @Test
@@ -233,19 +253,24 @@ public class EventClientRxImplTest {
 
         EventClientRx eventClient = createClient(builder);
 
+        String processNetworkId = "test";
         HelloRequest request = new HelloRequest(REQ_MSG);
         List<String> responses =
                 eventClient.send(eventName, "foo", request,
-                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
+                            new EventClientRx.HeadersOverride().withProcessNetworkId(processNetworkId))
                         .test()
                         .assertNoErrors()
                         .values();
 
-        assertThat(responses, is(not(nullValue())));
+        assertThat(responses, is(notNullValue()));
         assertThat(responses.size(), is(1));
 
         String response = responses.get(0);
-        assertThat(response, is(not(nullValue())));
+        assertThat(response, is(notNullValue()));
+
+        assertThat(requestHeaders.get(), is(notNullValue()));
+        Map<String, Object> headers = Json.decodeValue(requestHeaders.get(), Map.class);
+        assertThat(headers.get("processNetworkId"), is(processNetworkId));
     }
 
     @Test
@@ -257,19 +282,24 @@ public class EventClientRxImplTest {
 
         EventClientRx eventClient = createClient(builder);
 
+        String processNetworkId = "test";
         HelloRequest request = new HelloRequest(REQ_MSG);
         List<String> responses =
                 eventClient.send(eventName, Json.encode(request),
-                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
+                            new EventClientRx.HeadersOverride().withProcessNetworkId(processNetworkId))
                         .test()
                         .assertNoErrors()
                         .values();
 
-        assertThat(responses, is(not(nullValue())));
+        assertThat(responses, is(notNullValue()));
         assertThat(responses.size(), is(1));
 
         String response = responses.get(0);
-        assertThat(response, is(not(nullValue())));
+        assertThat(response, is(notNullValue()));
+
+        assertThat(requestHeaders.get(), is(notNullValue()));
+        Map<String, Object> headers = Json.decodeValue(requestHeaders.get(), Map.class);
+        assertThat(headers.get("processNetworkId"), is(processNetworkId));
     }
 
     @Test
@@ -288,11 +318,11 @@ public class EventClientRxImplTest {
                         .assertNoErrors()
                         .values();
 
-        assertThat(responses, is(not(nullValue())));
+        assertThat(responses, is(notNullValue()));
         assertThat(responses.size(), is(1));
 
         HelloResponse response = responses.get(0);
-        assertThat(response, is(not(nullValue())));
+        assertThat(response, is(notNullValue()));
         assertThat(response.getMessage(), is(RESP_MSG));
     }
 
@@ -371,14 +401,14 @@ public class EventClientRxImplTest {
                 .assertNoErrors()
                 .values();
 
-        assertThat(responses, is(not(nullValue())));
+        assertThat(responses, is(notNullValue()));
         assertThat(responses.size(), is(1));
 
         String responseStr = responses.get(0);
         assertThat(responseStr, is(not(emptyOrNullString())));
 
         HelloResponse response = Json.decodeValue(responseStr, HelloResponse.class);
-        assertThat(response, is(not(nullValue())));
+        assertThat(response, is(notNullValue()));
         assertThat(response.getMessage(), is(RESP_MSG));
     }
 
@@ -700,8 +730,12 @@ public class EventClientRxImplTest {
         PowerMockito.when(response.headers()).thenReturn(headerMap);
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
-        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
-                .thenReturn(Single.just(response));
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class))).thenAnswer(inv -> {
+            DeliveryOptions deliveryOptions = inv.getArgument(2);
+            String headerJson = deliveryOptions.getHeaders().get("headerJson");
+            requestHeaders.set(headerJson);
+            return Single.just(response);
+        });
     }
 
     private void mockEventBusForFailure() {

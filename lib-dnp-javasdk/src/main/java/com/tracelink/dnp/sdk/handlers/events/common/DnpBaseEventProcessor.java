@@ -636,7 +636,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
                             err), input.event(), topic));
             }
-        } else if (err instanceof TooManyRetriesException || err instanceof TimeoutException) {
+        } else if (err instanceof TimeoutException) {
+            return Single.error(exceptionUtils.createDnpError(new GatewayTimeoutException(err.getMessage(), err),
+                    input.event(), topic));
+        } else if (err instanceof TooManyRetriesException) {
             return Single.error(exceptionUtils.createDnpError(new ServiceTemporaryUnavailableException(err.getMessage(),
                     err), input.event(), topic));
         } else {

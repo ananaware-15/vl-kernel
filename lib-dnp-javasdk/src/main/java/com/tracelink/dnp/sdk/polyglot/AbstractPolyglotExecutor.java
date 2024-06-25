@@ -109,7 +109,12 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
 
         return result
                 .doOnDispose(exec::dispose)
-                .doOnEvent((ign, ex) -> exec.dispose());
+                .doOnEvent((ign, ex) -> {
+                    if (ex instanceof TimeoutException) {
+                        context.interrupt();
+                    }
+                    exec.dispose();
+                });
     }
 
     protected abstract Try<Value> execute(CompletableFuture<String> future,

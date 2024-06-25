@@ -187,7 +187,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.77.0-integration-TL-38199-code-refactor-1-SNAPSHOT</version>
+            <version>1.77.0-integration-TL-36380-WV-ROT-data-validation-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

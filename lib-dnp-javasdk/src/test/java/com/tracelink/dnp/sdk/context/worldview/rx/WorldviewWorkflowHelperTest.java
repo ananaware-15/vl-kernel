@@ -106,6 +106,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -1149,6 +1150,23 @@ public class WorldviewWorkflowHelperTest {
                 .assertNoErrors();
 
         verify(((MessageClientRxImpl) messages), times(1))
+                .unpauseTransactionWorkflowInternal(any(), any(), any());
+    }
+
+    @Test
+    public void testSuccess_processTransitionNonWorkflow() {
+        when(s3Client.createWorkflowWorldviewAdapter(any())).thenCallRealMethod();
+        WorkflowS3Adapter adapter = s3Client.createWorkflowWorldviewAdapter(S3TypeEnum.STATIC);
+
+        WorldviewWorkflowHelper.processTransition(null, true, context, adapter, redisClient, "",
+                null)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> !value);
+
+        verify(((MessageClientRxImpl) messages), never())
                 .unpauseTransactionWorkflowInternal(any(), any(), any());
     }
 

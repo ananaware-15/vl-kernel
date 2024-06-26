@@ -113,16 +113,10 @@ public class TLMessagePipelineManager {
     }
 
     /**
-     * Mark the module context as stale if the module context belongs to the manifest being undeployed.
-     *
-     * @param manifestId ID of manifest being undeployed
+     * Mark the module context associated with this manager as stale.
      */
-    protected void handleManifestUndeploy(String manifestId) {
-        if (manifestId.equals(moduleContext.getManifestId())) {
-            contextLogger.info("Manifest {} was undeployed and is associated with the TLMessagePipelineManager "
-                    + "for app {}. The ModuleContext is now stale", manifestId, moduleContext.getAppName());
-            moduleContextIsStale.set(true);
-        }
+    protected void markModuleContextStale() {
+        moduleContextIsStale.set(true);
     }
 
     public boolean hasMessagePipelines() {

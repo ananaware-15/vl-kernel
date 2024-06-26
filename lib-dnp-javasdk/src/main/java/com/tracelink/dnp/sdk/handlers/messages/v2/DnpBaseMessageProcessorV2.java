@@ -153,7 +153,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), PRE_PROCESS_LATENCY_TIMER);
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), POST_PROCESS_LATENCY_TIMER);
-        this.mapper = new ObjectMapper();
+        this.mapper = Json.IMPL.getMapper();
         this.coordinator = builder.getApplicationCoordinator();
         this.pipelineManager = builder.getPipelineManager();
 

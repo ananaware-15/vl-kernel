@@ -977,14 +977,12 @@ public class MessageClientBase {
                         .flatMap(urlFields -> {
                             logger.debug(() -> "Found presignedUrl fields " + urlFields + " for "
                                     + "payloadSchemaName " + payloadToUpdate.getRight());
-                            ObjectMapper mapper = new ObjectMapper();
-                            Map<String, Object> map = mapper.convertValue(payloadToUpdate.getLeft(),
-                                    new TypeReference<>() {
-                                    });
-                            return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
-                                    map,
-                                    payloadToUpdate.getRight(),
-                                    message, logger).andThen(Single.defer(() -> Json.encode(map).toSingle()));
+                            return Json.convertValue(payloadToUpdate.getLeft(),
+                                            new TypeReference<Map<String, Object>>() {})
+                                    .toSingle()
+                                    .flatMap(map -> mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields, map,
+                                                    payloadToUpdate.getRight(), message, logger)
+                                            .andThen(Single.defer(() -> Json.encode(map).toSingle())));
                         }))
                 .flatMap(updatedInnerPayload ->
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload))

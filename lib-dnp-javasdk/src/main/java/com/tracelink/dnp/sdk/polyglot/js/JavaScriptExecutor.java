@@ -79,6 +79,8 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
                             "language", source.getLanguage().name());
                     Timer timer = metricRegistry.timer(METRIC_PREFIX + "js.execute", tags);
                     sample.stop(timer);
+
+                    CancellationTokenSource.removeToken();
                 });
     }
 

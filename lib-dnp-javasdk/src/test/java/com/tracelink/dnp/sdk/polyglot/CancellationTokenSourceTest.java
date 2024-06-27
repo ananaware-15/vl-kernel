@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
@@ -48,5 +49,15 @@ public class CancellationTokenSourceTest {
 
         boolean success = latch.await(10, TimeUnit.SECONDS);
         assertTrue(success);
+    }
+
+    @Test
+    public void testRemoveToken() {
+        CancellationToken token = new AtomicReferenceCancellationToken();
+        CancellationTokenSource.setToken(token);
+        assertEquals(token, CancellationTokenSource.getToken());
+
+        CancellationTokenSource.removeToken();
+        assertNull(CancellationTokenSource.getToken());
     }
 }

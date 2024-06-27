@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.polyglot.js;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -7,6 +8,7 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.polyglot.CancellationToken;
 import com.tracelink.dnp.sdk.polyglot.CancellationTokenSource;
+import com.tracelink.dnp.sdk.polyglot.CancellationTokenSourceMonitor;
 import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
@@ -29,12 +31,16 @@ import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.internal.util.reflection.Whitebox;
 
+import java.lang.reflect.Array;
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +59,8 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -62,6 +70,7 @@ import static org.mockito.ArgumentMatchers.eq;
 
 public class JavaScriptExecutorTest extends PolyglotTestBase {
 
+    private static final Map<Integer, CancellationTokenMonitor> TOKENS_MAP = Maps.newConcurrentMap();
     private static final String FUNC = "handleEvent";
 
     private PolyglotEngine engine;
@@ -69,6 +78,36 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
     public JavaScriptExecutorTest() {
         super(BASE_ROOT_DIRECTORY.resolve("polyglot/executor"));
+    }
+
+    @BeforeClass
+    public static void beforeAllJavaScriptExecutorTest() {
+        CancellationTokenSourceMonitor monitor = new CancellationTokenSourceMonitor() {
+            @Override
+            public void setToken(CancellationToken token) {
+                assertNotNull(token);
+                TOKENS_MAP.put(token.hashCode(), new CancellationTokenMonitor(token));
+                log("setToken", token);
+            }
+
+            @Override
+            public void removeToken(CancellationToken token) {
+                assertNotNull(token);
+                TOKENS_MAP.remove(token.hashCode());
+                log("clearToken", token);
+            }
+        };
+
+        CancellationTokenSource.setMonitor(monitor);
+    }
+
+    private static void log(String prefix, CancellationToken token) {
+        System.out.printf("[%s] %s %s\n", Thread.currentThread().getName(), prefix, token);
+    }
+
+    @AfterClass
+    public static void afterAllJavaScriptExecutorTest() {
+        CancellationTokenSource.setMonitor(null);
     }
 
     @Before
@@ -81,10 +120,55 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
     @After
     public void afterEach() {
+        boolean fail = false;
+        if (!TOKENS_MAP.isEmpty()) {
+            System.out.println("\nUnreleased tokens:");
+            TOKENS_MAP.forEach((hash, monitor) -> System.out.printf("  %d : %s\n", hash, monitor.stackTrace));
+            fail = true;
+        }
+        TOKENS_MAP.clear();
+
         close(context);
         close(engine);
 
         super.afterEach();
+        if (fail) {
+            fail("There are CancellationTokens that were never released");
+        }
+
+        // Verify every Cancellation Token was cleared
+        Thread.getAllStackTraces().keySet().forEach(thread -> {
+            try {
+                // Get a reference to the thread locals table of the thread
+                Field threadLocalsField = Thread.class.getDeclaredField("threadLocals");
+                threadLocalsField.setAccessible(true);
+                Object threadLocalTable = threadLocalsField.get(thread);
+                if (threadLocalTable == null) {
+                    return;
+                }
+
+                // Get a reference to the array holding the thread local variables inside the
+                // ThreadLocalMap of the current thread
+                Class<?> threadLocalMapClass = Class.forName("java.lang.ThreadLocal$ThreadLocalMap");
+                Field tableField = threadLocalMapClass.getDeclaredField("table");
+                tableField.setAccessible(true);
+
+                Object table = tableField.get(threadLocalTable);
+                for (int i = 0; i < Array.getLength(table); i++) {
+                    // Each entry in the table array of ThreadLocalMap is an Entry object
+                    // representing the thread local reference and its value
+                    Object entry = Array.get(table, i);
+                    if (entry != null) {
+                        Field valueField = entry.getClass().getDeclaredField("value");
+                        valueField.setAccessible(true);
+                        Object value = valueField.get(entry);
+                        assertFalse(value instanceof JavaScriptCancellationToken);
+                    }
+                }
+            } catch (Exception ex) {
+                ex.printStackTrace();
+            }
+        });
     }
 
     @Test
@@ -110,7 +194,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         Mockito.verify(logger).debug(debugMsg.capture());
         String evt = debugMsg.getValue().split("\\|")[1];
 
-        assertThat(debugMsg.getValue(), startsWith("*** Enter handleEvent|" ));
+        assertThat(debugMsg.getValue(), startsWith("*** Enter handleEvent|"));
         assertThat(JsonObject.fromJson(evt).get(), is(JsonObject.mapFrom(testEvent).get()));
     }
 
@@ -558,6 +642,14 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
         public String getTest() {
             return test;
+        }
+    }
+
+    private static class CancellationTokenMonitor {
+        private final String stackTrace;
+
+        CancellationTokenMonitor(CancellationToken token) {
+            this.stackTrace = ExceptionUtils.getStackTrace(new Exception(token.toString()));
         }
     }
 }

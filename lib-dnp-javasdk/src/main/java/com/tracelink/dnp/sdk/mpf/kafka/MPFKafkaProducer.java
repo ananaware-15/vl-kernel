@@ -229,7 +229,8 @@ public class MPFKafkaProducer implements TLKafkaProducer {
                             .incrementProducerPartitionCounter(
                                     recordMetadata.getTopic(),
                                     partitionGroupName,
-                                    recordMetadata.getPartition());
+                                    recordMetadata.getPartition(),
+                                    kafkaOutboundMessageWrapper.getCallingAppName());
                     contextLogger.debug(() -> String.format("Chosen partition for topic %s and partitionGroupName "
                                     + "%s: %s", recordMetadata.getTopic(), partitionGroupName,
                             recordMetadata.getPartition()));

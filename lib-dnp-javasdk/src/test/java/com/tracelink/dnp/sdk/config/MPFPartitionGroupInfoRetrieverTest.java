@@ -154,7 +154,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
 
         MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
         Whitebox.setInternalState(MPFPartitionGroupInfoRetriever.getInstance(), "metricRegistry", metricRegistry);
-        MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, pg, partition);
+        MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, pg, partition, "app");
 
         verify(metricRegistry).counter(eq(MESSAGE_PRODUCER_PARTITION_COUNTER), eq(List.of(
                 Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),

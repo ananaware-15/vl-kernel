@@ -103,4 +103,8 @@ public class KafkaOutboundMessageWrapper {
     public PartitionGroupConfiguration getPartitionGroupConfiguration() {
         return partitionGroupConfiguration;
     }
+
+    public String getCallingAppName() {
+        return callingAppName;
+    }
 }

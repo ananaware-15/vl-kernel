@@ -88,6 +88,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
      * @param topic                 Topic the message will be published to
      * @param partitionGroupName    Partition Group the message will be published to
      * @param partitionNumber       Partition Number the message will be published to
+     * @param callingAppName        Name of the app that publishing the message
      */
     public void incrementProducerPartitionCounter(String topic, String partitionGroupName, int partitionNumber,
                                                   String callingAppName) {

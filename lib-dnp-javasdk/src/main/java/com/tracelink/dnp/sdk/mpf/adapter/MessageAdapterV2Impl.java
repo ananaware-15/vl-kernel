@@ -14,6 +14,7 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
@@ -323,7 +324,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         } else {
             // Sender did not specify group, use default
             message.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
-            message.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
+            message.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                    .withPartitionGroupName(DEFAULT_PARTITION_GROUP));
         }
     }
 

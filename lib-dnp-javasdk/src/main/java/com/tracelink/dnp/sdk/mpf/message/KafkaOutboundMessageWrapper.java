@@ -23,6 +23,7 @@ public class KafkaOutboundMessageWrapper {
     private final String messageType;
     private final long pauseDuration;
     private final PartitionGroupConfiguration partitionGroupConfiguration;
+    private final String callingAppName;
 
     /**
      * Instantiates a new Kafka outbound message wrapper.
@@ -38,6 +39,7 @@ public class KafkaOutboundMessageWrapper {
         this.messageType = messageType;
         this.pauseDuration = 0;
         this.partitionGroupConfiguration = new PartitionGroupConfiguration();
+        this.callingAppName = "";
     }
 
     /**
@@ -48,9 +50,11 @@ public class KafkaOutboundMessageWrapper {
      * @param messageType                   the message type
      * @param pauseDuration                 Duration in seconds to pause the message before publishing
      * @param partitionGroupConfiguration   the partition group configuration
+     * @param callingAppName                the app that producing the message
      */
     public KafkaOutboundMessageWrapper(String topicName, String kafkaMessageJson, String messageType,
-                                       long pauseDuration, PartitionGroupConfiguration partitionGroupConfiguration) {
+                                       long pauseDuration, PartitionGroupConfiguration partitionGroupConfiguration,
+                                       String callingAppName) {
         this.topicName = topicName;
         this.kafkaMessageJson = kafkaMessageJson;
         this.messageType = messageType;
@@ -58,6 +62,7 @@ public class KafkaOutboundMessageWrapper {
         this.partitionGroupConfiguration = Objects.isNull(partitionGroupConfiguration)
                 ? new PartitionGroupConfiguration()
                 : partitionGroupConfiguration;
+        this.callingAppName = callingAppName;
     }
 
     /**

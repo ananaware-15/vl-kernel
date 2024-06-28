@@ -404,10 +404,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     private KafkaOutboundMessageWrapper getKafkaOutboundMessageWrapper(Message outgoingMessage,
                                                                        String topic) {
+
         return new KafkaOutboundMessageWrapper(topic,
                 Json.encode(outgoingMessage).orElseThrow(IllegalStateException::new),
                 outgoingMessage.getMessageType(), outgoingMessage.getMessageDelay(),
-                outgoingMessage.getPartitionGroupConfiguration());
+                outgoingMessage.getPartitionGroupConfiguration(),
+                outgoingMessage.getContext().getHeaders().getContext().getAppName());
     }
 
     /**

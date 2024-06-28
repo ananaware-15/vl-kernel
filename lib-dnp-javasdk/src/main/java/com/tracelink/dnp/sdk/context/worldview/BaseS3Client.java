@@ -1,9 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.google.common.collect.Lists;
@@ -23,14 +19,12 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv3.DatameshPipelineManagerDataMeshFactV3;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv4.DatameshPipelineManagerDataMeshFactV4;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.factory.HttpClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3MultiPartUploadWithJsonParser;
@@ -39,8 +33,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.SimpleS3MultiPartUpload;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
-import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.S3ClientInternalException;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
@@ -58,11 +50,9 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
-import com.tracelink.wv.common.schema.SchemaManager;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
-import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -71,32 +61,22 @@ import com.tracelink.wv.utils.pipeline.rule.RuleValidatorManager;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
-import com.tracelink.wv.utils.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
-import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
-import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
-import software.amazon.awssdk.services.s3.model.CompletedPart;
-import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
-import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.DeleteMarkerEntry;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -108,22 +88,18 @@ import software.amazon.awssdk.services.s3.model.ListObjectVersionsRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
-import software.amazon.awssdk.services.s3.model.MetadataDirective;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
-import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -136,7 +112,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -841,9 +816,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return Single.fromCallable(
                 () -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
                 .flatMap((request) -> {
-                    var completableFutureResponse = HttpClientFactory.getInstance().getHttpClient()
+                    var httpClient = HttpClient.newBuilder().build();
+                    var completableFutureResponse = httpClient
                             .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-
+                    httpClient = null;
                     return ScheduledRxUtils.singleFromFuture(completableFutureResponse);
                 }).flatMap(httpResponse -> {
 

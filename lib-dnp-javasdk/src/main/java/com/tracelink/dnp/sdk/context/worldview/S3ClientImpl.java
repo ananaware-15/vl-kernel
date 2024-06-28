@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.factory.HttpClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -796,8 +795,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                     .GET()
                                     .build();
 
-                            HttpResponse<InputStream> httpResponse = HttpClientFactory
-                                    .getInstance().getHttpClient()
+                            HttpResponse<InputStream> httpResponse = HttpClient.newBuilder()
+                                    .build()
                                     .send(request, HttpResponse.BodyHandlers.ofInputStream());
 
                             return IOUtils.toByteArray(httpResponse.body());

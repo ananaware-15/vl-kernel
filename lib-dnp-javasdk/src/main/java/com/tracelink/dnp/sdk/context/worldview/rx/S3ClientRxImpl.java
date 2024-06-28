@@ -27,7 +27,6 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.factory.HttpClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -1430,9 +1429,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                     return httpRequestBuilder.build();
                 }).flatMap(request -> {
-                    CompletableFuture<HttpResponse<String>> response = HttpClientFactory
-                            .getInstance()
-                            .getHttpClient()
+                    CompletableFuture<HttpResponse<String>> response = HttpClient.newBuilder()
+                            .build()
                             .sendAsync(request, HttpResponse.BodyHandlers.ofString());
                     return ScheduledRxUtils.singleFromFuture(response);
                 }));

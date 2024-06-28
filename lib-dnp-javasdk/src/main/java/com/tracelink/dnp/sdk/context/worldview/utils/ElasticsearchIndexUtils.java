@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
-import com.tracelink.dnp.sdk.context.worldview.factory.HttpClientFactory;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -39,7 +38,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 
 public class ElasticsearchIndexUtils {
 
@@ -139,8 +137,8 @@ public class ElasticsearchIndexUtils {
                             .POST(HttpRequest.BodyPublishers.noBody())
                             .build();
 
-                    var httpResponse = HttpClientFactory
-                            .getInstance().getHttpClient()
+                    var httpResponse = HttpClient.newBuilder()
+                            .build()
                             .send(request, HttpResponse.BodyHandlers.ofString());
 
                     if (httpResponse.statusCode() / 100 == 2) {
@@ -372,8 +370,8 @@ public class ElasticsearchIndexUtils {
                     .GET()
                     .build();
 
-            HttpResponse<String> policyGetResponse = HttpClientFactory
-                    .getInstance().getHttpClient()
+            HttpResponse<String> policyGetResponse = HttpClient.newBuilder()
+                    .build()
                     .send(policyGetRequest, HttpResponse.BodyHandlers.ofString());
             //making these effectively final for their use in lambda below
             String finalComponentType = componentType;
@@ -455,8 +453,8 @@ public class ElasticsearchIndexUtils {
                             .orElseThrow(ex -> new ElasticsearchInitializationException(
                                     "Cannot load Elasticsearch " + componentType, ex));
                 })
-                .map(request -> Try.of(() -> HttpClientFactory
-                                .getInstance().getHttpClient()
+                .map(request -> Try.of(() -> HttpClient.newBuilder()
+                        .build()
                         .send(request, HttpResponse.BodyHandlers.ofString()))
                         .map(httpResponse -> {
                             if (httpResponse.statusCode() / 100 == 2) {
@@ -539,7 +537,7 @@ public class ElasticsearchIndexUtils {
             return Optional.of(cachedValue);
         }
 
-        HttpClient httpClient = HttpClientFactory.getInstance().getHttpClient();
+        HttpClient httpClient = HttpClient.newHttpClient();
         String aliasUrl = elasticsearchEndpoint + "/_alias/" + alias;
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(aliasUrl))
@@ -583,7 +581,8 @@ public class ElasticsearchIndexUtils {
                                         .build())
                                 .orElseThrow(ex -> new ElasticsearchInitializationException(
                                         "Cannot find policy Id " + componentType, ex)))
-                .map(request -> Try.of(() -> HttpClientFactory.getInstance().getHttpClient()
+                .map(request -> Try.of(() -> HttpClient.newBuilder()
+                                .build()
                                 .send(request, HttpResponse.BodyHandlers.ofString()))
                         .map(httpResponse -> {
                             if (httpResponse.statusCode() / 100 == 2) {
@@ -609,7 +608,8 @@ public class ElasticsearchIndexUtils {
                     .DELETE()
                     .build();
 
-            var httpResponse = HttpClientFactory.getInstance().getHttpClient()
+            var httpResponse = HttpClient.newBuilder()
+                    .build()
                     .send(request, HttpResponse.BodyHandlers.ofString());
 
             if (httpResponse.statusCode() / 100 == 2) {

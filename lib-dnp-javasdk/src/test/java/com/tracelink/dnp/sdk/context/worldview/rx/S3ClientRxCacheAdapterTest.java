@@ -9,7 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.reactivex.Single;

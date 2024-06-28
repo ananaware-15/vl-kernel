@@ -202,8 +202,8 @@
             <version>1.77.0-integration-TL-28912-no-logback-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
-                    <groupId>com.tracelink.dnpproject</groupId>
-                    <artifactId>lib-wv-common</artifactId>
+                    <groupId>com.tracelink</groupId>
+                    <artifactId>lib-utils</artifactId>
                 </exclusion>
             </exclusions>
         </dependency>
@@ -362,6 +362,12 @@
             <groupId>com.google.auto.service</groupId>
             <artifactId>auto-service</artifactId>
             <version>1.0.1</version>
+        </dependency>
+        <!-- https://mvnrepository.com/artifact/org.jetbrains/annotations -->
+        <dependency>
+            <groupId>org.jetbrains</groupId>
+            <artifactId>annotations</artifactId>
+            <version>13.0</version>
         </dependency>
 
         <dependency>

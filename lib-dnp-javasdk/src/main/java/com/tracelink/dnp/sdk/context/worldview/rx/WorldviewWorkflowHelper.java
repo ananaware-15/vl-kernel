@@ -357,6 +357,7 @@ public class WorldviewWorkflowHelper {
                         && !StringUtils.equals(PROMETHEUS_OWNER_ID, context.headers().event().contextualOwner())
                         ? redisClient.rxGetHashFieldValue(
                                 String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID), key)
+                        .onErrorResumeNext(err -> Single.just(""))
                         : Single.just(id))
                 .flatMap(id -> StringUtils.isEmpty(id)
                         ? getSubWorkflowIdFromRedisWithOldKeys(context, redisClient, modifiedJson)

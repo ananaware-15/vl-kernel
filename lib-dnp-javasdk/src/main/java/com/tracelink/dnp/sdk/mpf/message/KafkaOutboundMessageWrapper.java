@@ -94,4 +94,8 @@ public class KafkaOutboundMessageWrapper {
     public KafkaProducerRecord<Object, String> toProducerRecord() {
         return KafkaProducerRecord.create(topicName, Json.encode(partitionGroupConfiguration).get(), kafkaMessageJson);
     }
+
+    public PartitionGroupConfiguration getPartitionGroupConfiguration() {
+        return partitionGroupConfiguration;
+    }
 }

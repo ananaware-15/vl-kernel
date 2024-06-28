@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
@@ -181,7 +182,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     @Override
     public Single<RecordMetadata> publishKafkaMessageNonTransactional(
             KafkaOutboundMessageWrapper outboundKafkaMessage) {
-        return publishRecord(outboundKafkaMessage.toProducerRecord(), kafkaMetricRecordSize, kafkaMetricTimer);
+        return publishRecord(outboundKafkaMessage, kafkaMetricRecordSize, kafkaMetricTimer);
     }
 
     /**
@@ -193,34 +194,46 @@ public class MPFKafkaProducer implements TLKafkaProducer {
      */
     private Single<RecordMetadata> publishKafkaMessage(KafkaOutboundMessageWrapper outboundKafkaMessage,
                                                        KafkaProducer<Object, String> producer) {
-        return publishRecord(producer, outboundKafkaMessage.toProducerRecord(),
+        return publishRecord(producer, outboundKafkaMessage,
                 kafkaMetricRecordSize, kafkaMetricTimer);
     }
 
     /**
      * Publish a producer record.
      *
-     * @param record     record to send
-     * @param recordSize metric to record size
-     * @param sendTimer  metric to record send time
+     * @param kafkaOutboundMessageWrapper       record wrapper with partitionGroupConfiguration
+     * @param recordSize                        metric to record size
+     * @param sendTimer                         metric to record send time
      * @return Record metadata
      */
     @Override
-    public Single<RecordMetadata> publishRecord(KafkaProducerRecord<Object, String> record,
+    public Single<RecordMetadata> publishRecord(KafkaOutboundMessageWrapper kafkaOutboundMessageWrapper,
                                                 DistributionSummary recordSize,
                                                 Timer sendTimer) {
         return ProducerRegistry.getInstance().getKafkaProducer()
-                .flatMap(producer -> publishRecord(producer, record, recordSize, sendTimer));
+                .flatMap(producer -> publishRecord(producer, kafkaOutboundMessageWrapper, recordSize, sendTimer));
     }
 
     private Single<RecordMetadata> publishRecord(KafkaProducer<Object, String> producer,
-                                                 KafkaProducerRecord<Object, String> record,
+                                                 KafkaOutboundMessageWrapper kafkaOutboundMessageWrapper,
                                                  DistributionSummary recordSize,
                                                  Timer sendTimer) {
-
+        KafkaProducerRecord<Object, String> record = kafkaOutboundMessageWrapper.toProducerRecord();
         recordSize.record(record.value().getBytes(StandardCharsets.UTF_8).length);
         Timer.Sample sample = Timer.start();
+        String partitionGroupName = kafkaOutboundMessageWrapper.getPartitionGroupConfiguration()
+                .getPartitionGroupName();
         return producer.rxSend(record)
+                .doOnSuccess(recordMetadata -> {
+                    MPFPartitionGroupInfoRetriever.getInstance()
+                            .incrementProducerPartitionCounter(
+                                    recordMetadata.getTopic(),
+                                    partitionGroupName,
+                                    recordMetadata.getPartition());
+                    contextLogger.debug(() -> String.format("Chosen partition for topic %s and partitionGroupName "
+                                    + "%s: %s", recordMetadata.getTopic(), partitionGroupName,
+                            recordMetadata.getPartition()));
+                })
                 .doOnEvent((ign, ex) -> sample.stop(sendTimer));
     }
 

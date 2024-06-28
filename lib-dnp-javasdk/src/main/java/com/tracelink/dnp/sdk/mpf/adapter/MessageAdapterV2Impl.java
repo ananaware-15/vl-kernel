@@ -314,6 +314,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             topic,
                             DEFAULT_PARTITION_GROUP);
                     message.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
+                    message.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
                 }
             }  else {
                 // sender specified valid group, use provided group
@@ -322,6 +323,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         } else {
             // Sender did not specify group, use default
             message.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
+            message.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
         }
     }
 

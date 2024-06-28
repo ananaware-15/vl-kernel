@@ -26,6 +26,7 @@ import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class DnpOpaInputTest {
@@ -159,10 +160,26 @@ public class DnpOpaInputTest {
         headers.withBusinessObject("testobject");
         headers.withOperationType("new");
         headers.withBaseObjectType("testobject");
-        DnpOpaInput input = DnpOpaInput.generate(createTokenClaims(operationAuthzToken), headers, Map.of(), logger);
-        var json = input.toJson("analytics:browse-analyticsLot:v1");
+        DnpOpaInput input = DnpOpaInput.generate(createTokenClaims(operationAuthzToken),
+                headers, Map.of("appName", "testapp"), logger);
+        JsonObject json = input.toJson("analytics:browse-analyticsLot:v1");
         assertEquals(json.at("input.processingOperationsPermissions[0]", String.class),"testapp:testobject-new");
     }
+
+    @Test
+    public void ObjectOperationRequestPassThrough() {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2().withAppName("testapp"));
+        headers.withBusinessObject("testobject");
+        headers.withOperationType("new");
+        headers.withBaseObjectType("testobject");
+        DnpOpaInput input = DnpOpaInput.generate(createTokenClaims(operationAuthzToken),
+                headers, Map.of("appName", "not-test-app"), logger);
+        JsonObject json = input.toJson("analytics:browse-analyticsLot:v1");
+        assertFalse(json.getJsonObject("input").containsKey("processingOperationsPermissions"));
+        assertNull(json.at("input.processingOperationsPermissions", String.class));
+    }
+
     @Test
     public void ObjectOperationRequestDefault() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();

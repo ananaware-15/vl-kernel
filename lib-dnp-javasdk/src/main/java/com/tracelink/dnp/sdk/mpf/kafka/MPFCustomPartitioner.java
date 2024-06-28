@@ -33,7 +33,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROU
  */
 public class MPFCustomPartitioner extends DefaultPartitioner {
 
-    private static ContextLogger logger = DnpLoggerFactory.builder().createLogger(MPFCustomPartitioner.class);
+    private static final ContextLogger logger = DnpLoggerFactory.builder().createLogger(MPFCustomPartitioner.class);
 
     @Override
     public int partition(String topic, Object key, byte[] keyBytes, Object messageJson, byte[] valueBytes,
@@ -76,5 +76,9 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
 
         logger.debug(() -> "Chosen partition: " + partition);
         return partition;
+    }
+
+    @Override
+    public void onNewBatch(String topic, Cluster cluster, int prevPartition) {
     }
 }

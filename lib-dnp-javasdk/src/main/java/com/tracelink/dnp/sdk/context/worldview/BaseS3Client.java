@@ -1972,7 +1972,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
         clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
         String owningAppName = schemaId.split(":")[0];
-        String subtypeName;
+        String subtypeName = subType;
         Schema schema;
         if (subType != null) {
             subtypeName = owningAppName + ":" + subType;
@@ -1984,8 +1984,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         if (schema == null) {
             throw schemaNotFoundException(schemaId, schemaVersion);
         }
-        return clientSchemaManager.rotCheckAndValidateData(schema, schema.getSchemaNode(), isPrimaryObject,
-                        solutionId, subType)
+        return clientSchemaManager.rotCheckAndValidateData(schema, JsonUtils.fromString(jsonObject.toString()),
+                        isPrimaryObject,
+                        solutionId, subtypeName)
                 .map(() -> true);
     }
 

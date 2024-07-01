@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CALLING_APP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PRODUCER_PARTITION_COUNTER;
@@ -151,15 +152,17 @@ public class MPFPartitionGroupInfoRetrieverTest {
         String topic = "topic";
         String pg = "pg";
         int partition = 5;
+        String app = "app";
 
         MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
         Whitebox.setInternalState(MPFPartitionGroupInfoRetriever.getInstance(), "metricRegistry", metricRegistry);
-        MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, pg, partition, "app");
+        MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, pg, partition, app);
 
         verify(metricRegistry).counter(eq(MESSAGE_PRODUCER_PARTITION_COUNTER), eq(List.of(
                 Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
                 Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, pg),
-                Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partition)))));
+                Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partition)),
+                Pair.of(MESSAGE_CALLING_APP_NAME_TAG, app))));
         verify(counter).increment();
     }
 }

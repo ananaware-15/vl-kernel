@@ -62,7 +62,7 @@ public class KafkaOutboundMessageWrapper {
         this.partitionGroupConfiguration = Objects.isNull(partitionGroupConfiguration)
                 ? new PartitionGroupConfiguration()
                 : partitionGroupConfiguration;
-        this.callingAppName = callingAppName;
+        this.callingAppName = Objects.requireNonNullElse(callingAppName, "unknown");
     }
 
     /**

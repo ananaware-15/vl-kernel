@@ -69,11 +69,6 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
 
         int index = Utils
                 .toPositive(Utils.murmur2(partitionKey.getBytes(StandardCharsets.UTF_8))) % (partitions.size());
-        int partition = partitions.get(index);
-        return partition;
-    }
-
-    @Override
-    public void onNewBatch(String topic, Cluster cluster, int prevPartition) {
+        return partitions.get(index);
     }
 }

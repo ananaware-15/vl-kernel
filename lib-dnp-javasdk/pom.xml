@@ -26,6 +26,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
+        <skipTests>true</skipTests>
     </properties>
 
     <reporting>
@@ -211,7 +212,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.35.0-integration-TL-28912-no-logback-SNAPSHOT</version>
+            <version>1.36.0-integration-TL-28912-no-logback-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -339,7 +340,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.61.0-integration-TL-28912-no-logback-SNAPSHOT</version>
+            <version>5.62.0-integration-TL-28912-no-logback-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

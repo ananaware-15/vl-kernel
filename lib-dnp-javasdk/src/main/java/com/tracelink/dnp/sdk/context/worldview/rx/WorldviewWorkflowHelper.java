@@ -45,7 +45,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.micrometer.core.instrument.Timer;

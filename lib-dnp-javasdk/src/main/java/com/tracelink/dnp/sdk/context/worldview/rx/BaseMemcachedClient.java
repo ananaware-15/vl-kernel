@@ -10,7 +10,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
+import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.RequestAccessControl;

@@ -25,7 +25,7 @@ public class WorldviewMetadataImpl implements Metadata {
      * Construct the document metadata with worldview document metadata
      * @param metadata document metadata
      */
-    public WorldviewMetadataImpl(com.tracelink.wv.common.model.misc.Metadata metadata) {
+    public WorldviewMetadataImpl(com.tracelink.wv.utils.common.model.misc.Metadata metadata) {
         this.schemaId = metadata.getSchemaId();
         this.schemaVersion = metadata.getSchemaVersion();
         this.primaryKey = metadata.getKey();

@@ -6,22 +6,22 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.QueryWithScope;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.common.model.query.QueryBuilder;
-import com.tracelink.wv.common.model.query.predicates.And;
-import com.tracelink.wv.common.model.query.predicates.Or;
-import com.tracelink.wv.common.model.query.predicates.True;
-import com.tracelink.wv.common.model.query.terms.Equals;
-import com.tracelink.wv.common.model.query.terms.GreaterThan;
-import com.tracelink.wv.common.model.query.terms.LessThan;
-import com.tracelink.wv.common.model.query.terms.NotEquals;
-import com.tracelink.wv.common.model.query.terms.In;
-import com.tracelink.wv.common.model.query.terms.AtLeast;
-import com.tracelink.wv.common.model.query.terms.AtMost;
-import com.tracelink.wv.common.model.query.terms.Closed;
-import com.tracelink.wv.common.model.query.terms.ClosedOpen;
-import com.tracelink.wv.common.model.query.terms.Open;
-import com.tracelink.wv.common.model.query.terms.OpenClosed;
-import com.tracelink.wv.common.model.query.terms.OrderByBuilder;
+import com.tracelink.wv.utils.common.model.query.QueryBuilder;
+import com.tracelink.wv.utils.common.model.query.predicates.And;
+import com.tracelink.wv.utils.common.model.query.predicates.Or;
+import com.tracelink.wv.utils.common.model.query.predicates.True;
+import com.tracelink.wv.utils.common.model.query.terms.Equals;
+import com.tracelink.wv.utils.common.model.query.terms.GreaterThan;
+import com.tracelink.wv.utils.common.model.query.terms.LessThan;
+import com.tracelink.wv.utils.common.model.query.terms.NotEquals;
+import com.tracelink.wv.utils.common.model.query.terms.In;
+import com.tracelink.wv.utils.common.model.query.terms.AtLeast;
+import com.tracelink.wv.utils.common.model.query.terms.AtMost;
+import com.tracelink.wv.utils.common.model.query.terms.Closed;
+import com.tracelink.wv.utils.common.model.query.terms.ClosedOpen;
+import com.tracelink.wv.utils.common.model.query.terms.Open;
+import com.tracelink.wv.utils.common.model.query.terms.OpenClosed;
+import com.tracelink.wv.utils.common.model.query.terms.OrderByBuilder;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -30,7 +30,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
+import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
 
 public class TLDBQueryConverter implements QueryBuilder {
 
@@ -43,11 +43,11 @@ public class TLDBQueryConverter implements QueryBuilder {
      * @param emptyAllowedIndexes indexes which allow empty/null values
      * @return Worldview QueryWithScope
      */
-    public static Try<com.tracelink.wv.common.model.query.QueryWithScope> toWorldviewQueryWithScope(
+    public static Try<com.tracelink.wv.utils.common.model.query.QueryWithScope> toWorldviewQueryWithScope(
             Query query, List<String> emptyAllowedIndexes) {
         return Try.ofNullable(query)
                 .flatMap(queryToConvert -> CONVERTER.toWorldviewQuery(queryToConvert, emptyAllowedIndexes))
-                .map(com.tracelink.wv.common.model.query.QueryWithScope::new)
+                .map(com.tracelink.wv.utils.common.model.query.QueryWithScope::new)
                 .map(qws -> {
                     List<String> scopes = new ArrayList<>();
                     if (query instanceof QueryWithScope) {
@@ -58,7 +58,7 @@ public class TLDBQueryConverter implements QueryBuilder {
                 });
     }
 
-    private Try<com.tracelink.wv.common.model.query.Query> toWorldviewQuery(Query query,
+    private Try<com.tracelink.wv.utils.common.model.query.Query> toWorldviewQuery(Query query,
                                                                             List<String> emptyAllowedIndexes) {
         return Try.ofNullable(query)
                 .map(q -> {
@@ -70,7 +70,7 @@ public class TLDBQueryConverter implements QueryBuilder {
                 .map(Query::getPredicates)
                 .flatMap(predicatesToConvert -> toWorldviewPredicates(predicatesToConvert, emptyAllowedIndexes))
                 .flatMap(
-                        predicates -> com.tracelink.wv.common.model.query.Query.builder()
+                        predicates -> com.tracelink.wv.utils.common.model.query.Query.builder()
                                 .setPredicates(predicates)
                                 .setKeyFormat(toWorldviewKeyFormat(query.getKeyFormat()).get())
                                 .setMaximumResults(query.getMaximumResults())
@@ -79,17 +79,18 @@ public class TLDBQueryConverter implements QueryBuilder {
                 );
     }
 
-    private Try<com.tracelink.wv.common.model.query.Query.KeyFormat> toWorldviewKeyFormat(Query.KeyFormat keyFormat) {
+    private Try<com.tracelink.wv.utils.common.model.query.Query.KeyFormat> toWorldviewKeyFormat(Query.KeyFormat
+                                                                                                        keyFormat) {
         return Try.ofNullable(keyFormat)
                 .map(
                         kf -> {
-                            com.tracelink.wv.common.model.query.Query.KeyFormat wvKeyFormat;
+                            com.tracelink.wv.utils.common.model.query.Query.KeyFormat wvKeyFormat;
                             switch (kf) {
                                 case OBJECT_ID:
-                                    wvKeyFormat = com.tracelink.wv.common.model.query.Query.KeyFormat.OBJECT_ID;
+                                    wvKeyFormat = com.tracelink.wv.utils.common.model.query.Query.KeyFormat.OBJECT_ID;
                                     break;
                                 case PRIMARY_KEY:
-                                    wvKeyFormat = com.tracelink.wv.common.model.query.Query.KeyFormat.PRIMARY_KEY;
+                                    wvKeyFormat = com.tracelink.wv.utils.common.model.query.Query.KeyFormat.PRIMARY_KEY;
                                     break;
                                 default:
                                     throw new UnsupportedOperationException("unsupported key format: "
@@ -100,7 +101,7 @@ public class TLDBQueryConverter implements QueryBuilder {
                 );
     }
 
-    private Try<List<com.tracelink.wv.common.model.query.predicates.Predicate>> toWorldviewPredicates(
+    private Try<List<com.tracelink.wv.utils.common.model.query.predicates.Predicate>> toWorldviewPredicates(
             List<Predicate> predicates, List<String> emptyAllowedIndexes) {
         return Try.ofNullable(predicates)
                 .map(
@@ -111,14 +112,14 @@ public class TLDBQueryConverter implements QueryBuilder {
                 );
     }
 
-    private Try<com.tracelink.wv.common.model.query.predicates.Predicate> toWorldviewPredicate(
+    private Try<com.tracelink.wv.utils.common.model.query.predicates.Predicate> toWorldviewPredicate(
             Predicate predicate, List<String> emptyAllowedIndexes) {
         return Try.ofNullable(predicate)
                 .map(
                         p -> p.getClauses().stream()
                                 .map(
                                         clause -> {
-                                            com.tracelink.wv.common.model.query.Clause wvClause;
+                                            com.tracelink.wv.utils.common.model.query.Clause wvClause;
                                             if (clause instanceof Predicate) {
                                                 wvClause = toWorldviewPredicate((Predicate) clause, emptyAllowedIndexes)
                                                         .get();
@@ -130,7 +131,7 @@ public class TLDBQueryConverter implements QueryBuilder {
                                 .collect(Collectors.toList()))
                 .map(
                         clauses -> {
-                            com.tracelink.wv.common.model.query.predicates.Predicate wvPredicate;
+                            com.tracelink.wv.utils.common.model.query.predicates.Predicate wvPredicate;
                             switch (predicate.getLogicalOperator()) {
                                 case TRUE:
                                     wvPredicate = new True(clauses.get(0));
@@ -150,8 +151,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                 );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toWorldviewTerm(Term term) {
-        Try<com.tracelink.wv.common.model.query.terms.Term> wvTerm;
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toWorldviewTerm(Term term) {
+        Try<com.tracelink.wv.utils.common.model.query.terms.Term> wvTerm;
         switch (term.getComparisonOperator()) {
             case EQ:
                 wvTerm = toEquals(term);
@@ -226,7 +227,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         return wvTerm.peek(t -> t.setOrigSchemaId(term.getSchemaId()));
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toEquals(Term term) {
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toEquals(Term term) {
         return Try.of(
                 () -> {
                     Equals wvTerm;
@@ -260,7 +261,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toNotEquals(Term term) {
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toNotEquals(Term term) {
         return Try.of(
                 () -> {
                     NotEquals wvTerm;
@@ -290,7 +291,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toGreaterThan(Term term) {
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toGreaterThan(Term term) {
         return Try.of(
                 () -> {
                     GreaterThan wvTerm;
@@ -320,7 +321,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toLessThan(Term term) {
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toLessThan(Term term) {
         return Try.of(
                 () -> {
                     LessThan wvTerm;
@@ -350,7 +351,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toAtMost(Term term) {
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toAtMost(Term term) {
         return Try.of(
                 () -> {
                     AtMost wvTerm;
@@ -380,7 +381,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toAtLeast(Term term) {
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toAtLeast(Term term) {
         return Try.of(
                 () -> {
                     AtLeast wvTerm;
@@ -411,7 +412,7 @@ public class TLDBQueryConverter implements QueryBuilder {
 
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toClosed(Term term) {
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toClosed(Term term) {
         return Try.of(
                 () -> {
                     Closed wvTerm;
@@ -443,7 +444,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toOpen(Term term) {
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toOpen(Term term) {
         return Try.of(
                 () -> {
                     Open wvTerm;
@@ -475,7 +476,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toClosedOpen(Term term) {
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toClosedOpen(Term term) {
         return Try.of(
                 () -> {
                     ClosedOpen wvTerm;
@@ -507,7 +508,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toOpenClosed(Term term) {
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toOpenClosed(Term term) {
         return Try.of(
                 () -> {
                     OpenClosed wvTerm;
@@ -539,7 +540,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toIn(Term term) {
+    private Try<com.tracelink.wv.utils.common.model.query.terms.Term> toIn(Term term) {
         return Try.of(
                 () -> {
                     In wvTerm;

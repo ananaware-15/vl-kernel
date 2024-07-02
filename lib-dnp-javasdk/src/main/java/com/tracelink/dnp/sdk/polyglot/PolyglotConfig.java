@@ -8,6 +8,8 @@ import java.util.Map;
 
 public interface PolyglotConfig {
 
+    long DEFAULT_EXEC_TIMEOUT = 10 * 60 * 1000;    // 10 minutes
+
     /**
      * Get the execution timeout.
      *

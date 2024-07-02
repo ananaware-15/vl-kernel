@@ -36,10 +36,10 @@ import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
-import com.tracelink.wv.common.internal.communication.DataWrapper;
-import com.tracelink.wv.common.model.misc.Metadata;
-import com.tracelink.wv.common.model.tcp.DbConfig;
-import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.common.internal.communication.DataWrapper;
+import com.tracelink.wv.utils.common.model.misc.Metadata;
+import com.tracelink.wv.utils.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
@@ -206,7 +206,7 @@ public class TLDBDelegatorTest {
         WorldviewReadResultImpl wvReadResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT);
 
         when(cacheAdapter.getWithLoader(eq(key1),any(TLDBDataLoader.class),any(ContextLogger.class),
-                any(com.tracelink.wv.common.model.context.ReadContext.class)))
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
                 .thenReturn(Single.just(wvReadResult));
 
 
@@ -214,30 +214,30 @@ public class TLDBDelegatorTest {
         result.test().assertNoErrors();
 
         verify(cacheAdapter, times(1)).getWithLoader(eq(key1), any(TLDBDataLoader.class),
-                any(ContextLogger.class), any(com.tracelink.wv.common.model.context.ReadContext.class));
+                any(ContextLogger.class), any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
 
         //now try with cache disabled
         when(internalTLDB.getOne(anyString(), any(
-                com.tracelink.wv.common.model.context.ReadContext.class))).thenReturn(Single.just(MOCKING_READ_RESULT));
+                com.tracelink.wv.utils.common.model.context.ReadContext.class))).thenReturn(Single.just(MOCKING_READ_RESULT));
 
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(false);
         result.test().assertNoErrors();
 
         verify(cacheAdapter, times(1)).getWithLoader(eq(key1), any(TLDBDataLoader.class), any(ContextLogger.class),
-                any(com.tracelink.wv.common.model.context.ReadContext.class));
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
         verify(internalTLDB).getOne(anyString(), any(
-                com.tracelink.wv.common.model.context.ReadContext.class));
+                com.tracelink.wv.utils.common.model.context.ReadContext.class));
 
         // test fallback strategy when memcache is not reachable
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
-        when(cacheAdapter.getWithLoader(anyString(), any(TLDBDataLoader.class), any(ContextLogger.class), any(com.tracelink.wv.common.model.context.ReadContext.class)))
+        when(cacheAdapter.getWithLoader(anyString(), any(TLDBDataLoader.class), any(ContextLogger.class), any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
                 .thenReturn(Single.error(new CacheException(CacheException.Code.SERVER_UNREACHABLE, "server not reachable")));
 
         var delegatorSpy = PowerMockito.spy(delegator);
         delegatorSpy.getOne(key1, readContextPack).test().assertNoErrors();
         PowerMockito.verifyPrivate(delegatorSpy, times(1))
                 .invoke("getOneWithDbOnly", any(TLDatabaseRx.class), any(String.class),
-                        any(com.tracelink.wv.common.model.context.ReadContext.class));
+                        any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
     }
 
     @Test
@@ -253,7 +253,7 @@ public class TLDBDelegatorTest {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
         when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
-                any(com.tracelink.wv.common.model.context.ReadContext.class)))
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
                 .thenReturn(Single.just(MOCKING_MULTIPLE_READ_RESULT));
 
         ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
@@ -265,30 +265,30 @@ public class TLDBDelegatorTest {
         result.test().assertNoErrors();
 
         verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
-                any(com.tracelink.wv.common.model.context.ReadContext.class));
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
 
         //now try with cache disabled
         when(internalTLDB.getMany(any(List.class), any(
-                com.tracelink.wv.common.model.context.ReadContext.class))).thenReturn(Single.just(MOCKING_MULTIPLE_READ_RESULT));
+                com.tracelink.wv.utils.common.model.context.ReadContext.class))).thenReturn(Single.just(MOCKING_MULTIPLE_READ_RESULT));
 
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(false);
         result.test().assertNoErrors();
 
         verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
-                any(com.tracelink.wv.common.model.context.ReadContext.class));
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
         verify(internalTLDB).getMany(any(List.class), any(
-                com.tracelink.wv.common.model.context.ReadContext.class));
+                com.tracelink.wv.utils.common.model.context.ReadContext.class));
 
         // test fallback strategy when memcache is not reachable
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
-        when(cacheAdapter.getWithLoader(anySet(), any(TLDBDataLoader.class), any(ContextLogger.class), any(com.tracelink.wv.common.model.context.ReadContext.class)))
+        when(cacheAdapter.getWithLoader(anySet(), any(TLDBDataLoader.class), any(ContextLogger.class), any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
                 .thenReturn(Single.error(new CacheException(CacheException.Code.SERVER_UNREACHABLE, "server not reachable")));
 
         var delegatorSpy = PowerMockito.spy(delegator);
         delegatorSpy.getMany(List.of(key1, key2), readContextPack).test().assertNoErrors();
         PowerMockito.verifyPrivate(delegatorSpy, times(1))
                 .invoke("getManyWithDbOnly", any(TLDatabaseRx.class), any(List.class),
-                        any(com.tracelink.wv.common.model.context.ReadContext.class));
+                        any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
     }
 
     @Test
@@ -304,7 +304,7 @@ public class TLDBDelegatorTest {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
         when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
-                any(com.tracelink.wv.common.model.context.ReadContext.class)))
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
                 .thenReturn(Single.just(MOCKING_MULTIPLE_READ_RESULT));
 
         Single<ReadResult> result = delegator.getMany(List.of(),
@@ -315,9 +315,9 @@ public class TLDBDelegatorTest {
         to.assertError(t -> t instanceof com.tracelink.dnp.api.exceptions.ValidationException);
 
         verify(cacheAdapter, times(0)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
-                any(com.tracelink.wv.common.model.context.ReadContext.class));
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
         verify(internalTLDB, times(0)).getMany(any(List.class), any(
-                com.tracelink.wv.common.model.context.ReadContext.class));
+                com.tracelink.wv.utils.common.model.context.ReadContext.class));
     }
 
 
@@ -338,7 +338,7 @@ public class TLDBDelegatorTest {
         String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
 
         when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
-                any(com.tracelink.wv.common.model.context.ReadContext.class)))
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
                 .thenReturn(Single.just(readResult));
 
         com.tracelink.wv.client.result.ReadResult wvClientReadResult =
@@ -346,8 +346,8 @@ public class TLDBDelegatorTest {
 
         Mockito.doReturn(Single.just(wvClientReadResult))
                .when(internalTLDB)
-               .query(any(com.tracelink.wv.common.model.query.QueryWithScope.class),
-                      any(com.tracelink.wv.common.model.context.ReadContext.class));
+               .query(any(com.tracelink.wv.utils.common.model.query.QueryWithScope.class),
+                      any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
 
         String schemaId = "wv:dnp-user-schema";
         String pagingInfo = null;
@@ -361,28 +361,28 @@ public class TLDBDelegatorTest {
             public Single<com.tracelink.wv.client.result.ReadResult> answer(final InvocationOnMock invocation) {
                 queryCallCount.getAndIncrement();
                 final Object[] args = invocation.getArguments();
-                com.tracelink.wv.common.model.query.Query q = (com.tracelink.wv.common.model.query.Query) args[0];
-                com.tracelink.wv.common.model.context.ReadContext rc =
-                        (com.tracelink.wv.common.model.context.ReadContext) args[1];
+                com.tracelink.wv.utils.common.model.query.Query q = (com.tracelink.wv.utils.common.model.query.Query) args[0];
+                com.tracelink.wv.utils.common.model.context.ReadContext rc =
+                        (com.tracelink.wv.utils.common.model.context.ReadContext) args[1];
                 //ensure the query is being sent to DB with
                 // the 3rd call will be from fall back logic
                 if(queryCallCount.get() == 3) {
                     //  keysOnly == false and keyFormat == OBJECT_ID
                     assertFalse("did not expect keyOnly query, but it was", rc.isKeyOnly());
                     assertTrue("expected keyFormat==OBJECT_ID, but it wasnt",
-                            q.getKeyFormat().equals(com.tracelink.wv.common.model.query.Query.KeyFormat.OBJECT_ID));
+                            q.getKeyFormat().equals(com.tracelink.wv.utils.common.model.query.Query.KeyFormat.OBJECT_ID));
                     return Single.just(wvClientReadResult);
                 }
                 else {
                     //  keysOnly == true and keyFormat == PRIMARY_KEY
                     assertTrue("expected keyOnly query, but it wasnt", rc.isKeyOnly());
                     assertTrue("expected keyFormat==PRIMARY_KEY, but it wasnt",
-                            q.getKeyFormat().equals(com.tracelink.wv.common.model.query.Query.KeyFormat.PRIMARY_KEY));
+                            q.getKeyFormat().equals(com.tracelink.wv.utils.common.model.query.Query.KeyFormat.PRIMARY_KEY));
                     return Single.just(wvClientReadResult);
                 }
             }
-        }).when(internalTLDB).query(any(com.tracelink.wv.common.model.query.Query.class),
-                                         any(com.tracelink.wv.common.model.context.ReadContext.class));
+        }).when(internalTLDB).query(any(com.tracelink.wv.utils.common.model.query.Query.class),
+                                         any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
 
         when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
                 .thenReturn(Single.just(List.of()));
@@ -395,14 +395,14 @@ public class TLDBDelegatorTest {
 
 
         verify(internalTLDB, times(1))
-                .query(any(com.tracelink.wv.common.model.query.QueryWithScope.class),
-                                             any(com.tracelink.wv.common.model.context.ReadContext.class));
+                .query(any(com.tracelink.wv.utils.common.model.query.QueryWithScope.class),
+                                             any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
         verify(cacheAdapter, times(1)).getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
-                any(com.tracelink.wv.common.model.context.ReadContext.class));
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
 
         // test fallback strategy when memcache is not reachable
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
-        when(cacheAdapter.getWithLoader(anySet(), any(TLDBDataLoader.class), any(ContextLogger.class), any(com.tracelink.wv.common.model.context.ReadContext.class)))
+        when(cacheAdapter.getWithLoader(anySet(), any(TLDBDataLoader.class), any(ContextLogger.class), any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
                 .thenReturn(Single.error(new CacheException(CacheException.Code.SERVER_UNREACHABLE, "server not reachable")));
 
         var delegatorSpy = PowerMockito.spy(delegator);
@@ -410,8 +410,8 @@ public class TLDBDelegatorTest {
         // query will internally invoke queryWithDbOnly once to get all the pks
         // it should invoke again as fallback
         PowerMockito.verifyPrivate(delegatorSpy, times(2))
-                .invoke("queryWithDbOnly", any(TLDatabaseRx.class), any(com.tracelink.wv.common.model.query.QueryWithScope.class),
-                        any(com.tracelink.wv.common.model.context.ReadContext.class));
+                .invoke("queryWithDbOnly", any(TLDatabaseRx.class), any(com.tracelink.wv.utils.common.model.query.QueryWithScope.class),
+                        any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
     }
 
 
@@ -469,8 +469,8 @@ public class TLDBDelegatorTest {
         // query will internally invoke queryWithDbOnly once to get all the pks
         // it should invoke again as fallback
         PowerMockito.verifyPrivate(delegatorSpy, times(1))
-                .invoke("queryWithDbOnly", any(TLDatabaseRx.class), any(com.tracelink.wv.common.model.query.QueryWithScope.class),
-                        any(com.tracelink.wv.common.model.context.ReadContext.class));
+                .invoke("queryWithDbOnly", any(TLDatabaseRx.class), any(com.tracelink.wv.utils.common.model.query.QueryWithScope.class),
+                        any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
     }
 
     @Test
@@ -507,8 +507,8 @@ public class TLDBDelegatorTest {
         String key2 = readResult.getDocuments().get(1).primaryKey().get();
 
         Mockito.doReturn(Single.just(readResult)).when(internalTLDB)
-               .query(any(com.tracelink.wv.common.model.query.QueryWithScope.class),
-                      any(com.tracelink.wv.common.model.context.ReadContext.class));
+               .query(any(com.tracelink.wv.utils.common.model.query.QueryWithScope.class),
+                      any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
 
         //return neither of the 2 from the cache because keyOnly=true
         WorldviewReadResultEntryImpl wvReadResultEntry = new WorldviewReadResultEntryImpl(readResultEntry);
@@ -524,8 +524,8 @@ public class TLDBDelegatorTest {
         single.test().assertNoErrors();
 
         //now verify correct mocked calls were made
-        Mockito.verify(internalTLDB, Mockito.times(1)).query(any(com.tracelink.wv.common.model.query.Query.class),
-                                                             any(com.tracelink.wv.common.model.context.ReadContext.class));
+        Mockito.verify(internalTLDB, Mockito.times(1)).query(any(com.tracelink.wv.utils.common.model.query.Query.class),
+                                                             any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
     }
 
     @Test
@@ -540,7 +540,7 @@ public class TLDBDelegatorTest {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
         // gen internal context
-        com.tracelink.wv.common.model.context.WriteContext internalContext =
+        com.tracelink.wv.utils.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
 
         String key = randomKey();
@@ -553,7 +553,7 @@ public class TLDBDelegatorTest {
         when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
-        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.common.model.context.WriteContext.class)))
+        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.utils.common.model.context.WriteContext.class)))
                 .thenReturn(Single.just(mockBatchWriteResult));
 
         String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",key);
@@ -564,7 +564,7 @@ public class TLDBDelegatorTest {
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
-                any( com.tracelink.wv.common.model.context.WriteContext.class));
+                any( com.tracelink.wv.utils.common.model.context.WriteContext.class));
 
     }
 
@@ -580,7 +580,7 @@ public class TLDBDelegatorTest {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
         // gen internal context
-        com.tracelink.wv.common.model.context.WriteContext internalContext =
+        com.tracelink.wv.utils.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
 
         String key = randomKey();
@@ -602,7 +602,7 @@ public class TLDBDelegatorTest {
         when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
-        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.common.model.context.WriteContext.class)))
+        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.utils.common.model.context.WriteContext.class)))
                 .thenReturn(Single.just(mockBatchWriteResult));
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
@@ -610,7 +610,7 @@ public class TLDBDelegatorTest {
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
-                                                               any(com.tracelink.wv.common.model.context.WriteContext.class));
+                                                               any(com.tracelink.wv.utils.common.model.context.WriteContext.class));
 
     }
 
@@ -626,7 +626,7 @@ public class TLDBDelegatorTest {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
         // gen internal context
-        com.tracelink.wv.common.model.context.WriteContext internalContext =
+        com.tracelink.wv.utils.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
 
         List<String> jsonsToSave = new ArrayList<>();
@@ -647,7 +647,7 @@ public class TLDBDelegatorTest {
         when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
-        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.common.model.context.WriteContext.class)))
+        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.utils.common.model.context.WriteContext.class)))
                 .thenReturn(Single.just(mockBatchWriteResult));
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
@@ -656,7 +656,7 @@ public class TLDBDelegatorTest {
 
         verify(internalTLDB, times(1)).getScopeIndexesFromPayload(anyString(), anyString(), anyMap());
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
-                any( com.tracelink.wv.common.model.context.WriteContext.class));
+                any( com.tracelink.wv.utils.common.model.context.WriteContext.class));
 
     }
 
@@ -671,7 +671,7 @@ public class TLDBDelegatorTest {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
         // gen internal context
-        com.tracelink.wv.common.model.context.WriteContext internalContext =
+        com.tracelink.wv.utils.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
 
         String key = randomKey();
@@ -693,7 +693,7 @@ public class TLDBDelegatorTest {
 
         when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
-        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.common.model.context.WriteContext.class)))
+        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.utils.common.model.context.WriteContext.class)))
                 .thenReturn(Single.just(mockBatchWriteResult));
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
@@ -702,7 +702,7 @@ public class TLDBDelegatorTest {
 
         verify(internalTLDB, times(2)).getScopeIndexesFromPayload(anyString(), anyString(), anyMap());
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
-                any( com.tracelink.wv.common.model.context.WriteContext.class));
+                any( com.tracelink.wv.utils.common.model.context.WriteContext.class));
 
     }
 
@@ -718,7 +718,7 @@ public class TLDBDelegatorTest {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
         // gen internal context
-        com.tracelink.wv.common.model.context.WriteContext internalContext =
+        com.tracelink.wv.utils.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
 
         //prepare some data
@@ -737,7 +737,7 @@ public class TLDBDelegatorTest {
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
-                                                                  any(com.tracelink.wv.common.model.context.WriteContext.class));
+                                                                  any(com.tracelink.wv.utils.common.model.context.WriteContext.class));
 
     }
 
@@ -751,7 +751,7 @@ public class TLDBDelegatorTest {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
         // gen internal context
-        com.tracelink.wv.common.model.context.WriteContext internalContext =
+        com.tracelink.wv.utils.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
 
         //prepare some data
@@ -771,7 +771,7 @@ public class TLDBDelegatorTest {
 
         //verify calls that were made
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
-                any( com.tracelink.wv.common.model.context.WriteContext.class));
+                any( com.tracelink.wv.utils.common.model.context.WriteContext.class));
 
     }
 
@@ -787,7 +787,7 @@ public class TLDBDelegatorTest {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
         // gen internal context
-        com.tracelink.wv.common.model.context.WriteContext internalContext =
+        com.tracelink.wv.utils.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
 
         //List<String> jsonsToSave = new ArrayList<>();
@@ -816,7 +816,7 @@ public class TLDBDelegatorTest {
         //verify calls that were made
 //        verify(cacheAdapter, times(2)).invalidateByKeys(keysToSave);
 //        verify(internalTLDB, times(1))
-//               .saveMany(eq(tldbWriteBatch), any(com.tracelink.wv.common.model.context.WriteContext.class));
+//               .saveMany(eq(tldbWriteBatch), any(com.tracelink.wv.utils.common.model.context.WriteContext.class));
     }
 
     @Test
@@ -831,7 +831,7 @@ public class TLDBDelegatorTest {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setReadContext(readContext);
         // gen internal context
-        com.tracelink.wv.common.model.context.ReadContext internalContext =
+        com.tracelink.wv.utils.common.model.context.ReadContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalReadContext", contextPack);
         assertEquals(contextPack.getUserId(), internalContext.getUserId().get());
         assertEquals(contextPack.getOwnerId(), internalContext.getOwnerId().get());
@@ -857,7 +857,7 @@ public class TLDBDelegatorTest {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
         // gen internal context
-        com.tracelink.wv.common.model.context.WriteContext internalContext =
+        com.tracelink.wv.utils.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
         assertEquals(contextPack.getUserId(), internalContext.getUserId().get());
         assertEquals(contextPack.getOwnerId(), internalContext.getOwnerId().get());

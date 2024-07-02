@@ -11,7 +11,9 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotExecutorBuilder;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.utils.functional.Try;
+import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Single;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
@@ -27,12 +29,12 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
     }
 
     @Override
-    protected Try<Value> execute(CompletableFuture<String> future,
-                                 PolyglotContext context,
-                                 PolyglotSource source,
-                                 String functionName,
-                                 Object... functionArgs) {
+    protected Single<String> execute(PolyglotContext context,
+                                     PolyglotSource source,
+                                     String functionName,
+                                     Object... functionArgs) {
 
+        final CompletableFuture<String> future = new CompletableFuture<>();
         CancellationTokenSource.setToken(new JavaScriptCancellationToken(future));
 
         ProxyExecutable onResolve = onResolveArguments -> {
@@ -53,7 +55,7 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
 
         Timer.Sample sample = Timer.start();
         context.enter();
-        return context.execute(source, functionName, functionArgs)
+        context.execute(source, functionName, functionArgs)
                 .andThen(value -> {
                     if (value.hasMember("then")) {
                         value.invokeMember("then", onResolve, onReject);
@@ -72,6 +74,7 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
 
                     return Try.failure(throwable);
                 })
+                .onFailure(future::completeExceptionally)
                 .andFinally(context::leave)
                 .andFinally(() -> {
                     Map<String, String> tags = Map.of(
@@ -82,6 +85,8 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
 
                     CancellationTokenSource.removeToken();
                 });
+
+        return SingleInterop.fromFuture(future);
     }
 
     private static Try<String> getReturnValue(Value arg) {

@@ -4,21 +4,16 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.utils.functional.Try;
-import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
-import io.reactivex.disposables.Disposable;
-import io.reactivex.internal.functions.Functions;
-import io.reactivex.schedulers.Schedulers;
-import org.graalvm.polyglot.Value;
 
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+
+import static com.tracelink.dnp.sdk.polyglot.PolyglotConfig.DEFAULT_EXEC_TIMEOUT;
 
 public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
 
@@ -94,38 +89,24 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
                                   String functionName,
                                   Object... functionArgs) {
 
-        final CompletableFuture<String> future = new CompletableFuture<>();
-        Object[] args = convertArgs(context, source, functionName, functionArgs);
-
-        Disposable exec = Single.just(logger)
-                .flatMap(log -> execute(future, context, source, functionName, args).toSingle())
-                .subscribeOn(Schedulers.io())
-                .subscribe(Functions.emptyConsumer(), future::completeExceptionally);
-
-        Single<String> result = SingleInterop.fromFuture(future);
-        if (timeoutMs > 0) {
-            result = result.timeout(timeoutMs, TimeUnit.MILLISECONDS, Schedulers.io());
-        }
-
-        return result
-                .doOnDispose(exec::dispose)
+        Object[] args = convertArgs(context, source, functionArgs);
+        return Single.just(logger)
+                .flatMap(log -> execute(context, source, functionName, args))
+                .timeout(timeoutMs <= 0 ? DEFAULT_EXEC_TIMEOUT : timeoutMs, TimeUnit.MILLISECONDS)
                 .doOnEvent((ign, ex) -> {
                     if (ex instanceof TimeoutException) {
                         context.interrupt();
                     }
-                    exec.dispose();
                 });
     }
 
-    protected abstract Try<Value> execute(CompletableFuture<String> future,
-                                          PolyglotContext context,
-                                          PolyglotSource source,
-                                          String functionName,
-                                          Object... functionArgs);
+    protected abstract Single<String> execute(PolyglotContext context,
+                                              PolyglotSource source,
+                                              String functionName,
+                                              Object... functionArgs);
 
     private Object[] convertArgs(PolyglotContext context,
                                  PolyglotSource source,
-                                 String functionName,
                                  Object... functionArgs) {
         Timer.Sample sample = Timer.start();
         try {

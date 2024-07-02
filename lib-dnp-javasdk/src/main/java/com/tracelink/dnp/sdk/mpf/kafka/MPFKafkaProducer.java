@@ -232,7 +232,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
                                     recordMetadata.getPartition(),
                                     kafkaOutboundMessageWrapper.getCallingAppName());
                     contextLogger.debug(() -> String.format("Chosen partition for topic %s and partitionGroupName "
-                                    + "%s: %s", recordMetadata.getTopic(), partitionGroupName,
+                                    + "%s: %d", recordMetadata.getTopic(), partitionGroupName,
                             recordMetadata.getPartition()));
                 })
                 .doOnEvent((ign, ex) -> sample.stop(sendTimer));

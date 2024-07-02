@@ -34,7 +34,7 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
-import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.common.util.Guid;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;

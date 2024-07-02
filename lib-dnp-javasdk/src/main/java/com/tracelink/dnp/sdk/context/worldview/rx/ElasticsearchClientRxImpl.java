@@ -1111,7 +1111,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     if (validationResult.getResult().isSuccess()) {
                                         return validatePayloadAgainstESMapping(currentPayload, indexType, apiVersion,
                                                 this.restHighLevelClient)
-                                                .map(mappingResult -> validationResult);
+                                                .map(mappingResult -> {
+                                                    validationResult
+                                                            .setResult(JsonObject.fromJson(mappingResult));
+                                                    return validationResult;
+                                                });
                                     } else {
                                         return Single.just(validationResult);
                                     }

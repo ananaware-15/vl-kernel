@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 
-import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.authorization.tokenv4.ApplicationMembership;
@@ -143,8 +142,8 @@ public class DnpOpaInput {
         this.ownerId = ownerId;
         this.logger = logger;
         this.internalHeader = internalHeader;
-        var objHeader =  Objects.nonNull(internalHeader.getBusinessObject())
-                ? internalHeader.getBusinessObject() : internalHeader.getBaseObjectType();
+        String objHeader = StringUtils.defaultIfEmpty(internalHeader.getBusinessObject(),
+                internalHeader.getBaseObjectType());
         if (Objects.nonNull(internalHeader.getContext().getAppName())
                 && Objects.nonNull(objHeader)
                 && Objects.nonNull(internalHeader.getOperationType())) {
@@ -347,8 +346,11 @@ public class DnpOpaInput {
             inputPayload.put("licensePlate", this.logger.getLicensePlate());
         }
 
-        if (Objects.nonNull(processingOperationsPermissions)
-                && CollectionUtils.isNotEmpty(processingOperationsPermissions.getList())) {
+        if (Objects.nonNull(authorizationSection) && Objects.nonNull(processingOperationsPermissions)
+                && CollectionUtils.isNotEmpty(processingOperationsPermissions.getList())
+                && StringUtils.equalsIgnoreCase(authorizationSection
+                .getJsonObject("environment").getString("applicationName"), internalHeader
+                .getContext().getAppName())) {
             inputPayload.put("processingOperationsPermissions", processingOperationsPermissions);
         }
 

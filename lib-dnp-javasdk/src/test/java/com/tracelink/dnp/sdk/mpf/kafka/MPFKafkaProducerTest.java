@@ -27,7 +27,7 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import com.tracelink.wv.common.util.AwsUtils;
+import com.tracelink.wv.utils.common.util.AwsUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;

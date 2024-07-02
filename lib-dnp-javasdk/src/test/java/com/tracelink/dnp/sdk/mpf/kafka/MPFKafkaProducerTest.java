@@ -197,6 +197,22 @@ public class MPFKafkaProducerTest {
     }
 
     @Test
+    public void handleKafkaTransactionUnknownCallingApp() {
+        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessagesWithCallingAppName(null), getMockKafkaConsumerRecord(),
+                        contextLogger)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(kafkaProducer, never()).rxInitTransactions();
+        verify(kafkaProducer, never()).rxBeginTransaction();
+        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, never()).rxCommitTransaction();
+        verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
+        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq("unknown"));
+    }
+
+    @Test
     public void kafkaPidMappingFailureTest_rxSend() {
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class)))
                 .thenReturn(Single.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
@@ -237,10 +253,14 @@ public class MPFKafkaProducerTest {
     }
 
     private List<KafkaOutboundMessageWrapper> getOutgoingMessages() {
+        return getOutgoingMessagesWithCallingAppName(APP_NAME);
+    }
+
+    private List<KafkaOutboundMessageWrapper> getOutgoingMessagesWithCallingAppName(String callingAppName) {
         List<KafkaOutboundMessageWrapper> retVal = new ArrayList<>();
         retVal.add(new KafkaOutboundMessageWrapper(TOPIC,
                 Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))), "", 0,
-                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), APP_NAME));
+                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), callingAppName));
         return retVal;
     }
 

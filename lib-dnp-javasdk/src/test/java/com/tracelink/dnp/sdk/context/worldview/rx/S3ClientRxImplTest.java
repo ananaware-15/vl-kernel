@@ -4062,6 +4062,115 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertTrue(empty[0]);        // expecting empty
     }
 
-
-
+    @Test
+    public void testUpsertModeledObject() throws Exception {
+        String testKey = "upsertModeledData";
+        var previousCounterValues = getCounterValues(S3MetricsEnum.UPSERT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.UPSERT_MODELED_OBJECT);
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+        // put the object
+        final PutObjectResponse[] putObjectOutput = {null};
+        final JsonObject[] getObjectOutput = {null};
+        final Throwable[] err = {null};
+        final Boolean[] empty = {false};
+        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    getObjectOutput[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNull(getObjectOutput[0]);
+        s3ClientRxUnderTest.upsertModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    putObjectOutput[0] = response;
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(putObjectOutput[0]);
+        Assert.assertNull(err[0]);
+        // get the object
+        err[0] = null;
+        empty[0] = false;
+        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    getObjectOutput[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(getObjectOutput[0]);          // expecting the result
+        Assert.assertNull(err[0]);
+        putObjectOutput[0] = null;
+        Assert.assertEquals(getObjectOutput[0].getString("schemaId"), "user-schema.json");
+        jsonObject.put("description", "hello world1");
+        s3ClientRxUnderTest.upsertModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    putObjectOutput[0] = response;
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(putObjectOutput[0]);
+        Assert.assertNull(err[0]);
+        getObjectOutput[0] = null;
+        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    getObjectOutput[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(getObjectOutput[0]);          // expecting the result
+        Assert.assertNull(err[0]);
+        Assert.assertEquals(getObjectOutput[0].getString("description"), "hello world1");
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.UPSERT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 2, 0);
+    }
 }

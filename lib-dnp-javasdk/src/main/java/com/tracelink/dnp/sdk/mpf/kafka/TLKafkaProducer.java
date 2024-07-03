@@ -65,12 +65,12 @@ public interface TLKafkaProducer {
     /**
      * Publish a producer record.
      *
-     * @param record     record to send
-     * @param recordSize metric to record size
-     * @param sendTimer  metric to record send time
+     * @param kafkaOutboundMessageWrapper       record wrapper with partitionGroupConfiguration
+     * @param recordSize                        metric to record size
+     * @param sendTimer                         metric to record send time
      * @return Record metadata
      */
-    Single<RecordMetadata> publishRecord(KafkaProducerRecord<Object, String> record,
+    Single<RecordMetadata> publishRecord(KafkaOutboundMessageWrapper kafkaOutboundMessageWrapper,
                                          DistributionSummary recordSize,
                                          Timer sendTimer);
 

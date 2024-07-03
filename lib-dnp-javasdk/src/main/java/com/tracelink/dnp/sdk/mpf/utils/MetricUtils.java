@@ -68,6 +68,7 @@ public class MetricUtils {
     public static final String MESSAGE_TOPIC_NAME_TAG = "message.topic.name";
     public static final String MESSAGE_PARTITION_GROUP_NAME_TAG = "message.partition.group.name";
     public static final String MESSAGE_PARTITION_NUMBER_TAG = "message.partition.number";
+    public static final String MESSAGE_CALLING_APP_NAME_TAG = "message.calling.app.name";
     public static final String MESSAGE_CLASS_TAG = "message.class";
     public static final String MESSAGE_HANDLER_TYPE_TAG = "message.handler.type";
     public static final String MESSAGE_HANDLER_CODE_TYPE_JS_TAG = "js";

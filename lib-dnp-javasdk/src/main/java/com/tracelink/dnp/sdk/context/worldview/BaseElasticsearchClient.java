@@ -25,6 +25,8 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonUtils;
@@ -83,7 +85,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
-                                      SchemaValidator schemaValidator,
+                                      ClientSchemaManager clientSchemaManager,
                                       WvAccessControls wvAccessControls,
                                       WorldviewMetricRegistry worldviewMetricRegistry,
                                       RedisClient redisClient,
@@ -343,9 +345,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
     private Optional<String> checkImmutableStringField(Schema schema,
-                                                 String fieldName,
-                                                 Map<String, Object> indexedDocMap,
-                                                 Map<String, Object> payloadDocMap) throws Exception {
+                                                       String fieldName,
+                                                       Map<String, Object> indexedDocMap,
+                                                       Map<String, Object> payloadDocMap) throws Exception {
         if (schema.getDataNode().findValue(fieldName) != null) {
             String payloadFieldValue = ((Map<String, String>) payloadDocMap.get(payloadDocMap.get(SCHEMA_ID)))
                     .get(fieldName);

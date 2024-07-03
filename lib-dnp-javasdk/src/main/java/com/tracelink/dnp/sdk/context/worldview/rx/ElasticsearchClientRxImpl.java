@@ -1106,9 +1106,21 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             .andThen(Single.just(jsonObj));
                 })
                 .flatMapSingle(currentPayload ->
-                        validatePayloadAgainstESMapping(currentPayload, indexType, apiVersion,
-                                this.restHighLevelClient))
-                .flatMapSingle(input -> validateDoc(input, opType))
+                        validateDoc(currentPayload, opType)
+                                .flatMap(validationResult -> {
+                                    if (validationResult.getResult().isSuccess()) {
+                                        return validatePayloadAgainstESMapping(currentPayload, indexType, apiVersion,
+                                                this.restHighLevelClient)
+                                                .map(mappingResult -> {
+                                                    validationResult
+                                                            .setResult(JsonObject.fromJson(mappingResult));
+                                                    return validationResult;
+                                                });
+                                    } else {
+                                        return Single.just(validationResult);
+                                    }
+                                })
+                )
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())))
                 .map(schemaValidationResult -> {

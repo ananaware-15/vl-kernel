@@ -222,8 +222,6 @@ public class TLDBProcessChainRxTest {
         doReturn(Single.just(tlRedisClient))
                 .when(redisClient).init();
         Whitebox.setInternalState(clientRx, "redisClient", redisClient);
-        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
-                anyString())).thenReturn(Single.just(WORKFLOW_DIRECTORY_NONE));
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
                 anyString())).thenReturn(Single.just(TLDBTestUtils.baseWorkflowBlob()));
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),

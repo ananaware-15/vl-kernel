@@ -208,7 +208,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                     throw new NoSuchFieldException(
                                             "field id not found, required for elasticsearch update operation");
                                 }
-                                clientSchemaManager.validateData(schema, JsonUtils.fromString(doc)).get();
+                                clientSchemaManager.validateData(schema, JsonUtils.fromString(doc),
+                                        false).get();
                                 String docId = null;
                                 var docMap = jsonObject.get().getMap();
                                 if (docMap.get("id") != null) {

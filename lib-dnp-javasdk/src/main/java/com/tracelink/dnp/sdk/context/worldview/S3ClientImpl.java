@@ -454,7 +454,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                         if (schema == null) {
                             throw (schemaNotFoundException(schemaId, schemaVersion));
                         }
-                        clientSchemaManager.validateData(schema, JsonUtils.fromString(jsonObject.toString())).get();
+                        clientSchemaManager.validateData(schema, JsonUtils.fromString(jsonObject.toString()),
+                                false).get();
 
                     } catch (Exception e) {
                         contextLogger.error(String.format("Schema validation failed for key:%s", keyRelative), e);

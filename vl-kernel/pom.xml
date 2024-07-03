@@ -285,7 +285,7 @@
                 <executions>
                     <execution>
                         <id>copy</id>
-                        <phase>process-test-classes</phase>
+                        <phase>prepare-package</phase>
                         <goals>
                             <goal>copy</goal>
                         </goals>

@@ -61,6 +61,7 @@ public abstract class Promise<T> implements PromiseExecutor {
                 logger.error("Failed to resolve/reject JavaScript Promise", th);
                 token.cancel(th);
             } finally {
+                CancellationTokenSource.removeToken();
                 context.leave();
             }
         });

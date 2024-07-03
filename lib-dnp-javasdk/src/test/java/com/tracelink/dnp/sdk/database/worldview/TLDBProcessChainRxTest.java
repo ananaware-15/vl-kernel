@@ -42,9 +42,9 @@ import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
-import com.tracelink.wv.common.model.tcp.DbConfig;
-import com.tracelink.wv.common.util.VPackUtils;
-import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.util.VPackUtils;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -223,8 +223,6 @@ public class TLDBProcessChainRxTest {
         doReturn(Single.just(tlRedisClient))
                 .when(redisClient).init();
         Whitebox.setInternalState(clientRx, "redisClient", redisClient);
-        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
-                anyString())).thenReturn(Single.just(WORKFLOW_DIRECTORY_NONE));
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
                 anyString())).thenReturn(Single.just(TLDBTestUtils.baseWorkflowBlob()));
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),

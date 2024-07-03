@@ -8,12 +8,12 @@ import com.tracelink.wv.client.result.DeleteResult;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResult;
-import com.tracelink.wv.common.model.context.ReadContext;
-import com.tracelink.wv.common.model.context.WriteContext;
-import com.tracelink.wv.common.model.query.Query;
-import com.tracelink.wv.common.schema.IndexDef;
-import com.tracelink.wv.common.schema.SchemaManager;
-import com.tracelink.wv.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.model.context.ReadContext;
+import com.tracelink.wv.utils.common.model.context.WriteContext;
+import com.tracelink.wv.utils.common.model.query.Query;
+import com.tracelink.wv.utils.common.schema.IndexDef;
+import com.tracelink.wv.utils.common.schema.SchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
 
 import javax.annotation.Nullable;

@@ -55,7 +55,7 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.micrometer.core.instrument.Counter;
@@ -977,14 +977,9 @@ public class MessageClientBase {
                         .flatMap(urlFields -> {
                             logger.debug(() -> "Found presignedUrl fields " + urlFields + " for "
                                     + "payloadSchemaName " + payloadToUpdate.getRight());
-                            ObjectMapper mapper = new ObjectMapper();
-                            Map<String, Object> map = mapper.convertValue(payloadToUpdate.getLeft(),
-                                    new TypeReference<>() {
-                                    });
-                            return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
-                                    map,
-                                    payloadToUpdate.getRight(),
-                                    message, logger).andThen(Single.defer(() -> Json.encode(map).toSingle()));
+                            return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields, payloadToUpdate.getLeft(),
+                                            payloadToUpdate.getRight(), message, logger)
+                                    .andThen(Single.defer(() -> Json.encode(payloadToUpdate.getLeft()).toSingle()));
                         }))
                 .flatMap(updatedInnerPayload ->
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload))

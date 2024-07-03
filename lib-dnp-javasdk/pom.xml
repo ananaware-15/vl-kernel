@@ -114,7 +114,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.63.0-integration-TL-1952-new-api-for-s3-upsert-SNAPSHOT</version>
+            <version>4.65.0</version>
         </dependency>
 
         <dependency>

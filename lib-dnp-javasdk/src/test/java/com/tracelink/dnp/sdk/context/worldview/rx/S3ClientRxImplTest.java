@@ -4140,7 +4140,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNull(err[0]);
         putObjectOutput[0] = null;
         Assert.assertEquals(getObjectOutput[0].getString("schemaId"), "user-schema.json");
-        jsonObject.put("schemaId", "user-schema-temp.json");
+        jsonObject.put("description", "hello world1");
         s3ClientRxUnderTest.upsertModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     putObjectOutput[0] = response;
@@ -4169,7 +4169,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(getObjectOutput[0]);          // expecting the result
         Assert.assertNull(err[0]);
-        Assert.assertEquals(getObjectOutput[0].getString("schemaId"), "user-schema-temp.json");
+        Assert.assertEquals(getObjectOutput[0].getString("description"), "hello world1");
         // verify metrics
         verifyMetrics(S3MetricsEnum.UPSERT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 2, 0);
     }

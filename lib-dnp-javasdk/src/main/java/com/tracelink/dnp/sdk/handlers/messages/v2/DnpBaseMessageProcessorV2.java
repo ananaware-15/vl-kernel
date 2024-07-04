@@ -1,12 +1,11 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -153,7 +152,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), PRE_PROCESS_LATENCY_TIMER);
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), POST_PROCESS_LATENCY_TIMER);
-        this.mapper = new ObjectMapper();
+        this.mapper = Json.IMPL.getMapper();
         this.coordinator = builder.getApplicationCoordinator();
         this.pipelineManager = builder.getPipelineManager();
 
@@ -705,8 +704,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     private Single<String> mapAndUpdatePayloadWithUrls(GenericTLObject payloadToUpdate, String payloadSchemaName,
                                                        List<String> urlFields, boolean isMultiRegion,
                                                        MPFS3Helper mpfs3Helper) {
-        Map<String, Object> payload = mapper.convertValue(payloadToUpdate, new TypeReference<>() {});
-        return mpfs3Helper.generatePresignedUrlsFromMPFS3Location(urlFields, payload, payloadSchemaName, isMultiRegion);
+        return mpfs3Helper.generatePresignedUrlsFromMPFS3Location(urlFields, payloadToUpdate,
+                payloadSchemaName, isMultiRegion);
     }
 
     protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
@@ -1009,13 +1008,12 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .flatMap(urlFields -> {
                             context.log().debug(() -> "Found presignedUrl fields " + urlFields + " for "
                                     + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
-                            Map<String, Object> payloadMap = mapper.convertValue(payloadToUpdateAndSchemaName.getLeft(),
-                                    new TypeReference<>() {});
                             return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
-                                            payloadMap,
+                                            payloadToUpdateAndSchemaName.getLeft(),
                                             payloadToUpdateAndSchemaName.getRight(),
                                             message, context.log())
-                                    .andThen(Single.defer(() -> Single.just(mapper.writeValueAsString(payloadMap))));
+                                    .andThen(Single.defer(() -> Single.just(mapper
+                                            .writeValueAsString(payloadToUpdateAndSchemaName.getLeft()))));
                         })).flatMap(updatedPayload -> MessageUtils.getUpdatedPayloadForOutgoingMessage(message,
                                 updatedPayload)
                         .map(message::withPayload));

@@ -34,8 +34,8 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
-import com.tracelink.wv.common.util.Guid;
-import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.Guid;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;

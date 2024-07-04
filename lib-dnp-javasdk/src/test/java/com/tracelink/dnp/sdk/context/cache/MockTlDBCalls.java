@@ -47,7 +47,7 @@ public class MockTlDBCalls {
             String metadataSchemaId = "schema";
             int metadataSchemaVersion = 1;
 
-            var readResultEntryMetadata = PowerMockito.mock(com.tracelink.wv.common.model.misc.Metadata.class);
+            var readResultEntryMetadata = PowerMockito.mock(com.tracelink.wv.utils.common.model.misc.Metadata.class);
             PowerMockito.when(readResultEntryMetadata.getDataVersion()).thenReturn(metadataDataVersion);
             PowerMockito.when(readResultEntryMetadata.getDbTxId()).thenReturn(metadataDbTxId);
             PowerMockito.when(readResultEntryMetadata.getIndexTarget()).thenReturn(metadataIndexTarget);

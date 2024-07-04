@@ -2030,4 +2030,71 @@ public class S3ClientJs {
         return deleteModeledObject(id, null);
     }
 
+    /**
+     * Creates or Replaces the modeled JSON object in Amazon S3 under the specified s3Type and keyRelative.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param data        - Data to upload
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Creates or Replaces an object to S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "data",
+                            description = "Data to upload")
+            },
+            returnType = @JsReturnType(type = Promise.class, genericType = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value upsertModeledObject(String s3Type, String keyRelative, JsonObject data) {
+        return upsertModeledObject(s3Type, keyRelative, data, null);
+    }
+
+    /**
+     * Creates or Replaces the modeled JSON object in Amazon S3 under the specified s3Type and keyRelative.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param data        - Data to upload
+     * @param s3Options   - Specific S3Options about the object to be uploaded
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Creates or Replaces an object to S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "data",
+                            description = "Data to upload"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "Specific S3Options about the object to be uploaded")
+            },
+            returnType = @JsReturnType(type = Promise.class,
+                    genericType = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value upsertModeledObject(String s3Type, String keyRelative, JsonObject data, JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.upsertModeledObject(
+                s3TypeEnum,
+                keyRelative,
+                com.tracelink.dnp.utils.parser.JsonObject.of(data.getMap()),
+                JsS3Options.toS3Options(s3Options)
+        ).map(JsPutObjectResponse::fromAwsResponse);
+        return jsJava.toAsyncObject(result);
+    }
+
+
 }

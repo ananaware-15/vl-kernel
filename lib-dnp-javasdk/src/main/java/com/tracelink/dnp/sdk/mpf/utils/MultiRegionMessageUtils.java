@@ -21,7 +21,7 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.wv.common.util.AwsUtils;
+import com.tracelink.wv.utils.common.util.AwsUtils;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;

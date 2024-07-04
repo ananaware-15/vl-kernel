@@ -76,7 +76,7 @@ import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.common.util.AwsUtils;
+import com.tracelink.wv.utils.common.util.AwsUtils;
 import com.tracelink.wvcache.utils.RedisWrapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -515,7 +515,7 @@ public class MPFTestBaseHelper {
             Mockito.when(mpfKafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
             Mockito.when(mpfKafkaProducer.publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class)))
                     .thenReturn(Single.just(new RecordMetadata()));
-            Mockito.when(mpfKafkaProducer.publishRecord(any(KafkaProducerRecord.class), any(DistributionSummary.class), any(Timer.class)))
+            Mockito.when(mpfKafkaProducer.publishRecord(any(KafkaOutboundMessageWrapper.class), any(DistributionSummary.class), any(Timer.class)))
                     .thenCallRealMethod();
             PowerMockito.when(mpfKafkaProducer, "publishRecord", any(KafkaProducer.class), any(KafkaProducerRecord.class), any(DistributionSummary.class), any(Timer.class))
                     .thenCallRealMethod();

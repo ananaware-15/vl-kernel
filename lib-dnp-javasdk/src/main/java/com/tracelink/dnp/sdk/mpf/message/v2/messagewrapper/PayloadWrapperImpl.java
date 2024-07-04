@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2023. TraceLink Inc.
+ *  Copyright (C) 2024. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -197,6 +197,11 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         return message.getMessageClass().isRequest
                 ? !message.getStack().isEmpty()
                 : message.getStack().size() > 1;
+    }
+
+    @Override
+    public String getCallingApplicationName() {
+        return message.getContext().getHeaders().getContext().getAppName();
     }
 
     @Override

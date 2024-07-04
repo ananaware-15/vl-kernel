@@ -40,6 +40,7 @@ public class PolyglotContextImpl implements PolyglotContext {
                 .withContext(this)
                 .withLogger(logger)
                 .build());
+        logger.trace("Polyglot context created [{}]", this.hashCode());
     }
 
     /**
@@ -184,6 +185,10 @@ public class PolyglotContextImpl implements PolyglotContext {
     }
 
     private void closeContext(boolean cancelIfExecuting) {
-        Try.run(() -> context.close(cancelIfExecuting));
+        Try.run(() -> context.close(cancelIfExecuting))
+                .onSuccess(() ->
+                        logger.trace("Polyglot context closed [{}] (cancel={})", hashCode(), cancelIfExecuting))
+                .onFailure(ex ->
+                        logger.warn("Failed to close polyglot context [" + hashCode() + "]", ex));
     }
 }

@@ -113,31 +113,30 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
-     * Notify pipeline manager for a given app that a manifest has been undeployed.
-     *
-     * @param appName       App which manifest is being undeployed for
-     * @param manifestId    Manifest being undeployed
-     */
-    public void handleManifestUndeploy(String appName, String manifestId) {
-        tlMessagePipelineManagers.get(appName).handleManifestUndeploy(manifestId);
-    }
-
-    /**
-     * Update the module context for any pipeline managers with a stale module context.
+     * Update the module context for any pipeline managers with moduleContexts of manifests that are no longer deployed.
      *
      * @param currentDeployment List of currently deployed modules
      */
     public void updateModuleContexts(List<ModuleContext> currentDeployment) {
         tlMessagePipelineManagers.forEach((appName, manager) -> {
-            if (manager.isModuleContextStale()) {
+            String manifestId = manager.getModuleContext().getManifestId();
+            if (currentDeployment.stream().anyMatch(moduleContext -> appName.equals(moduleContext.getAppName())
+                    && manifestId.equals(moduleContext.getManifestId()))) {
+                manager.getContextLogger().info("Manifest {}, which is associated with the TLMessagePipelineManager "
+                        + "for app {}, is still active", manifestId, appName);
+            } else {
                 Optional<ModuleContext> newModuleContext = currentDeployment.stream()
                         .filter(mc -> appName.equals(mc.getAppName())).findFirst();
                 if (newModuleContext.isPresent()) {
+                    manager.getContextLogger().info("Manifest {}, which is associated with the "
+                            + "TLMessagePipelineManager for app {}, is no longer active. The moduleContext will be "
+                            + "updated to manifest {}", manifestId, appName, newModuleContext.get().getManifestId());
                     manager.updateModuleContextAndLogger(newModuleContext.get());
                 } else {
                     manager.getContextLogger().warn("Unable to find a deployed ModuleContext for app {}. "
                             + "The TLMessagePipelineManager's ModuleContext will remain stale until a new manifest "
                             + "is deployed.", appName);
+                    manager.markModuleContextStale();
                 }
             }
         });

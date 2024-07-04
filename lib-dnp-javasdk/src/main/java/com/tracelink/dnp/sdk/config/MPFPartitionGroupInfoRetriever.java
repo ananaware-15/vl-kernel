@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CALLING_APP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PRODUCER_PARTITION_COUNTER;
@@ -87,12 +88,14 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
      * @param topic                 Topic the message will be published to
      * @param partitionGroupName    Partition Group the message will be published to
      * @param partitionNumber       Partition Number the message will be published to
+     * @param callingAppName        Name of the app that publishing the message
      */
-    public void incrementProducerPartitionCounter(String topic, String partitionGroupName, int partitionNumber) {
-        metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER, List.of(
-                Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
-                Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroupName),
-                Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partitionNumber))))
+    public void incrementProducerPartitionCounter(String topic, String partitionGroupName, int partitionNumber,
+                                                  String callingAppName) {
+        metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER, List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
+                        Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroupName),
+                        Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partitionNumber)),
+                        Pair.of(MESSAGE_CALLING_APP_NAME_TAG, callingAppName)))
                 .increment();
     }
 

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -29,7 +30,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -184,7 +184,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         spiedMessageClientRx = spy(messageClientRx);
         ForwardingOutboundMpfMessageV1 message = new ForwardingOutboundMpfMessageV1();
 
-        TimerFactHolder factHolder = new TimerFactHolder.Builder()
+        TimerFactHolder factHolder = new TimerFactHolder.Builder<>()
                 .setMessageClient(spiedMessageClientRx)
                 .setMessageType("type")
                 .setPayload(message)
@@ -199,11 +199,84 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .build();
 
-        DNPMessageHeaderInternal headers = MessageUtils.createDNPTimerMessageHeader(headersV2,factHolder);
+        HeadersInternalRequestHeaderV2 headers =
+                MessageUtils.createTimerMessageInternalRequestHeader(headersV2,factHolder);
 
-        assertEquals("AuthTokenOVERWRITE" ,headers.getAuthzToken());
-        assertEquals("licensePlateOVERWRITE" ,headers.getLicensePlate());
-        assertEquals("localeOVERWRITE" ,headers.getLocalizationCode());
+        assertEquals("AuthTokenOVERWRITE", headers.getContext().getAuthzToken());
+        assertEquals("licensePlateOVERWRITE", headers.getLicensePlate());
+        assertEquals("localeOVERWRITE", headers.getLocalizationCode());
+        assertEquals("TestApp", headers.getContext().getAppName());
+    }
+
+    @Test
+    public void testCreateTimerHeaders() {
+        HeaderContextV2 contextV2 = new HeaderContextV2()
+                .withOwnerId("OwnerPerson")
+                .withAppName("TestApp")
+                .withAuthzToken("AuthToken");
+        HeadersInternalRequestHeaderV2 headersV2 = new HeadersInternalRequestHeaderV2()
+                .withContext(contextV2)
+                .withLicensePlate("ILOVNY")
+                .withLocalizationCode("locale")
+                .withDataspace("Spaaaace")
+                .withProcessNetworkId("412")
+                .withContextualOwner("416")
+                .withSpanId("Spinspan")
+                .withTraceId("Tracetrack")
+                .withStack(new HashMap<>());
+
+        MessageClientRxImpl messageClientRx = mock(MessageClientRxImpl.class);
+        ForwardingOutboundMpfMessageV1 message = new ForwardingOutboundMpfMessageV1();
+
+        TimerFactHolder factHolder = new TimerFactHolder.Builder<>()
+                .setMessageClient(messageClientRx)
+                .setMessageType("type")
+                .setPayload(message)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateOVERWRITE")
+                .setLocalizationCode("localeOVERWRITE")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("")
+                .setHeaderStack("{\"0\":\"olympus|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1\","
+                        + "\"1\": \"local|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1\","
+                        + "\"2\": \"local|mpf-test-js|module-mpf-test-js|mpf-test-js:simple-js-notification-messageType:v1|null\"}")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
+
+        HeadersInternalRequestHeaderV2 headers =
+                MessageUtils.createTimerMessageInternalRequestHeader(headersV2,factHolder);
+
+        assertEquals("AuthTokenOVERWRITE", headers.getContext().getAuthzToken());
+        assertEquals("licensePlateOVERWRITE", headers.getLicensePlate());
+        assertEquals("localeOVERWRITE", headers.getLocalizationCode());
+        assertEquals("mpf-test-js", headers.getContext().getAppName());
+
+        TimerRequestHolder requestHolder = new TimerRequestHolder.Builder()
+                .setMessageClient(messageClientRx)
+                .setMessageType("type")
+                .setMessageService("service")
+                .setPayload(message)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateOVERWRITE")
+                .setLocalizationCode("localeOVERWRITE")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("")
+                .setHeaderStack("{\"0\":\"olympus|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1\","
+                        + "\"1\": \"local|mpf-test-js|module-mpf-test|mpf-test:create-helloWorld-rx:v1\","
+                        + "\"2\": \"local|mpf-test|module-mpf-test-js|mpf-test-js:simple-js-notification-messageType:v1|null\"}")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
+
+        headers = MessageUtils.createTimerMessageInternalRequestHeader(headersV2,requestHolder);
+
+        assertEquals("AuthTokenOVERWRITE", headers.getContext().getAuthzToken());
+        assertEquals("licensePlateOVERWRITE", headers.getLicensePlate());
+        assertEquals("localeOVERWRITE", headers.getLocalizationCode());
+        assertEquals("mpf-test", headers.getContext().getAppName());
     }
 
     @Test

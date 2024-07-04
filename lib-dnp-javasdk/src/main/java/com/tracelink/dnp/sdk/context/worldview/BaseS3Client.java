@@ -550,16 +550,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     /**
      * This is helper function to putObjectAsInputStreamInternal
      *
-     * @param s3TypeEnum    s3TypeEnum
-     * @param keyRelative   keyRelative
-     * @param inputStream   inputStream of the object
-     * @param metadata      metadata to be added to the object (the input stream passed can already have some metadata)
-     *                      This will overwrite or add to the existing metadata (Pass null if no changes are needed)
-     * @param isModeledObject tells whether object is modeled or unmodeled
-     * @param sourcePresignedUrl     sourcePresignedUrl
-     * @param destinationS3Type      destinationS3Type
-     * @param destinationKeyRelative destinationKeyRelative
-     * @param processNetworkId processNetworkId
+     * @param s3TypeEnum                s3TypeEnum
+     * @param keyRelative               keyRelative
+     * @param inputStream               inputStream of the object
+     * @param metadata                  metadata to be added to the object (the input stream
+     *                                  passed can already have some metadata)
+     *                                  This will overwrite or add to the existing metadata
+     *                                  (Pass null if no changes are needed)
+     * @param isModeledObject           tells whether object is modeled or unmodeled
+     * @param sourcePresignedUrl        sourcePresignedUrl
+     * @param destinationS3Type         destinationS3Type
+     * @param destinationKeyRelative    destinationKeyRelative
+     * @param processNetworkId          processNetworkId
+     * @param httpClient                httpClient
      * @return Maybe of PutObjectResponse
      */
     private Maybe<PutObjectResponse> putObjectAsInputStreamInternal(S3TypeEnum s3TypeEnum,
@@ -570,7 +573,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                             String sourcePresignedUrl,
                                                                             S3TypeEnum destinationS3Type,
                                                                             String destinationKeyRelative,
-                                                                            String processNetworkId) {
+                                                                            String processNetworkId,
+                                                                            HttpClient[] httpClient) {
         if (enableS3BackwardCompatibility) {
             s3FileToBeCheckedOnOldPath.remove(keyRelative);
         }
@@ -579,7 +583,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             return uploadModeledObjectAsInputStreamInternal(inputStream,
                     getBucketByType(s3TypeEnum),
                     generateKey(s3TypeEnum, keyRelative), sourcePresignedUrl, destinationS3Type,
-                    destinationKeyRelative, processNetworkId).toMaybe();
+                    destinationKeyRelative, processNetworkId, httpClient).toMaybe();
         }
         return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
                 inputStream, metadata);
@@ -588,13 +592,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     /**
      * Sending Modelled object to S3 bucket
      *
-     * @param inputStream            inputStream
-     * @param bucketName             bucketName
-     * @param objectKey              objectKey
-     * @param sourcePresignedUrl     sourcePresignedUrl
-     * @param destinationS3Type      destinationS3Type
-     * @param destinationKeyRelative destinationKeyRelative
-     * @param processNetworkId processNetworkId as param
+     * @param inputStream               inputStream
+     * @param bucketName                bucketName
+     * @param objectKey                 objectKey
+     * @param sourcePresignedUrl        sourcePresignedUrl
+     * @param destinationS3Type         destinationS3Type
+     * @param destinationKeyRelative    destinationKeyRelative
+     * @param processNetworkId          processNetworkId as param
      * @return PutObjectResponse after inserting object in S3
      */
     private Single<PutObjectResponse> uploadModeledObjectAsInputStreamInternal(
@@ -604,7 +608,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String sourcePresignedUrl,
             S3TypeEnum destinationS3Type,
             String destinationKeyRelative,
-            String processNetworkId) {
+            String processNetworkId,
+            HttpClient[] httpClient) {
         return new S3MultiPartUploadWithJsonParser(bucketName,objectKey,
                 new HashMap<>(),
                 s3AsyncClient,
@@ -615,6 +620,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .execute()
                 .toSingle()
                 .onErrorResumeNext((error) -> {
+                    inputStream.close();
+                    httpClient[0] = null;
                     contextLogger
                             .debug("CopyPresignedUrl: fetching inputstream from S3 to insert as unmodeled object");
                     return copyPresignedUrlObjectInternal(sourcePresignedUrl,
@@ -812,43 +819,36 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String destinationKeyRelative,
             boolean isObjectModeled,
             String processNetworkId) {
-
+        final HttpClient[] httpClient = {HttpClient.newBuilder().build()};
         return Single.fromCallable(
                 () -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
                 .flatMap((request) -> {
-                    var httpClient = HttpClient.newBuilder().build();
-                    var completableFutureResponse = httpClient
+                    var completableFutureResponse = httpClient[0]
                             .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-                    httpClient = null;
                     return ScheduledRxUtils.singleFromFuture(completableFutureResponse);
                 }).flatMap(httpResponse -> {
 
                     int statusCode = httpResponse.statusCode();
                     if (statusCode != 200) {
-                        String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
                         String message =
                                 String.format(
-                                        "Got back status %s when attempted to read the pre-signed url object."
-                                                + " Message - %s", statusCode, body);
+                                        "Got back status %s when attempted to "
+                                                + "read the pre-signed url object.", statusCode);
                         return Single.error(new BadRequestException(message));
                     }
-
-                    // get the content length from the response header
-                    Optional<String> contentLengthInStr = httpResponse.headers()
-                            .firstValue("Content-Length");
-                    long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
-
+                    InputStream inputStream = httpResponse.body();
                     // set the ownerId in the metadata
                     Map<String, String> metadata = new HashMap<>();
                     return putObjectAsInputStreamInternal(destinationS3Type,
                             destinationKeyRelative,
-                            httpResponse.body(),
+                            inputStream,
                             Utils.convertMetadataKeysToSnakeCase(metadata),
                             isObjectModeled, sourcePresignedUrl, destinationS3Type,
                             destinationKeyRelative,
-                            processNetworkId)
+                            processNetworkId,
+                            httpClient).doFinally(() -> inputStream.close())
                             .toSingle();
-                });
+                }).doFinally(()->httpClient[0] = null);
     }
 
     /**

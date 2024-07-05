@@ -230,6 +230,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertEquals(PARTITION_GROUP_NAME, payloadWrapper.getPublishedToPartitionGroup());
         assertEquals(pgConfig, payloadWrapper.getPartitionGroupConfiguration());
         assertFalse(payloadWrapper.hasCaller());
+        assertEquals(APP_NAME, payloadWrapper.getCallingApplicationName());
 
         payloadWrapper.setTransactionObjectId("some ID");
         assertEquals("some ID", payloadWrapper.getTransactionObjectId());
@@ -330,6 +331,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertFalse(payloadWrapper.isPaused());
         assertNotNull(payloadWrapper.getRetryConfiguration());
         assertFalse(payloadWrapper.hasCaller());
+        assertEquals(APP_NAME, payloadWrapper.getCallingApplicationName());
         assertEquals(2, payloadWrapper.getConsumedFromPartition());
         assertEquals(TOPIC, payloadWrapper.getConsumedFromTopic());
         assertEquals(PARTITION_GROUP_NAME, payloadWrapper.getPublishedToPartitionGroup());

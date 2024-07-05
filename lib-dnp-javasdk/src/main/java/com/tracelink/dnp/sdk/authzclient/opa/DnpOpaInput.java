@@ -124,6 +124,7 @@ public class DnpOpaInput {
     private final ContextLogger logger;
     private final HeadersInternalRequestHeaderV2 internalHeader;
     private JsonArray processingOperationsPermissions;
+    private String objectOperationOwner;
 
     /**
      * DnpOpaInput constructor
@@ -147,9 +148,10 @@ public class DnpOpaInput {
         if (Objects.nonNull(internalHeader.getContext().getAppName())
                 && Objects.nonNull(objHeader)
                 && Objects.nonNull(internalHeader.getOperationType())) {
+            String[] oo = StringUtils.split(objHeader, ":");
+            this.objectOperationOwner = oo[0];
             this.processingOperationsPermissions = new JsonArray(List
-                    .of(generateObjectOperationPermissionName(internalHeader
-                            .getContext().getAppName(),objHeader, internalHeader.getOperationType())));
+                    .of(generateObjectOperationPermissionName(oo[0],oo[1], internalHeader.getOperationType())));
         }
     }
 
@@ -346,11 +348,10 @@ public class DnpOpaInput {
             inputPayload.put("licensePlate", this.logger.getLicensePlate());
         }
 
-        if (Objects.nonNull(authorizationSection) && Objects.nonNull(processingOperationsPermissions)
+        if (Objects.nonNull(processingOperationsPermissions)
                 && CollectionUtils.isNotEmpty(processingOperationsPermissions.getList())
-                && StringUtils.equalsIgnoreCase(authorizationSection
-                .getJsonObject("environment").getString("applicationName"), internalHeader
-                .getContext().getAppName())) {
+                && StringUtils.equalsIgnoreCase( internalHeader
+                .getContext().getAppName(),objectOperationOwner)) {
             inputPayload.put("processingOperationsPermissions", processingOperationsPermissions);
         }
 

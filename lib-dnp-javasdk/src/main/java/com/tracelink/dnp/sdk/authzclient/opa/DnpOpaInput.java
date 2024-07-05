@@ -351,7 +351,7 @@ public class DnpOpaInput {
 
         if (Objects.nonNull(processingOperationsPermissions)
                 && CollectionUtils.isNotEmpty(processingOperationsPermissions.getList())
-                && StringUtils.equalsIgnoreCase( internalHeader
+                && StringUtils.equalsIgnoreCase(internalHeader
                 .getContext().getAppName(),objectOperationOwner)) {
             inputPayload.put("processingOperationsPermissions", processingOperationsPermissions);
         }

@@ -148,10 +148,11 @@ public class DnpOpaInput {
         if (Objects.nonNull(internalHeader.getContext().getAppName())
                 && Objects.nonNull(objHeader)
                 && Objects.nonNull(internalHeader.getOperationType())) {
-            String[] oo = StringUtils.split(objHeader, ":");
-            this.objectOperationOwner = oo[0];
+            String[] objectOperationSplit = StringUtils.split(objHeader, ":");
+            this.objectOperationOwner = objectOperationSplit[0];
             this.processingOperationsPermissions = new JsonArray(List
-                    .of(generateObjectOperationPermissionName(oo[0],oo[1], internalHeader.getOperationType())));
+                    .of(generateObjectOperationPermissionName(objectOperationSplit[0],objectOperationSplit[1],
+                            internalHeader.getOperationType())));
         }
     }
 

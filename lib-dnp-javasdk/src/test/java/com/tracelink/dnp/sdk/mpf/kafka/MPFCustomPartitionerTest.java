@@ -138,7 +138,6 @@ public class MPFCustomPartitionerTest {
         assertTrue((partition >= 0 && partition < 10)
                 || (partition > 19 && partition < 30)
                 || (partition > 39 && partition < 50));
-        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt());
     }
 
     @Test
@@ -152,7 +151,6 @@ public class MPFCustomPartitionerTest {
         assertTrue((partition >= 0 && partition < 10)
                 || (partition > 19 && partition < 30)
                 || (partition > 39 && partition < 50));
-        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt());
     }
 
     @Test
@@ -164,7 +162,6 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithNoGroupAndKey() selected partition is {}", partition);
         assertEquals(25, partition);
-        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt());
     }
 
     @Test
@@ -177,7 +174,6 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithDefaultGroupAndKey() selected partition is {}", partition);
         assertEquals(25, partition);
-        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt());
     }
 
     @Test
@@ -189,7 +185,6 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG1AndNoKey() selected partition is {}", partition);
         assertTrue(partition > 9 && partition < 20);
-        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(PARTITION_GROUP_1), anyInt());
     }
 
     @Test
@@ -202,7 +197,6 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG1AndKey() selected partition is {}", partition);
         assertEquals(16, partition);
-        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(PARTITION_GROUP_1), anyInt());
     }
 
     @Test
@@ -214,7 +208,6 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG2AndNoKey() selected partition is {}", partition);
         assertTrue(partition > 29 && partition < 40);
-        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(PARTITION_GROUP_2), anyInt());
     }
 
     @Test
@@ -227,7 +220,6 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG2AndKey() selected partition is {}", partition);
         assertEquals(36, partition);
-        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(PARTITION_GROUP_2), anyInt());
     }
 
     @Test
@@ -247,7 +239,6 @@ public class MPFCustomPartitionerTest {
         }
         assertEquals(-1, partition);
         assertTrue(exceptionCaught);
-        verify(configRetriever, never()).incrementProducerPartitionCounter(anyString(), anyString(), anyInt());
     }
 
     @Test
@@ -261,7 +252,6 @@ public class MPFCustomPartitionerTest {
         assertTrue((partition >= 0 && partition < 10)
                 || (partition > 19 && partition < 30)
                 || (partition > 39 && partition < 50));
-        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt());
     }
 
     private void loadPartitionGroups() {

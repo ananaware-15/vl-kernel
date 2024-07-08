@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2023. TraceLink Inc.
+ *  Copyright (C) 2024. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -281,6 +281,15 @@ public class PayloadWrapperImplJs {
         return message.getMessageClass().isRequest
                 ? !message.getStack().isEmpty()
                 : message.getStack().size() > 1;
+    }
+
+    @JsFunction(description = "Get the name of the application that published this message",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class,
+                    description = "Name of the application that published this message"))
+    @HostAccess.Export
+    public String getCallingApplicationName() {
+        return message.getContext().getHeaders().getContext().getAppName();
     }
 
     @JsFunction(description = "Get the transaction object id",

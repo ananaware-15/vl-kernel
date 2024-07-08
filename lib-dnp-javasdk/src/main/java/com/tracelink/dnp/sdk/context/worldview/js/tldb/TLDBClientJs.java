@@ -547,8 +547,8 @@ public class TLDBClientJs {
      * @param bypassWorkflow - Allows the bypass of workflow operations.
      * @return - The write result.
      */
-    @JsFunction(description = "Inserts many documents into TraceLink Database. Allows " +
-            "the bypass of workflow-based operations.",
+    @JsFunction(description = "Inserts many documents into TraceLink Database. Allows "
+            + "the bypass of workflow-based operations.",
             parameters = {
                     @JsParameter(
                             type = String.class,

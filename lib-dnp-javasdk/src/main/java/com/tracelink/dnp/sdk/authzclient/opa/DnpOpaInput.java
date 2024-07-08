@@ -83,7 +83,7 @@ public class DnpOpaInput {
                     Map.entry("environment-manager:read-deploymentInformation",
                             Set.of("authorization-manager")),
                     Map.entry("authorization-manager:active-solution-messageService:network-administration:"
-                            + "msg-solution-activated",
+                                    + "msg-solution-activated",
                             Set.of("network-administration")),
                     Map.entry("network-administration:read-service",
                             Set.of("network-administration", "solution-builder")),
@@ -124,7 +124,6 @@ public class DnpOpaInput {
     private final ContextLogger logger;
     private final HeadersInternalRequestHeaderV2 internalHeader;
     private JsonArray processingOperationsPermissions;
-    private String objectOperationOwner;
 
     /**
      * DnpOpaInput constructor
@@ -149,10 +148,14 @@ public class DnpOpaInput {
                 && Objects.nonNull(objHeader)
                 && Objects.nonNull(internalHeader.getOperationType())) {
             String[] objectOperationSplit = StringUtils.split(objHeader, ":");
-            this.objectOperationOwner = objectOperationSplit[0];
-            this.processingOperationsPermissions = new JsonArray(List
-                    .of(generateObjectOperationPermissionName(objectOperationSplit[0],objectOperationSplit[1],
-                            internalHeader.getOperationType())));
+            if (objectOperationSplit.length > 1) {
+                this.processingOperationsPermissions = new JsonArray(List
+                        .of(generateObjectOperationPermissionName(objectOperationSplit[0], objectOperationSplit[1],
+                                internalHeader.getOperationType())));
+            } else {
+                logger.error("BaseType/subType header does not follow pattern <appName>:<objectType>");
+            }
+
         }
     }
 
@@ -351,8 +354,8 @@ public class DnpOpaInput {
 
         if (Objects.nonNull(processingOperationsPermissions)
                 && CollectionUtils.isNotEmpty(processingOperationsPermissions.getList())
-                && StringUtils.equalsIgnoreCase(internalHeader
-                .getContext().getAppName(),objectOperationOwner)) {
+                && StringUtils.equalsIgnoreCase(internalHeader.getContext().getAppName(),
+                StringUtils.substringBefore(processingOperationsPermissions.getString(0), ":"))) {
             inputPayload.put("processingOperationsPermissions", processingOperationsPermissions);
         }
 
@@ -517,11 +520,10 @@ public class DnpOpaInput {
         tokenV4Claims.remove("Roles");
     }
 
-    private static
-            com.tracelink.dnp.pojos.authorization
-                    .tokenv2.ProcessNetworkMembership getProcessNetworkMembershipV2(ContextLogger log,
-                                                                                   Roles roles4,
-                                                                                   ProcessNetworkMembership mem4) {
+    private static com.tracelink.dnp.pojos.authorization
+            .tokenv2.ProcessNetworkMembership getProcessNetworkMembershipV2(ContextLogger log,
+                                                                            Roles roles4,
+                                                                            ProcessNetworkMembership mem4) {
         var roles2 = mem4.getRoles().stream()
                 .map(roleId -> {
                     var role4 = roles4.get(roleId);
@@ -545,11 +547,10 @@ public class DnpOpaInput {
                 .withRoles(roles2);
     }
 
-    private static
-            com.tracelink.dnp.pojos.authorization
-                    .tokenv2.ApplicationMembership getApplicationMembershipV2(ContextLogger log,
-                                                                              Roles roles4,
-                                                                              ApplicationMembership mem4) {
+    private static com.tracelink.dnp.pojos.authorization
+            .tokenv2.ApplicationMembership getApplicationMembershipV2(ContextLogger log,
+                                                                      Roles roles4,
+                                                                      ApplicationMembership mem4) {
         var roles2 = mem4.getRoles().stream()
                 .map(roleId -> {
                     var role4 = roles4.get(roleId);

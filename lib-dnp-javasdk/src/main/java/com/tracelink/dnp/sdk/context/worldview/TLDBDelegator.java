@@ -1028,7 +1028,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 dnpException = new NotUniqueException(code.name(), ex);
                 break;
             case SCHEMA_VALIDATION_ERROR:
-                dnpException = new SchemaValidationException(code.name(), ex);
+                dnpException = new SchemaValidationException(ex.getMessage(), ex);
                 break;
             case LOWER_SCHEMA_VERSION_ERROR:
                 dnpException = new LowerSchemaVersionException(code.name(), ex);

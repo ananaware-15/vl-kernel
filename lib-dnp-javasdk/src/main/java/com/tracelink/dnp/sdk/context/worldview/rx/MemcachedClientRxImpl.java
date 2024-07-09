@@ -44,7 +44,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
      * @param moduleContext module context
      * @param delegate the wvcache delegate
      * @param dnpHeaderData request header data
-     * @param clientSchemaManager schema validator to use
+     * @param clientSchemaManager client schema manager to use
      * @param wvAccessControls access control utils
      * @return the Memcached client object
      */

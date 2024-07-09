@@ -44,6 +44,7 @@ import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.common.util.VPackUtils;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -261,7 +262,7 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.TLDB);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);
@@ -315,7 +316,7 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.TLDB);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, "testSubType"), customization);
         mockTLCustomizationCache(map);
@@ -361,7 +362,7 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.TLDB);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, ""), customization);
         mockTLCustomizationCache(map);
@@ -405,7 +406,7 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.TLDB);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", "wv:dnp-user-schema_st", null), customization);
         mockTLCustomizationCache(map);
@@ -445,7 +446,7 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.TLDB);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization);
@@ -520,7 +521,7 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.TLDB);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, "testSubType"), customization);
         //map.put(new MutableTriple<>("solutionId", "dnp-user-schema", "testSubType"), customization);
@@ -570,7 +571,7 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.TLDB);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization);
@@ -1089,7 +1090,7 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.TLDB);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);

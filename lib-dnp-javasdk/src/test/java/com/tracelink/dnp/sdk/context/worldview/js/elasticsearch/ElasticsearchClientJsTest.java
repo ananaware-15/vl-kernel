@@ -37,6 +37,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -208,7 +209,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.ELASTICSEARCH);
+        clientSchemaManager = new ClientSchemaManager(SchemaType.ELASTICSEARCH);
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);

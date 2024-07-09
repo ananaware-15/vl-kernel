@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.model.context.ReadContext;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.security.RequestAccessControl;
@@ -416,7 +417,7 @@ public class MemcachedClientRxImplTest {
 
     public static ClientSchemaManager loadSchemaValidator() throws Exception {
         // initialize the schema validator
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.S3);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         // load the schemas for these tests
         var schemas = List.of(

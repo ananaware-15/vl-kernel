@@ -22,6 +22,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
@@ -66,7 +67,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
         schemas.add(userSchemaStr);
 
-        clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.S3);
+        clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         Try.run(() -> {
             // init schema validator

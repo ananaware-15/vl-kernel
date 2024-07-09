@@ -25,6 +25,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Completable;
@@ -72,7 +73,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 ResourceUtils.loadResource("s3/schemas/user-schema-ext.json"),
                 ResourceUtils.loadResource("s3/schemas/dog-schema.json"));
 
-        clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.S3);
+        clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         // mock event headers
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);

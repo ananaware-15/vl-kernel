@@ -163,7 +163,7 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
         return redisClient;
     }
 
-    public ClientSchemaManager getSchemaValidator() {
+    public ClientSchemaManager getClientSchemaManager() {
         return clientSchemaManager;
     }
 

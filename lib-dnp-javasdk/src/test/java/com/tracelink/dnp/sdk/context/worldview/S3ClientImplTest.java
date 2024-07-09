@@ -21,6 +21,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -93,7 +94,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         schemas.add(userSchemaStr);
         schemas.add(userSchemaV2Str);
 
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.S3);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
         Try.run(() -> {
             // init schema validator
             clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(schemas).get());

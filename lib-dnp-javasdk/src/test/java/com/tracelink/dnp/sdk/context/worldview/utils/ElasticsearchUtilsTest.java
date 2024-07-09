@@ -221,7 +221,7 @@ public class ElasticsearchUtilsTest {
         Schema schema1 = PowerMockito.mock(Schema.class);
         PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
-        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, null, payload)
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
                 .test().assertNoErrors().awaitCount(1);
     }
 
@@ -233,9 +233,9 @@ public class ElasticsearchUtilsTest {
         Schema schema1 = PowerMockito.mock(Schema.class);
         PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
-        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, null, payload)
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
                 .test().assertNoErrors().awaitCount(1);
-        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, null, payload)
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
         .test().assertNoErrors().awaitCount(1);
     }
 
@@ -247,7 +247,7 @@ public class ElasticsearchUtilsTest {
         Schema schema1 = PowerMockito.mock(Schema.class);
         PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
-        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, null, payload)
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
             .test()
             .assertError(err -> err.getMessage().equals("Error: schema doesn't support subType. Primary Key: tlqe-jswvtestapp:tlqeESJSDnpUser1#Test 2222"));
     }

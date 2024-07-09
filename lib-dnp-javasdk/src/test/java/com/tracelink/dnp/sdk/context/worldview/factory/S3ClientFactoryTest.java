@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
@@ -92,7 +93,7 @@ public class S3ClientFactoryTest {
         awsHubMock = mock(AwsHub.class);
 
         //ensure the hub returns the clientSchemaManager when asked
-        when(awsHubMock.getSchemaValidator(com.tracelink.wv.utils.common.schema.SchemaType.S3)).thenReturn(clientSchemaManagerMock);
+        when(awsHubMock.getSchemaValidator(SchemaType.S3)).thenReturn(clientSchemaManagerMock);
 
         //make the static factory method return our awsHub instance when asked.
         PowerMockito.mockStatic(AwsHub.class);

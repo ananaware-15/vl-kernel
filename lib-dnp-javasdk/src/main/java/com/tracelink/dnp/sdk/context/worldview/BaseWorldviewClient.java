@@ -248,8 +248,7 @@ public abstract class BaseWorldviewClient {
                                 clientSchemaManager.loadSchema(customizationMap.values().stream()
                                         .filter(customization -> !customization.isBaseSchema())
                                         .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
-                                        .collect(Collectors.toList()),
-                                        contextLogger);
+                                        .collect(Collectors.toList()));
                             }
                             return Optional.ofNullable(customizationMap.get(Triple.of(solutionId, schemaId, subType)));
                         })

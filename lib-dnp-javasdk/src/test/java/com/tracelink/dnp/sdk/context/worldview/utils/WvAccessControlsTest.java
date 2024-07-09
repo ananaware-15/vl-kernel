@@ -39,7 +39,7 @@ public class WvAccessControlsTest {
     public static void before() throws Exception {
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
-        clientSchemaManager = ElasticsearchClientRxImplTest.loadSchemaValidator();
+        clientSchemaManager = ElasticsearchClientRxImplTest.loadClientSchemaManager();
 
     }
 

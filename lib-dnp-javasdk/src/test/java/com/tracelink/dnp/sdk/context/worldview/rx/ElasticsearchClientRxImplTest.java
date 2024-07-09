@@ -61,6 +61,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
@@ -256,7 +257,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
         assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
 
-        clientSchemaManager = loadSchemaValidator();
+        clientSchemaManager = loadClientSchemaManager();
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -400,9 +401,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         }
     }
 
-    public static ClientSchemaManager loadSchemaValidator() throws Exception {
+    public static ClientSchemaManager loadClientSchemaManager() throws Exception {
         // initialize the schema validator
-        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(com.tracelink.wv.utils.common.schema.SchemaType.ELASTICSEARCH);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.ELASTICSEARCH);
         List<String> schemas = new ArrayList<>();
 
         // load the schemas for these tests

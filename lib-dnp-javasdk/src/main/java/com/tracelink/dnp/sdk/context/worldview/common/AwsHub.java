@@ -32,7 +32,7 @@ import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_MAPPINGS_KEY;
 public class AwsHub implements SchemaRepoObserver {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
-    private static final Map<com.tracelink.wv.utils.common.schema.SchemaType,
+    private static final Map<SchemaType,
             ClientSchemaManager> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
     private static final AtomicBoolean SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX =  new AtomicBoolean(false);
     private final AwsClientConfiguration clientConfig;
@@ -93,7 +93,7 @@ public class AwsHub implements SchemaRepoObserver {
      * @param schemaType Schema type e.g. S3, Elasticsearch
      * @return ClientSchemaManager
      */
-    public ClientSchemaManager getSchemaValidator(com.tracelink.wv.utils.common.schema.SchemaType schemaType) {
+    public ClientSchemaManager getSchemaValidator(SchemaType schemaType) {
         return SCHEMA_VALIDATOR_MAP.computeIfAbsent(schemaType, validator -> new ClientSchemaManager(schemaType));
     }
 
@@ -242,7 +242,7 @@ public class AwsHub implements SchemaRepoObserver {
     }
 
     private void refreshSchemas(SchemasRepo schemasRepo, String appName) {
-        for (var schemaType: com.tracelink.wv.utils.common.schema.SchemaType.values()) {
+        for (var schemaType: SchemaType.values()) {
             ClientSchemaManager clientSchemaManager = getSchemaValidator(schemaType);
 
             // TODO: This is hardcoded for now, but we want to create a generic method to support more backend tech
@@ -250,11 +250,11 @@ public class AwsHub implements SchemaRepoObserver {
             //  Note that SchemaType.TLDB is pointing to SchemaType.S3. This needs to change when TLDB ports schema
             //  validation to consume the sdk ClientSchemaManager.
             List<String> schemas = Collections.EMPTY_LIST;
-            if (schemaType == com.tracelink.wv.utils.common.schema.SchemaType.S3) {
+            if (schemaType == SchemaType.S3) {
                 schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(appName);
-            } else if (schemaType == com.tracelink.wv.utils.common.schema.SchemaType.TLDB) {
+            } else if (schemaType == SchemaType.TLDB) {
                 schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(appName);
-            } else if (schemaType == com.tracelink.wv.utils.common.schema.SchemaType.ELASTICSEARCH) {
+            } else if (schemaType == SchemaType.ELASTICSEARCH) {
                 schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName);
             }
 
@@ -268,7 +268,7 @@ public class AwsHub implements SchemaRepoObserver {
      * @param newItems items to be loaded inside ClientSchemaManager
      */
     private void loadNewSchemas(Map<String,String> newItems) {
-        for (var schemaType: com.tracelink.wv.utils.common.schema.SchemaType.values()) {
+        for (var schemaType: SchemaType.values()) {
             ClientSchemaManager clientSchemaManager = getSchemaValidator(schemaType);
 
             var schemas = newItems.entrySet().stream()

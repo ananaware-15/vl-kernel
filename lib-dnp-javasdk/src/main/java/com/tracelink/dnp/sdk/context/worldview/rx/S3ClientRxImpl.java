@@ -235,7 +235,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getS3Client(),
                 builder.getS3AsyncClient(),
                 builder.getWorldviewMetricRegistry(),
-                builder.getSchemaValidator(),
+                builder.getClientSchemaManager(),
                 builder.getPolicyClientRx(),
                 builder.getSolutionClient(),
                 builder.getRedisClient(),
@@ -267,7 +267,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getS3Client(),
                 builder.getS3AsyncClient(),
                 builder.getWorldviewMetricRegistry(),
-                builder.getSchemaValidator(),
+                builder.getClientSchemaManager(),
                 builder.getPolicyClientRx(),
                 builder.getSolutionClient(),
                 builder.getRedisClient(),
@@ -1729,7 +1729,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     currentStateExistsInSchema.set(true);
                                 }
                                 return validateJsonObject(jsonObject,
-                                        TLCustomizationCache.isPrimaryObjectType(customization.get().getModel()),
+                                        customization.get().isPrimaryObjectType(),
                                         getSolutionId(), subType).get();
                             }).map(isValid -> S3Utils.extractMetadataFromJsonObject(jsonObject))
                                     .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,

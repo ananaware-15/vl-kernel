@@ -104,7 +104,7 @@ public class S3ClientBuilderTest {
         S3ClientBuilder temp = null;
 
         temp = s3ClientBuilderUnderTest.withSchemaValidator(clientSchemaManagerMock);
-        Assert.assertEquals(temp.getSchemaValidator(), clientSchemaManagerMock);
+        Assert.assertEquals(temp.getClientSchemaManager(), clientSchemaManagerMock);
         Assert.assertEquals(false, temp.isReady());
 
         temp = s3ClientBuilderUnderTest.withPolicyClient(dnpPolicyClientImplMock);
@@ -166,7 +166,7 @@ public class S3ClientBuilderTest {
     public void testBuild_ThrowsExceptionWhenNotPopulated() {
         ClientSchemaManager clientSchemaManagerMock = mock(ClientSchemaManager.class);
         S3ClientBuilder temp = s3ClientBuilderUnderTest.withSchemaValidator(clientSchemaManagerMock);
-        Assert.assertEquals(temp.getSchemaValidator(), clientSchemaManagerMock);
+        Assert.assertEquals(temp.getClientSchemaManager(), clientSchemaManagerMock);
 
         try {
             S3Client impl = temp.build();
@@ -181,7 +181,7 @@ public class S3ClientBuilderTest {
     public void testToString_WhenLogReturnsNull() {
         ClientSchemaManager clientSchemaManagerMock = mock(ClientSchemaManager.class);
         S3ClientBuilder temp = s3ClientBuilderUnderTest.withSchemaValidator(clientSchemaManagerMock);
-        Assert.assertEquals(temp.getSchemaValidator(), clientSchemaManagerMock);
+        Assert.assertEquals(temp.getClientSchemaManager(), clientSchemaManagerMock);
 
         try {
             S3Client impl = temp.build();

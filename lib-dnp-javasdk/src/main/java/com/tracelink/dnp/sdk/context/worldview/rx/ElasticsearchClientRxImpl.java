@@ -1102,7 +1102,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return Observable.fromIterable(payload)
                 .flatMapSingle(jsonObj -> {
                     return SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger,
-                                    clientSchemaManager, null, jsonObj)
+                                    clientSchemaManager, jsonObj)
                             .andThen(Single.just(jsonObj));
                 })
                 .flatMapSingle(currentPayload ->

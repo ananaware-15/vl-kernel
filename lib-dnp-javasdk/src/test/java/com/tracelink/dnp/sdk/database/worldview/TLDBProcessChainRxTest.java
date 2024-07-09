@@ -192,7 +192,7 @@ public class TLDBProcessChainRxTest {
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         String baseSchema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
         PowerMockito.doReturn(Single.just(baseSchema))
-                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any(), any());
+                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any());
     }
 
     @After
@@ -325,7 +325,7 @@ public class TLDBProcessChainRxTest {
         data = data.replaceFirst("\"id\": \"xxx1\",", "");
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.doReturn(Single.just(ext_schema))
-                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any(), any());
+                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any());
         WriteResult writeResult = clientRx.insertOne(data, mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
 
@@ -532,7 +532,7 @@ public class TLDBProcessChainRxTest {
 
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.doReturn(Single.just(ext_schema))
-                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any(), any());
+                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any());
         WriteResult writeResult = clientRx.insertMany(List.of(data), mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
 

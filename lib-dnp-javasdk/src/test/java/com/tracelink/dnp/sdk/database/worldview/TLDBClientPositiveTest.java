@@ -30,12 +30,13 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.ReadResultEntry;
-import com.tracelink.wv.common.model.misc.Metadata;
-import com.tracelink.wv.common.model.tcp.DbConfig;
-import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.common.model.misc.Metadata;
+import com.tracelink.wv.utils.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -88,7 +89,7 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({Schedulers.class})
+@PrepareForTest({Schedulers.class, EnvironmentUtils.class})
 public class TLDBClientPositiveTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBclientImplTest");

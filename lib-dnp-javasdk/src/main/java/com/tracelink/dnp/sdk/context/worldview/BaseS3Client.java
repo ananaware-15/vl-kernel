@@ -1,9 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.google.common.collect.Lists;
@@ -23,7 +19,6 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv3.DatameshPipelineManagerDataMeshFactV3;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv4.DatameshPipelineManagerDataMeshFactV4;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -34,11 +29,10 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3MultiPartUploadWithJsonParser;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.SimpleS3MultiPartUpload;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
-import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.S3ClientInternalException;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
@@ -53,18 +47,17 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
-import com.tracelink.wv.common.schema.SchemaManager;
-import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
-import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import com.tracelink.wv.utils.pipeline.rule.RuleValidatorManager;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
@@ -73,26 +66,16 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.collections4.map.HashedMap;
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
-import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
-import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
-import software.amazon.awssdk.services.s3.model.CompletedPart;
-import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
-import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.DeleteMarkerEntry;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -104,22 +87,18 @@ import software.amazon.awssdk.services.s3.model.ListObjectVersionsRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
-import software.amazon.awssdk.services.s3.model.MetadataDirective;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
-import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -132,7 +111,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -140,7 +118,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -159,6 +136,8 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 public abstract class BaseS3Client extends BaseWorldviewClient {
 
     public static final String PARTITION_BY_OWNER_ID = "ownerid=";
+
+    public static final String OWNER_ID_IN_PRESIGNEDURL = "ownerid%3D";
     public static final String TRANSITION_TO_OLD_PATH_TOKEN = "NTNv7j0TuYARvmNMmWXo6fKvM4o6nv/aUi9ryX38ZH+L1bkrnD1"
             + "ObOQ8JAUmHCBq7Iy7otZcyAagBLHVKvvYaIpmMuxmARQ97jUVG16Jkpkp1wXOPsrF9zwew6TpczyHkHgX5EuLg2Mew";
     public static final String OLD_PATH_ID = "6g8xa907";
@@ -570,16 +549,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     /**
      * This is helper function to putObjectAsInputStreamInternal
      *
-     * @param s3TypeEnum    s3TypeEnum
-     * @param keyRelative   keyRelative
-     * @param inputStream   inputStream of the object
-     * @param metadata      metadata to be added to the object (the input stream passed can already have some metadata)
-     *                      This will overwrite or add to the existing metadata (Pass null if no changes are needed)
-     * @param isModeledObject tells whether object is modeled or unmodeled
-     * @param sourcePresignedUrl     sourcePresignedUrl
-     * @param destinationS3Type      destinationS3Type
-     * @param destinationKeyRelative destinationKeyRelative
-     * @param processNetworkId processNetworkId
+     * @param s3TypeEnum                s3TypeEnum
+     * @param keyRelative               keyRelative
+     * @param inputStream               inputStream of the object
+     * @param metadata                  metadata to be added to the object (the input stream
+     *                                  passed can already have some metadata)
+     *                                  This will overwrite or add to the existing metadata
+     *                                  (Pass null if no changes are needed)
+     * @param isModeledObject           tells whether object is modeled or unmodeled
+     * @param sourcePresignedUrl        sourcePresignedUrl
+     * @param destinationS3Type         destinationS3Type
+     * @param destinationKeyRelative    destinationKeyRelative
+     * @param processNetworkId          processNetworkId
+     * @param httpClient                httpClient
      * @return Maybe of PutObjectResponse
      */
     private Maybe<PutObjectResponse> putObjectAsInputStreamInternal(S3TypeEnum s3TypeEnum,
@@ -590,7 +572,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                             String sourcePresignedUrl,
                                                                             S3TypeEnum destinationS3Type,
                                                                             String destinationKeyRelative,
-                                                                            String processNetworkId) {
+                                                                            String processNetworkId,
+                                                                            HttpClient[] httpClient) {
         if (enableS3BackwardCompatibility) {
             s3FileToBeCheckedOnOldPath.remove(keyRelative);
         }
@@ -599,7 +582,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             return uploadModeledObjectAsInputStreamInternal(inputStream,
                     getBucketByType(s3TypeEnum),
                     generateKey(s3TypeEnum, keyRelative), sourcePresignedUrl, destinationS3Type,
-                    destinationKeyRelative, processNetworkId).toMaybe();
+                    destinationKeyRelative, processNetworkId, httpClient).toMaybe();
         }
         return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
                 inputStream, metadata);
@@ -608,13 +591,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     /**
      * Sending Modelled object to S3 bucket
      *
-     * @param inputStream            inputStream
-     * @param bucketName             bucketName
-     * @param objectKey              objectKey
-     * @param sourcePresignedUrl     sourcePresignedUrl
-     * @param destinationS3Type      destinationS3Type
-     * @param destinationKeyRelative destinationKeyRelative
-     * @param processNetworkId processNetworkId as param
+     * @param inputStream               inputStream
+     * @param bucketName                bucketName
+     * @param objectKey                 objectKey
+     * @param sourcePresignedUrl        sourcePresignedUrl
+     * @param destinationS3Type         destinationS3Type
+     * @param destinationKeyRelative    destinationKeyRelative
+     * @param processNetworkId          processNetworkId as param
      * @return PutObjectResponse after inserting object in S3
      */
     private Single<PutObjectResponse> uploadModeledObjectAsInputStreamInternal(
@@ -624,7 +607,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String sourcePresignedUrl,
             S3TypeEnum destinationS3Type,
             String destinationKeyRelative,
-            String processNetworkId) {
+            String processNetworkId,
+            HttpClient[] httpClient) {
         return new S3MultiPartUploadWithJsonParser(bucketName,objectKey,
                 new HashMap<>(),
                 s3AsyncClient,
@@ -635,6 +619,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .execute()
                 .toSingle()
                 .onErrorResumeNext((error) -> {
+                    inputStream.close();
+                    httpClient[0] = null;
                     contextLogger
                             .debug("CopyPresignedUrl: fetching inputstream from S3 to insert as unmodeled object");
                     return copyPresignedUrlObjectInternal(sourcePresignedUrl,
@@ -832,45 +818,39 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String destinationKeyRelative,
             boolean isObjectModeled,
             String processNetworkId) {
-
+        final HttpClient[] httpClient = {HttpClient.newBuilder().build()};
         return Single.fromCallable(
                 () -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
                 .flatMap((request) -> {
-                    var completableFutureResponse = HttpClient.newBuilder().build()
+                    var completableFutureResponse = httpClient[0]
                             .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-
                     return ScheduledRxUtils.singleFromFuture(completableFutureResponse);
                 }).flatMap(httpResponse -> {
 
                     int statusCode = httpResponse.statusCode();
                     if (statusCode != 200) {
-                        String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
                         String message =
                                 String.format(
-                                        "Got back status %s when attempted to read the pre-signed url object."
-                                                + " Message - %s", statusCode, body);
+                                        "Got back status %s when attempted to "
+                                                + "read the pre-signed url object.", statusCode);
                         return Single.error(new BadRequestException(message));
                     }
-
-                    // get the content length from the response header
-                    Optional<String> contentLengthInStr = httpResponse.headers()
-                            .firstValue("Content-Length");
-                    long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
-
+                    InputStream inputStream = httpResponse.body();
                     // set the ownerId in the metadata
                     Map<String, String> metadata = new HashMap<>();
                     return putObjectAsInputStreamInternal(destinationS3Type,
                             destinationKeyRelative,
-                            httpResponse.body(),
+                            inputStream,
                             Utils.convertMetadataKeysToSnakeCase(metadata),
                             isObjectModeled, sourcePresignedUrl, destinationS3Type,
                             destinationKeyRelative,
-                            processNetworkId).toSingle();
-
-                });
+                            processNetworkId,
+                            httpClient).doFinally(() -> inputStream.close())
+                            .toSingle();
+                }).doFinally(() -> httpClient[0] = null);
     }
 
-    /**
+    /**:
      * Generates Full S3 Path/Key
      *
      * @param s3TypeEnum  Bucket Compartment Type
@@ -1046,7 +1026,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                     .doOnError(ex -> contextLogger.error(ex.getMessage()))
                     .map(response -> response.response().metadata())
-                    .map(this::convertMetadataKeysToCamelCase)
+                    .map(S3Utils::convertMetadataKeysToCamelCase)
                     .map(this::removeSchemaPrefixFromMetadata);
         } else {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
@@ -1549,7 +1529,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     // filter out rows only for the provided key relative
                     List<ObjectVersion> versions = response.versions().stream()
                             .filter(objectVersion -> {
-                                contextLogger.info("objectVersion: {}, equals: {}",
+                                contextLogger.debug("objectVersion: {}, equals: {}",
                                         objectVersion.key(), objectVersion.key().equals(fullKey));
                                 return objectVersion.key().equals(fullKey);
                             })
@@ -1561,7 +1541,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     }
                     List<DeleteMarkerEntry> deleteMarkers = response.deleteMarkers().stream()
                             .filter(deleteMarker -> {
-                                contextLogger.info("deleteMarker: {}, equals: {}",
+                                contextLogger.debug("deleteMarker: {}, equals: {}",
                                         deleteMarker.key(), deleteMarker.key().equals(fullKey));
                                 return deleteMarker.key().equals(fullKey);
                             })
@@ -1673,19 +1653,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
-     * Convert metadata keys from snake_case to camelCase
-     *
-     * @param metadata metadata with keys in snake_case
-     * @return metadata with keys in camelCase
-     */
-    protected Map<String, String> convertMetadataKeysToCamelCase(Map<String, String> metadata) {
-        Map<String, String> result = new HashMap<>();
-        metadata.keySet().forEach(key ->
-                result.put(CaseUtils.snakeCaseToCamelCase(key), metadata.get(key)));
-        return result;
-    }
-
-    /**
      * Convert metadata keys from snake_case to camelCase and convert schemaVersion from String
      * to Integer
      *
@@ -1703,62 +1670,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
         });
         return result;
-    }
-
-    /**
-     * Construct jsonObject from metadata map and data json string
-     * For metadata - filter out only those defined by schema (prefixed with "schema")
-     * For data - convert the input jsonString to a JsonObject and add it to "data" element
-     *
-     * @param metadata    metadata
-     * @param dataJsonStr data as json string
-     * @return a json object
-     */
-    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String dataJsonStr) {
-        // construct the json object
-        JsonObject jsonObject = new JsonObject();
-
-        // add metadata
-        metadata.keySet().forEach(key -> {
-            // schema-defined attributes will have "schema" prefix, need to strip it off
-            String valueAsString = metadata.get(key);
-            key = key.startsWith(SCHEMA_PREFIX) ? key.substring(SCHEMA_PREFIX.length()) : key;
-            switch (key) {
-                case PARTNER_NETWORK_NODE_ID:
-                case PROCESS_NETWORK_ID: {
-                    // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID
-                    // they are not part of standard metadata
-                    break;
-                }
-                case SCHEMA_VERSION:
-                case DATA_VERSION: {
-                    // try converting to int
-                    jsonObject.put(key, Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString));
-                    break;
-                }
-                case CREATION_DATE_TIME:
-                case LAST_UPDATED_DATE_TIME: {
-                    // try converting to long
-                    jsonObject.put(key, Try.of(() -> (Object) Long.parseLong(valueAsString)).orElse(valueAsString));
-                    break;
-                }
-                default: {
-                    jsonObject.put(key, valueAsString);
-                    break;
-                }
-            }
-        });
-        var dataJson = JsonObject.fromJson(dataJsonStr)
-                .orElseThrow(e -> {
-                    contextLogger.error("PutModeledS3Object: failed to convert S3 object to json");
-                    throw new InternalException("Failed to convert S3 data to json", e);
-                });
-        if (dataJson.containsKey(DATA_NODE) && dataJson.containsKey(SCHEMA_ID)) {
-            jsonObject.put(JsonAttributes.DATA, dataJson.getJsonObject(DATA_NODE));
-        } else {
-            jsonObject.put(JsonAttributes.DATA, dataJson);
-        }
-        return jsonObject;
     }
 
     /**
@@ -1826,44 +1737,24 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
     }
 
-    protected Map<String, String> extractMetadataFromJsonObject(JsonObject jsonObject) {
-        Map<String, String> metadata = new HashMap<>();
-        jsonObject.getMap().keySet().forEach(key -> {
-            if (key.equals(JsonAttributes.DATA)) {
-                // try to search for partnerNodeId in "data" element
-                var dataNode = jsonObject.getJsonObject(JsonAttributes.DATA);
-                if (dataNode != null) {
-                    String partnerNodeId = dataNode.getString(PARTNER_NETWORK_NODE_ID);
-                    // if found, add it to metadata
-                    if (!(StringUtils.isEmpty(partnerNodeId)
-                            && StringUtils.isBlank(partnerNodeId))) {
-                        metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
-                    }
-                }
-            } else if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
-                // add to metadata if it is not supposed to be populated internally
-                // prefix with "schema-" to differentiate from system-defined metadata
-                metadata.put(SCHEMA_PREFIX + key, String.valueOf(jsonObject.getMap().get(key)));
-            }
-        });
-        return metadata;
-    }
-
     /**
      * is delta calculation is needed
      *
      * @return if true if delta calculation is needed, else return false
      */
-    protected boolean isDeltaCalculationNeeded(TLCustomizationCache.Customization customization) throws Exception {
+    protected boolean isDeltaCalculationNeeded(
+            TLCustomizationCache.Customization customization,
+            TLROTSchemaInfoCache.ROTSchemaInfo  rotSchemaInfo) throws Exception {
         if (Objects.nonNull(customization)) {
             JsonNode model = null;
             String modelAsString = customization.getModel();
             if (StringUtils.isEmpty(modelAsString)) {
-                contextLogger.info("objectModel inside customization is empty, hence will skip fact generation");
+                contextLogger.debug("objectModel inside customization is empty, hence will skip fact generation");
             } else {
                 model = ProcessChainUtils.convertToJsonNode(modelAsString);
             }
-            return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(), model);
+            return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(),
+                    rotSchemaInfo != null ? rotSchemaInfo.getFieldRuleValidatorManager() : null, model);
         }
         return false;
     }
@@ -1874,15 +1765,17 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * - custom business rules validation
      * - generating fact message
      *
-     * @param objectFromRequest objectFromRequest
-     * @param objectFromStore   objectFromStore
-     * @param action            action
-     * @param customization     customization
+     * @param objectFromRequest      objectFromRequest
+     * @param action                 action
+     * @param customization          customization
+     * @param rotSchemaInfo          ROT schema info
+     * @param pipelineRequestContext context of the pipeline request being processed
      * @return PipelineRequestContextPack
      */
     protected Single<PipelineRequestContextPack> processPipelineRequest(
             String fullKey, JsonObject objectFromRequest, FactGenerator.Action action,
             TLCustomizationCache.Customization customization,
+            TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo,
             PipelineRequestContext pipelineRequestContext) {
 
 
@@ -1922,10 +1815,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.debug("BaseS3Client object level isAudited flag value is : {}", isAudited);
 
         // get business rule validator from customization
-        BusinessRuleValidatorManager businessRuleValidatorManager = customization.getBusinessRuleValidatorManager();
-
+        RuleValidatorManager ruleValidatorManager;
+        if (rotSchemaInfo != null) {
+            ruleValidatorManager = rotSchemaInfo.getFieldRuleValidatorManager();
+        } else {
+            ruleValidatorManager = customization.getBusinessRuleValidatorManager();
+        }
         pipelineRequestContext.setDataModel(model);
-        pipelineRequestContext.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        pipelineRequestContext.setRuleValidatorManager(ruleValidatorManager);
         pipelineRequestContext.setObjectId(fullKey);
         pipelineRequestContext.setAction(action);
         pipelineRequestContext.setAttributeVsDataMeshFlagMap(attributeMap);
@@ -1939,7 +1836,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
         Single<PipelineRequestContextPack> contextPackSingle = writeRequestProcessorChain.handle(pack)
                 .doOnSuccess(contextPack -> {
-                    contextLogger.info("ProcessPipelineRequest: Successfully processed pipeline request");
+                    contextLogger.debug("ProcessPipelineRequest: Successfully processed pipeline request");
                 })
                 .doOnError(e -> {
                     contextLogger.error("ProcessPipelineRequest: Failed to process pipeline request", e);
@@ -1964,7 +1861,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     boolean isDatameshFact = attribute.get(JsonAttributes.DATA_MESH)
                             .get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
                     String path = attribute.get(JsonAttributes.OBJECT_TYPE).asText();
-                    contextLogger.info("Adding key to attribute map:" + path);
+                    contextLogger.debug("Adding key to attribute map:" + path);
                     map.put(path, isDatameshFact);
                 }
             }
@@ -2234,93 +2131,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
-     * This function transforms metadata for aws s3
-     *
-     * @param metadata                       metadata that needs to be transforned
-     * @param processNetworkIdExistsInSchema bool value if processNetworkI in schema
-     * @param jsonObject                     orgininal jsonObject from
-     * @param objectFromStore                jsonObject from aws3
-     * @param update                         bool value whether it was an update
-     * @param keyRelative                    relative key of aws s3 bucket
-     * @return transformed metadata
-     * @throws Exception if access to aws s3 object is denied
-     */
-    protected Map<String, String> transformMetadata(Map<String, String> metadata,
-                                                    AtomicBoolean processNetworkIdExistsInSchema,
-                                                    JsonObject jsonObject,
-                                                    JsonObject objectFromStore, boolean update,
-                                                    String keyRelative)
-            throws Exception {
-
-        contextLogger
-                .debug("PutS3ModeldObject: transformMetadata metadata: {}, "
-                                + "processNetworkIdExistsInSchema: {}, "
-                                + "jsonObject: {}, objectFromStore: {}, "
-                                + "update: {}, keyRelative: {}",
-                        metadata, processNetworkIdExistsInSchema, jsonObject, objectFromStore,
-                        update, keyRelative);
-        // put ownerId
-        putIntoMetadataAndJsonObject(metadata, jsonObject, Pair.of(OWNER_ID, ownerId));
-        // put contextualOwnerId
-        if (StringUtils.isNotEmpty(contextualOwner)) {
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(CONTEXTUAL_OWNER_ID, contextualOwner));
-        }
-        // put processNetworkId in metadata and also overwrite it in jsonObject
-        if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {
-            metadata.put(PROCESS_NETWORK_ID, processNetworkId);
-            JsonObject dataNodeWithProcessNetworkId = jsonObject
-                    .getJsonObject(JsonAttributes.DATA);
-            dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
-            jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
-        }
-
-        // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
-        if (update) {
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(CREATED_BY_USER_ID, objectFromStore
-                            .getString(CREATED_BY_USER_ID, "")),
-                    Pair.of(LAST_UPDATED_BY_USER_ID, objectFromStore
-                            .getString(CREATED_BY_USER_ID, "")));
-            if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
-                putIntoMetadataAndJsonObject(metadata, jsonObject, Pair.of(CREATION_DATE_TIME,
-                        objectFromStore.getLong(CREATION_DATE_TIME)));
-            }
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(LAST_UPDATED_DATE_TIME, DnpUtils.utcNow()));
-        } else {
-            var currentTime = DnpUtils.utcNow();
-            var userId = getUserId();
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(CREATED_BY_USER_ID, userId),
-                    Pair.of(CREATION_DATE_TIME, currentTime));
-            putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(LAST_UPDATED_BY_USER_ID, userId),
-                    Pair.of(LAST_UPDATED_DATE_TIME, currentTime));
-        }
-
-        if (!hasAccess(keyRelative, metadata, update)) {
-            throw accessDeniedException();
-        }
-        return Utils.convertMetadataKeysToSnakeCase(metadata);
-    }
-
-    /**
-     * Put into same key and value into jsonObject and Metadata.
-     *
-     * @param metaData   metadata of jsonObject
-     * @param jsonObject jsonObject to be inserted in aws s3
-     * @param pairs      Pairs of key and value
-     */
-    private void putIntoMetadataAndJsonObject(Map<String, String> metaData, JsonObject jsonObject,
-                                              Pair<String, Object>... pairs) {
-        for (Pair<String, Object> pair : pairs) {
-            metaData.put(pair.getLeft(), pair.getRight().toString());
-            jsonObject.put(pair.getLeft(), pair.getRight());
-        }
-    }
-
-    /**
      * Get subType from jsonObject
      *
      * @param jsonObject jsonObject
@@ -2468,5 +2278,34 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return SubTypeUtils.validateSubTypeFieldAgainstSchema(List.of(pipelineRequestContextPack),
                                 contextLogger, schemaValidator, null)
                 .andThen(Single.defer(() -> Single.just(pipelineRequestContextPack)));
+    }
+
+    /**
+     * Retrieves ROT schema info based on the provided parameters.
+     *
+     * @param solutionId the solution ID
+     * @param schemaId the schema ID
+     * @param subType the subtype
+     * @param isPrimaryObjectType flag indicating if the schema is of primary object type
+     * @param contextLogger the context logger
+     * @return a Single emitting an Optional containing the ROT schema info if found, or empty if not
+     */
+    protected Single<Optional<TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
+            String solutionId, String schemaId, String subType, boolean isPrimaryObjectType,
+            ContextLogger contextLogger) {
+        contextLogger.debug("getROTSchemaInfo solutionId:{}, schemaId:{}, subType:{}, isPrimaryObjectType:{}",
+                solutionId, schemaId, subType, isPrimaryObjectType);
+        if (isPrimaryObjectType) {
+            return redisClient.init()
+                    .flatMap(client -> tlrotSchemaInfoCache.getROTSchemaInfo(
+                            solutionId, List.of(Pair.of(schemaId, subType)), client, contextLogger))
+                    .map(rotSchemaInfoMap -> rotSchemaInfoMap.values().stream().findFirst())
+                    .onErrorResumeNext(throwable -> {
+                        contextLogger.error("Error fetching ROT schema info: {}", throwable.getMessage());
+                        return Single.error(throwable);
+                    });
+        } else {
+            return Single.just(Optional.empty());
+        }
     }
 }

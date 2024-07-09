@@ -3,15 +3,15 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.util.DbUtils;
+import com.tracelink.wv.utils.common.util.DbUtils;
+
 import io.reactivex.Completable;
+
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.Calendar;
-import java.util.TimeZone;
 
 /**
  * Collection of utility methods specific to Worldview
@@ -89,4 +89,5 @@ public class WvUtils {
         }
         return Completable.complete();
     }
+
 }

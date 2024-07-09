@@ -16,7 +16,6 @@ import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -99,7 +98,6 @@ public class ProcessorTestHelper {
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManagerVertex(prefixLookupManager)
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withScanRecord(record)
                 .buildNonRx("test")
                 .blockingGet();
@@ -147,7 +145,6 @@ public class ProcessorTestHelper {
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManagerVertex(prefixLookupManager)
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withScanRecord(record)
                 .buildRx("test")
                 .blockingGet();

@@ -65,7 +65,7 @@ public class ModuleContextUtilsTest {
                 .withJsFile("zipfile")
                 .build();
 
-        assertThat(ModuleContextUtils.getArtifactName(moduleContext), is(moduleContext.getJar()));
+        assertThat(moduleContext.getArtifactName(), is(moduleContext.getJar()));
     }
 
     @Test
@@ -76,7 +76,7 @@ public class ModuleContextUtilsTest {
                 .withJsFile("zipfile")
                 .build();
 
-        assertThat(ModuleContextUtils.getArtifactName(moduleContext), is(moduleContext.getJsFile()));
+        assertThat(moduleContext.getArtifactName(), is(moduleContext.getJsFile()));
     }
 
     @Test
@@ -91,26 +91,6 @@ public class ModuleContextUtilsTest {
         String name = ModuleContextUtils.getArtifactNameUnique(moduleContext);
         assertThat(name, is(not(blankOrNullString())));
         assertThat(name, containsString(manifestId));
-    }
-
-    @Test
-    public void testGetModuleKey() {
-        ModuleContext moduleContext = ModuleContext.builder()
-                .withModuleType("JAVA")
-                .withJar("jarfile")
-                .withAppName("app")
-                .withApplicationId(uuid())
-                .withManifestId(uuid())
-                .build();
-
-        String key = ModuleContextUtils.getModuleKey(moduleContext);
-        assertThat(key, is(not(blankOrNullString())));
-
-        String[] parts = key.split("/");
-        assertThat(parts.length, is(3));
-        assertThat(parts[0], is(moduleContext.getAppName()));
-        assertThat(parts[1], is(moduleContext.getApplicationId()));
-        assertThat(parts[2], is(moduleContext.getManifestId()));
     }
 
     private ModuleContext.ModuleVerticleConfig genConfig() {

@@ -33,7 +33,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROU
  */
 public class MPFCustomPartitioner extends DefaultPartitioner {
 
-    private static ContextLogger logger = DnpLoggerFactory.builder().createLogger(MPFCustomPartitioner.class);
+    private static final ContextLogger LOGGER = DnpLoggerFactory.builder().createLogger(MPFCustomPartitioner.class);
 
     @Override
     public int partition(String topic, Object key, byte[] keyBytes, Object messageJson, byte[] valueBytes,
@@ -42,7 +42,7 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
         String providedGroupName = StringUtils.isBlank(config.getPartitionGroupName())
                 ? DEFAULT_PARTITION_GROUP
                 : config.getPartitionGroupName();
-        logger.debug(() -> "Partition Group: " + providedGroupName);
+        LOGGER.debug(() -> "Partition Group: " + providedGroupName);
         Map<String, PartitionGroup> partitionGroups = MPFPartitionGroupInfoRetriever.getInstance()
                 .getPartitionGroupsFromCache(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(topic));
         String finalGroupName = partitionGroups.containsKey(providedGroupName)
@@ -65,16 +65,10 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
         } else {
             partitionKey = config.getPartitionKey();
         }
-        logger.debug(() -> "Partition key: " + partitionKey);
+        LOGGER.debug(() -> "Partition key: " + partitionKey);
 
         int index = Utils
                 .toPositive(Utils.murmur2(partitionKey.getBytes(StandardCharsets.UTF_8))) % (partitions.size());
-        int partition = partitions.get(index);
-
-        MPFPartitionGroupInfoRetriever.getInstance()
-                .incrementProducerPartitionCounter(topic, finalGroupName, partition);
-
-        logger.debug(() -> "Chosen partition: " + partition);
-        return partition;
+        return partitions.get(index);
     }
 }

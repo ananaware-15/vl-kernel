@@ -8,9 +8,11 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -25,7 +27,7 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import com.tracelink.wv.common.util.AwsUtils;
+import com.tracelink.wv.utils.common.util.AwsUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -58,6 +60,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
@@ -65,10 +68,13 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -95,11 +101,11 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         KafkaProducer.class, Producer.class, MPFConfigRetriever.class, MPFMessagePipelineManagerRegistry.class,
         DefaultMetricRegistry.class, DnpContextBuilder.class, FeatureToggleClient.class, TLRedisClientRegistry.class,
         RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class , RedisClientHolder.class,
-        MPFPayloadScanner.class})
+        MPFPayloadScanner.class, MPFPartitionGroupInfoRetriever.class})
 public class MPFKafkaProducerTest {
 
     private static ContextLogger contextLogger;
-
+    private MPFPartitionGroupInfoRetriever configRetriever;
     private static KafkaProducer<Object, String> kafkaProducer;
     private static TLKafkaProducer mpfKafkaProducer;
 
@@ -125,7 +131,7 @@ public class MPFKafkaProducerTest {
         Vertx vertx = Vertx.vertx();
 
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -163,6 +169,10 @@ public class MPFKafkaProducerTest {
         MPFKafkaProducer.init(vertx, moduleContext);
         mpfKafkaProducer = MPFKafkaProducer.getInstance();
         mpfKafkaProducer.createKafkaProducer("127.0.0.1:9092").subscribe();
+
+        mockStatic(MPFPartitionGroupInfoRetriever.class);
+        configRetriever = mock(MPFPartitionGroupInfoRetriever.class);
+        when(MPFPartitionGroupInfoRetriever.getInstance()).thenReturn(configRetriever);
     }
 
     @After
@@ -183,6 +193,23 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxCommitTransaction();
         verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
+        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME));
+    }
+
+    @Test
+    public void handleKafkaTransactionUnknownCallingApp() {
+        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessagesWithCallingAppName(null), getMockKafkaConsumerRecord(),
+                        contextLogger)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(kafkaProducer, never()).rxInitTransactions();
+        verify(kafkaProducer, never()).rxBeginTransaction();
+        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, never()).rxCommitTransaction();
+        verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
+        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq("unknown"));
     }
 
     @Test
@@ -202,6 +229,7 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, times(2)).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxAbortTransaction();
         verify(kafkaProducer, never()).rxCommitTransaction();
+        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME));
     }
 
     @Test
@@ -221,12 +249,18 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxAbortTransaction();
         verify(kafkaProducer, never()).rxCommitTransaction();
+        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME));
     }
 
     private List<KafkaOutboundMessageWrapper> getOutgoingMessages() {
+        return getOutgoingMessagesWithCallingAppName(APP_NAME);
+    }
+
+    private List<KafkaOutboundMessageWrapper> getOutgoingMessagesWithCallingAppName(String callingAppName) {
         List<KafkaOutboundMessageWrapper> retVal = new ArrayList<>();
         retVal.add(new KafkaOutboundMessageWrapper(TOPIC,
-                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))), ""));
+                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))), "", 0,
+                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), callingAppName));
         return retVal;
     }
 

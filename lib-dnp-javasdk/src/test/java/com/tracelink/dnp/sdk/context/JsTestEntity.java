@@ -2,35 +2,44 @@ package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.context.js.rx.JavaScriptSnippetEntity;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import org.apache.commons.io.FileUtils;
 
+import java.io.File;
+import java.nio.charset.Charset;
 import java.util.List;
 
-public class JsTestEntity extends JsEntity {
+public class JsTestEntity extends JavaScriptSnippetEntity {
 
-    private final GenericReferencedObjectPool<GraalContext> contextPool;
+    private final ApplicationCoordinator applicationCoordinator;
     private final DnpContextJs dnpContextJs;
+    private final String sourceCodeLocation;
     private final String funcName;
 
     public JsTestEntity(String sourceCodeLocation,
-                        GenericReferencedObjectPool<GraalContext> contextPool,
+                        ApplicationCoordinator applicationCoordinator,
                         DnpContextJs dnpContextJs) {
-        this(sourceCodeLocation, contextPool, dnpContextJs, "handleEvent");
+        this(sourceCodeLocation, applicationCoordinator, dnpContextJs, "handleEvent");
     }
 
     public JsTestEntity(String sourceCodeLocation,
-                        GenericReferencedObjectPool<GraalContext> contextPool,
+                        ApplicationCoordinator applicationCoordinator,
                         DnpContextJs dnpContextJs,
                         String funcName) {
-        super(sourceCodeLocation, Lists.newArrayList(funcName));
+        super(readFile(sourceCodeLocation), funcName);
 
-        this.contextPool = contextPool;
+        this.applicationCoordinator = applicationCoordinator;
         this.dnpContextJs = dnpContextJs;
+        this.sourceCodeLocation = sourceCodeLocation;
         this.funcName = funcName;
-        this.name = funcName;
+    }
+
+    @Override
+    public String getName() {
+        return sourceCodeLocation;
     }
 
     public Single<String> asyncExecute() {
@@ -42,7 +51,7 @@ public class JsTestEntity extends JsEntity {
         args.add(dnpContextJs);
         args.add(jsonInputEvent);
 
-        return super.asyncExecute(contextPool, dnpContextJs, funcName, args.toArray());
+        return asyncExecute(args);
     }
 
     public Single<String> asyncExecute(Object data) {
@@ -50,6 +59,15 @@ public class JsTestEntity extends JsEntity {
         args.add(dnpContextJs);
         args.add(data);
 
-        return super.asyncExecute(contextPool, dnpContextJs, funcName, args.toArray());
+        return asyncExecute(args);
+    }
+
+    private Single<String> asyncExecute(List<Object> args) {
+        return applicationCoordinator.executeEntity(this, dnpContextJs, 60000, funcName, args.toArray());
+    }
+
+    private static String readFile(String sourceCodeLocation) {
+        return Try.of(() -> FileUtils.readFileToString(new File(sourceCodeLocation), Charset.defaultCharset()))
+                .orElseThrow(RuntimeException::new);
     }
 }

@@ -9,7 +9,7 @@ import java.time.Duration;
 
 public class MeterBuilder {
 
-    private static final double[] PUBLISH_PERCENTILES = {0.25, 0.50, 0.75, 0.90, 0.95, 0.99};
+    private static final double[] PUBLISH_PERCENTILES = {0.50, 0.90, 0.95, 0.99};
     private static final Duration MAX_TIMER_VALUE = Duration.ofMinutes(5);
     private static final Duration EXPIRY = Duration.ofMinutes(10);
     private static final int BUFFER_LENGTH = 6;
@@ -28,6 +28,29 @@ public class MeterBuilder {
                 .publishPercentiles(PUBLISH_PERCENTILES)
                 .distributionStatisticExpiry(EXPIRY)
                 .distributionStatisticBufferLength(BUFFER_LENGTH)
+                .register(registry);
+    }
+
+    /**
+     * Build a DistributionSummary meter with custom buckets and histogram quantiles
+     *
+     * @param registry          - Meter registry
+     * @param name              - Meter name
+     * @param maxValue          - Meter maximum expected value
+     * @param publishHistogram  - Meter boolean whether to publish percentiles
+     * @param tags              - Meter tags
+     * @return DistributionSummary meter
+     */
+    public static DistributionSummary buildSummary(MeterRegistry registry, String name, Double maxValue,
+                                                   boolean publishHistogram, Iterable<Tag> tags) {
+        return DistributionSummary.builder(name)
+                .tags(tags)
+                .distributionStatisticExpiry(EXPIRY)
+                .publishPercentileHistogram(publishHistogram)
+                .minimumExpectedValue(0.1)
+                .maximumExpectedValue(maxValue)
+                .serviceLevelObjectives(50000.0, 100000.0, 1000000.0, 10000000.0, 100000000.0, 250000000.0,
+                        500000000.0, 1000000000.0)
                 .register(registry);
     }
 

@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
+import org.apache.commons.lang.StringUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -40,6 +41,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -47,6 +49,9 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeader;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V4;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V5;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,6 +106,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         mpfIntermediateMessage = new MPFIntermediateMessageV2(MPFBaseUtil.createMockTimerMessage(contextLogger,
                 new HelloRequest()))
                 .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()));
+        mpfIntermediateMessage.setContextLogger(contextLogger);
     }
 
     @Test
@@ -175,7 +181,8 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> {
                     MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
                             MessageServiceManagerTimerMessagePayloadV4.class).get();
-                   return mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey());
+                   return mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey())
+                           && StringUtils.isBlank(timerMsg.getData().getTransactionObjectS3FilePath());
                 });
     }
 
@@ -197,8 +204,57 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> {
                     MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
                             MessageServiceManagerTimerMessagePayloadV4.class).get();
-                    return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey());
+                    return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey())
+                            && StringUtils.isBlank(timerMsg.getData().getTransactionObjectS3FilePath());
                 });
+    }
+
+    @Test
+    public void validateAndCreateTimerMessagesTwrTest() {
+        TranslateClient translateClient = mock(TranslateClient.class);
+        mpfIntermediateMessage.getMessage().setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
+         String transactionObjectId = getTransactionObjectId();
+         mpfIntermediateMessage.getMessage().setTransactionObjectId(transactionObjectId);
+        TLTimerMessageV2 timer = new TLTimerMessageV2()
+                .withTimerName("timer-1")
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withMessageOptions(new MessageOptions().withUseOriginalMessageProcessingId(true))
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMsUntilExecute(60000);
+        MessageTimerUtils.validateAndCreateTimerMessages(Single.just(translateClient),
+                        Collections.singletonList(timer), mpfIntermediateMessage, true, contextLogger)
+                .test().awaitCount(1).assertNoErrors()
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v4.json".equals(val.get(0).getPayloadSchemaName()))
+                .assertValue(val -> {
+                    MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
+                            MessageServiceManagerTimerMessagePayloadV4.class).get();
+                    return transactionObjectId.equals(timerMsg.getData().getTransactionObjectS3FilePath());
+                });
+    }
+
+    @Test
+    public void validateAndCreateTimerMessagesDecoupledTest() {
+        updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
+        TranslateClient translateClient = mock(TranslateClient.class);
+        TLTimerMessageV2 timer = new TLTimerMessageV2()
+                .withTimerName("timer-1")
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMsUntilExecute(60000)
+                .withSendNoResponse(true);
+        MessageTimerUtils.validateAndCreateTimerMessages(Single.just(translateClient),
+                        Collections.singletonList(timer), mpfIntermediateMessage, true, contextLogger)
+                .test().awaitCount(1).assertNoErrors()
+                .assertValue(val -> null == val.get(0).getMessageService())
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V4.equals(val.get(0).getMessageType()))
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v3.json".equals(val.get(0).getPayloadSchemaName()))
+                .assertValue(val -> {
+                    MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
+                            MessageServiceManagerTimerMessagePayloadV4.class).get();
+                    return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey());
+                })
+                .assertValue(val -> val.get(0).getStack().isEmpty())
+                .assertValue(val -> val.get(0).getPayload().contains("qwerty-qwertz-azerty"))
+                .assertValue(val -> !val.get(0).getPayload().contains("headerStackEntry7"))
+                .assertValue(val -> val.get(0).getPayload().contains("headerStackEntry11"));
     }
 
     @Test

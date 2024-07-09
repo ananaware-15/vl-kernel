@@ -321,6 +321,23 @@ public class MPFS3Client {
     }
 
     /**
+     * Generate the s3 key for a workflow transaction object.
+     * Format: static/[dataspace]/[appName]/ownerid=[ownerId]/[transactionObjectId]
+     *
+     * @param transactionObjectId   Key Relative
+     * @param dataspace             Dataspace
+     * @param appName               App Name
+     * @param ownerId               Owner ID
+     * @return  String full key
+     */
+    protected static String generateTransactionWorkflowObjectKey(String transactionObjectId, String dataspace,
+                                                                 String appName, String ownerId) {
+        String delimiter = "/";
+        return String.join(delimiter, S3TypeEnum.STATIC.toString().toLowerCase(), dataspace, appName,
+                PARTITION_BY_OWNER_ID + ownerId, transactionObjectId);
+    }
+
+    /**
      * Writes a v2 message object to S3
      *
      * @param fullKey    Full key of object
@@ -334,6 +351,38 @@ public class MPFS3Client {
                 .bucket(getBucketName(s3TypeEnum))
                 .key(fullKey)
                 .contentEncoding("application/octet-stream");
+        return putObject(bytes, builderRequest);
+    }
+
+    /**
+     * Writes an object to S3 with metadata.
+     *
+     * @param fullKey    Full key of object
+     * @param bytes      the object in bytes
+     * @param s3TypeEnum S3 bucket type where message object should be written
+     * @param metadata   Metadata for modeled objects such as Transactions
+     * @return the result of the PutObject operation
+     */
+    public Single<PutObjectResponse> putObjectAsBytes(
+            String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum, Map<String, String> metadata) {
+        PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
+                .serverSideEncryption(ServerSideEncryption.AES256)
+                .bucket(getBucketName(s3TypeEnum))
+                .key(fullKey)
+                .metadata(metadata)
+                .contentEncoding("application/octet-stream");
+        return putObject(bytes, builderRequest);
+    }
+
+    /**
+     * Puts an object into S3 with specified parameters.
+     *
+     * @param bytes Object
+     * @param builderRequest Parameters
+     * @return Response from S3
+     */
+    private Single<PutObjectResponse> putObject(
+            byte[] bytes, PutObjectRequest.Builder builderRequest) {
         // build and execute the request
         PutObjectRequest request = builderRequest.build();
         CompletableFuture<PutObjectResponse> response =
@@ -631,6 +680,27 @@ public class MPFS3Client {
                             s3AsyncClient.getObjectAttributes(request);
                     return ScheduledRxUtils.singleFromFuture(completableFuture)
                             .doOnEvent((resp, err) -> sample.stop(getObjectAttributesTimer));
+                });
+    }
+
+    /**
+     * Get a Transaction Workflow Object from S3.
+     *
+     * @param transactionObjectId   Key relative
+     * @param dataspace             Dataspace
+     * @param appName               App Name
+     * @param ownerId               Owner ID
+     * @return  Single ResponseBytes of GetObjectResponse
+     */
+    public Single<ResponseBytes<GetObjectResponse>> getTransactionWorkflowObject(String transactionObjectId,
+                                                                                  String dataspace, String appName,
+                                                                                  String ownerId) {
+        return Single.fromCallable(() ->
+                        generateTransactionWorkflowObjectKey(transactionObjectId, dataspace, appName, ownerId))
+                .flatMap(key -> {
+                    GetObjectRequest request = GetObjectRequest.builder().bucket(staticBucketName).key(key).build();
+                    return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObject(request,
+                            AsyncResponseTransformer.toBytes()));
                 });
     }
 }

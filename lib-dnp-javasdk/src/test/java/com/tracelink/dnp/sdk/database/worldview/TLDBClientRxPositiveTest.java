@@ -52,6 +52,7 @@ import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Wor
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
@@ -69,8 +70,8 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
-import com.tracelink.wv.common.model.tcp.DbConfig;
-import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -206,6 +207,9 @@ public class TLDBClientRxPositiveTest {
                 .withContextLogger(logger)
                 .withModuleContext(ModuleContext.builder().build())
                 .build());
+        Mockito.doNothing().when(delegator).recordRequestCount(any(TLDBMetricRegistry.TLDBMetricsEnum.class));
+        Mockito.doNothing().when(delegator).recordTimerMetricData(any(TLDBMetricRegistry.TLDBMetricsEnum.class)
+                ,any(Timer.Sample.class));
 
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
         //add mock metric registry to avoid npe for getOne related tests
@@ -263,9 +267,6 @@ public class TLDBClientRxPositiveTest {
                 eq(List.of("mockContextualOwnerId:workflow:object:v1", REDIS_REBUILD_FLAG))))
                 .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":workflow:object:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
-                anyList())).thenReturn(Single.just(Map.of("mockSolutionId:MockObjectTypeId", WORKFLOW_DIRECTORY_NONE,
-                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlob(),
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
@@ -336,8 +337,6 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events()
                 .sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
-        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
-                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "baseDisplayName", "subDisplayName"))));
@@ -424,8 +423,6 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events()
                 .sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
-        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
-                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "baseDisplayName", "subDisplayName"))));
@@ -534,8 +531,6 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
                 .thenReturn(Completable.complete());
-        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
-                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "baseDisplayName", "subDisplayName"))));
@@ -608,9 +603,6 @@ public class TLDBClientRxPositiveTest {
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
         WriteContext mockContext = mockWriteContext();
-
-        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
-                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestInitialState", "originalSub",
                         "baseDisplayName", "subDisplayName"))));
@@ -1434,8 +1426,6 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events()
                 .sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
-        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
-                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "baseDisplayName", "subDisplayName"))));
@@ -1470,8 +1460,6 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
                 .thenReturn(Completable.complete());
-        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
-                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "baseDisplayName", "subDisplayName"))));

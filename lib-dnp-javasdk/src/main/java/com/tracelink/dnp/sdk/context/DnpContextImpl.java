@@ -54,8 +54,8 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.model.tcp.DbConfig;
-import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
+import com.tracelink.wv.utils.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -224,12 +224,7 @@ public class DnpContextImpl implements DnpContext {
     }
 
     private boolean excludeTldbForApp(Headers headers) {
-        boolean exclude = getExcludeTldbForApps().contains(headers.event().appName());
-        if (exclude) {
-            logger.info("DnpContext - app {} found in list of apps to skip worldview client",
-                    headers.event().appName());
-        }
-        return exclude;
+        return getExcludeTldbForApps().contains(headers.event().appName());
     }
 
     private Single<MemcachedClientImpl> getMemcached(

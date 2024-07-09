@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -34,11 +35,13 @@ public abstract class BaseWorldviewClient {
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
     public static final String SUBTYPE = "subType";
+    public static final String QUERY_ALL_REGEX = "\\*";
     public static final String SCHEMA_IDS = "schemaIds";
     public static final String ID = "id";
     public static final String TIEBREAKER_ID = "tiebreakerId";
     public static final String SCHEMA_VERSION = "schemaVersion";
     public static final String APP_NAME = "appName";
+    public static final String CUSTOM_ATTRIBUTE_PREFIX = "ext_";
     public static final String DATASPACE = "dataspace";
     public static final String DATA_NODE = "data";
     public static final String DATA_VERSION = "dataVersion";
@@ -47,15 +50,18 @@ public abstract class BaseWorldviewClient {
     public static final String LAST_UPDATED_BY_USER_ID = "lastUpdatedByUserId";
     public static final String CREATION_DATE_TIME = "creationDateTime";
     public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
-    public static final String NAME = "name";
-    public static final String ATTRIBUTES = "attributes";
-    public static final String TYPE_DEF = "typedef";
-    public static final String IS_DATA_MESH_FACT = "isDataMeshFact";
+    public static final String TRANSACTION_DETAILS = "transactionDetails";
+    public static final String CURRENT_BASE_STATE = "currentBaseState";
+    public static final String CURRENT_SUB_STATE = "currentSubState";
+    public static final String CURRENT_STATE = "currentState";
+
+    public static final String AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG =
+            "Operation can't be performed on the restricted folder for : ";
 
     public static final List<String> INTERNALLY_POPULATED_METADATA_FIELDS = List.of(
             OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PROCESS_NETWORK_ID,
             CREATED_BY_USER_ID, LAST_UPDATED_BY_USER_ID, CREATION_DATE_TIME,
-            LAST_UPDATED_DATE_TIME);
+            LAST_UPDATED_DATE_TIME, CURRENT_STATE);
 
     protected final DnpHeaderData dnpHeaderData;
     protected final String dataspace;
@@ -70,6 +76,7 @@ public abstract class BaseWorldviewClient {
     protected final SolutionClient solutionClient;
     protected final RedisClient redisClient;
     protected final TLCustomizationCache tlCustomizationCache;
+    protected final TLROTSchemaInfoCache tlrotSchemaInfoCache;
     protected final TLAuthzTokenClient tokenClient;
 
     protected BaseWorldviewClient(
@@ -105,6 +112,7 @@ public abstract class BaseWorldviewClient {
         this.worldviewMetricRegistry = worldviewMetricRegistry;
         this.redisClient = redisClient;
         this.tlCustomizationCache = new TLCustomizationCache(eventClientRx);
+        this.tlrotSchemaInfoCache = new TLROTSchemaInfoCache(contextLogger);
         this.solutionClient = solutionClient;
         this.tokenClient = wvAccessControls.getTokenClient();
     }

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.eventClient;
 import com.github.fppt.jedismock.RedisServer;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -20,7 +21,6 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
-import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -28,19 +28,14 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
-import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.testutils.annotations.HostExport;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
@@ -57,7 +52,6 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -75,7 +69,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -84,8 +77,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
@@ -108,7 +99,6 @@ public class TLEventBusClientTest {
 
     private static final List<String> SYSTEM_PROPERTIES =
             Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst", "disableShutdown");
-    private static GenericReferencedObjectPool<GraalContext> genericReferencedObjectPool = null;
     private static RedisServer redisServer;
     private static Vertx vertx;
     private ModuleContext moduleContext;
@@ -134,6 +124,9 @@ public class TLEventBusClientTest {
         int port = redisServer.getBindPort();
 
         // Setup Vertx instance
+        if (host.equals("0.0.0.0")) {
+            host = "localhost";
+        }
         RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
         ClusterManager mgr = new RedisClusterManager(redisClientConfig);
 
@@ -157,16 +150,6 @@ public class TLEventBusClientTest {
 
         redisClient = mock(RedisClient.class);
         RedisClientHolder.setInstance(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, redisClient);
-        Map<String, Object> moduleConfigMap = Map.of(
-                "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,
-                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE);
-
-        ModuleContext moduleContext = ModuleContext.builder()
-                .withConfigMap(moduleConfigMap)
-                .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
-                .withAppName(DNP_RUNTIME_APP_NAME)
-                .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
-                .build();
     }
 
     @AfterClass
@@ -257,7 +240,8 @@ public class TLEventBusClientTest {
                         .appendSchemasForApp("demo", map))
                 .test().awaitDone(10, TimeUnit.SECONDS);
 
-        doReturn(Single.just(redisClient))
+        TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
+        doReturn(Single.just(tlRedisClient))
                 .when(redisClient).init();
         Mockito.when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
@@ -462,40 +446,9 @@ public class TLEventBusClientTest {
                 .withMemcachedClientDelegateMap(Maps.newHashMap())
                 .withPrefixLookupManager(prefixLookupManager)
                 .withConfig(new JsonObject())
-                .withJsContextPoolSupplier(this::getGraalContextPoolForHandler)
                 .withPolicyVerifier(mock(PolicyVerifier.class))
                 .buildRx()
                 .map(DnpContextRx.class::cast)
                 .blockingGet();
-    }
-
-    @SuppressWarnings("rawtypes")
-    private void initGraalContextPool(ContextLogger logger) {
-        GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
-        poolConfig.setBlockWhenExhausted(true);
-        poolConfig.setLifo(false);
-        poolConfig.setFairness(true);
-        poolConfig.setMinIdle(0);
-        poolConfig.setMaxIdle(0);
-        poolConfig.setMaxTotal(1000);
-
-        GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class));
-        genericReferencedObjectPool = GenericReferencedObjectPool.<GraalContext>builder()
-                .withName("unit-test")
-                .withType(GraalContext.class)
-                .withLogger(logger)
-                .withModuleContext(moduleContext)
-                .withObjectSupplier(graalEngine::newContext)
-                .withPoolConfig(poolConfig)
-                .build();
-    }
-
-    @SuppressWarnings("unused")
-    private GenericReferencedObjectPool<GraalContext> getGraalContextPoolForHandler(String handlerName) {
-        if (genericReferencedObjectPool == null) {
-            initGraalContextPool(contextLogger);
-        }
-
-        return genericReferencedObjectPool;
     }
 }

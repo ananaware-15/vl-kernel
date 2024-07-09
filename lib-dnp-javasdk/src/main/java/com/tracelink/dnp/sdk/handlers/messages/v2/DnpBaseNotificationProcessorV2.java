@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -93,9 +94,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfs3Helper),preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
-                        ? messageV2.getContextLogger() : defaultLogger, this.moduleContext))
-                .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS)
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
+                .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
                 .flatMap(notificationReturn -> wrapMetricInSingle(postProcess(messageV2, notificationReturn,
                                 mpfs3Helper), postProcessingTimer))
@@ -169,7 +169,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                         new ArrayList<>(),
                                         tlRequestMessage.getMessageOptions(),
-                                        mpfIntermediateMessage.getMessage().getMessageFlow(),
+                                        mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                         false))))
                         .toList());
     }

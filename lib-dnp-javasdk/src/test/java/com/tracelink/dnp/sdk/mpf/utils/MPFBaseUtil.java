@@ -16,19 +16,19 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ThrottlingOptOutTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -43,16 +43,23 @@ import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.TestData;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Single;
 import io.vertx.kafka.client.producer.RecordMetadata;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.header.Headers;
+import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -64,11 +71,16 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -84,6 +96,7 @@ import static org.mockito.Mockito.when;
 public class MPFBaseUtil {
     public static final String APP_NAME = "app-name";
     public static final String MOCK_DEPLOYMENT_ID = "mockDeploymentId";
+    public static final String MOCK_MANIFEST_ID = "mockManifestId";
     public static final String MOCK_MODULE_NAME = "ammodule";
     public static final String MOCK_PROVIDER = "tracelink";
     public static final String MOCK_BUILD_NAME = "ambuild";
@@ -128,12 +141,14 @@ public class MPFBaseUtil {
     public static final String PRESIGNED_URL_PAYLOAD_SCHEMA_NAME = APP_NAME + ":presignedUrlPayload:v1.json";
 
     public static final String DATASPACE = "dataspace";
-    public static final String LICENSE_PLATE = "licensePlate";
+    public static final String LICENSE_PLATE = "licens-ePlate";
     public static final String LOCALIZATION_CODE = "localizationCode";
     public static final String OWNER_ID = "ownerId";
     public static final String OWNER_ID_2 = "ownerId2";
     public static final String CONTEXTUAL_OWNER_ID = "contextualOwnerId";
     public static final String NETWORK_NODE_ID = "networkNodeId";
+    public static final String PROCESS_NETWORK_ID = "processNetworkId";
+    public static final String SERVICE_ID = "serviceId";
     public static final String AUTHZ_TOKEN = "authzToken";
     public static final String AUTHZ_TOKEN_2 = "authzToken2";
     public static final String PUBLISHER = "publisher";
@@ -162,7 +177,9 @@ public class MPFBaseUtil {
     public static final String OUTBOUND_TOPIC = "forwarding:outbound-topic";
     public static final String MESSAGE_PIPELINE_NAME = "messagePipelineName";
     public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS = 5;
+    public static final int BATCH_CONSUMER_MAX_POLL_RECORDS = 500;
     public static final int CONSUMER_MAX_POLL_RECORDS = 100;
+    public static final int BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES = 5;
     public static final int CONSUMER_POLL_INTERVAL_MS = 5000;
     public static final Integer BATCH_MAX_SIZE = 100;
     public static final Integer BATCH_INTERVAL_MILLISEC = 20000;
@@ -177,6 +194,7 @@ public class MPFBaseUtil {
     public static final int MESSAGE_TYPE_VERSION = 1;
     public static final String CONSUMER_GROUP_NAME = "ConsumerGroupName";
     public static final int PARTITION = 0;
+    public static final long OFFSET = 0L;
     public static final String KEY = "key";
     public static final String KAFKA_ERROR_THROWN = "Kafka error thrown";
     public static final String MPF_DELIMITER = ":";
@@ -201,7 +219,8 @@ public class MPFBaseUtil {
         moduleConfigMap.put("initialOwner", MOCK_INITIAL_OWNER);
         moduleConfigMap.put("moduleHealthcheck", new ModuleHealthCheckConfig()
                 .withMilliSecondFrequency(HEALTH_CHECK_FREQUENCY_MS));
-        defaultConfigMap.put("deploymentId", MOCK_DEPLOYMENT_ID);
+        defaultConfigMap.put("deploymentName", MOCK_DEPLOYMENT_ID);
+        defaultConfigMap.put("manifestId", MOCK_MANIFEST_ID);
         defaultConfigMap.put("moduleName", MOCK_MODULE_NAME);
         defaultConfigMap.put("provider", MOCK_PROVIDER);
         defaultConfigMap.put("buildName", MOCK_BUILD_NAME);
@@ -393,6 +412,18 @@ public class MPFBaseUtil {
                 .withApplicationType(APPLICATION_TYPE);
     }
 
+    public static ActionFetchAppMessageInfoAppMessageInfoTypeDef getMockAppMessageInfoNoSqs() {
+        List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelines = new ArrayList<>();
+        messagePipelines.add(getMockMessagePipeline().withMpfSqsConfiguration(null));
+
+        return new ActionFetchAppMessageInfoAppMessageInfoTypeDef()
+                .withMessagePipelineList(messagePipelines)
+                .withApplicationName(APP_NAME)
+                .withDeadLetterQueue(DEAD_LETTER_QUEUE)
+                .withProvider(PROVIDER)
+                .withApplicationType(APPLICATION_TYPE);
+    }
+
     public static ActionFetchAppMessageInfoMessagePipelineTypeDef getMockMessagePipeline() {
         List<String> topicsList = new ArrayList<>();
         topicsList.add("mpf-test:default-topic");
@@ -410,7 +441,10 @@ public class MPFBaseUtil {
                 .withIsBatchProcessingEnabled(BATCH_PROCESSING_ENABLED)
                 .withBatchMaxSize(BATCH_MAX_SIZE)
                 .withTrackerPauseSize(TRACKER_PAUSE_SIZE)
-                .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC);
+                .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC)
+                .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                        .withMpfSqsPollIntervalInMs(1000L)
+                        .withMpfSqsResumeAfterEmptyPolls(3));
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
@@ -506,11 +540,12 @@ public class MPFBaseUtil {
                         .withHeaders(createMockHeadersInternalRequestHeaderV2())
                         .withPublishingOwnerId(OWNER_ID))
                 .withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
-                .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
+                .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV2()
                         .withData(new Data()
                                 .withMessageProcessingStartedTime(Instant.now().getEpochSecond())
                                 .withMessageProcessingId(message.getMessageProcessingId())
                                 .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
+                                .withCurrentRetryCount(3)
                                 .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get())
                 .withRetrialConfiguration(new MessageRetrialConfiguration()
                         .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds())
@@ -542,7 +577,7 @@ public class MPFBaseUtil {
     public static String createMockNestedErrorPayload(int numNestedErrorPayloads, String finalInitiatingPayload,
                                                       String finalInitiatingMessageType) {
         boolean isNestedErrorPayloadNext = numNestedErrorPayloads > 0;
-        return Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
+        return Json.encode(new EnvironmentManagerMpfErrorPayloadV2()
                 .withData(new Data()
                         .withInitiatingMessageType(isNestedErrorPayloadNext
                                 ? MPF_DECIDER_ERROR_MESSAGE_TYPE : finalInitiatingMessageType)
@@ -553,7 +588,7 @@ public class MPFBaseUtil {
                 .get();
     }
 
-    public static Message createMockMessageFlowMessage(ContextLogger contextLogger) {
+    public static Message createMockTransactionWorkflowMessage(ContextLogger contextLogger) {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
         MessageChildListEntry childListEntry = new MessageChildListEntry().withS3MessageKey("s3Key");
@@ -570,9 +605,9 @@ public class MPFBaseUtil {
         message.withPayloadSchemaName("somePayloadSchemaName");
         message.withS3MessageFile(message.getMessageProcessingId())
                 .withS3Details(s3Detail)
-                .withMessageClass(MPFMessageClass.MESSAGEFLOW_REQUEST)
-                .withMessageService(MESSAGE_FLOW_MESSAGE_SERVICE)
-                .withMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+                .withMessageClass(MPFMessageClass.TRANSACTION_REQUEST)
+                .withMessageService(TRANSACTION_WORKFLOW_MESSAGE_SERVICE)
+                .withMessageType(MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE);
         return message;
     }
 
@@ -584,7 +619,7 @@ public class MPFBaseUtil {
      * @return InitiatingPayload at the specified level of nesting in the given error payload.
      */
     public static String getNestedInitiatingPayload(int numNestedErrorPayloads, String errorPayloadString) {
-        String initiatingPayload = Json.decodeValue(errorPayloadString, EnvironmentManagerMpfErrorPayloadV1.class).get()
+        String initiatingPayload = Json.decodeValue(errorPayloadString, EnvironmentManagerMpfErrorPayloadV2.class).get()
                 .getData().getInitiatingPayload();
         return numNestedErrorPayloads > 0
                 ? getNestedInitiatingPayload(numNestedErrorPayloads - 1, initiatingPayload)
@@ -689,11 +724,10 @@ public class MPFBaseUtil {
         return createMockDeciderMessage(logger, messagePayload).withMessageProcessingId(messageProcessingId);
     }
 
-    public static Message createMockDeciderMessageWithMessageFlowState(
+    public static Message createMockDeciderMessageWithTransactionObjectId(
             ContextLogger logger, TLObject messagePayload, boolean isPaused) {
-        TLMessageFlowState mfState = new TLMessageFlowState().withPaused(isPaused);
         return createMockDeciderMessage(logger, messagePayload)
-                .withMessageFlow(mfState);
+                .withTransactionObjectId("new transaction workflow (shiny)");
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger) {
@@ -894,11 +928,51 @@ public class MPFBaseUtil {
                 .withDataspace(DATASPACE)
                 .withContext(new HeaderContextV2()
                         .withAppName(APP_NAME)
-                        .withOwnerId(OWNER_ID))
+                        .withOwnerId(OWNER_ID)
+                        .withAuthzToken("a".repeat(100)))
                 .withLicensePlate(LICENSE_PLATE)
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
-                .withContextualOwner(CONTEXTUAL_OWNER_ID);
+                .withContextualOwner(CONTEXTUAL_OWNER_ID)
+                .withServiceId(SERVICE_ID);
+    }
+
+    public static MPFIntermediateMessageV2 updateIntermediateMessageHeadersForDecoupled(MPFIntermediateMessageV2 message) {
+        String lp = "qwerty-qwertz-qzerty-zxcvb-azerty";
+        Map<String, Object> stack = Map.ofEntries(
+                Map.entry("0", "headerStackEntry0"),
+                Map.entry("1", "headerStackEntry1"),
+                Map.entry("2", "headerStackEntry2"),
+                Map.entry("3", "headerStackEntry3"),
+                Map.entry("4", "headerStackEntry4"),
+                Map.entry("5", "headerStackEntry5"),
+                Map.entry("6", "headerStackEntry6"),
+                Map.entry("7", "headerStackEntry7"),
+                Map.entry("8", "headerStackEntry8"),
+                Map.entry("9", "headerStackEntry9"),
+                Map.entry("10", "headerStackEntry10"),
+                Map.entry("11", "headerStackEntry11"),
+                Map.entry("12", "headerStackEntry12"));
+
+        message.getUpdatedHeader().setLicensePlate(lp);
+        message.getUpdatedHeader().setStack(stack);
+        return message;
+    }
+
+    public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeader(String lp,
+                                                                                        Map<String, Object> stack) {
+        return new HeadersInternalRequestHeaderV2()
+                .withDataspace(DATASPACE)
+                .withContext(new HeaderContextV2()
+                        .withAppName(APP_NAME)
+                        .withOwnerId(OWNER_ID)
+                        .withAuthzToken("a".repeat(100)))
+                .withLicensePlate(lp)
+                .withLocalizationCode(LOCALIZATION_CODE)
+                .withPartnerNetworkNodeId(NETWORK_NODE_ID)
+                .withContextualOwner(CONTEXTUAL_OWNER_ID)
+                .withServiceId(SERVICE_ID)
+                .withStack(stack);
     }
 
     public static ResponseBytes<GetObjectResponse> createMockGetObjectResponse(String responseString,
@@ -1029,19 +1103,86 @@ public class MPFBaseUtil {
         return decodeOutboundPayload(encodedOutboundPayload).getData().getPresignedS3MessageFile();
     }
 
-    public static String MOCK_MSG_FILE_PRE_SIGNED_URL =
-            "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/static/default/mpf-"
-            + "system/20240125/00000000-0000-0000-0000-000000000000/mpf-test%3Anegative-notification-messageType%3Av1-"
-            + "FACT-2cd6c927-bbc1-11ee-a9ea-ff2a60a95da4?X-Amz-Security-Token=IQoJb3JpZ2luX2VjEN3%2F%2F%2F%2F%2F%2F%2F%"
-            + "2F%2F%2FwEaCXVzLWVhc3QtMSJHMEUCIQDz9HKcIoeiQ3LOLsQnuB0Sx4j0tY71H8mpC%2BaqHVFgfwIgAJcQL2lAOWwjlmToq9MXHda"
-            + "1wgrMbjvZsbay48SI80YqowIIlv%2F%2F%2F%2F%2F%2F%2F%2F%2F%2FARACGgw4NTgwODU1NjE2NzYiDL%2BM1zt9%2BH3VSbHuaSr"
-            + "3AcdIFu5QXuynIAFIv9UyHJ8ybKlieU274LWUnZeFUfUUp3YwOZo6qkfmQqNIvH%2B5wlPZI4iwMgci%2BchzcXCCmz9TZbcOltCpZHK"
-            + "zjv4uIjauvOuhk%2FUT474e4TYXltpONBl0BOxOeJ70Z3vuCw%2FXsJ478YWbKpzBUZcGD8QWVm3EEvrQA874SJyed9plys3WIo%2B6y"
-            + "oC936d3Q7y4htHuHHe8YvctBd8TLMTesmiliQiJGyNgY6TbmpMtf3vOZ5vYkFzGmOZ%2F9%2B2azmh0gHpBKFSf2SYvcz6w2qlgzxn48"
-            + "djPlfXhLGzT8kKDYe7VDoSC4kQh0upqQ4kw0YvLrQY6nQEggjlvQ8daF%2FrhzvXJ0HT9STBuqfleGOa5EdsqtT%2BDr0Zzr1Z1TQny6"
-            + "WHxrjU%2FeJjreENRWJpAGKcP%2B18Da2OxUUSdZT6LWg2Zv5o%2BadLzXSZ%2Ba%2BPSNy4QNeGTGRMcHLuutrkJx0PadUEOkWUlxQo"
-            + "vb5b1fawjUJjQNUid1VSOAOqKqbowoZR58R2DWEnoRxbvwlIN8MeUG2enUUNy&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Dat"
-            + "e=20240125T203447Z&X-Amz-SignedHeaders=host&X-Amz-Credential=ASIA4PSPCSVGEE7S7AK6%2F20240125%2Fus-east-1"
-            + "%2Fs3%2Faws4_request&X-Amz-Expires=60&X-Amz-Signature=4892042b2e8f8b7ba7474918a8aefe47901f6966cd740d8728"
-            + "de995a3b396abb";
+    public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecords(ContextLogger logger) {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withLicensePlate("licensePlate");
+        MessageContext messageContext = new MessageContext().withHeaders(headers);
+        String key = io.vertx.core.json.Json.encode(new PartitionGroupConfiguration());
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, key,
+                io.vertx.core.json.Json.encode(createMockDeciderMessage(logger).withContext(messageContext)
+                        .withTotalMessageSize(500L)));
+        io.vertx.kafka.client.consumer.KafkaConsumerRecord<String, String> kafkaConsumerRecordImpl =
+                new io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl<>(consumerRecord);
+
+        KafkaConsumerRecord<String, String> kafkaConsumerRecord = new KafkaConsumerRecord<>(kafkaConsumerRecordImpl);
+
+        return List.of(kafkaConsumerRecord);
+    }
+
+    public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecordsWithReceiveCount(ContextLogger logger, String receiveCount) {
+        String receiptHandle = "ReceiptHandle";
+        String messageId = "MessageID";
+        return getMockKafkaConsumerRecords(logger).stream()
+                .peek(record -> {
+                    Headers headers = record.getDelegate().record().headers();
+                    headers.add(INITIAL_DELAY_HEADER, "2".getBytes(StandardCharsets.UTF_8));
+                    headers.add(QUEUE_URL_HEADER, "queueUrl".getBytes(StandardCharsets.UTF_8));
+                    headers.add(RECEIPT_HANDLE_HEADER, receiptHandle.getBytes());
+                    headers.add(MESSAGE_ID_HEADER, messageId.getBytes());
+                    headers.add(RECEIVE_COUNT_HEADER, receiveCount.getBytes());
+                }).collect(Collectors.toList());
+    }
+
+    public static Try<JsonObject> getTransactionWorkflowObject() {
+        return JsonObject.fromJson(TWR_TEST_JSON);
+    }
+
+    public static final String TWR_TEST_JSON = "{    \n" +
+            "\t\t\"id\": \"eff65b36-4d15-4b1f-ad35-fc6e0948fdf9\",\n" +
+            "\t\t\"dataVersion\": 1,\n" +
+            "\t\t\"ownerId\": \"b2db5557-41c8-499a-90a3-6736294a2e18\",\n" +
+            "\t\t\"objectType\": \"test-workflow-js:testDocumentJs\",\n" +
+            "\t\t\"currentBaseState\": \"new\",\n" +
+            "\t\t\"currentSubState\": \"newsub1\",\n" +
+            "\t\t\"transactionDetails\": {\n" +
+            "\t\t\t\"processStatus\": \"ACTIVE\",\n" +
+            "\t\t\t\"pausedMessageProcessingId\": null,\n" +
+            "\t\t\t\"messageService\": \"test-workflow-js:automaticJsWorkflows\",\n" +
+            "\t\t\t\"baseTransitionPostAction\": \"test-workflow-js:created-processing-js-BTPA:v1|test-workflow-js:automaticJsWorkflowsActivity\",\n" +
+            "\t\t\t\"customTransitionPostAction\": \"original,null:new,newsub1\"\n" +
+            "\t\t},\n" +
+            "\t\t\"schemaId\": \"test-workflow-js:testDocumentJs\",\n" +
+            "\t\t\"lastUpdatedByUserId\": \"ea8d8950-f922-11ea-a12a-0242ac110009\",\n" +
+            "\t\t\"contextualOwnerId\": \"b2db5557-41c8-499a-90a3-6736294a2e18\",\n" +
+            "\t\t\"lastUpdatedDateTime\": 1694449196617,\n" +
+            "\t\t\"creationDateTime\": 1694449196617,\n" +
+            "\t\t\"createdByUserId\": \"ea8d8950-f922-11ea-a12a-0242ac110009\",\n" +
+            "\t\t\"schemaVersion\": 1,\n" +
+            "\t\t\"data\": {\n" +
+            "\t\t\t\"testDocumentTitle\": \"Doc20\",\n" +
+            "\t\t\t\"testDocumentName\": \"test\",\n" +
+            "\t\t\t\"testDocumentType\": \"hld\",\n" +
+            "\t\t\t\"testDocumentFields\": [\n" +
+            "\t\t\t\t{\n" +
+            "\t\t\t\t\t\"testFieldImageUrl\": \"field1\",\n" +
+            "\t\t\t\t\t\"testFieldTitle\": \"Title One\",\n" +
+            "\t\t\t\t\t\"testFieldDescription\": \"field1 description\"\n" +
+            "\t\t\t\t},\n" +
+            "\t\t\t\t{\n" +
+            "\t\t\t\t\t\"testFieldImageUrl\": \"field2\",\n" +
+            "\t\t\t\t\t\"testFieldTitle\": \"Title two\",\n" +
+            "\t\t\t\t\t\"testFieldDescription\": \"field2 description\"\n" +
+            "\t\t\t\t}\n" +
+            "\t\t\t],\n" +
+            "\t\t\t\"testDocumentAuthor\": {\n" +
+            "\t\t\t\t\"testPersonName\": \"Author1\",\n" +
+            "\t\t\t\t\"testPersonEmail\": \"\"\n" +
+            "\t\t\t}\n" +
+            "\t\t}\n" +
+            "}";
+
+    public static String getTransactionObjectId() {
+        String guid = Guid.type1();
+        String objectSchema = "objectType=test-workflow-js:testDocumentJs";
+        return String.join("/", "tracelink_twf", StringUtils.substring(guid, 0, 2), objectSchema, guid);
+    }
 }

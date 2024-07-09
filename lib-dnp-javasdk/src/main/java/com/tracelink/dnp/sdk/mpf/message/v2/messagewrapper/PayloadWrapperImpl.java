@@ -1,19 +1,18 @@
 /*
- *  Copyright (C) 2023. TraceLink Inc.
+ *  Copyright (C) 2024. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
@@ -26,6 +25,8 @@ import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertKafkaTopicT
 /**
  * Single Message implementation for passing messages to v2 message handlers.
  * Created by itopping on 13Dec2021
+ *
+ * @param <T> the type parameter
  */
 public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T> {
     T decodedPayload;
@@ -64,6 +65,10 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         this.responseType = responseType;
         this.messageError = messageError;
         estimateAndSetMessageSizes();
+    }
+
+    public Message getMessage() {
+        return message;
     }
 
     /**
@@ -187,6 +192,17 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         return message.getPartitionGroupConfiguration();
     }
 
+    @Override
+    public boolean hasCaller() {
+        return message.getMessageClass().isRequest
+                ? !message.getStack().isEmpty()
+                : message.getStack().size() > 1;
+    }
+
+    @Override
+    public String getCallingApplicationName() {
+        return message.getContext().getHeaders().getContext().getAppName();
+    }
 
     @Override
     public Pair<String, String> getCurrentMessageFlowState() {
@@ -195,32 +211,18 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
                 : Pair.of(state.getCurrentBaseState(), state.getCurrentSubState());
     }
 
-    /**
-     * Method to update the message flow state. The SDK should be the only place this can be modified, downstream
-     * apps should only be able to read the current state values.
-     *
-     * @param state object to update
-     */
-    public void updateMessageFlowState(TLMessageFlowState state) {
-        message.setMessageFlow(state);
+    @Override
+    public String getTransactionObjectId() {
+        return message.getTransactionObjectId();
     }
 
-    /**
-     * Method to get the message flow state. The SDK should be the only place this can be modified, downstream
-     * apps should not have access to the whole object to prevent them from modifying states.
-     *
-     * @return state object to read
-     */
-    public TLMessageFlowState getMessageFlowState() {
-        return message.getMessageFlow();
-    }
 
     /**
-     * Method to obtain the S3 key. This is necessary for MessageFlow to provide the S3 Filepath for Pause, because
-     * the path has to be used when unpausing the message flow. This should not be accessed normally.
-     * @return S3 File Key
+     * Sets transaction object id.
+     *
+     * @param id the id
      */
-    public String getMessageS3Key() {
-        return MessageKeyUtils.determineS3MessageKey(message);
+    public void setTransactionObjectId(String id) {
+        message.setTransactionObjectId(id);
     }
 }

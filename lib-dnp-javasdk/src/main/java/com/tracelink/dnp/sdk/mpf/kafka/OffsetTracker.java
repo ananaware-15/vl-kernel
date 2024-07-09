@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -15,35 +16,49 @@ import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
-import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.common.util.Guid;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.json.Json;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.map.LinkedMap;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.EXECUTE_PRECOMMITHOOK_FAILURE_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.EXECUTE_PRECOMMITHOOK_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POST_MESSAGE_PROCESS_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PRECOMMITHOOK_TIMER;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getMessageBackoffMs;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getMessageRetries;
+import static java.lang.Boolean.TRUE;
 
 /**
  * The class that captures the sequence of messages based on their offset values.
@@ -56,18 +71,18 @@ public class OffsetTracker {
     private final LinkedMap<KafkaConsumerRecord<String, String>, MessageTracker> tracker = new LinkedMap<>();
     private KafkaConsumerRecord<String, String> commitPointer;
     private final Lock moveCommitPointerLock = new ReentrantLock();
-    private final Lock pausePartitionsLock = new ReentrantLock();
-    private final int trackerPauseSize;
-    private static final int TRACKER_PAUSE_SIZE_DEFAULT = 50;
     private static final int BATCH_MAX_SIZE_DEFAULT = 100;
     private static final int BATCH_INTERVAL_MILLISEC_DEFAULT = 20000;
-    private static final int TRACKER_RESUME_SIZE = 0;
     private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
+    private static final String PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER = "PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER";
+
+    private final TLMessagePipeline tlMessagePipeline;
     private final MPFKafkaConsumer kafkaConsumer;
     private final int batchMaxSize;
     private final int batchIntervalMillisec;
     private AtomicInteger batchSizeCounter = new AtomicInteger();
-    private AtomicBoolean isBackPressurePaused = new AtomicBoolean(false);
+    private boolean isShutdown;
+    private final Disposable timeBasedBatchInterval;
     private final ContextLogger contextLogger;
     private final MPFContextReqsCarrier contextReqs;
     private MPFBatchMetricRegistry mpfMetricRegistry;
@@ -81,6 +96,7 @@ public class OffsetTracker {
      */
     public OffsetTracker(MPFKafkaConsumer kafkaConsumer,
                          ContextLogger contextLogger, TLMessagePipeline messagePipeline) {
+        this.tlMessagePipeline = messagePipeline;
         this.kafkaConsumer = kafkaConsumer;
         this.batchMaxSize = Optional.ofNullable(messagePipeline
                 .getConfig()).map(c -> c.getBatchMaxSize())
@@ -90,22 +106,23 @@ public class OffsetTracker {
                         .getConfig()).map(c -> c.getBatchIntervalMillisec())
                 .orElse(BATCH_INTERVAL_MILLISEC_DEFAULT);
 
-        this.trackerPauseSize = Optional.ofNullable(messagePipeline
-                        .getConfig()).map(c -> c.getTrackerPauseSize())
-                .orElse(TRACKER_PAUSE_SIZE_DEFAULT);
-
         this.contextLogger = contextLogger;
         this.contextReqs = messagePipeline.getPipelineManager().getContextReqs();
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(OffsetTracker.class,
                 messagePipeline.getPipelineManager().getModuleContext());
+        this.isShutdown = false;
 
-        contextLogger.debug("MPF_BATCH: batchMaxSize: {}, batchIntervalMillisec: {}, trackerPauseSize: {}",
-                this.batchMaxSize, this.batchIntervalMillisec, this.trackerPauseSize);
+        contextLogger.debug("MPF_BATCH: batchMaxSize: {}, batchIntervalMillisec: {}",
+                this.batchMaxSize, this.batchIntervalMillisec);
 
-        Observable.interval(this.batchIntervalMillisec, this.batchIntervalMillisec, TimeUnit.MILLISECONDS)
+        // Use interval observal for time-based batch commits. Use delay errors to keep interval alive in case of error
+        timeBasedBatchInterval = Observable.interval(this.batchIntervalMillisec, this.batchIntervalMillisec,
+                        TimeUnit.MILLISECONDS)
+                .takeUntil(ign -> isShutdown)
                 .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
-                        false), EXECUTE_PRECOMMITHOOK_TIMER))
+                        false), EXECUTE_PRECOMMITHOOK_TIMER), true)
                 .onErrorResumeNext(err -> Completable.complete())
+                .subscribeOn(Schedulers.io())
                 .subscribe();
     }
 
@@ -123,23 +140,6 @@ public class OffsetTracker {
                             consumerRecord.offset()));
             tracker.putIfAbsent(consumerRecord, null);
             return consumerRecord;
-        }).map(rec -> {
-            pausePartitionsLock.lock();
-            contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {} , trackerSize : {},"
-                            + " isBackPressurePaused : {}",
-                    kafkaConsumer.isProcessing(), tracker.size(), isBackPressurePaused.get());
-            try {
-                if (tracker.size() > this.trackerPauseSize && !isBackPressurePaused.get()) {
-                    kafkaConsumer.pausePartitions();
-                    isBackPressurePaused.getAndSet(true);
-                    contextLogger.debug("MPF_BATCH:kafkaConsumer pausePartitions. isProcessing : {} "
-                                    + ", trackerSize : {}, isBackPressurePaused : {}", kafkaConsumer.isProcessing(),
-                            tracker.size(), isBackPressurePaused.get());
-                }
-            } finally {
-                pausePartitionsLock.unlock();
-            }
-            return rec;
         });
     }
 
@@ -216,9 +216,19 @@ public class OffsetTracker {
         var currentMessageTracker = tracker.get(consumerRecord);
         var previousMessageTracker = tracker.previousKey(consumerRecord);
 
+        if (currentMessageTracker == null && tracker.containsKey(consumerRecord)) {
+            // Create a message tracker that will likely be skipped to avoid blocking the rest of the tracker.
+            Message message = Json.decodeValue(consumerRecord.value(), Message.class);
+            updateRecordWithMessageId(consumerRecord,
+                    Pair.of(message.getMessageProcessingId(), message.getMessageType()));
+            currentMessageTracker = tracker.get(consumerRecord);
+        }
+
         // This null pointer check is to handle the case when postMessageProcessing is called from a fallback.
         // If the consumerRecord has already been processed in the actual flow, it may not exist in the tracker.
         if (currentMessageTracker == null) {
+            contextLogger.debug("moveCommitPointerLock end postMessageProcessing");
+            moveCommitPointerLock.unlock();
             return Completable.complete();
         }
 
@@ -263,8 +273,8 @@ public class OffsetTracker {
      * 1. Execute preCommitHook(s) across handlers
      * 2. Commit records through MPFKafkaConsumer
      */
-    private Completable executePreCommitHookAndCommitRecords(String lockGuid, boolean isSizeBased) {
-        if (tracker.size() == 0 || batchSizeCounter.get() == 0) {
+    protected Completable executePreCommitHookAndCommitRecords(String lockGuid, boolean isSizeBased) {
+        if (!kafkaConsumer.isOuterBatchPollComplete() && (tracker.size() == 0 || batchSizeCounter.get() == 0)) {
             contextLogger.debug("MPF_BATCH: acquiring preCommitHook return without processing.tracker : {}, "
                     + "batchSizeCounter : {}", tracker.size(), batchSizeCounter.get());
             return Completable.complete();
@@ -275,9 +285,10 @@ public class OffsetTracker {
 
             contextLogger.debug("MPF_BATCH: acquiring preCommitHook lock {} by Thread {}: {}, size-based: {}",
                     lockGuid, Thread.currentThread().getName(), lockAcquired, isSizeBased);
-            var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
+            var messageHandlers = new HashMap<TLMessageProcessor, List<KafkaConsumerRecord<String, String>>>();
             var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
-            if (lockAcquired) {
+            Map<KafkaConsumerRecord<String, String>, Pair<String, String>> recordMessageIdTypeMap = new HashMap<>();
+            if (lockAcquired && tracker.size() > 0 && batchSizeCounter.get() > 0) {
                 contextLogger.debug("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
                         batchSizeCounter.get(),
                         String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),
@@ -298,7 +309,7 @@ public class OffsetTracker {
                     moveCommitPointerLock.unlock();
                     contextLogger.debug("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
                             Thread.currentThread().getName());
-                    return Pair.of(messageHandlers, consumerRecords);
+                    return Triple.of(messageHandlers, recordMessageIdTypeMap, consumerRecords);
                 }
                 contextLogger.debug("moveCommitPointerLock start executePreCommitHookAndCommitRecords");
                 contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
@@ -306,15 +317,17 @@ public class OffsetTracker {
 
                 try {
                     while (commitCounter < batchMaxSize) {
-                        var messageProcessingIdTypePair = tracker.get(currentMessage).getMessageProcessingIdTypePair();
                         var isSkipped = tracker.get(currentMessage).isSkipped();
                         // check for null value for handlers since it's possible that exception is thrown
                         // when getting handlers for a given message
                         if (tracker.get(currentMessage).getHandlers() != null) {
+                            KafkaConsumerRecord<String, String> finalCurrentMessage = currentMessage;
                             tracker.get(currentMessage).getHandlers().forEach(handler -> {
                                 messageHandlers.putIfAbsent(handler, new ArrayList<>());
                                 if (!isSkipped) {
-                                    messageHandlers.get(handler).add(messageProcessingIdTypePair);
+                                    messageHandlers.get(handler).add(finalCurrentMessage);
+                                    recordMessageIdTypeMap.putIfAbsent(finalCurrentMessage,
+                                            tracker.get(finalCurrentMessage).getMessageProcessingIdTypePair());
                                 }
                             });
                         }
@@ -348,13 +361,15 @@ public class OffsetTracker {
                         messageHandlers.size(), consumerRecords.size());
 
             }
-            return Pair.of(messageHandlers, consumerRecords);
+            return Triple.of(messageHandlers, recordMessageIdTypeMap, consumerRecords);
         }).flatMap(ret -> Observable.fromIterable(ret.getLeft().entrySet())
                 .flatMapCompletable(handlerAndRecords -> {
                     contextLogger.debug("MPF_BATCH: About to call preCommitHook on handler: {}",
                             handlerAndRecords.getKey().getName());
                     var messageHandler = handlerAndRecords.getKey();
-                    var messageIdTypePairs = handlerAndRecords.getValue();
+                    var messageIdTypePairs = handlerAndRecords.getValue()
+                            .stream().map(record -> ret.getMiddle().get(record))
+                            .collect(Collectors.toList());
                     if (messageHandler instanceof DnpBaseMessageProcessorV2) {
                         var handler = (DnpBaseMessageProcessorV2<?>) messageHandler;
                         return handler.buildTlContextForPreCommitHook(handler.getBuilderType(), contextReqs,
@@ -364,11 +379,23 @@ public class OffsetTracker {
                                         contextLogger.debug("MPF_BATCH: About to call preCommitHook on messages: {}",
                                                 messageIdTypePairs.toString());
                                         var dnpContextRx = (DnpContextRx) context;
-                                        return wrapInMetricsCompletable(handler.preCommitHook(dnpContextRx,
-                                                messageIdTypePairs), PRECOMMITHOOK_TIMER)
+                                        return wrapInMetricsCompletable(Completable.defer(() ->
+                                                        handler.preCommitHook(dnpContextRx, messageIdTypePairs)),
+                                                PRECOMMITHOOK_TIMER)
                                                 .retryWhen(errors -> {
                                                     var backoff = ExponentialRetryRx.builder().withExponentialDelay(
-                                                            EnvironmentUtils.getMessageBackoffMs(), 1.5)
+                                                            getMessageBackoffMs(), 1.5)
+                                                            .withFailOnExceptionCheck(S3Exception.class,
+                                                                    MPFErrorHandlingUtil::isS3ThrottlingException)
+                                                            .build();
+                                                    return backoff.apply(errors);
+                                                })
+                                                .retryWhen(errors -> {
+                                                    ExponentialRetryRx backoff = ExponentialRetryRx.builder()
+                                                            .withExponentialDelay(getMessageBackoffMs(), 1.5)
+                                                            .withMaximumRetryCount(getMessageRetries())
+                                                            .withFailOnExceptionCheck(Throwable.class, throwable ->
+                                                                    !isS3ThrottlingException(throwable))
                                                             .build();
                                                     return backoff.apply(errors);
                                                 });
@@ -377,9 +404,23 @@ public class OffsetTracker {
                                     return Completable.complete();
                                 }).retryWhen(errors -> {
                                     var backoff = ExponentialRetryRx.builder().withExponentialDelay(
-                                            EnvironmentUtils.getMessageBackoffMs(), 1.5)
+                                            getMessageBackoffMs(), 1.5)
+                                            .withFailOnExceptionCheck(S3Exception.class,
+                                                    MPFErrorHandlingUtil::isS3ThrottlingException)
                                             .build();
                                     return backoff.apply(errors);
+                                }).onErrorResumeNext(err -> {
+                                    if (isS3ThrottlingException(err)) {
+                                        contextLogger.warn("S3 rate-limiting exception encountered during preCommitHook"
+                                                + ", will send batch of {} messages to SQS to backoff and retry",
+                                                handlerAndRecords.getValue().size());
+                                        kafkaConsumer.incrementS3ThrottlingExceptionCounter();
+                                        return Completable.fromAction(() -> handlerAndRecords.getValue()
+                                                .forEach(record -> record.getDelegate().record().headers()
+                                                        .add(PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER, TRUE
+                                                                .toString().getBytes(StandardCharsets.UTF_8))));
+                                    }
+                                    return Completable.error(err);
                                 });
                     }
                     return Completable.complete();
@@ -389,42 +430,28 @@ public class OffsetTracker {
                 })
                 .onErrorResumeNext(err -> Completable.complete())
                 .andThen(Single.just(ret.getRight()))
-        ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
+        ).flatMapCompletable(consumerRecords -> commitRecords(consumerRecords, lockGuid)
+                                .observeOn(Schedulers.io())
                 .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
                         + "records on Thread {}, tracker size {}, batch size {}",
                         consumerRecords.size(),
                         Thread.currentThread().getName(),
                         tracker.size(),
-                        batchSizeCounter.get()))
-                .andThen(Completable.fromCallable(() -> {
-                    pausePartitionsLock.lock();
-                    contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}, isBackPressurePaused: {}",
-                            kafkaConsumer.isProcessing(), isBackPressurePaused.get());
-                    try {
-                        if (isBackPressurePaused.get() && (batchSizeCounter.get() <= TRACKER_RESUME_SIZE
-                                || tracker.size() == TRACKER_RESUME_SIZE)) {
-                            kafkaConsumer.resumePartition();
-                            isBackPressurePaused.getAndSet(false);
-                            contextLogger.debug("MPF_BATCH:kafkaConsumer resumePartition. isProcessing : {} "
-                                            + ", trackerSize : {}, batchSizeCounter {}, isBackPressurePaused: {} ",
-                                    kafkaConsumer.isProcessing(),
-                                    tracker.size(), batchSizeCounter.get(), isBackPressurePaused.get());
-                        }
-                    } finally {
-                        pausePartitionsLock.unlock();
-                    }
-                    return Completable.complete();
-                }))
-                .andThen(Completable.fromCallable(() -> {
+                        batchSizeCounter.get())))
+                .andThen(Completable.defer(() -> {
                     if (batchSizeCounter.get() >= batchMaxSize) {
-                        contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
-                                Thread.currentThread().getName());
-                        return wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(lockGuid, isSizeBased),
-                                EXECUTE_PRECOMMITHOOK_TIMER).subscribe();
+                        return Completable.fromAction(() ->
+                                        contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
+                                                Thread.currentThread().getName()))
+                                // Switch IO thread and if lock not acquired, slow recursion down
+                                .delay(isLockAcquired(lockGuid) ? 0 : 1, TimeUnit.SECONDS, Schedulers.io())
+                                .andThen(Completable.defer(() -> wrapInMetricsCompletable(
+                                        executePreCommitHookAndCommitRecords(lockGuid, isSizeBased),
+                                        EXECUTE_PRECOMMITHOOK_TIMER)));
                     } else {
                         return Completable.complete();
                     }
-                }))
+                })
                 ).doOnError(e -> {
                     contextLogger.error("Error while executePreCommitHookAndCommitRecords", e);
                     mpfMetricRegistry.getFailureCounter(EXECUTE_PRECOMMITHOOK_FAILURE_COUNTER,e).increment(1);
@@ -434,6 +461,127 @@ public class OffsetTracker {
                     contextLogger.debug("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
                             lockGuid, Thread.currentThread().getName(), lockReleased);
                 });
+    }
+
+    /**
+     * Commit records to Kafka, delete them from SQS, or send to SQS based on their origin as indicated by headers.
+     *
+     * @param consumerRecords Records to delete, commit, or send to SQS for retry
+     * @param lockGuid        UUID that may have acquired the preCommitHook lock
+     * @return Completable
+     */
+    private Completable commitRecords(List<KafkaConsumerRecord<String, String>> consumerRecords, String lockGuid) {
+        if (!isLockAcquired(lockGuid) && CollectionUtils.isEmpty(consumerRecords)) {
+            return Completable.complete();
+        }
+        return Single.fromCallable(() -> consumerRecords.stream().collect(Collectors.partitioningBy(record ->
+                        doesConsumerRecordContainHeader(record, RECEIPT_HANDLE_HEADER))))
+                .flatMapCompletable(isSqsRecordMap -> commitSqsRecords(isSqsRecordMap.get(true))
+                        .andThen(Completable.defer(() -> commitKafkaRecords(isSqsRecordMap.get(false)))));
+    }
+
+    /**
+     * Update any records from SQS that failed with s3 throttling exception and delete the rest from SQS
+     *
+     * @param sqsRecords Records polled from SQS
+     * @return Completable
+     */
+    private Completable commitSqsRecords(List<KafkaConsumerRecord<String, String>> sqsRecords) {
+        if (CollectionUtils.isEmpty(sqsRecords)) {
+            return Completable.complete();
+        }
+        return Single.fromCallable(() -> cleanFailureRecordMap(sqsRecords.stream()
+                // S3 throttling errors during processing handled at poll level.
+                        .filter(record -> !doesConsumerRecordContainHeader(record, S3_EXCEPTION_ENCOUNTERED_HEADER))
+                        .collect(Collectors.partitioningBy(record ->
+                                doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER)))))
+                .flatMapCompletable(isFailureRecordMap -> tlMessagePipeline.getPipelineManager().getMpfSqsClient()
+                        .changeMessageVisibilityBatch(isFailureRecordMap.get(true))
+                        .doOnComplete(() -> logCommit("Updated %d records in SQS due to error in"
+                                + " preCommitHook", isFailureRecordMap.get(true).size()))
+                        .andThen(Completable.defer(() -> tlMessagePipeline.getPipelineManager()
+                                .getMpfSqsClient().deleteSqsMessages(isFailureRecordMap.get(false))
+                                .doOnComplete(() -> logCommit("Successfully processed and deleted %d records"
+                                        + " from SQS", isFailureRecordMap.get(false).size())))));
+    }
+
+    /**
+     * Clean up any duplicate SQS message ids in the batches to delete and update.
+     * If an id is seen in both the update and delete lists, it will only be deleted.
+     *
+     * @param isFailureRecordMap Map from boolean indicating whether record failed with s3 throttling to list of records
+     * @return Re-constructed version of the given map with distinct SQS message ids for all records in the map.
+     */
+    private Map<Boolean, List<KafkaConsumerRecord<String, String>>> cleanFailureRecordMap(
+            Map<Boolean, List<KafkaConsumerRecord<String, String>>> isFailureRecordMap) {
+        List<KafkaConsumerRecord<String, String>> recordsToDelete = isFailureRecordMap.get(false);
+        List<KafkaConsumerRecord<String, String>> cleanedRecordsToDelete = new ArrayList<>();
+        Map<String, Boolean> idsSeenMap = new ConcurrentHashMap<>();
+        for (KafkaConsumerRecord<String, String> recordToDelete : recordsToDelete) {
+            String id = new String(recordToDelete.getDelegate().record()
+                    .headers().lastHeader(MESSAGE_ID_HEADER).value());
+            if (idsSeenMap.getOrDefault(id, false)) {
+                contextLogger.warn("Duplicate SQS message id {} detected for delete. This means that an SQS message"
+                                + " was processed multiple times which can happen when the pipeline's configured "
+                                + "maxMessageProcessingTimeInMins is shorter than the configured batchIntervalMillisec",
+                        id);
+            } else {
+                cleanedRecordsToDelete.add(recordToDelete);
+                idsSeenMap.put(id, true);
+            }
+        }
+        List<KafkaConsumerRecord<String, String>> recordsToUpdate = isFailureRecordMap.get(true);
+        List<KafkaConsumerRecord<String, String>> cleanedRecordsToUpdate = new ArrayList<>();
+        for (KafkaConsumerRecord<String, String> recordToUpdate : recordsToUpdate) {
+            String id = new String(recordToUpdate.getDelegate().record()
+                    .headers().lastHeader(MESSAGE_ID_HEADER).value());
+            if (idsSeenMap.getOrDefault(id, false)) {
+                contextLogger.warn("Duplicate SQS message id {} detected for update. his means that an SQS message"
+                                + " was processed multiple times which can happen when the pipeline's configured "
+                                + "maxMessageProcessingTimeInMins is shorter than the configured batchIntervalMillisec",
+                        id);
+            } else {
+                cleanedRecordsToUpdate.add(recordToUpdate);
+                idsSeenMap.put(id, true);
+            }
+        }
+        return Map.of(false, cleanedRecordsToDelete, true, cleanedRecordsToUpdate);
+    }
+
+    /**
+     * Send any records from kafka that failed with s3 throttling exception to SQS and commit to kafka.
+     *
+     * @param kafkaRecords Records polled from Kafka.
+     * @return Completable
+     */
+    private Completable commitKafkaRecords(List<KafkaConsumerRecord<String, String>> kafkaRecords) {
+        return Single.fromCallable(() -> kafkaRecords.stream().filter(record ->
+                        doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER))
+                        .collect(Collectors.toList()))
+                .flatMapCompletable(failedRecords -> {
+                    if (failedRecords.size() > 0) {
+                        return tlMessagePipeline.getPipelineManager()
+                            .handleSqsRateLimitError(failedRecords)
+                            .doOnComplete(() -> contextLogger.info("Sent {} records to SQS for retry due "
+                                    + "to error in preCommitHook", failedRecords.size()));
+                    }
+                    return Completable.complete();
+                })
+                .andThen(Completable.defer(() -> kafkaConsumer.consumerCommit(kafkaRecords)
+                        .doOnComplete(() -> logCommit("Successfully processed and committed %d records"
+                                + " to Kafka", kafkaRecords.size()))));
+    }
+
+    /**
+     * Info log the given formatted message about committing to kafka/sqs if more than 0 records.
+     *
+     * @param formattedMessage Formatted message to log
+     * @param numRecords       Number of records to log
+     */
+    private void logCommit(String formattedMessage, int numRecords) {
+        if (numRecords > 0) {
+            contextLogger.info(String.format(formattedMessage, numRecords));
+        }
     }
 
     /**
@@ -468,6 +616,15 @@ public class OffsetTracker {
         return batchSizeCounter.get();
     }
 
+    /**
+     * Return true if the tracker is empty, indicating that all messages in the poll have been processed.
+     *
+     * @return True if all messages in the current poll have been processed. False if still messages to process
+     */
+    protected boolean hasPollFinishedProcessing() {
+        return tracker.size() == 0;
+    }
+
     private boolean acquireLock(String lockGuid) {
         synchronized (this) {
             if (PRE_COMMIT_HOOK_LOCK.size() > 0) {
@@ -476,6 +633,16 @@ public class OffsetTracker {
                 return PRE_COMMIT_HOOK_LOCK.add(lockGuid);
             }
         }
+    }
+
+    /**
+     * Determine if the preCommitHook lock is currently acquired by the given lockGuid.
+     *
+     * @param lockGuid UUID that may have acquired the preCommitHook lock
+     * @return True if lockGuid currently has acquired the preCommitHook lock. False, otherwise.
+     */
+    private boolean isLockAcquired(String lockGuid) {
+        return PRE_COMMIT_HOOK_LOCK.contains(lockGuid);
     }
 
     private boolean releaseLock(String lockGuid) {
@@ -535,7 +702,11 @@ public class OffsetTracker {
         }
     }
 
-    public boolean isBackPressurePaused() {
-        return isBackPressurePaused.get();
+    /**
+     * Disable time-based batching. For use when no longer using this offsetTracker.
+     */
+    public void disableTimeBasedBatching() {
+        this.isShutdown = true;
+        timeBasedBatchInterval.dispose();
     }
 }

@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "data": {
+    "workflowTransitionData": {
+      "data": {
+        "transitionToState": {
+          "baseStateName": "RELEASED"
+        },
+        "transitionPayload": "{\"id\":\"c653c0ba-b0c0-4831-bdb0-97025d7d0fc8\",\"data\":{\"networkNodeId\":\"24040218-bd94-4628-840d-a568b339543c\",\"locationNetworkNodeId\":\"24040218-bd94-4628-840d-a568b339543c\",\"genericEvent\":{\"eventDateTime\":\"1716273859638\",\"eventTimeZoneOffset\":\"UTC\",\"serializationEventPresignedURL\":\"https://qethetavir-lscapp-ephemeral.s3.amazonaws.com/ComplianceMessage/c653c0ba-b0c0-4831-bdb0-97025d7d0fc8/SerialEventList?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240521T064425Z&X-Amz-SignedHeaders=host&X-Amz-Expires=10800&X-Amz-Credential=AKIAU7PFTQKSPCQEGMK3%2F20240521%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=e9390bf4a5bcb188dc48064f93cbc4cf1febfc4494a4fa767dd213e5f5f0ae82\",\"somEventCoreObjectPresignedURL\":\"https://qethetavir-lscapp-ephemeral.s3.amazonaws.com/ComplianceMessage/c653c0ba-b0c0-4831-bdb0-97025d7d0fc8/CoreSOMEventJson?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240521T064425Z&X-Amz-SignedHeaders=host&X-Amz-Expires=10800&X-Amz-Credential=AKIAU7PFTQKSPCQEGMK3%2F20240521%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6313dd8754653478aa701f02f836afd3cee9fd659b2823ee51327281e4b20f3c\",\"serializationEventType\":\"PRODUCT_RELEASED\",\"isESM\":false,\"isManualTrigger\":false,\"licensePlate\":\"cJRdu\",\"lotEventPresignedURL\":\"https://qethetavir-lscapp-ephemeral.s3.amazonaws.com/ComplianceMessage/c653c0ba-b0c0-4831-bdb0-97025d7d0fc8/LotObjectList?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240521T064425Z&X-Amz-SignedHeaders=host&X-Amz-Expires=10800&X-Amz-Credential=AKIAU7PFTQKSPCQEGMK3%2F20240521%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=dd84659a81995d2b85bb8e3a8f042956ef58503702a63ee67b116fbee2919e05\",\"targetMarkets\":[\"RU\",\"BH\"]},\"serviceId\":\"a32007cd-b8f2-4336-9d4b-0bd1fd3b7685\",\"userId\":\"68b207e1-6fc0-44f6-9775-1fd1adf9aa4b\"}}",
+        "transitionFromState": {
+          "baseStateName": "UNRELEASED"
+        },
+        "transitionDateTimeMillis": 1716273865223,
+        "objectType": "serialized-operations-manager:productRelease"
+      }
+    },
+    "STAGE": "INITIAL_DECIDER_REQUEST",
+    "retryCount": 0,
+    "firstTriggerTimestamp": 1716273873214,
+    "canonicalFilePresignedURL": "https://qualkubvir-plattest04-dnp-static.s3.amazonaws.com/static/default/common-traceability-application/ownerid%3D00000000-0000-0000-0000-000000000000/contextualOwner%3D24040218-bd94-4628-840d-a568b339543c/eventCorrelationIdentifier%3Dc653c0ba-b0c0-4831-bdb0-97025d7d0fc8/version%3D1/c653c0ba-b0c0-4831-bdb0-97025d7d0fc8.json?X-Amz-Security-Token=IQoJb3JpZ2luX2VjEMX%2F%2F%2F%2F%2F%2F%2F%2F%2F%2FwEaCXVzLWVhc3QtMSJIMEYCIQDiFaMOrYnf2fP5zhKvbPXgUG5S8pDI7mCzUfKj8flBcQIhAMpdyfls2EBgFG9xho6o0%2BiZ23NmY9greecqUp70ZbvoKrwFCD4QARoMMjY0MzA4NTM5MDQxIgx0TRMNP5OlAEJfz%2FAqmQWUpK1SBF3bR5W9DRWY0Kqs929C8kB3jy7XiUZkZelOHi6DhGvzD%2FzRKHzdKYVklv0RpVBd3i8okvE%2BuptlW7KJiMgdc0RH%2FyBwyjXs2OyE9YjmnmVPlAfK%2BTBfDQm5LansQTQqiTFj%2FXFl5ll2EBSpq1HGt2R3zCxqdWdAV38kIplYl2qEO%2BHcxz4xX3q4Qv%2BfpAq%2Fz9L1omPqCuY%2F3Hunu6avmMUA6VhHQrE3n8V7HYblZv1bxuFElYlwjwW%2FSFbWL1zihaEIZc0FryXBGdWS17O6aX7eIG%2B4FxOOYK9%2FIqAUp%2B3kAbMwdYittzHlDpqPdVp%2FLF4SSt84XsycioXriLXfMsggU2C2SZtZ2lMNa32NWP19Pno4MS9mNJx%2FY9STru3%2B5sYCmX9%2BbmwXGp84x9eftrut4CHB48ILM%2BGaq5Xefs%2Fn1yTv8zAcw9jU%2BWnib0j8E7a7srY%2B1NGJqFTyDenaDbBIlbUOrFcc5H4S9%2FqY4TC3I2JsCQAsL8gnSeIbif5KECETZ4vrLfc6ETArpb8%2FGCX3v6%2BGSmvmjp3SqgZjNxJsbsApJmGtg6%2FoXTxsgRg%2BjLj7jwOW19EVhYN4LAa7MtU6cY%2Bbw8P09mRF23PWADV2RmTXFjFnh%2Bu7H599FzTA%2BWCY94kYk5VLDbUufSMHELB%2FLtrE0rmfAErjk2bcjcDVxDcCuL70NzAQQrTjXzQvQVlT8LMgIXIy%2FtnMGWAx7%2BjWM22HQEgzNnmLpiKNr3V%2FZAJeKx%2Fsjn4fwJ9MGuOIuW6PkOIkqplDhyxjGiiXqjO3I8W1zmWPg1ojtpp%2BeCb53AerxL%2FONYKcAhoS47l8%2FyYGnin7Eehoq5qma3yaClxH3gRspatsq%2FrIYPMR6y8t5H4fDTCJ1rCyBjqwARowIIzJVoyEWJBcXaIIfJl%2Bs2B1OIE9eCD47BXUCph6tapJOmFzmqvo1dNAfPE2eqgTs8q97H9zeI9PzfbEnIFP3PxX4uOwq5vKgiStAHtUMRxPaZbkRuVX0%2BGAfmmUVczZT8HpFuzX6CrQ1sBq6FwiF7Mt2p13NtleYBC7B%2FTLEcc%2BWZ5XHnHRsyUFAR87MYNDo9sALwrzUTqsK4BHay1wes2iB8xzqGAGZwBTkpPH&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240521T064648Z&X-Amz-SignedHeaders=host&X-Amz-Credential=ASIAT3CQEH2QWCSJKMOX%2F20240521%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Expires=36000&X-Amz-Signature=2f347fbab568fd6cc4fd13da71105f990fec7cb85106d0d65f44c51fcd60a653",
+    "complianceReportRecord": {
+      "reportSummary": {
+        "complianceReportDate": "2024-May-21 06:47:03 GMT",
+        "retryCount": 0,
+        "isReportTriggeredManually": false,
+        "reportedProductsSummary": [
+          {
+            "expirationDateDisplayText": "21 May 2025",
+            "manufacturingDateDisplayText": "21 May 2024",
+            "totalSerialNumbersQuantity": 12,
+            "manufacturingDate": "2024-05-21",
+            "lotNumber": "ZPA9A28P4W",
+            "packagingCode": "04008491127202",
+            "productName": "Vita Med",
+            "productDescription": "200 MG Vita Med TABLET",
+            "expirationDate": "2025-05-21",
+            "lotPackagingCodeSerialNumberCsvDownloadFileName": "RU_UtilisationReport_ZPA9A28P4W_04008491127202.csv"
+          }
+        ],
+        "masterDataCredentialLocationIdentifier": "9154238564658",
+        "validationErrorDetails": "",
+        "reporterInformation": {
+          "companyLocationPartnerName": "qaownercorp202403280250454201-Loc1",
+          "address": {
+            "country": "AE",
+            "city": "Abu dhabi",
+            "address1": "42 Main Street",
+            "postalCode": "01941",
+            "houseNumber": "42",
+            "state": "NY",
+            "premisesCode": "40404",
+            "fax": "6026393",
+            "village": "BEREA",
+            "township": "BEREA"
+          },
+          "identifierList": [
+            {
+              "locationIdentifierType": "GCP",
+              "locationIdentifier": "130969361"
+            }
+          ]
+        },
+        "totalEachPackagingLevelSerialNumbersQuantity": 12,
+        "somEventType": "Product Release",
+        "summaryDateReportedDisplayText": "21 May 2024",
+        "commonErrorDescription": "",
+        "reportType": "Utilisation Report",
+        "canonicalS3FileIdentifier": "c653c0ba-b0c0-4831-bdb0-97025d7d0fc8",
+        "reportDate": 1716274023041,
+        "reportStatusDisplayText": "Generated",
+        "eventCorrelationIdentifier": "c653c0ba-b0c0-4831-bdb0-97025d7d0fc8",
+        "transformationCompleteCount": 0,
+        "reportDetailDateReportedDisplayText": "21 May 2024 06:47 AM GMT",
+        "reportTrigeredTypeDisplayText": "System Generated",
+        "validationStatus": "OK_FOR_REPORT_GENERATION",
+        "fileSplitCount": 1,
+        "totalProductsQuantity": 1,
+        "reportDetailTransformationErrorS3FileIdentifierDisplayName": "",
+        "reportDetailTransformationErrorS3FileIdentifier": "",
+        "reportDetailTransformationS3FileIdentifier": "TransformedObject/networkNodeId=24040218-bd94-4628-840d-a568b339543c/eventCorrelationIdentifier=c653c0ba-b0c0-4831-bdb0-97025d7d0fc8/reportType=UtilisationReport/reportRecordId=u653c0ba-b0c0-4831-bdb0-97025d7d0fc8/reportDisplayTransformedFile=u653c0ba-b0c0-4831-bdb0-97025d7d0fc8",
+        "complianceReportStatus": "GENERATED",
+        "transformerEngineResponseStatus": "SUCCESS"
+      },
+      "complianceReportsRequestResponse": [
+        {
+          "reportRequestS3FileIdentifier": "TransformedObject/networkNodeId=24040218-bd94-4628-840d-a568b339543c/eventCorrelationIdentifier=c653c0ba-b0c0-4831-bdb0-97025d7d0fc8/reportType=UtilisationReport/reportRecordId=u653c0ba-b0c0-4831-bdb0-97025d7d0fc8/GovernmentRequestFiles/u653c0ba-b0c0-4831-bdb0-97025d7d0fc8_0",
+          "reportRequestS3FileDisplayName": "RU_UtilisationRequestFile_u653c0ba-b0c0-4831-bdb0-97025d7d0fc8_0"
+        }
+      ]
+    },
+    "workflowName": "PRODUCT_RELEASED",
+    "reducedCanonicalFilePresignedURL": "https://qualkubvir-plattest04-dnp-static.s3.amazonaws.com/static/default/common-traceability-application/ownerid%3D00000000-0000-0000-0000-000000000000/contextualOwner%3D24040218-bd94-4628-840d-a568b339543c/eventCorrelationIdentifier%3Dc653c0ba-b0c0-4831-bdb0-97025d7d0fc8_Reduced/version%3D1/c653c0ba-b0c0-4831-bdb0-97025d7d0fc8_Reduced.json?X-Amz-Security-Token=IQoJb3JpZ2luX2VjEMX%2F%2F%2F%2F%2F%2F%2F%2F%2F%2FwEaCXVzLWVhc3QtMSJIMEYCIQDiFaMOrYnf2fP5zhKvbPXgUG5S8pDI7mCzUfKj8flBcQIhAMpdyfls2EBgFG9xho6o0%2BiZ23NmY9greecqUp70ZbvoKrwFCD4QARoMMjY0MzA4NTM5MDQxIgx0TRMNP5OlAEJfz%2FAqmQWUpK1SBF3bR5W9DRWY0Kqs929C8kB3jy7XiUZkZelOHi6DhGvzD%2FzRKHzdKYVklv0RpVBd3i8okvE%2BuptlW7KJiMgdc0RH%2FyBwyjXs2OyE9YjmnmVPlAfK%2BTBfDQm5LansQTQqiTFj%2FXFl5ll2EBSpq1HGt2R3zCxqdWdAV38kIplYl2qEO%2BHcxz4xX3q4Qv%2BfpAq%2Fz9L1omPqCuY%2F3Hunu6avmMUA6VhHQrE3n8V7HYblZv1bxuFElYlwjwW%2FSFbWL1zihaEIZc0FryXBGdWS17O6aX7eIG%2B4FxOOYK9%2FIqAUp%2B3kAbMwdYittzHlDpqPdVp%2FLF4SSt84XsycioXriLXfMsggU2C2SZtZ2lMNa32NWP19Pno4MS9mNJx%2FY9STru3%2B5sYCmX9%2BbmwXGp84x9eftrut4CHB48ILM%2BGaq5Xefs%2Fn1yTv8zAcw9jU%2BWnib0j8E7a7srY%2B1NGJqFTyDenaDbBIlbUOrFcc5H4S9%2FqY4TC3I2JsCQAsL8gnSeIbif5KECETZ4vrLfc6ETArpb8%2FGCX3v6%2BGSmvmjp3SqgZjNxJsbsApJmGtg6%2FoXTxsgRg%2BjLj7jwOW19EVhYN4LAa7MtU6cY%2Bbw8P09mRF23PWADV2RmTXFjFnh%2Bu7H599FzTA%2BWCY94kYk5VLDbUufSMHELB%2FLtrE0rmfAErjk2bcjcDVxDcCuL70NzAQQrTjXzQvQVlT8LMgIXIy%2FtnMGWAx7%2BjWM22HQEgzNnmLpiKNr3V%2FZAJeKx%2Fsjn4fwJ9MGuOIuW6PkOIkqplDhyxjGiiXqjO3I8W1zmWPg1ojtpp%2BeCb53AerxL%2FONYKcAhoS47l8%2FyYGnin7Eehoq5qma3yaClxH3gRspatsq%2FrIYPMR6y8t5H4fDTCJ1rCyBjqwARowIIzJVoyEWJBcXaIIfJl%2Bs2B1OIE9eCD47BXUCph6tapJOmFzmqvo1dNAfPE2eqgTs8q97H9zeI9PzfbEnIFP3PxX4uOwq5vKgiStAHtUMRxPaZbkRuVX0%2BGAfmmUVczZT8HpFuzX6CrQ1sBq6FwiF7Mt2p13NtleYBC7B%2FTLEcc%2BWZ5XHnHRsyUFAR87MYNDo9sALwrzUTqsK4BHay1wes2iB8xzqGAGZwBTkpPH&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20240521T064648Z&X-Amz-SignedHeaders=host&X-Amz-Credential=ASIAT3CQEH2QWCSJKMOX%2F20240521%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Expires=36000&X-Amz-Signature=3bf92a1da2fa0ebf81b96c739b30ebd7dd2e81631d31f54ce095c9e95f1d6e31"
+  },
+  "currentBaseState": "GENERATED",
+  "dataVersion": 6,
+  "schemaId": "russia-bafs-compliance:russiaBafsReportRecord",
+  "id": "u653c0ba-b0c0-4831-bdb0-97025d7d0fc8",
+  "objectType": "russia-bafs-compliance:russiaBafsReportRecord",
+  "ownerId": "24040218-bd94-4628-840d-a568b339543c",
+  "lastUpdatedDateTime": 1716274083291,
+  "lastUpdatedByUserId": "68b207e1-6fc0-44f6-9775-1fd1adf9aa4b",
+  "contextualOwnerId": "24040218-bd94-4628-840d-a568b339543c",
+  "createdByUserId": "68b207e1-6fc0-44f6-9775-1fd1adf9aa4b",
+  "creationDateTime": 1716273878226
+}

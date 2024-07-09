@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -10,14 +11,15 @@ import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
-import com.tracelink.wv.common.model.context.ReadContext;
-import com.tracelink.wv.common.model.context.WriteContext;
-import com.tracelink.wv.common.model.misc.Metadata;
-import com.tracelink.wv.common.model.query.Query;
-import com.tracelink.wv.common.schema.IndexDef;
-import com.tracelink.wv.common.schema.SchemaManager;
-import com.tracelink.wv.common.util.Guid;
-import com.tracelink.wv.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.client.utils.MetricUtil;
+import com.tracelink.wv.utils.common.model.context.ReadContext;
+import com.tracelink.wv.utils.common.model.context.WriteContext;
+import com.tracelink.wv.utils.common.model.misc.Metadata;
+import com.tracelink.wv.utils.common.model.query.Query;
+import com.tracelink.wv.utils.common.schema.IndexDef;
+import com.tracelink.wv.utils.common.schema.SchemaManager;
+import com.tracelink.wv.utils.common.util.Guid;
+import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
 
 import javax.annotation.Nullable;
@@ -46,6 +48,8 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     public static ReadResult MOCKING_SCAN_RESULT;
     public static ReadResult MOCKING_QUERY_RESULT;
     public static String MOCKING_GET_SCHEMA;
+    private boolean enableMetrics = false;
+    private MetricUtil metricUtil = null;
 
     public TLDatabaseRxPositiveTestImp() {
         MOCKING_WRITE_RESULT = WriteResult.builder().withEntry(randomWriteResultEntry()).build();
@@ -96,6 +100,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
 
         MOCKING_GET_SCHEMA = ResourceUtils
                 .loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        this.enableMetrics = false;
     }
 
     @Override
@@ -177,6 +182,12 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     @Override
     public SchemaManager getSchemaManager() {
         return null;
+    }
+
+    @Override
+    public void withMetricClient(MetricClient metricClient) {
+        this.enableMetrics = true;
+
     }
 
     @Override

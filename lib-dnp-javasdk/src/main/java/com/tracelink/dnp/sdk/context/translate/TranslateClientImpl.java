@@ -50,7 +50,7 @@ public class TranslateClientImpl implements TranslateClient {
     private final ContextLogger logger;
     private final String solutionId;
     private final String dataspace;
-    private boolean ignoreSolutionIdLookupException;
+    private final boolean ignoreSolutionIdLookupException;
     private EventClientRx eventClientRx;
     private EventClient eventClient;
     private final String locale;
@@ -58,7 +58,7 @@ public class TranslateClientImpl implements TranslateClient {
 
     /**
      * TranslateClientImpl
-     *  @param dnpContextBuilder                dnpContextBuilder
+     * @param dnpContextBuilder                 dnpContextBuilder
      * @param solutionId                        solutionId
      * @param dataspace                         dataspace
      * @param ignoreSolutionIdLookupException   ignoreSolutionIdLookupException
@@ -169,7 +169,6 @@ public class TranslateClientImpl implements TranslateClient {
         return StringUtils.replace(code, "-", "_");
     }
 
-    @Override
     @JsFunction(description = "perform translate operation on the passed in keys",
             parameters = {
                     @JsParameter(
@@ -178,13 +177,13 @@ public class TranslateClientImpl implements TranslateClient {
                             name = "keys",
                             description = "resource Keys"
                     )},
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = TLMap.class, description = "Map of keys, translated values"))
     @HostAccess.Export
+    @Override
     public Map<String, String> translate(String... keys) {
         return applyTranslation(keys, this.language, this.solutionId, this.locale, Collections.emptyMap());
     }
 
-    @Override
     @JsFunction(description = "perform translate operation on the passed in keys",
             parameters = {
                     @JsParameter(
@@ -198,13 +197,13 @@ public class TranslateClientImpl implements TranslateClient {
                             name = "keys",
                             description = "resource Keys"
                     )},
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = TLMap.class, description = "Map of keys, translated values"))
     @HostAccess.Export
+    @Override
     public Map<String, String> translate(Map<String, Object> payload, String... keys) {
         return applyTranslation(keys, this.language, this.solutionId, this.locale, payload);
     }
 
-    @Override
     @JsFunction(description = "perform translate operation on the passed in keys",
             parameters = {
                     @JsParameter(
@@ -218,13 +217,13 @@ public class TranslateClientImpl implements TranslateClient {
                             name = "keys",
                             description = "resource Keys"
                     )},
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = TLMap.class, description = "Map of keys, translated values"))
     @HostAccess.Export
+    @Override
     public Map<String, String> translate(String language, String... keys) {
         return applyTranslation(keys, language, this.solutionId, this.locale, Collections.emptyMap());
     }
 
-    @Override
     @JsFunction(description = "perform translate operation on the passed in keys",
             parameters = {
                     @JsParameter(
@@ -248,13 +247,13 @@ public class TranslateClientImpl implements TranslateClient {
                             name = "keys",
                             description = "resource Keys"
                     )},
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = TLMap.class, description = "Map of keys, translated values"))
     @HostAccess.Export
+    @Override
     public Map<String, String> translate(String language, String locale, Map<String, Object> payload, String... keys) {
         return applyTranslation(keys, language, this.solutionId, locale, payload);
     }
 
-    @Override
     @JsFunction(description = "perform translate operation on the passed in keys",
             parameters = {
                     @JsParameter(
@@ -273,14 +272,13 @@ public class TranslateClientImpl implements TranslateClient {
                             name = "keys",
                             description = "resource Keys"
                     )},
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = TLMap.class, description = "Map of keys, translated values"))
     @HostAccess.Export
+    @Override
     public Map<String, String> translate(String solutionId, String language, String... keys) {
         return applyTranslation(keys, language, solutionId, this.locale, Collections.emptyMap());
     }
 
-
-    @Override
     @JsFunction(description = "perform translate operation on the passed in keys",
             parameters = {
                     @JsParameter(
@@ -309,10 +307,14 @@ public class TranslateClientImpl implements TranslateClient {
                             name = "keys",
                             description = "resource Keys"
                     )},
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = TLMap.class, description = "Map of keys, translated values"))
     @HostAccess.Export
-    public Map<String, String> translate(String solutionId, String language, String locale,
-                                         Map<String, Object> payload, String... keys) {
+    @Override
+    public Map<String, String> translate(String solutionId,
+                                         String language,
+                                         String locale,
+                                         Map<String, Object> payload,
+                                         String... keys) {
         return applyTranslation(keys, language, solutionId, locale, payload);
     }
 
@@ -545,5 +547,9 @@ public class TranslateClientImpl implements TranslateClient {
                 StringUtils.join(SOLUTION_KEY_FORMAT_START, key, KEY_FORMAT_END)).orElse("")
                 : Optional.of(StringUtils.join(String.format(APP_KEY_FORMAT, appName), key, KEY_FORMAT_END))
                 .orElse("");
+    }
+
+    @JsClass(displayName = "Map")
+    public static class TLMap {
     }
 }

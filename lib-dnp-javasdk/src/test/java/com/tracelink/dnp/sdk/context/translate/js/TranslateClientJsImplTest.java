@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -22,6 +23,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -29,11 +32,19 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -166,6 +177,24 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+
+        String[] expected = Arrays.asList(
+                String.format("**** %s => %s", k1, v1),
+                String.format("**** %s => %s", k2, v2)).toArray(String[]::new);
+        ArgumentCaptor<String> traceMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(3)).trace(traceMsg.capture());
+        List<String> msgs = traceMsg.getAllValues();
+
+        String[] stringifyLogParts = msgs.get(0).split("=");
+        assertThat(stringifyLogParts.length, is(2));
+        assertThat(stringifyLogParts[1], is(not(emptyString())));
+        assertThat(stringifyLogParts[1], is(containsString(k1)));
+        assertThat(stringifyLogParts[1], is(containsString(k2)));
+        assertThat(stringifyLogParts[1], is(containsString(v1)));
+        assertThat(stringifyLogParts[1], is(containsString(v2)));
+
+        List<String> forEachMsgs = msgs.stream().filter(str -> str.startsWith("****")).collect(Collectors.toList());
+        assertThat(forEachMsgs, containsInAnyOrder(expected));
     }
 
     @Test
@@ -773,6 +802,30 @@ public class TranslateClientJsImplTest extends JsTestBase {
     }
 
     @Test
+    public void testPayloadSubstitutionNull() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt";
+        String v2 = "bye apt";
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+        final String funcName = "testPayloadSubstitutionNull";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(x -> {
+                            assertEquals(v1, x.getString(k1));
+                            assertEquals(v2, x.getString(k2));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
     public void testLocaleAndLanguageKeysOnlyTranslateSuccess() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
         String v1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
@@ -1020,5 +1073,4 @@ public class TranslateClientJsImplTest extends JsTestBase {
         String event = Json.encode(request).orElse("");
         return jsTestEntity.asyncExecute(event);
     }
-
 }

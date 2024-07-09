@@ -1,17 +1,19 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.context.transport;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -20,8 +22,9 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -44,6 +47,8 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -53,6 +58,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -87,6 +93,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_P
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TWR_TEST_JSON;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
@@ -98,6 +105,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotification
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
@@ -199,6 +207,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
         when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
+        when(MPFS3Helper.generateStaticNewS3KeyForV2Message(anyString(), anyString(), anyString()))
+                .thenCallRealMethod();
         when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
                 .thenCallRealMethod();
         when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
@@ -228,7 +238,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         adapter = mock(MessageAdapterV2Impl.class);
         when(adapter.createKafkaMessage(anyString(), any(Message.class), nullable(MPFKafkaConfig.class)))
                 .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type",
-                        0, new PartitionGroupConfiguration())));
+                        0, new PartitionGroupConfiguration(), "anApp")));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 
         mockStatic(MessageAdapterV2Impl.class);
@@ -238,12 +248,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class))).thenReturn(Single.just(adapter));
 
         TransportClientRx clients = mock(TransportClientRx.class);
-        EventClientRx eventClient = mock(EventClientRx.class);
         DnpContextRx context = mock(DnpContextRx.class);
         when(context.log()).thenReturn(contextLogger);
 
         doReturn(clients).when(context).transport();
-        doReturn(eventClient).when(clients).events();
+        doReturn(eventClientRx).when(clients).events();
 
         Vertx vertx = mock(Vertx.class);
         HeadersInternalRequestHeaderV2 messageClientHeaders = createMockHeadersInternalRequestHeaderV2();
@@ -251,7 +260,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 messageClientHeaders,
                 moduleContext,
                 vertx,
-                eventClient, contextReqs);
+                eventClientRx, contextReqs);
         spiedMessageClientBase = spy(messageClientBase);
         spiedMessageClientBase.initialize(context);
 
@@ -269,6 +278,22 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void messageClientBaseInitUndeployedModuleTest() {
+        ModuleCollection.removeAll(moduleContext);
+        multiRegionMessageCount = 0;
+        Vertx vertx = mock(Vertx.class);
+        HeadersInternalRequestHeaderV2 messageClientHeaders = createMockHeadersInternalRequestHeaderV2();
+        try {
+            new MessageClientBase(contextLogger,
+                    messageClientHeaders,
+                    moduleContext,
+                    vertx, contextReqs);
+        } catch (Exception e) {
+            Assert.fail(String.format("Failed to initialize MessageClientBase: %s", e.getMessage()));
+        }
+    }
+
+    @Test
     public void publishV2FactSuccessTest() {
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
         spiedMessageClientBase.publishFactBaseUnsafe(FACT_MESSAGE_TYPE, Json.encode(new HelloRequest()))
@@ -279,7 +304,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertResult();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
-        Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
     }
@@ -296,7 +320,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertResult();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
-        Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
     }
@@ -348,7 +371,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     public void timerPublishRequestTest() {
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));
-        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
                 .setMaxRetryCount(100)
                 .setCurrentRetryCount(0)
                 .setParkBackOffInSeconds(1000L)
@@ -386,11 +409,47 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void timerPublishRequestTwrTest() {
+        String transactionObjectId = getTransactionObjectId();
+        MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
+        String stackJson = Json.encode(List.of(messageStackEntry));
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(stackJson)
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .setTransactionObjectId(transactionObjectId)
+                .build();
+
+        spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        Message capturedMessage = s3MessageCaptor.getValue();
+        assertEquals(transactionObjectId, capturedMessage.getTransactionObjectId());
+    }
+
+    @Test
     public void timerPublishRequestTestWithKey() {
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));
         String messageKey = MPFBaseUtil.createMockActivityMessage(contextLogger).getS3MessageKey();
-        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
                 .setMaxRetryCount(100)
                 .setCurrentRetryCount(0)
                 .setParkBackOffInSeconds(1000L)
@@ -439,7 +498,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .withMessageProcessingStartedTime(Instant.now().toEpochMilli())
                 .withOwnerId("owner");
         String stackJson = Json.encode(List.of(messageStackEntry));
-        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
                 .setMaxRetryCount(100)
                 .setCurrentRetryCount(0)
                 .setParkBackOffInSeconds(1000L)
@@ -485,7 +544,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     public void timerPublishRequestFactInStackTest() {
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(FACT_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));
-        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
                 .setMessageService(ACTIVITY_MESSAGE_SERVICE)
                 .setTlMessageFlowState(null)
                 .setParkBackOffInSeconds(1000L)
@@ -521,7 +580,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     @Test
     public void timerPublishRequestEmptyStackTest() {
-        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
                 .setMaxRetryCount(100)
                 .setCurrentRetryCount(0)
                 .setParkBackOffInSeconds(1000L)
@@ -549,11 +608,13 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message capturedMessage = s3MessageCaptor.getValue();
         assertTrue(capturedMessage.getStack().isEmpty());
+        assertTrue(capturedMessage.isSendNoResponse());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
                 isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertTrue(capturedMessage.getStack().isEmpty());
+        assertTrue(capturedMessage.isSendNoResponse());
     }
 
     /**
@@ -739,9 +800,13 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 s3MessageCaptor.capture());
         savedOutboundMessage = s3MessageCaptor.getValue();
 
+        Map<String, Object> expectedPayloadToUpdate = com.tracelink.dnp.utils.parser.Json.convertValue(
+                MessageUtils.getPayloadToUpdateForOutgoingMessage(savedInnerMessage).blockingGet().getLeft(),
+                new TypeReference<Map<String, Object>>() {
+                }).get();
+
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class),
-                any(ContextLogger.class));
+                eq(expectedPayloadToUpdate), anyString(), any(Message.class), any(ContextLogger.class));
         incrementMultiRegionMessageCountAndValidateMetric();
     }
 
@@ -831,11 +896,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
-        Message savedOutboundFactMessage = s3MessageCaptor.getValue();
-        assertEquals(FACT_MESSAGE_TYPE, savedOutboundFactMessage.getMessageType());
+        Message savedOutgoingFactMessage = s3MessageCaptor.getValue();
+        assertEquals(FACT_MESSAGE_TYPE, savedOutgoingFactMessage.getMessageType());
+        Map<String, Object> expectedPayloadToUpdate = com.tracelink.dnp.utils.parser.Json.convertValue(
+                MessageUtils.getPayloadToUpdateForOutgoingMessage(savedOutgoingFactMessage).blockingGet().getLeft(),
+                new TypeReference<Map<String, Object>>() {
+                }).get();
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class),
+                eq(expectedPayloadToUpdate), anyString(), any(Message.class),
                 any(ContextLogger.class));
     }
 
@@ -1100,8 +1169,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         PresignedUrlTestClass presignedUrlPayload =
                 MPFBaseUtil.createMockTlObjectWithPresignedUrls(newPresignedUrlValue);
         String encodedPresignedUrlPayload = Json.encode(presignedUrlPayload);
-        PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                anyString(), anyBoolean())).thenReturn(Single.just(encodedPresignedUrlPayload));
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(),
                         anyMap(), anyString(), any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
@@ -1286,6 +1353,29 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         Message responseMessage = createMockDeciderResponseMessage(contextLogger, requestMessage);
         runReplayTest(createMockMultiRegionResponseMessage(responseMessage), requestMessage, false, true);
 
+    }
+
+    @Test
+    public void testUnpauseTransactionWorkflow() {
+        TLJsonObject object = TLJsonObject.tlFromJson(TWR_TEST_JSON).get();
+        object.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.PAUSED);
+        Message existingMessage = createMockDeciderResponseMessage(contextLogger);
+        existingMessage.setPayload(object.toString());
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), any())).thenReturn(Single.just(existingMessage));
+
+        spiedMessageClientBase.unpauseTransactionWorkflowBase(object, "processingId", "ownerId")
+                .doOnComplete(() -> System.out.println("send message succeeded."))
+                .doOnError(e -> System.out.println("send message error encountered: " + e))
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+        assertEquals(existingMessage, outgoingMessage);
     }
 
     /**

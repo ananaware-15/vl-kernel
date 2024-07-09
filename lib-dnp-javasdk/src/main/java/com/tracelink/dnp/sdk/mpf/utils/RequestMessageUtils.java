@@ -14,25 +14,29 @@ import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
-import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.common.util.Guid;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
@@ -47,8 +51,10 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.TRANSACTION_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlate;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
@@ -86,14 +92,23 @@ public class RequestMessageUtils {
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return validateEmptyRequestFields(messageType, messageService, payload)
                 .andThen(Single.defer(() -> mpfConfigRetriever.getConfigForMessageType(messageType)
-                        .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
-                                && !MPFMessageClass.valueOf(existingMessageType.getMessageClass().name()).isRequest)
-                                ? Single.error(new MPFBadRequestException("Invalid messageType "
-                                + existingMessageType.getMessageTypeFqn() + " for sending request."))
-                                : mpfConfigRetriever.getConfigForMessageService(messageService))))
+                        .flatMap(existingMessageType -> validateMessageType(
+                                messageService, mpfConfigRetriever, existingMessageType))))
                 .flatMapCompletable(existingMessageService -> validateRequestMessageService(existingMessageService,
                         "Message service '%s' to send request is not valid, "
                                 + "should be decider or activity message service"));
+    }
+
+    private static Single<ActionFetchMessageServiceMessageServiceTypeDef> validateMessageType(
+            String messageService, MPFConfigRetriever mpfConfigRetriever,
+            ActionFetchMessageTypeMessageTypeTypeDef existingMessageType) {
+        MPFMessageClass messageClass = null != existingMessageType.getMessageClass()
+                ? MPFMessageClass.valueOf(existingMessageType.getMessageClass().name())
+                : null;
+        return (Objects.nonNull(messageClass) && !messageClass.isRequest)
+                ? Single.error(new MPFBadRequestException("Invalid messageType "
+                + existingMessageType.getMessageTypeFqn() + " for sending request."))
+                : mpfConfigRetriever.getConfigForMessageService(messageService);
     }
 
     /**
@@ -113,7 +128,7 @@ public class RequestMessageUtils {
                                 && (existingMessageType.getMessageClass()
                                     != ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_RESPONSE
                         && existingMessageType.getMessageClass()
-                                    != ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.MESSAGEFLOW_RESPONSE))
+                                    != ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.TRANSACTION_RESPONSE))
                                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                                 + existingMessageType.getMessageTypeFqn() + " for activity handler response."))
                                 : mpfConfigRetriever.getConfigForMessageService(messageService))))
@@ -173,10 +188,10 @@ public class RequestMessageUtils {
     }
 
     /**
-     * Checks if the message class is not decider response or messageFlow response.
+     * Checks if the message class is not decider response or transaction response.
      *
      * @param existingMessageType Type to examine
-     * @return true if not decider or messageFlow response class
+     * @return true if not decider or transaction response class
      */
     private static boolean checkInvalidDeciderResponseClass(
             ActionFetchMessageTypeMessageTypeTypeDef existingMessageType) {
@@ -184,7 +199,7 @@ public class RequestMessageUtils {
                 && !(existingMessageType.getMessageClass()
                     == ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.DECIDER_RESPONSE
                 || existingMessageType.getMessageClass()
-                    == ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.MESSAGEFLOW_RESPONSE);
+                    == ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.TRANSACTION_RESPONSE);
     }
 
     /**
@@ -202,31 +217,6 @@ public class RequestMessageUtils {
             return Completable.error(new IllegalArgumentException("messageService on outgoing request is empty"));
         } else if (payload == null) {
             return Completable.error(new IllegalArgumentException("payload on outgoing request is empty"));
-        }
-        return Completable.complete();
-    }
-
-    /**
-     * Validates that the basic fields for an unpause request message aren't empty.
-     *
-     * @param payload               message payload to unpause
-     * @param messageProcessingId   MessageProcessingID from original MPF Message that was paused
-     * @param originalPublishedDate YYYYMMDD for paused message
-     * @param ownerId               OwnerID from paused message
-     * @return Completable if valid
-     */
-    public static Completable validateUnpauseRequestFields(
-            TLObject payload, String messageProcessingId, String originalPublishedDate, String ownerId) {
-        if (StringUtils.isEmpty(messageProcessingId)) {
-            return Completable.error(new IllegalArgumentException(
-                    "messageProcessingId on outgoing unpause request is empty"));
-        } else if (StringUtils.isEmpty(originalPublishedDate)) {
-            return Completable.error(new IllegalArgumentException(
-                    "originalPublishedDate on outgoing unpause request is empty"));
-        } else if (StringUtils.isEmpty(ownerId)) {
-            return Completable.error(new IllegalArgumentException("ownerId on outgoing unpause request is empty"));
-        } else if (Objects.isNull(payload)) {
-            return Completable.error(new IllegalArgumentException("payload on outgoing unpause request is empty"));
         }
         return Completable.complete();
     }
@@ -296,16 +286,12 @@ public class RequestMessageUtils {
                     }
 
                     return MessageUtils.createTimerRequestMessage(logger,
-                                    timerHolder.getMessageType(),
-                                    timerHolder.getMessageService(),
-                                    timerHolder.getPayload(),
                                     requestHeader,
                                     redisMessageType,
                                     messageProcessingId,
                                     translateClient,
                                     stack,
-                                    timerHolder,
-                                    timerHolder.getMessageFlowState())
+                                    timerHolder)
                             .map(message -> message.withRetrialConfiguration(retrialConfig));
                         }
                 );
@@ -364,7 +350,7 @@ public class RequestMessageUtils {
                     if (!(stack.size() > 0
                             && (processedMessage.getMessageClass() == ACTIVITY_RESPONSE
                             || processedMessage.getMessageClass() == DECIDER_RESPONSE
-                            || processedMessage.getMessageClass() == MESSAGEFLOW_RESPONSE
+                            || processedMessage.getMessageClass() == TRANSACTION_RESPONSE
                             || processedMessage.getMessageClass() == ERROR_RESPONSE))) {
                         addMessageStackEntry(processedIntermediateMessage, processedMessage, stack,
                                 processedMessageDestinationTLRegion.orElse(null));
@@ -466,33 +452,33 @@ public class RequestMessageUtils {
     /**
      * The method to create a Message instance for send request message
      *
-     * @param logger           - contextLogger to log errors
-     * @param messageType      - message type
-     * @param messageService   - message service
-     * @param payload          - payload
-     * @param header           - Headers for the message being created
-     * @param translateClient  - translateClient
-     * @param stack            - message stack to persist
-     * @param messageOptions   - Message config options
-     * @param messageFlow      - Message flow info
-     * @param isSendNoResponse - true if the request is decoupled and will not send a response. False otherwise.
+     * @param logger              - contextLogger to log errors
+     * @param messageType         - message type
+     * @param messageService      - message service
+     * @param payload             - payload
+     * @param header              - Headers for the message being created
+     * @param translateClient     - translateClient
+     * @param stack               - message stack to persist
+     * @param messageOptions      - Message config options
+     * @param transactionObjectId - Transaction object S3 keyRelative
+     * @param isSendNoResponse    - true if the request is decoupled and will not send a response. False otherwise.
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
-                                                       MessageOptions messageOptions, TLMessageFlowState messageFlow,
+                                                       MessageOptions messageOptions, String transactionObjectId,
                                                        boolean isSendNoResponse) {
         return validateMessageOptionsAndGetRegion(logger, header, messageOptions)
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(messageType)
-                            .map(redisMessageType -> {
+                            .flatMap(redisMessageType -> {
                                 String guid = Guid.type1();
                                 String messageProcessingId = generateRequestId(messageService, guid);
                                 return createRequestMessage(logger, messageType, messageService, payload, header,
-                                        translateClient, stack, messageOptions, messageFlow, redisMessageType,
+                                        translateClient, stack, messageOptions, transactionObjectId, redisMessageType,
                                         messageProcessingId, currentRegion, isSendNoResponse);
                             });
                 });
@@ -506,29 +492,75 @@ public class RequestMessageUtils {
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @param messageOptions      - Message config options
-     * @param messageFlow         - Message flow info
+     * @param transactionObjectId - Transaction info
      * @param redisMessageType    - Redis info for message type
      * @param messageProcessingId - message processing ID to create request with
      * @param currentRegion       - current region
      * @param isSendNoResponse    - true if the request is decoupled and will not send a response. False otherwise.
      * @return Request Message
      */
-    private static Message createRequestMessage(ContextLogger logger, String messageType, String messageService,
-                                                TLObject payload, HeadersInternalRequestHeaderV2 header,
-                                                Optional<TranslateClient> translateClient,
-                                                List<MessageStackEntry> stack, MessageOptions messageOptions,
-                                                TLMessageFlowState messageFlow,
-                                                ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
-                                                String messageProcessingId, String currentRegion,
-                                                boolean isSendNoResponse) {
-        return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
-                        redisMessageType, messageProcessingId,
-                        MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
-                                .orElse(currentRegion), currentRegion,
-                        messageOptions.getPartitionGroupConfiguration(),
-                        translateClient, stack, messageFlow)
-                .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
-                .withSendNoResponse(isSendNoResponse);
+    private static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
+                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
+                                                        Optional<TranslateClient> translateClient,
+                                                        List<MessageStackEntry> stack, MessageOptions messageOptions,
+                                                        String transactionObjectId,
+                                                        ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
+                                                        String messageProcessingId, String currentRegion,
+                                                        boolean isSendNoResponse) {
+
+        MPFMessageClass messageClass = null != redisMessageType.getMessageClass()
+                ? MPFMessageClass.valueOf(redisMessageType.getMessageClass().name())
+                : null;
+        return checkTransactionDetails(transactionObjectId, payload, messageClass)
+                .map(payloadToSend -> {
+                    Message message = MessageUtils.createMessage(logger, messageType, messageService, payloadToSend,
+                                    header, redisMessageType, messageProcessingId,
+                                    MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
+                                            .orElse(currentRegion), currentRegion,
+                                    messageOptions.getPartitionGroupConfiguration(), translateClient, stack,
+                                    transactionObjectId)
+                            .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
+                            .withSendNoResponse(isSendNoResponse);
+                    if (isSendNoResponse) {
+                        message.getContext().getHeaders().setLicensePlate(trimLicensePlate(logger,
+                                header.getLicensePlate()));
+                        message.getContext().getHeaders().setStack(trimStack(logger, header.getStack()));
+                    }
+                    return message;
+                });
+    }
+
+    /**
+     * If the MPF Request is a TRANSACTION_REQUEST, make sure they're publishing something valid.
+     *
+     * @param transactionObjectId keyRelative of a potential transaction object in S3
+     * @param payload payload data
+     * @param messageClass Class of message type
+     * @return updated payload object
+     */
+    private static Single<TLObject> checkTransactionDetails(
+            String transactionObjectId, TLObject payload, MPFMessageClass messageClass) {
+        Single<TLObject> payloadToUpdate = Single.just(payload);
+        //TODO TL-30220 Retrieve physical existing object and compare those attributes instead of request attributes.
+        // This only needs to be validated on unpause so for 24.6 we'll just check the request sent.
+        if (StringUtils.isEmpty(transactionObjectId) && Objects.nonNull(messageClass)
+                && MPFMessageClass.TRANSACTION_REQUEST.equals(messageClass)) {
+            payloadToUpdate = TLJsonObject.tlMapFrom(payload).toSingle()
+                    .flatMap(transaction -> {
+                        TLJsonObject details = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+                        if (Objects.isNull(details) || StringUtils.isEmpty(transaction.getString(JsonAttributes.ID))) {
+                            details = new TLJsonObject();
+                            details.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+                            transaction.put(JsonAttributes.TRANSACTION_DETAILS, details);
+                        } else if (!StringUtils.equals(TransactionProcessStatus.SUBMITTED.value(),
+                                details.getString(JsonAttributes.PROCESS_STATUS))) {
+                            return Single.error(new BadRequestException(
+                                    "Cannot send a transaction request that is not SUBMITTED processStatus"));
+                        }
+                        return Single.just(transaction);
+                    });
+        }
+        return payloadToUpdate;
     }
 
     /**
@@ -539,24 +571,24 @@ public class RequestMessageUtils {
      * @param header              - Headers for the message being created
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
-     * @param messageFlow         - Message flow info
-     * @param messageProcessingId - Message flow info
+     * @param transactionObjectId - transaction info
+     * @param messageProcessingId - mpf id
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessageWithId(ContextLogger logger, TLRequestMessageV2 requestMessage,
                                                              HeadersInternalRequestHeaderV2 header,
                                                              Optional<TranslateClient> translateClient,
                                                              List<MessageStackEntry> stack,
-                                                             TLMessageFlowState messageFlow,
+                                                             String transactionObjectId,
                                                              String messageProcessingId) {
         return validateMessageOptionsAndGetRegion(logger, header, requestMessage.getMessageOptions())
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(requestMessage.getMessageType())
-                            .map(redisMessageType -> createRequestMessage(logger, requestMessage.getMessageType(),
+                            .flatMap(redisMessageType -> createRequestMessage(logger, requestMessage.getMessageType(),
                                     requestMessage.getMessageService(), requestMessage.getPayload(),
-                                    header, translateClient, stack, requestMessage.getMessageOptions(), messageFlow,
-                                    redisMessageType, messageProcessingId, currentRegion,
+                                    header, translateClient, stack, requestMessage.getMessageOptions(),
+                                    transactionObjectId, redisMessageType, messageProcessingId, currentRegion,
                                     requestMessage.isSendNoResponse()));
                 });
     }
@@ -602,7 +634,7 @@ public class RequestMessageUtils {
                 message.getStack(),
                 new MessageOptions()
                         .withRetrialConfiguration(message.getRetrialConfiguration()),
-                message.getMessageFlow(), message.isSendNoResponse());
+                message.getTransactionObjectId(), message.isSendNoResponse());
     }
 
     /**
@@ -663,7 +695,7 @@ public class RequestMessageUtils {
      * @param stack                        - message stack to persist. must be non-empty for a response message
      * @param messageRequestDetail         - message request details to preserve
      * @param requestS3MessageKey          - s3MessageKey of request message where response will be stored
-     * @param messageFlow                  - Workflow states for message
+     * @param transactionObjectId          - Workflow states for message
      * @param retryConfig                  - retry configuration on the message
      * @return Message object for sending an MPF response
      */
@@ -675,7 +707,7 @@ public class RequestMessageUtils {
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
-                                                        String requestS3MessageKey, TLMessageFlowState messageFlow,
+                                                        String requestS3MessageKey, String transactionObjectId,
                                                         MessageRetrialConfiguration retryConfig) {
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(messageType)
@@ -684,7 +716,7 @@ public class RequestMessageUtils {
                                 requestS3MessageKey,
                                 getOriginatingTLRegionFromStack(stack).orElse(currentTLRegion.orElse(null)),
                                 currentTLRegion.orElse(null), partitionGroupConfiguration,
-                                translateClient, stack, messageRequestDetail, messageFlow, retryConfig)));
+                                translateClient, stack, messageRequestDetail, transactionObjectId, retryConfig)));
     }
 
     /**
@@ -738,7 +770,8 @@ public class RequestMessageUtils {
                         stack,
                         null, /* messageRequestDetail will be set from original message */
                         timerHolder.getMessageKey(),
-                        timerHolder.getMessageFlowState(),
+                        //TODO TL-31138 add transaction id for timers
+                        "",
                         retrialConfig)
                             // Preserve the origin of the original message in case failure happened within destination.
                             .map(message -> message.withOriginatingTLRegion(

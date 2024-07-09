@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -7,12 +8,12 @@ import com.tracelink.wv.client.result.DeleteResult;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResult;
-import com.tracelink.wv.common.model.context.ReadContext;
-import com.tracelink.wv.common.model.context.WriteContext;
-import com.tracelink.wv.common.model.query.Query;
-import com.tracelink.wv.common.schema.IndexDef;
-import com.tracelink.wv.common.schema.SchemaManager;
-import com.tracelink.wv.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.model.context.ReadContext;
+import com.tracelink.wv.utils.common.model.context.WriteContext;
+import com.tracelink.wv.utils.common.model.query.Query;
+import com.tracelink.wv.utils.common.schema.IndexDef;
+import com.tracelink.wv.utils.common.schema.SchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
 
 import javax.annotation.Nullable;
@@ -40,7 +41,7 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     public static String INVALID_TRANSITION = "Invalid transition";
     public static String TRANSITION_FAILED = "The event saved changes to your object and transitioned, "
             + "but post-transition events failed.";
-
+    private boolean enableMetrics = false;
     @Override
     public Single<WriteResult> insertOne(String s, WriteContext writeContext) {
         return Single.error(new InternalServerErrorException(INSERT_ONE_ERROR_MSG));
@@ -125,5 +126,10 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     @Override
     public SchemaManager getSchemaManager() {
         return null;
+    }
+
+    @Override
+    public void withMetricClient(MetricClient metricClient) {
+        this.enableMetrics = true;
     }
 }

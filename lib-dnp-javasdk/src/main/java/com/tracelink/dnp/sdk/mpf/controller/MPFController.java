@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -26,7 +27,7 @@ import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageFlowHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -54,18 +55,17 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isMessageFlowClass;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_ERROR_COUNTER;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SKIP_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SUCCESS_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MESSAGE_FLOW_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_TRANSACTION_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
 
 /**
  * MPF Controller handles all business logic for processing messages.
@@ -80,7 +80,6 @@ public class MPFController {
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
-    private Counter s3ThrottlingExceptionCounter;
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
 
@@ -114,11 +113,6 @@ public class MPFController {
             skipCounters.put(messageClass, registry.counter(this.getClass(), MESSAGE_SKIP_COUNTER,
                     Pair.of(MESSAGE_CLASS_TAG, messageClass.name())));
         }
-        this.s3ThrottlingExceptionCounter = registry.counter(this.getClass(), MESSAGE_S3_THROTTLING_ERROR_COUNTER);
-    }
-
-    private ContextLogger getLogger() {
-        return pipelineManager.getContextLogger();
     }
 
     private TLMessageHandlerRegistry getMessageHandlerRegistry() {
@@ -140,13 +134,13 @@ public class MPFController {
     public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
                                                  MessageAdapter messageAdapter) {
         return Completable.fromAction(() -> {
-            getLogger().debug(() -> "Kafka message is from topic "
+            messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
                     + MessageUtils.censorAuthZToken(consumerRecord.value()));
             messageAdapter.captureKafkaThrottleMetric();
         })
         .observeOn(Schedulers.io())
-        .andThen(getApplicationHaveMessageFlowService(RedisClientHolder
+        .andThen(getApplicationHaveTransactionRuntimeService(RedisClientHolder
                 .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
@@ -164,8 +158,7 @@ public class MPFController {
                                 messageAdapter.getS3ObjectId()));
             } else {
                 return messageAdapter.retrievePayload()
-                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord,
-                        null)
+                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord, null)
                         .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                 .info("Successfully processed and committed message to kafka "
                                         + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
@@ -182,13 +175,12 @@ public class MPFController {
         }))
         .onErrorResumeNext(err -> {
             if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                s3ThrottlingExceptionCounter.increment();
                 messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
                                 + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
                         err);
-                return pipelineManager.getMpfSqsClient().putMessageInMpfSqsQueue(consumerRecord);
+                return Single.error(err);
             }
-            getLogger().error("Error occurred while processing message before reaching Adapter. "
+            messageAdapter.getMessageLogger().error("Error occurred while processing message before reaching Adapter. "
                     + "Committing message with exception.", err);
             return Single.just(true);
         })
@@ -213,7 +205,7 @@ public class MPFController {
                                                                     OffsetTracker offsetTracker) {
         AtomicReference<Timer.Sample> sample = new AtomicReference<>();
         return Completable.fromAction(() -> {
-            getLogger().debug(() -> "Kafka message is from topic "
+            messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
                     + MessageUtils.censorAuthZToken(consumerRecord.value()));
             messageAdapter.captureKafkaThrottleMetric();
@@ -221,7 +213,7 @@ public class MPFController {
 
         })
         .observeOn(Schedulers.io())
-        .andThen(getApplicationHaveMessageFlowService(RedisClientHolder
+        .andThen(getApplicationHaveTransactionRuntimeService(RedisClientHolder
                 .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
@@ -244,12 +236,14 @@ public class MPFController {
                                         messageAdapter.getS3ObjectId()));
             } else {
                 return messageAdapter.retrievePayload()
-                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord,
-                        offsetTracker)
+                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord, offsetTracker)
                         .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                 .info("Successfully processed and committed message to kafka "
                                         + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
                         .onErrorResumeNext(err -> {
+                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                                return Single.error(err);
+                            }
                             messageAdapter.getMessageLogger().error("Failed to process message."
                                     + " Something went wrong, committing the message with exception", err);
                             // TODO For notification handlers, only retry those failed ones
@@ -260,7 +254,13 @@ public class MPFController {
             }
         }))
         .onErrorResumeNext(err -> {
-            getLogger().error("Error occurred while processing message. "
+            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
+                                + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
+                        err);
+                return Single.error(err);
+            }
+            messageAdapter.getMessageLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
             mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
                     err).increment(1);
@@ -295,7 +295,7 @@ public class MPFController {
         // Clone the input message for processing.
         // If any error happens later, the original message will be put to the configured dead letter queue
         return Single.fromObservable(Single.fromCallable(messageAdapter::cloneMessage)
-                .flatMap(payload -> getMessageProcessors(messageAdapter, payload))
+                .flatMap(payload -> getMessageProcessors(messageAdapter, payload, false))
                 .flatMap(map -> {
                     if (offsetTracker != null) {
                         return offsetTracker.setHandlers(consumerRecord, map);
@@ -330,8 +330,7 @@ public class MPFController {
                             .getTimer("message.process.consumer.record.failure"));
                     mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure", err)
                             .record(time, TimeUnit.NANOSECONDS);
-                    // TODO TL-21932 Remove offsetTrack check when adding SQS backoff support for batch processing
-                    if (offsetTracker == null && MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                    if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                         return Observable.error(err);
                     }
                     return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of).toObservable();
@@ -414,17 +413,17 @@ public class MPFController {
      * never happen but is a catch-all in case a message is sent with an incorrect destination.
      *
      * @param messageAdapter message adapter
-     * @param messageFlowServicesArray string of message services array for message flows
+     * @param transactionRuntimeServicesArray string of message services array for transacton workflows
      */
-    private void checkIfNeedToBeSkipped(MessageAdapter messageAdapter, String messageFlowServicesArray) {
+    private void checkIfNeedToBeSkipped(MessageAdapter messageAdapter, String transactionRuntimeServicesArray) {
         String messageService = messageAdapter.getMessageService();
         TLMessageHandlerRegistry messageHandlerRegistry = getMessageHandlerRegistry();
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         // If destination message service doesn't exist, skip the message.
-        if (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
-                || (MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass)
-                && !messageAdapter.hasCompletedMessageFlow())) {
-            if (!StringUtils.contains(messageFlowServicesArray, messageService)) {
+        if (MPFMessageClass.TRANSACTION_REQUEST.equals(messageClass)
+                || (MPFMessageClass.TRANSACTION_RESPONSE.equals(messageClass)
+                && !messageAdapter.hasCompletedTransactionWorkflow())) {
+            if (!StringUtils.contains(transactionRuntimeServicesArray, messageService)) {
                 messageAdapter.getMessageLogger().info("Message flow service, {}, not associated to application.",
                         messageService);
                 messageAdapter.setSkipMessage(true);
@@ -463,13 +462,15 @@ public class MPFController {
      * Fetches the message handler FQN's.
      *
      * @param messageAdapter message adapter
+     * @param boolean        true if route lookup should use legacy table only.
+     *                       false if new table is checked and then legacy if error occurs.
      * @return map of messageHandlerFQN and ownerId
      */
-    private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
+    private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter, boolean useLegacyRoutes) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
-        if (isMessageFlowClass(messageClass) && !messageAdapter.hasCompletedMessageFlow()) {
-            return includePrefixForFqnForMessageFlow(messageAdapter)
+        if (isTransactionWorkflowClass(messageClass) && !messageAdapter.hasCompletedTransactionWorkflow()) {
+            return includePrefixForFqnForTransactionWorkflow(messageAdapter)
                     .flatMap(pair -> {
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
@@ -487,11 +488,12 @@ public class MPFController {
                         .orElseGet(Set::of);
             }
             return Observable.fromIterable(messageServices)
-                    .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))
+                    .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService,
+                            useLegacyRoutes))
                     .toMap(Pair::getLeft, Pair::getRight);
         } else {
             //Is Error Message Response
-            return includePrefixForFQNForErrorMessage(messageAdapter)
+            return includePrefixForFQNForErrorMessage(messageAdapter, useLegacyRoutes)
                     .flatMap(pair -> {
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
@@ -506,14 +508,16 @@ public class MPFController {
      *
      * @param messageAdapter message adapter
      * @param mpfPayload     incoming message payload
+     * @param boolean        true if route lookup should use legacy table only.
+     *                       false if new table is checked and then legacy if error occurs.
      * @return list of pairs of message payload and message processor
      */
     private Single<Map<TLMessageProcessor, MPFPayloadBase>> getMessageProcessors(
-            MessageAdapter messageAdapter, MPFPayloadBase mpfPayload) {
+            MessageAdapter messageAdapter, MPFPayloadBase mpfPayload, boolean useLegacyRouting) {
         return Single.just(mpfPayload)
                 .flatMap(messageInternal -> {
                     MPFMessageClass messageClass = messageAdapter.getMessageClass();
-                    return getMessageHandlerFQNs(messageAdapter)
+                    return getMessageHandlerFQNs(messageAdapter, useLegacyRouting)
                             .flatMap(msgHandlerFQNs -> {
                                 TLMessageHandlersRepo repository;
                                 TLMessageHandlerRegistry messageHandlerRegistry = getMessageHandlerRegistry();
@@ -529,14 +533,14 @@ public class MPFController {
                                     case DECIDER_RESPONSE:
                                         repository = messageHandlerRegistry.getDeciderHandlers();
                                         break;
-                                    case MESSAGEFLOW_REQUEST:
-                                        repository = messageHandlerRegistry.getMessageFlowHandlers();
+                                    case TRANSACTION_REQUEST:
+                                        repository = messageHandlerRegistry.getTransactionWorkflowHandlers();
                                         break;
-                                    case MESSAGEFLOW_RESPONSE:
-                                        if (messageAdapter.hasCompletedMessageFlow()) {
+                                    case TRANSACTION_RESPONSE:
+                                        if (messageAdapter.hasCompletedTransactionWorkflow()) {
                                             repository = messageHandlerRegistry.getDeciderHandlers();
                                         } else {
-                                            repository = messageHandlerRegistry.getMessageFlowHandlers();
+                                            repository = messageHandlerRegistry.getTransactionWorkflowHandlers();
                                         }
                                         break;
                                     case ERROR_RESPONSE:
@@ -554,6 +558,14 @@ public class MPFController {
                                                         entrySet -> messageAdapter.cloneMessage()
                                                                 .withOwnerId(entrySet.getValue()))
                                                 ));
+                            }).onErrorResumeNext(err -> {
+                                // Check legacy route if no handler is found for current route.
+                                if (err instanceof NotFoundException && !useLegacyRouting) {
+                                    messageAdapter.getMessageLogger().warn("Handler not found for "
+                                            + "handler FQN, Checking routes from legacy table");
+                                    return getMessageProcessors(messageAdapter, mpfPayload, true);
+                                }
+                                return Single.error(err);
                             });
                 });
     }
@@ -573,6 +585,8 @@ public class MPFController {
             TLMessageHandlersRepo messageHandlersRepo, String messageType) {
         return Observable.fromIterable(messageHandlerFQNs.entrySet())
                 .map(messageHandlerFQN -> {
+                    messageAdapter.getMessageLogger().debug("Looking up message processor for FQN {}",
+                            messageHandlerFQN.getKey());
                     Optional<TLMessageProcessor> messageProcessorOptional =
                             messageHandlersRepo.getMessageHandler(messageHandlerFQN.getKey());
                     if (messageProcessorOptional.isEmpty()) {
@@ -589,20 +603,24 @@ public class MPFController {
                             String defaultErrorHandlerFqn = messageHandlerFQN.getKey()
                                     .replace(messageAdapter.getMessageService(), DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultErrorHandlerFqn);
-                        } else if (messageHandlersRepo instanceof TLMessageFlowHandlersRepo) {
-                            // look up if there is a message flow handler (main goes to *, sub goes to specific service)
-                            String serviceReplacement = MPFMessageClass.MESSAGEFLOW_REQUEST.equals(
-                                    messageAdapter.getMessageClass()) && messageAdapter.hasMessageFlowState()
-                                    ? MESSAGE_FLOW_MESSAGE_SERVICE : DEFAULT_MESSAGE_FLOW_SERVICE;
+                        } else if (messageHandlersRepo instanceof TLTransactionWorkflowHandlersRepo) {
+                            // look up if there is a transaction workflow handler
+                            // (main goes to *, sub goes to specific service)
+                            String serviceReplacement = MPFMessageClass.TRANSACTION_REQUEST.equals(
+                                    messageAdapter.getMessageClass()) && StringUtils.equals(
+                                            MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE, messageAdapter.getMessageType())
+                                    ? TRANSACTION_WORKFLOW_MESSAGE_SERVICE : DEFAULT_TRANSACTION_SERVICE;
                             String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
                                     .replace(messageAdapter.getMessageService(), serviceReplacement)
-                                    .replace(messageType, MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+                                    .replace(messageType, MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(mfRuntimeDeciderFQN);
                         }
                     }
                     if (messageProcessorOptional.isEmpty()) {
-                        messageAdapter.getMessageLogger().info("Message handler {} not found, "
-                                + "the message is not for this app?", messageHandlerFQN);
+                        String log = "Message handler " + messageHandlerFQN
+                                + " not found, is the message intended for this app?";
+                        messageAdapter.getMessageLogger().info(log);
+                        throw new NotFoundException(log);
                     }
                     return Pair.of(messageProcessorOptional, messageHandlerFQN.getValue());
                 })
@@ -616,18 +634,25 @@ public class MPFController {
      *
      * @param messageAdapter     message adapter
      * @param messageServiceName message service name
+     * @param boolean        true if route lookup should use legacy table only.
+     *                       false if new table is checked and then legacy if error occurs.
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     private Single<Pair<String, String>> includePrefixForFQN(MessageAdapter messageAdapter,
-                                                             String messageServiceName) {
+                                                             String messageServiceName, boolean useLegacyRoutes) {
         String messageType = messageAdapter.getMessageType();
         String owner = messageAdapter.getContextualOwner();
 
-        return PropertiesUtils.disableRouting()
-                ? Single.just(
-                Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner))
+        if (PropertiesUtils.disableRouting()) {
+            return Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner));
+        }
+
+        return useLegacyRoutes ? prefixLookupManager.getMsgHandlerPrefixLegacy(appName, owner, messageServiceName,
+                        messageType, messageAdapter.getMessageClass())
+                .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
+                        messageType), pair.getRight()))
                 : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType,
-                                messageAdapter.getMessageClass())
+                        messageAdapter.getMessageClass())
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
                         messageType), pair.getRight()));
     }
@@ -638,32 +663,41 @@ public class MPFController {
      * @param messageAdapter message adapter
      * @return pair of message handler FQN (with the prefix) and owner id
      */
-    private Single<Pair<String, String>> includePrefixForFqnForMessageFlow(MessageAdapter messageAdapter) {
+    protected Single<Pair<String, String>> includePrefixForFqnForTransactionWorkflow(MessageAdapter messageAdapter) {
         String owner = messageAdapter.getDefaultMessageHandlerOwner();
         String messageType = messageAdapter.getMessageType();
         String messageService = messageAdapter.getMessageService();
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner))
-                : Single.just(Pair.of(pipelineManager.getModuleContext().getPrefix() + StringUtils.joinWith(
-                        COLON_DELIMITER, messageService, messageType), owner));
+                : Single.just(Pair.of(pipelineManager.getModuleContext().getMessageHandlerPrefix()
+                + StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner));
     }
 
     /**
      * Creates the FQN with the prefix.
      *
      * @param messageAdapter message adapter
+     * @param boolean        true if route lookup should use legacy table only.
+     *                       false if new table is checked and then legacy if error occurs.
      * @return pair of message handler FQN (with the prefix) and owner id
      */
-    private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter) {
+    private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter,
+                                                                            boolean useLegacyRoutes) {
         String owner = messageAdapter.getContextualOwner();
 
-        return PropertiesUtils.disableRouting()
-                ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
-                : prefixLookupManager.getErrorMsgHandlerPrefix(appName, owner,
-                        messageAdapter.getMessageService(), pipelineManager.getModuleContext().getPrefix(),
+        if (PropertiesUtils.disableRouting()) {
+            return Single.just(Pair.of(messageAdapter.getMessageService(), owner));
+        }
+
+        return useLegacyRoutes ? prefixLookupManager.getErrorMsgHandlerPrefixLegacy(appName, owner,
+                messageAdapter.getMessageService(), pipelineManager.getModuleContext().getPrefix(),
                         messageAdapter.getDefaultMessageHandlerOwner())
-                .map(pair -> Pair.of(pair.getLeft()
-                        + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()), pair.getRight()));
+                .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER,
+                        messageAdapter.getMessageService()), pair.getRight()))
+                : prefixLookupManager.getErrorMsgHandlerPrefix(appName, owner, messageAdapter.getMessageService(),
+                        pipelineManager.getModuleContext().getPrefix(), messageAdapter.getDefaultMessageHandlerOwner())
+                .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER,
+                        messageAdapter.getMessageService()), pair.getRight()));
 
     }
 
@@ -685,20 +719,20 @@ public class MPFController {
     }
 
     /**
-     * Checks redis for message flow message services connected to application.
+     * Checks redis for transaction workflow message services connected to application.
      *
      * @param redisClient - redis client
      * @param applicationName - application name
      * @param logger - logger
      * @return String of message services array
      */
-    private Single<String> getApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName,
-                                                                ContextLogger logger) {
+    private Single<String> getApplicationHaveTransactionRuntimeService(RedisClient redisClient, String applicationName,
+                                                                       ContextLogger logger) {
         logger.debug("Checking message services for " + applicationName);
         return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
                 .onErrorResumeNext(err -> {
                     if (!(err instanceof KeyNotFoundException)) {
-                        logger.error("Error encountered retrieving message flow services from redis "
+                        logger.error("Error encountered retrieving transaction workflow services from redis "
                                 + "for application: " + applicationName, err);
                     }
                     return Single.just("");

@@ -2,7 +2,11 @@ package com.tracelink.dnp.sdk.authzclient;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.pojos.authorization.tokenv3.Roles;
+import com.tracelink.dnp.pojos.authorization.tokenv4.ApplicationMembership;
+import com.tracelink.dnp.pojos.authorization.tokenv4.CompanyMembership;
+import com.tracelink.dnp.pojos.authorization.tokenv4.ProcessNetworkMembership;
+import com.tracelink.dnp.pojos.authorization.tokenv4.Roles;
+import com.tracelink.dnp.pojos.authorization.tokenv4.User;
 import com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -23,6 +27,8 @@ import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
 import java.io.StringReader;
 import java.security.PublicKey;
 import java.util.Map;
+
+import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 
 public class VaultKeyLoaderImpl implements VaultKeyLoader {
 
@@ -116,23 +122,18 @@ public class VaultKeyLoaderImpl implements VaultKeyLoader {
         this.tokenParser = Jwts.parserBuilder()
                 .setSigningKey(key)
                 .deserializeJsonWith(new JacksonDeserializer<>(Map.of(
-                        "User",
-                        com.tracelink.dnp.pojos.authorization.tokenv3.User.class,
-                        "CompanyMemberships",
-                        com.tracelink.dnp.pojos.authorization.tokenv3.CompanyMembership[].class,
-                        "ApplicationMemberships",
-                        com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership[].class,
-                        "ProcessNetworkMemberships",
-                        com.tracelink.dnp.pojos.authorization.tokenv3.ProcessNetworkMembership[].class,
-                        "Roles",
-                        Roles.class
+                        USER, User.class,
+                        "CompanyMemberships", CompanyMembership[].class,
+                        "ApplicationMemberships", ApplicationMembership[].class,
+                        "ProcessNetworkMemberships", ProcessNetworkMembership[].class,
+                        "Roles", Roles.class
                 )))
                 .build();
         //TODO remove when all tokens from queued messages will be in the v3 format
         this.tokenParserV2 = Jwts.parserBuilder()
                 .setSigningKey(key)
                 .deserializeJsonWith(new JacksonDeserializer<>(Map.of(
-                        "User",
+                        USER,
                         com.tracelink.dnp.pojos.authorization.tokenv2.User.class,
                         "CompanyMemberships",
                         com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership[].class,

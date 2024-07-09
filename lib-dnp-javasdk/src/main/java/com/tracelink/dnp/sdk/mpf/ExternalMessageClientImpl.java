@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.mpf;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
@@ -35,12 +37,15 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.factgen.DeltaCalculator;
+import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -77,19 +82,28 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withAppName(DNP_RUNTIME_APP_NAME)
                 .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
                 .build();
-        ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, metricRegistry);
         this.defaultLogger = Utils.createStartUpLogger(getClass(), moduleContext);
-        this.presignedS3MessageTimer = new MetricRegistry().timer(MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER);
+        this.presignedS3MessageTimer = metricRegistry.timer(MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER);
     }
 
     Single<ExternalMessageClient> initialize() {
-        mpfContextReqsCarrier = new MPFContextReqsCarrier(
+        PrefixLookupManagerVertex prefixLookupManagerVertex =
+                PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap());
+        MPFContextReqsCarrier contextReqsCarrier = new MPFContextReqsCarrier(
                 VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
-                PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap()),
+                prefixLookupManagerVertex,
                 new PolicyVerifier(vertx),
-                name -> null);
+                null);
+        return initialize(prefixLookupManagerVertex, contextReqsCarrier);
+    }
 
-        return createContext()
+    Single<ExternalMessageClient> initialize(PrefixLookupManagerVertex prefixLookupManagerVertex,
+                                             MPFContextReqsCarrier contextReqsCarrier) {
+        mpfContextReqsCarrier = contextReqsCarrier;
+        return prefixLookupManagerVertex.initializeRedisClient()
+                .flatMapMaybe(ign -> createContext())
                 .doOnSuccess(ctx -> context = ctx)
                 .doOnError(ex -> defaultLogger.error("Failed to create DNP context", ex))
                 .flatMapSingle(ctx -> Single.just(this));
@@ -450,6 +464,38 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         return Completable.complete();
     }
 
+    @Override
+    public Completable publishDataMeshFactUnsafe(HeadersInternalRequestHeaderV2 header,
+                                                 FactGeneratorUtils.FactGenerator factGenerator,
+                                                 String messageType) {
+        return Single.fromCallable(() -> {
+            ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+            JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
+                    Json.IMPL.getMapper().readTree(factGenerator.getOriginalPayload()),
+                    Json.IMPL.getMapper().readTree(factGenerator.getUpdatedPayload())
+            );
+            FactGenerator factGeneratorObject = FactGenerator.builder(logger)
+                    .withOnBehalfOfApplication(factGenerator.getOnBehalfOfApplication())
+                    .withObjectId(factGenerator.getObjectId())
+                    .withObjectSchemaName(factGenerator.getBusinessObjectName())
+                    .withObjectSchemaVersion(factGenerator.getBusinessObjectVersion())
+                    .withAction(FactGenerator.Action.valueOf(factGenerator.getFactGeneratorAction()))
+                    .withModifiedData(deltaCalculator.toString())
+                    .withUpdatedData(factGenerator.getUpdatedPayload())
+                    .withReasonForChange(factGenerator.getReasonForChange())
+                    .build();
+            //ToDo : Transition to DatameshPipelineManagerDataMeshFactV2
+            // and set isAudited once lib-admin-utils changes are done
+            return Pair.of(factGeneratorObject.generateDataMeshFactMessage(), logger);
+        }).flatMapCompletable(dataMeshFactMessageLoggerPair ->
+                Json.encode(dataMeshFactMessageLoggerPair.getLeft()).toSingle()
+                        .flatMapCompletable(encodedPayload -> {
+                            var client = new MessageClientRxImpl(dataMeshFactMessageLoggerPair.getRight(), header,
+                                    moduleContext, vertx, null, mpfContextReqsCarrier);
+                            return client.publishFactBaseUnsafe(messageType, encodedPayload);
+                        }));
+    }
+
     /**
      * Publish a timer fact.
      *
@@ -503,7 +549,6 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier())
                 .withVaultKeyLoader(mpfContextReqsCarrier.getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(Maps.newConcurrentMap())
-                .withJsContextPoolSupplier(mpfContextReqsCarrier.getPoolSupplier())
                 .buildRx()
                 .map(DnpContextRx.class::cast);
     }

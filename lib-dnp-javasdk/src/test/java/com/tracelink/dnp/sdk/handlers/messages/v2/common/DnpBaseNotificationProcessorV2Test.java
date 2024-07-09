@@ -135,7 +135,7 @@ public class DnpBaseNotificationProcessorV2Test {
         DnpBaseNotificationProcessorV2 dnpBaseNotificationProcessor2 =
                 new NotificationTestProcessorV2(messageProcessorBuilder, "n2");
 
-        Assert.assertEquals(dnpBaseNotificationProcessor1.getPrefix(), moduleContext.getPrefix());
+        Assert.assertEquals(dnpBaseNotificationProcessor1.getPrefix(), moduleContext.getMessageHandlerPrefix());
         dnpBaseNotificationProcessor1.register(tlContext, registry).test();
         dnpBaseNotificationProcessor2.register(tlContext, registry).test();
 
@@ -161,8 +161,8 @@ public class DnpBaseNotificationProcessorV2Test {
         String fqn = dnpBaseNotificationProcessor1.getFQN();
         String name = dnpBaseNotificationProcessor1.getName();
 
-        Assert.assertEquals(prefix, moduleContext.getPrefix());
-        Assert.assertEquals(fqn, moduleContext.getPrefix() + name);
+        Assert.assertEquals(prefix, moduleContext.getMessageHandlerPrefix());
+        Assert.assertEquals(fqn, moduleContext.getMessageHandlerPrefix() + name);
 
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("true");
 

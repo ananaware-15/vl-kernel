@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.database.worldview.model;
 
 import com.google.common.base.MoreObjects;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.common.util.Guid;
 import org.apache.commons.lang3.RandomStringUtils;
 
 import java.time.Instant;
@@ -16,7 +16,7 @@ import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 
-import static com.tracelink.wv.common.util.DbUtils.generatePrimaryKey;
+import static com.tracelink.wv.utils.common.util.DbUtils.generatePrimaryKey;
 
 /**
  * Represents a dog license for testing

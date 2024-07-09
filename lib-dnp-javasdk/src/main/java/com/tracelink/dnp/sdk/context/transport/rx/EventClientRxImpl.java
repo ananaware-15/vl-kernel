@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -9,10 +8,13 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
+import java.util.Objects;
 
 public class EventClientRxImpl extends EventClientBase implements EventClientRx {
 
@@ -97,9 +99,8 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
                                                                    T data,
                                                                    Class<R> clazz,
                                                                    HeadersOverride headersOverride) {
-        ObjectMapper mapper = new ObjectMapper();
-        return sendRx(eventName, appName, data, clazz,
-                    mapper.convertValue(headersOverride, new TypeReference<Map<String, String>>(){}))
+        return convertHeadersOverride(headersOverride)
+                .flatMap(overrides -> sendRx(eventName, appName, data, clazz, overrides))
                 .map(Pair::getRight);
     }
 
@@ -160,9 +161,8 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
                                                     String appName,
                                                     T data,
                                                     HeadersOverride headersOverride) {
-        ObjectMapper mapper = new ObjectMapper();
-        return sendRx(eventName, appName, data,
-                mapper.convertValue(headersOverride, new TypeReference<Map<String, String>>(){}));
+        return convertHeadersOverride(headersOverride)
+                .flatMap(overrides -> sendRx(eventName, appName, data, overrides));
     }
 
     /**
@@ -219,9 +219,8 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
                                String appName,
                                String serializedRequest,
                                HeadersOverride headersOverride) {
-        ObjectMapper mapper = new ObjectMapper();
-        return sendRx(eventName, appName, serializedRequest,
-                    mapper.convertValue(headersOverride, new TypeReference<Map<String, String>>(){}))
+        return convertHeadersOverride(headersOverride)
+                .flatMap(overrides ->  sendRx(eventName, appName, serializedRequest, overrides))
                 .map(Pair::getRight);
     }
 
@@ -233,5 +232,11 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
     @Override
     public Single<TLObject> sendTransition(TLObject data) {
         return sendTransitionRx(data);
+    }
+
+    private static Single<Map<String, String>> convertHeadersOverride(HeadersOverride headersOverride) {
+        return Objects.isNull(headersOverride)
+                ? Single.fromCallable(Maps::newHashMap)
+                : Json.convertValue(headersOverride, TypeReferences.MAP_STRING_STRING).toSingle();
     }
 }

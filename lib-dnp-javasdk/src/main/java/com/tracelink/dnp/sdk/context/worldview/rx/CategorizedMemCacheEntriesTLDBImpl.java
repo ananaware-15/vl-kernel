@@ -9,7 +9,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
-import static com.tracelink.wv.common.util.multiregion.MultiRegionAttributes.INVALIDATED_WV_CACHE_TLDB_VALUE_VERSION_PREFIX;
+import static com.tracelink.wv.utils.common.util.multiregion.MultiRegionAttributes.INVALIDATED_WV_CACHE_TLDB_VALUE_VERSION_PREFIX;
+import static com.tracelink.wv.utils.common.util.multiregion.MultiRegionAttributes.DATA_CACHE_VERSION_MARKER_TIMESTAMP_PREFIX;
 
 /**
  * Implementation of CategorizedMemCacheEntries used by TLDBLoader
@@ -40,7 +41,8 @@ public class CategorizedMemCacheEntriesTLDBImpl implements CategorizedMemCacheEn
                     String key = entry.getKey();
                     String valueString = entry.getValue().getObject().toString();
                     if (valueString.startsWith(INVALIDATED_WV_CACHE_TLDB_VALUE_VERSION_PREFIX)) {
-                        int version = Integer.parseInt(valueString.substring(1));
+                        String[] splitStr = valueString.split(DATA_CACHE_VERSION_MARKER_TIMESTAMP_PREFIX);
+                        int version = Integer.parseInt(splitStr[0].substring(1));
                         markersFoundInCache.put(key, new TLDBCacheMarker(version));
                     } else {
                         docsFoundInCache.put(key, entry.getValue());

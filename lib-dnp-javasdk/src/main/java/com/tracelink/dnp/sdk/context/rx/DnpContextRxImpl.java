@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
+import com.tracelink.dnp.sdk.authzclient.AuthzConstants;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -44,6 +45,7 @@ import com.tracelink.dnp.sdk.context.worldview.NoOpCacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
@@ -68,7 +70,7 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -85,6 +87,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getExcludeTldbForApps;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
@@ -208,7 +211,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 })
                 .flatMap(ctx -> createWorldviewClient(builder.getVertx(), this.headers,
                         builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
-                        this.redisClient))
+                        this.redisClient, builder.getS3ClientOwner()))
                 .map(wv -> {
                     this.worldviewClient = wv;
                     return this;
@@ -250,11 +253,19 @@ public class DnpContextRxImpl implements DnpContextRx {
         };
         EventHeaderUtils.getAuthZUser = (DnpContextRx dnpContextRx) -> {
             DnpContextRxImpl dnpContextRxImpl = (DnpContextRxImpl) dnpContextRx;
-            return Try.ofNullable(dnpContextRxImpl.tokenClient.getAuthzClaims().get("User"))
+            return Try.ofNullable(dnpContextRxImpl.tokenClient.getAuthzClaims().get(USER))
                     .flatMapTry(user -> Json.convertValue(user, User.class)
                             .onFailure(ex ->
                                     dnpContextRxImpl.log().error("Error deserializing User portion of the token", ex)))
                     .orElse((User) null);
+        };
+        EventHeaderUtils.getAuthZUserJson = (DnpContextRx dnpContextRx) -> {
+            DnpContextRxImpl dnpContextRxImpl = (DnpContextRxImpl) dnpContextRx;
+            return Try.ofNullable(dnpContextRxImpl.tokenClient.getAuthzClaims().get(USER))
+                    .flatMapTry(userObject -> JsonObject.mapFrom(userObject).onFailure(ex ->
+                            dnpContextRxImpl.log()
+                                    .error("Error deserializing User portion of the token into JsonObject", ex)))
+                    .orElse((JsonObject) null);
         };
     }
 
@@ -291,7 +302,8 @@ public class DnpContextRxImpl implements DnpContextRx {
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
-            RedisClient redisClient) {
+            RedisClient redisClient,
+            S3ClientOwner s3ClientOwner) {
 
         final String metric = "wvClientInit";
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -305,7 +317,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                         Pair.of(WorldviewClientRxImpl.builder()
                                         .withMemcached(memcachedClientRx)
                                         .withS3(getS3(vertx, moduleContext, tokenClient, redisClient,
-                                                getS3CacheAdapter(memcachedClientRx, moduleContext), this, isLinking))
+                                                getS3CacheAdapter(memcachedClientRx, moduleContext),
+                                                this, isLinking, s3ClientOwner))
                                         .withElasticsearch(getElasticsearch(vertx,
                                                 headers.event(),
                                                 logger,
@@ -480,7 +493,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                                     RedisClient redisClient,
                                     S3ClientRxCacheAdapter cacheAdapter,
                                     DnpContextRx dnpContextRx,
-                                    boolean isLinking) {
+                                    boolean isLinking,
+                                    S3ClientOwner s3ClientOwner) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
                 .withDnpContextRx(dnpContextRx)
@@ -494,6 +508,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withRedisClient(redisClient)
                 .withEventClientRx(dnpContextRx.transport().events())
                 .withCacheAdapter(cacheAdapter)
+                .withS3ClientOwner(s3ClientOwner)
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         isLinking,
                         moduleContext.getLinkingOff(),

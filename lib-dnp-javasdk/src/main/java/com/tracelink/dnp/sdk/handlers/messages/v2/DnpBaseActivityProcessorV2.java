@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
@@ -92,9 +93,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfS3Helper), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
-                        ? messageV2.getContextLogger() : defaultLogger, this.moduleContext))
-                .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS)
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
+                .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
                 .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn, mpfS3Helper),
                         postProcessingTimer))
@@ -153,7 +153,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 mpfIntermediateMessage.getMessage().getStack(),
                                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
                                 MessageKeyUtils.determineS3MessageKey(mpfIntermediateMessage.getMessage()),
-                                mpfIntermediateMessage.getMessage().getMessageFlow(),
+                                mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                 populateRetrialDefaultsIfNeeded(activityReturn.getMessageOptions())
                                         .getRetrialConfiguration()
                         ))))

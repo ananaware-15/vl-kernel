@@ -9,7 +9,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
-import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import org.graalvm.polyglot.HostAccess;
 
@@ -23,13 +23,13 @@ public class TimerClientJs {
     private final TimerClientRx delegate;
     private final List<Long> timerIds = Lists.newArrayList();
     private DnpContextJs dnpContext;
-    private ReferencedObject<GraalContext> graalContextRef;
+    private ReferencedObject<? extends PolyglotContext> graalContextRef;
 
     public TimerClientJs(TimerClientRx delegate) {
         this.delegate = delegate;
     }
 
-    public void init(DnpContextJs dnpContext, ReferencedObject<GraalContext> graalContextRef) {
+    public void init(DnpContextJs dnpContext, ReferencedObject<? extends PolyglotContext> graalContextRef) {
         this.dnpContext = dnpContext;
         this.graalContextRef = graalContextRef;
     }

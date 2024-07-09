@@ -26,8 +26,8 @@ import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
-import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.MessageFlowRuntimeMainHandlerV1;
-import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.MessageFlowRuntimeTransitionHandlerV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1;
 import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
@@ -63,11 +63,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MESSAGE_FLOW_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_TRANSACTION_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
 
 @SuppressWarnings("UnstableApiUsage")
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
@@ -142,6 +142,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         return Completable.complete();
                     }
                 })
+                .andThen(Completable.defer(() -> loadSchemasToCacheRepo(moduleContext, scannerResults).ignoreElement()))
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> logRegisterError("event handlers", err))
                 .andThen(Completable.defer(() -> registerProxyEventHandlers(config, scannerResults.getProxyHandlers())))
@@ -285,7 +286,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()))
                 .ignoreElements()
-                .andThen(Completable.defer(() -> registerMessageFlowHandlers(config)));
+                .andThen(Completable.defer(() -> registerTransactionWorkflowHandlers(config)));
     }
 
     /**
@@ -294,14 +295,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @param config - config JSON
      * @return Completable
      */
-    protected Completable registerMessageFlowHandlers(JsonObject config) {
-        return doesApplicationHaveMessageFlowService(
+    protected Completable registerTransactionWorkflowHandlers(JsonObject config) {
+        return doesApplicationHaveTransactionRuntimeService(
                 RedisClientHolder.getInstance(getVertex()), parent.moduleContext.getAppName())
                 .flatMapCompletable(doesAppHaveMessageService -> {
                     if (doesAppHaveMessageService) {
-                        return registerMainMessageFlowRuntimeHandler(config)
+                        return registerTransactionMainRuntimeHandler(config)
                                 .andThen(Completable.defer(() ->
-                                        registerTransitionMessageFlowRuntimeHandler(config)));
+                                        registerTransactionTransitionRuntimeHandler(config)));
                     } else {
                         return Completable.complete();
                     }
@@ -361,7 +362,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
-                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .withPipelineManager(parent.getPipelineManagerRegistry()
@@ -372,28 +373,28 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     /**
-     * Register the MessageFlow runtime main message handler, if a message flow is configured.
+     * Register the Transaction runtime main message handler, if a transaction workflow is configured.
      *
      * @param config Config JSON
      * @return Completable when handler is registered
      */
-    private Completable registerMainMessageFlowRuntimeHandler(JsonObject config) {
-        defaultLogger.info("Registering Message Flow Runtime Main Handler");
+    private Completable registerTransactionMainRuntimeHandler(JsonObject config) {
+        defaultLogger.info("Registering Transaction Runtime Main Handler");
         MessageHandler messageHandler = new MessageHandler();
-        messageHandler.setHandlerType("messageFlow");
-        messageHandler.setMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
-        messageHandler.setMessageService(DEFAULT_MESSAGE_FLOW_SERVICE);
+        messageHandler.setHandlerType("transaction");
+        messageHandler.setMessageType(MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE);
+        messageHandler.setMessageService(DEFAULT_TRANSACTION_SERVICE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
-                        new MessageFlowRuntimeMainHandlerV1().withRedisClient(
+                        new TransactionWorkflowRuntimeMainHandlerV1().withRedisClient(
                                 RedisClientHolder.getInstance(getVertex())))
                 .withVertx(getVertex())
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
-                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .withPipelineManager(parent.getPipelineManagerRegistry()
@@ -403,7 +404,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 parent.getMessageHandlerRegistry())
                         .doOnComplete(() -> messageProcessors.add(proc)))
                 .doOnComplete(() -> defaultLogger
-                        .info("Registered MessageFlow Runtime Main Handler"));
+                        .info("Registered Transaction Runtime Main Handler"));
     }
 
     /**
@@ -413,7 +414,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @param applicationName - application name
      * @return true, if message service found, false otherwise
      */
-    private Single<Boolean> doesApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName) {
+    private Single<Boolean> doesApplicationHaveTransactionRuntimeService(
+            RedisClient redisClient, String applicationName) {
         defaultLogger.debug("Checking message services for " + applicationName);
         return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
                 .map(StringUtils::isNotBlank)
@@ -428,27 +430,28 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     /**
-     * Register the MessageFlow runtime transition message handler, if a message flow is configured.
+     * Register the Transaction runtime transition message handler, if a transaction workflow is configured.
      *
      * @param config Config JSON
      * @return Completable when handler is registered
      */
-    private Completable registerTransitionMessageFlowRuntimeHandler(JsonObject config) {
-        defaultLogger.info("Registering Message Flow Runtime Transition Handler");
+    private Completable registerTransactionTransitionRuntimeHandler(JsonObject config) {
+        defaultLogger.info("Registering Transaction Runtime Transition Handler");
         MessageHandler messageHandler = new MessageHandler();
-        messageHandler.setHandlerType("messageFlow");
-        messageHandler.setMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
-        messageHandler.setMessageService(MESSAGE_FLOW_MESSAGE_SERVICE);
+        messageHandler.setHandlerType("transaction");
+        messageHandler.setMessageType(MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE);
+        messageHandler.setMessageService(TRANSACTION_WORKFLOW_MESSAGE_SERVICE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
-                new MessageFlowRuntimeTransitionHandlerV1().withRedisClient(RedisClientHolder.getInstance(getVertex())))
+                new TransactionWorkflowRuntimeTransitionHandlerV1().withRedisClient(
+                        RedisClientHolder.getInstance(getVertex())))
                 .withVertx(getVertex())
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
-                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .withPipelineManager(parent.getPipelineManagerRegistry()
@@ -456,7 +459,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .buildRx()
                 .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
                         .doOnComplete(() -> messageProcessors.add(proc)))
-                .doOnComplete(() -> defaultLogger.info("Registered MessageFlow Runtime Transition Handler"));
+                .doOnComplete(() -> defaultLogger.info("Registered Transaction Runtime Transition Handler"));
     }
 
     protected abstract Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config);
@@ -784,9 +787,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleConfig(configMapAsJsonObject)
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
+                .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withVaultKeyLoader(parent.vaultKeyLoader)
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withPolicyVerifier(parent.getPolicyVerifier())
                 .withPrefixLookupManagerVertex(parent.getPrefixLookupManager());
     }

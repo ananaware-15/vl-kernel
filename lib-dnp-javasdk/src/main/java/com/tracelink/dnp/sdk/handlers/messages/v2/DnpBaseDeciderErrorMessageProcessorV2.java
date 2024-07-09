@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
@@ -76,9 +77,8 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfS3Helper), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
-                        ? messageV2.getContextLogger() : defaultLogger, this.moduleContext))
-                .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS)
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
+                .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2,
                         deciderMessageReturn, mpfS3Helper), postProcessingTimer))
@@ -115,7 +115,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                                                         ? Optional.empty()
                                                         : Optional.of(translateClient),
                                                 stack,
-                                                mpfIntermediateMessage.getMessage().getMessageFlow(),
+                                                mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                                 errorPayload.getData().getMessageProcessingId()))
                                 .map(message -> message.withCurrentRetryCount(mpfIntermediateMessage.getMessage()
                                         .getCurrentRetryCount()));

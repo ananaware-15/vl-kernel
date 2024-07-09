@@ -9,6 +9,7 @@ public class ElasticsearchValidationResult {
     private int schemaVersion;
     private String partnerNetworkNodeId;
     private Boolean processNetworkIdExists;
+    private Boolean currentStateExists;
     private Try<JsonObject> result;
     private String docId;
 
@@ -21,6 +22,7 @@ public class ElasticsearchValidationResult {
      * @param schemaVersion Schema Version
      * @param partnerNetworkNodeId   partnerNetworkNodeId
      * @param processNetworkIdExists flag to show if processNetworkId field exists or not
+     * @param currentStateExists flag to show if currentState field exists or not
      * @param docId         Elasticsearch docId extracted from the input
      */
     public ElasticsearchValidationResult(String toValidate,
@@ -29,12 +31,14 @@ public class ElasticsearchValidationResult {
                                          int schemaVersion,
                                          String partnerNetworkNodeId,
                                          Boolean processNetworkIdExists,
+                                         Boolean currentStateExists,
                                          String docId) {
         this.inputToValidate = toValidate;
         this.result = result;
         this.schemaId = schemaId;
         this.schemaVersion = schemaVersion;
         this.partnerNetworkNodeId = partnerNetworkNodeId;
+        this.currentStateExists = currentStateExists;
         this.processNetworkIdExists = processNetworkIdExists;
         this.docId = docId;
     }
@@ -70,6 +74,10 @@ public class ElasticsearchValidationResult {
         return result;
     }
 
+    public void setResult(Try<JsonObject> result) {
+        this.result = result;
+    }
+
     public String getSchemaId() {
         return schemaId;
     }
@@ -84,6 +92,10 @@ public class ElasticsearchValidationResult {
 
     public Boolean processNetworkIdExists() {
         return processNetworkIdExists;
+    }
+
+    public Boolean currentStateExists() {
+        return currentStateExists;
     }
     
     public String getDocId() {

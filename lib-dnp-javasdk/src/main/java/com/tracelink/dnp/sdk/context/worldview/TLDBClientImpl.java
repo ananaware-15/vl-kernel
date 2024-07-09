@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -402,6 +403,17 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     }
 
     @Override
+    protected Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
+            String solutionId, List<Pair<String, String>> schemaIdsAndSubTypes,
+            Set<String> primaryObjectTypes, ContextLogger contextLogger) {
+        // Log the unsupported operation
+        contextLogger.warn("getROTSchemaInfo is not supported for no rx tldb client");
+
+        // Return an empty map instead of throwing an error
+        return Single.just(new HashMap<>());
+    }
+
+    @Override
     protected Single<PipelineRequestContextPack> sendFactMessageRequest(PipelineRequestContextPack contextPack) {
         return Single.just(contextPack)
                 .flatMap(pack -> Observable.fromIterable(pack.getPipelineRequestContextList())
@@ -413,7 +425,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                             if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
                                 if (context.getDataMeshFactMessage() != null) {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                            .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
+                                            .TOTAL_GENERATED_FACT_MESSAGE).increment();
                                     String factId = context.getDataMeshFactMessage().getId();
                                     var messageType = ProcessChainUtils.getDatameshFactMessageType(
                                             dnpContext.transport().messages());
@@ -421,12 +433,12 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                             .publishFact(messageType, context.getDataMeshFactMessage());
                                     if (result.isSuccess()) {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
+                                                .TOTAL_SUCCESS_FACT_MESSAGE).increment();
                                         contextPack.getContextLogger().info("DATA_MESH_PUBLISH: TLDBClientImpl: "
                                                 + "Successfully published fact message, factId: " + factId);
                                     } else {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                .TOTAL_FAILED_FACT_MESSAGE).get().increment();
+                                                .TOTAL_FAILED_FACT_MESSAGE).increment();
                                         contextPack.getContextLogger().error("DATA_MESH_PUBLISH: TLDBClientImpl: "
                                                     + "Failed to publish fact message, factId: " + factId,
                                                 result.getCause());

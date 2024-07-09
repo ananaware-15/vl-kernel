@@ -11,16 +11,17 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -37,8 +38,11 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -54,10 +58,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
@@ -72,6 +82,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private DistributionSummary kafkaMetricThrottle;
     private Counter invalidPartitionGroupsCounter;
     private ContextLogger messageLogger;
+    private String consumerClientId;
+    private String consumerBatchId;
     private final MPFContextReqsCarrier contextReqs;
     private boolean skipMessage = false;
 
@@ -119,10 +131,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @param pipelineManager Pipeline manager for app
      * @param incomingMessage Incoming message from Kafka
+     * @param consumerClientId consumerClientID to track in logs
+     * @param consumerBatchId  consumerBatchId to track in logs
      * @return this message adapter to allow processing to continue
      */
     public static Single<MessageAdapter> createAdapter(Message incomingMessage,
-                                                       TLMessagePipelineManager pipelineManager) {
+                                                       TLMessagePipelineManager pipelineManager,
+                                                       String consumerClientId, String consumerBatchId) {
         return Single.fromCallable(() -> {
             MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(incomingMessage,
                     pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
@@ -135,6 +150,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     MessageAdapterV2Impl.class,
                     incomingMessage.getContext().getHeaders().getLicensePlate(),
                     pipelineManager.getModuleContext());
+            messageAdapter.messageLogger.addBusinessContext(CONSUMER_CLIENT_ID_KEY, consumerClientId);
+            messageAdapter.messageLogger.addBusinessContext(CONSUMER_BATCH_ID_KEY, consumerBatchId);
+            messageAdapter.consumerClientId = consumerClientId;
+            messageAdapter.consumerBatchId = consumerBatchId;
 
             return messageAdapter;
         });
@@ -241,6 +260,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessage.setS3Details(null);
                 outgoingMessage.setStack(null);
                 outgoingMessage.setRetrialConfiguration(null);
+                outgoingMessage.getContext().getHeaders().setStack(null);
+                outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
                 messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             }
@@ -285,6 +306,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             topic,
                             DEFAULT_PARTITION_GROUP);
                     message.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
+                    message.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
                 }
             }  else {
                 // sender specified valid group, use provided group
@@ -293,6 +315,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         } else {
             // Sender did not specify group, use default
             message.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
+            message.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                    .withPartitionGroupName(DEFAULT_PARTITION_GROUP));
         }
     }
 
@@ -371,10 +395,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     private KafkaOutboundMessageWrapper getKafkaOutboundMessageWrapper(Message outgoingMessage,
                                                                        String topic) {
+
         return new KafkaOutboundMessageWrapper(topic,
                 Json.encode(outgoingMessage).orElseThrow(IllegalStateException::new),
                 outgoingMessage.getMessageType(), outgoingMessage.getMessageDelay(),
-                outgoingMessage.getPartitionGroupConfiguration());
+                outgoingMessage.getPartitionGroupConfiguration(),
+                outgoingMessage.getContext().getHeaders().getContext().getAppName());
     }
 
     /**
@@ -513,15 +539,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     @Override
-    public boolean hasMessageFlowState() {
-        return Objects.nonNull(incomingMessage.getMessageFlow());
+    public boolean hasTransactionObjectId() {
+        return StringUtils.isNotEmpty(incomingMessage.getTransactionObjectId());
     }
 
     @Override
-    public boolean hasCompletedMessageFlow() {
-        return StringUtils.equals(Optional.ofNullable(incomingMessage.getMessageFlow())
-                        .orElse(new TLMessageFlowState()).getMessageSentForBstpa(),
-                WorldviewWorkflowHelper.END_OF_WORKFLOW);
+    public boolean hasCompletedTransactionWorkflow() {
+        return StringUtils.equals(MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE, incomingMessage.getMessageType());
     }
 
     /**
@@ -534,7 +558,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
-        return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper);
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample ->
+                        processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs)
+                                        .withConsumerClientId(consumerClientId)
+                                        .withConsumerBatchId(consumerBatchId), mpfS3Helper)
+                                .doOnSuccess(ign -> sample.stop(processor.getProcessMessageTimer((Message) payload,
+                                        PROCESS_MESSAGE_SUCCESS_TIMER)))
+                                .doOnError(err -> sample.stop(processor.getProcessMessageTimer((Message) payload,
+                                        PROCESS_MESSAGE_ERROR_TIMER))));
     }
 
     @Override

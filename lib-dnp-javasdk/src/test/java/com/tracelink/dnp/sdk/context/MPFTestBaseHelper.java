@@ -6,11 +6,13 @@
 
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.region.RegionUtils;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -31,7 +33,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -49,6 +51,7 @@ import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -65,13 +68,15 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.common.util.AwsUtils;
+import com.tracelink.wv.utils.common.util.AwsUtils;
 import com.tracelink.wvcache.utils.RedisWrapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -89,6 +94,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -151,6 +157,7 @@ public class MPFTestBaseHelper {
     protected static MPFPartitionGroupInfoRetriever mpfPartitionGroupInfoRetriever;
     protected static MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry;
     protected static MPFKafkaProducer mpfKafkaProducer;
+    protected static ApplicationCoordinator applicationCoordinator;
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
     private static final String DETAILED_KEY_2 = "incident.farewellMessage";
     private static final String MSG_SERVICE_AND_TYPE = "app-name:activity-service:v1app-name:activity:v1";
@@ -165,6 +172,11 @@ public class MPFTestBaseHelper {
        public Map<String, String> keyValues = new HashMap<>();
     }
 
+    @BeforeClass
+    public static void beforeAll() {
+        VertxUtils.getInstance().init(VertxHelper.getVertx());
+    }
+
     @AfterClass
     public static void afterAll() {
         VertxHelper.close();
@@ -177,6 +189,7 @@ public class MPFTestBaseHelper {
             initMocks();
         } catch (Exception exception) {
             System.out.println("Failed to init mocks due to: " + exception.getMessage());
+            exception.printStackTrace();
         }
     }
 
@@ -240,7 +253,7 @@ public class MPFTestBaseHelper {
                     , ignoreSolutionIdLookupException, logger
                     , events ,"en_US","en-US");
             Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
-        } else if(context instanceof DnpContext) {
+        } else if (context instanceof DnpContext) {
             EventClient events = PowerMockito.mock(EventClient.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
@@ -256,7 +269,9 @@ public class MPFTestBaseHelper {
                     ,DATASPACE
                     , ignoreSolutionIdLookupException, logger
                     , events,"en_US","en-US");
-            Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
+            DnpContextRx mockContext = Mockito.mock(DnpContextRx.class);
+            Mockito.when(mockContext.translate()).thenReturn(translateClient);
+            Mockito.when(((DnpContextJs)context).contextRx()).thenReturn(mockContext);
         }
     }
 
@@ -337,9 +352,10 @@ public class MPFTestBaseHelper {
                     ,DATASPACE
                     , ignoreSolutionIdLookupException, logger
                     , events,"en_US","en-US");
-            Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
+            DnpContextRx mockContext = Mockito.mock(DnpContextRx.class);
+            Mockito.when(mockContext.translate()).thenReturn(translateClient);
+            Mockito.when(((DnpContextJs)context).contextRx()).thenReturn(mockContext);
         }
-
     }
 
     static void initMocks() throws Exception {
@@ -469,6 +485,7 @@ public class MPFTestBaseHelper {
         when(MPFMessagePipelineManagerRegistry.getInstance()).thenReturn(msgPipelineManagerRegistry);
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(true);
         when(msgPipelineManagerRegistry.getTlMessagePipelineManager(anyString())).thenReturn(messagePipelineManager);
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(2000000000L);
 
         prefixLookupManager = mock(PrefixLookupManager.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
@@ -477,8 +494,18 @@ public class MPFTestBaseHelper {
         Mockito.when(prefixLookupManager.getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyString())).thenReturn(Single.just(Pair.of("prefix", "ownerId")));
 
+        applicationCoordinator = ApplicationCoordinator.builder()
+                .withVertx(mock(Vertx.class))
+                .withMessenger(new VerticleMessenger(VERTX, moduleContext))
+                .withMetricRegistry(new MetricRegistry(moduleContext))
+                .withModuleContext(moduleContext)
+                .withFileSystem(mock(CachedFileSystem.class))
+                .withLogger(UnitTestUtils.createUnitTestLogger(MPFTestBaseHelper.class))
+                .build()
+                .get();
+
         contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
-                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
+                mock(PolicyVerifier.class), applicationCoordinator);
 
         if (useProducerMock) {
             mockStatic(MPFKafkaProducer.class);
@@ -488,7 +515,7 @@ public class MPFTestBaseHelper {
             Mockito.when(mpfKafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
             Mockito.when(mpfKafkaProducer.publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class)))
                     .thenReturn(Single.just(new RecordMetadata()));
-            Mockito.when(mpfKafkaProducer.publishRecord(any(KafkaProducerRecord.class), any(DistributionSummary.class), any(Timer.class)))
+            Mockito.when(mpfKafkaProducer.publishRecord(any(KafkaOutboundMessageWrapper.class), any(DistributionSummary.class), any(Timer.class)))
                     .thenCallRealMethod();
             PowerMockito.when(mpfKafkaProducer, "publishRecord", any(KafkaProducer.class), any(KafkaProducerRecord.class), any(DistributionSummary.class), any(Timer.class))
                     .thenCallRealMethod();
@@ -627,7 +654,7 @@ public class MPFTestBaseHelper {
         PowerMockito.when(dnpContextBuilder.withMpfContext(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withPolicyVerifier(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withPrefixLookupManager(any())).thenReturn(dnpContextBuilder);
-        PowerMockito.when(dnpContextBuilder.withJsContextPoolSupplier(any())).thenReturn(dnpContextBuilder);
+        PowerMockito.when(dnpContextBuilder.withApplicationCoordinator(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withHandlerDisableLinking(anyBoolean())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withMessage(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.build()).thenReturn(Maybe.just(context));

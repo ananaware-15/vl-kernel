@@ -11,13 +11,13 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -54,13 +54,15 @@ public class DnpContextBuilder {
     private Vertx vertx;
     private MPFContext mpfContext;
     private Message message = null;
-    private java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     private RedisClient redisClient;
     private PrefixLookupManager prefixLookupManager;
     private PolicyVerifier policyVerifier;
+    private ApplicationCoordinator applicationCoordinator;
     // Linking disablement at the handler is default to false (i.e. enabled)
     // This default also applies to any context built outside handler execution
     private boolean isHandlerDisableLinking;
+
+    private S3ClientOwner s3ClientOwner;
 
     public enum BuilderType {
         RX,
@@ -121,6 +123,15 @@ public class DnpContextBuilder {
     public DnpContextBuilder withConfig(JsonObject config) {
         this.config = config;
         return this;
+    }
+
+    public DnpContextBuilder withS3ClientOwner(S3ClientOwner s3ClientOwner) {
+        this.s3ClientOwner = s3ClientOwner;
+        return this;
+    }
+
+    public S3ClientOwner getS3ClientOwner() {
+        return this.s3ClientOwner;
     }
 
     public HeadersInternalRequestHeaderV2 getHeader() {
@@ -211,16 +222,6 @@ public class DnpContextBuilder {
         return message != null;
     }
 
-    public DnpContextBuilder withJsContextPoolSupplier(
-            java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        this.jsContextPoolSupplier = poolSupplier;
-        return this;
-    }
-
-    public java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
-        return jsContextPoolSupplier;
-    }
-
     public RedisClient getRedisClient() {
         return redisClient;
     }
@@ -240,6 +241,19 @@ public class DnpContextBuilder {
 
     public DnpContextBuilder withPolicyVerifier(PolicyVerifier policyVerifier) {
         this.policyVerifier = policyVerifier;
+        return this;
+    }
+
+    public ApplicationCoordinator getApplicationCoordinator() {
+        return applicationCoordinator;
+    }
+
+    public void setApplicationCoordinator(ApplicationCoordinator coordinator) {
+        this.applicationCoordinator = coordinator;
+    }
+
+    public DnpContextBuilder withApplicationCoordinator(ApplicationCoordinator coordinator) {
+        this.applicationCoordinator = coordinator;
         return this;
     }
 
@@ -413,8 +427,8 @@ public class DnpContextBuilder {
         }
 
         // Require JS context pool supplier for RX and JS contexts
-        if ((builderType != BuilderType.NON_RX) && Objects.isNull(jsContextPoolSupplier)) {
-            missing.add("jsContextPoolSupplier");
+        if ((builderType != BuilderType.NON_RX) && Objects.isNull(applicationCoordinator)) {
+            missing.add("applicationCoordinator");
         }
 
         if (!missing.isEmpty()) {

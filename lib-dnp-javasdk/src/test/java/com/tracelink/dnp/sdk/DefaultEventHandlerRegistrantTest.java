@@ -2,17 +2,14 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.JsTestBase;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
@@ -23,12 +20,9 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
-import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
@@ -54,11 +48,9 @@ import org.powermock.reflect.Whitebox;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
@@ -72,8 +64,6 @@ import static org.mockito.ArgumentMatchers.anyString;
                  SolutionIdCache.class, AwsHub.class})
 public class DefaultEventHandlerRegistrantTest extends JsTestBase {
 
-    private ContextLogger logger;
-    private ModuleContext moduleContext;
     private ModuleCircuitBreakerRegistry circuitBreakerRegistry;
 
     @BeforeClass
@@ -112,19 +102,6 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         ContextTestHelper.mockAWSClientRx();
         ContextTestHelper.mockSecretClientRx();
 
-        Map<String, Object> configMap = Map.of(
-                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
-                "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID);
-
-        logger = UnitTestUtils.createUnitTestLogger(getClass());
-        moduleContext = ModuleContext.builder()
-                .withApplicationId(uuid())
-                .withManifestId(uuid())
-                .withModuleName(getClass().getSimpleName())
-                .withDeployedAt(".")
-                .withConfigMap(configMap)
-                .build();
-
         VerticleMessenger verticleMessenger =
                 VerticleMessengerBuilder.builder().withModuleContext(moduleContext).build(getClass());
         var metricRegistry = new MetricRegistry(moduleContext);
@@ -147,18 +124,11 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         io.vertx.core.json.JsonObject verticleConfig = new io.vertx.core.json.JsonObject();
 
         Whitebox.setInternalState(vertical, "config", verticleConfig);
-        Whitebox.setInternalState(vertical, "baseLogger", logger);
+        Whitebox.setInternalState(vertical, "baseLogger", contextLogger);
         Whitebox.setInternalState(vertical, "moduleContext", moduleContext);
         Whitebox.setInternalState(vertical, "vaultKeyLoader", TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER);
         Whitebox.setInternalState(vertical, "policyVerifier", PowerMockito.mock(PolicyVerifier.class));
         Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
-
-        ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);
-        PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
-            String handler = (String) inv.getArguments()[0];
-            return ContextPoolHelper.getGraalContextPoolForHandler(handler);
-        });
-        Whitebox.setInternalState(vertical, conductor, TLApplicationVerticle.class);
 
         setupThreading();
 
@@ -209,7 +179,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
                 .assertNoErrors();
 
         var delegateJs = new DnpApplicationVerticleDelegateJs(vertical);
-        Whitebox.setInternalState(delegateJs, "defaultLogger", logger);
+        Whitebox.setInternalState(delegateJs, "defaultLogger", contextLogger);
 
         // Create registrant
         List<TLApplicationVerticle.InternalDelegate> delegates =
@@ -218,7 +188,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
                         delegateJs);
 
         DefaultEventHandlerRegistrant registrant =
-                new DefaultEventHandlerRegistrant(new JsonObject(), delegates, logger);
+                new DefaultEventHandlerRegistrant(new JsonObject(), delegates, contextLogger);
 
         registrant.registerHandlers().test().assertNoErrors();
 
@@ -267,13 +237,15 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
             var expectedEventResponse = eventParts[0] + ":" + eventParts[1] + "-response:" + eventParts[2];
             assertThat(expectedEventResponse, is(EventUtils.constructResponseEvent(dataObject, eventType)));
         });
+
+        vertical.rxStop().test().assertNoErrors();
     }
 
     private List<TLApplicationModuleHelper> mockAppModules(String... dataObjects) {
         TLApplicationModuleHolder holder = PowerMockito.mock(TLApplicationModuleHolder.class);
         PowerMockito.when(holder.dataObjects()).thenReturn(Sets.newHashSet(dataObjects));
         TLApplicationModuleHelper helper = new TLApplicationModuleHelper(moduleContext, circuitBreakerRegistry,
-                holder, logger);
+                holder, contextLogger);
         return Collections.singletonList(helper);
     }
 

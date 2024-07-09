@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -30,8 +30,8 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -50,6 +51,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -57,6 +59,7 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -64,6 +67,7 @@ import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -91,6 +95,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_SIZE_RANGE_CONFIG_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
@@ -103,6 +108,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.SERVICE_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
@@ -152,6 +158,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private static ContextLogger logger;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static MPFS3Helper mpfS3Helper;
+    private static final Long mockTotalMessageSizeForTimer = 1000 * 1000L;
+    private static final String mockSizeBucket = "100.0 KB - 1.0 MB";
+    public static final String SMALL_SIZE_BUCKET = "0.0 KB - 50.0 KB";
 
     private List<Message> capturedStaticMessages;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
@@ -165,7 +174,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         testScheduler = new TestScheduler();
-        RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
     }
 
     @AfterClass
@@ -178,7 +186,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
         classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -195,7 +203,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         super.init();
         activityMessageHandlerRx = mock(Activity.class);
         DnpContextRx context = mock(DnpContextRx.class);
-        logger = mock(ContextLogger.class);
+        logger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
         Mockito.when(context.log()).thenReturn(logger);
         Headers headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);
@@ -268,6 +276,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(activityMessageHandlerRx))
+                        .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpActivityProcessorRx = new DnpActivityProcessorRxV2(messageProcessorBuilder);
@@ -281,6 +290,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(disableTranslateActivityMessageHandlerRx))
+                        .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
         disableTranslateDnpActivityProcessorRx = new DnpActivityProcessorRxV2(disableMessageProcessorBuilder);
         disableTranslateDnpActivityProcessorRx = spy(disableTranslateDnpActivityProcessorRx);
@@ -304,6 +314,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId("1231231");
         messagePayload.setName("LIBSDK");
+        message.setTotalMessageSize(mockTotalMessageSizeForTimer);
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
                 .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
                 .withResponsePayload(messagePayload);
@@ -341,6 +352,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, false);
     }
 
     @Test
@@ -358,15 +370,18 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, String.format(MESSAGE_CLASS_MISSING,
+                .assertError(MPFBadRequestException.class)
+                .assertErrorMessage(String.format(MESSAGE_CLASS_MISSING,
                         MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS));
     }
 
     @Test
     public void activityTimeoutTest() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId("1231231");
         messagePayload.setName("LIBSDK");
+        message.setTotalMessageSize(mockTotalMessageSizeForTimer);
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
                 .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
                 .withResponsePayload(messagePayload);
@@ -378,9 +393,12 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                .assertFailureAndMessage(TimeoutException.class, String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                .assertError(TimeoutException.class)
+                .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
                         activityMessageHandlerRx.getClass().getSimpleName()));
         verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, true);
+        RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
     @Test
@@ -811,6 +829,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(OWNER_ID))
                 .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
                         .getOwnerId().equals(OWNER_ID))
+                .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getServiceId()
+                        .equals(SERVICE_ID))
                 .assertValue(messages -> ((Message) messages.get(0)).getS3MessageKey()
                         .equals(message.getS3MessageKey()))
                 .assertValue(messages -> ((Message) messages.get(0)).getS3Details().getRequestDetails()
@@ -926,6 +946,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId(k1);
         messagePayload.setName("LIBSDK");
+        message.setTotalMessageSize(1024L * 1024L * 1025L);
         returnSuccess.setResponsePayload(messagePayload);
 
         Mockito.when(disableTranslateActivityMessageHandlerRx.processMessage(any(), any()))
@@ -936,6 +957,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getPayload(), k1));
+        assertMessageHandlerTimerCounter(disableTranslateActivityMessageHandlerRx.getClass(), "> 1.0 GB", false);
     }
 
     @Test
@@ -981,12 +1003,14 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     public void transientExceptionFailureTestOld() {
         when(activityMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MPFRetryableException("Expected")));
+        message.setTotalMessageSize(mockTotalMessageSizeForTimer);
         dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .awaitCount(1)
                 .assertError(MPFRetryableException.class);
         verify(activityMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, true, 4);
     }
 
     @Test
@@ -1167,6 +1191,81 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         verify(activityMessageHandlerRx, times(4))
                 .processMessage(any(), any());
+    }
+
+    @Test
+    public void testMessageSizeRangeAppConfig() {
+        var configMap = moduleContext.getConfigMap();
+        configMap.put(MESSAGE_SIZE_RANGE_CONFIG_KEY, "");
+
+        message.setStack(List.of());
+        when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(new TLActivityReturnV2()));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertValue(val -> val.size() == 0);
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), "0.0 KB - 50.0 KB", false);
+
+        configMap.put(MESSAGE_SIZE_RANGE_CONFIG_KEY, "2048,1,1024,3,15,70]");
+        message.setTotalMessageSize(71L * 1024L);
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertValue(val -> val.size() == 0);
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), "15.0 KB - 1.024 MB", false);
+
+        configMap.put(MESSAGE_SIZE_RANGE_CONFIG_KEY, "2048,1,1024,3,15,70");
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertValue(val -> val.size() == 0);
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), "70.0 KB - 1.024 MB", false);
+    }
+
+    /**
+     * Increment a counter (by 1) tracking how many times a timer should have been invoked and assert on it.
+     *
+     * @param handlerClass      Message handler class
+     * @param bucket            Message size bucket of timer that should be incremented
+     * @param isFailure         Whether should increment failure (true) or success (false) processMessage timer
+     */
+    private static void assertMessageHandlerTimerCounter(Class<?> handlerClass, String bucket, boolean isFailure) {
+        assertMessageHandlerTimerCounter(handlerClass, bucket, isFailure, 1);
+    }
+
+    /**
+     * Increment a counter (by 1) tracking how many times a timer should have been invoked and assert on it.
+     *
+     * @param handlerClass      Message handler class
+     * @param bucket            Message size bucket of timer that should be incremented
+     * @param isFailure         Whether should increment failure (true) or success (false) processMessage timer
+     * @param expectedCount Number of times we're expecting the timer to be invoked.
+     */
+    private static void assertMessageHandlerTimerCounter(Class<?> handlerClass, String bucket, boolean isFailure,
+                                                         int expectedCount) {
+        assertMessageHandlerTimerCounter(handlerClass, bucket, isFailure, expectedCount, moduleContext);
+    }
+
+    /**
+     * Increment a counter tracking how many times a timer should have been invoked and assert on it.
+     *
+     * @param handlerClass  Message handler class
+     * @param bucket        Message size bucket of timer that should be incremented
+     * @param isFailure     Whether should increment failure (true) or success (false) processMessage timer
+     * @param expectedCount Number of times we're expecting the timer to be invoked.
+     * @param moduleContext Message handler's module context
+     */
+    static void assertMessageHandlerTimerCounter(Class<?> handlerClass, String bucket, boolean isFailure,
+                                                         int expectedCount, ModuleContext moduleContext) {
+        String handlerName = handlerClass.getCanonicalName();
+        assertEquals(expectedCount, DefaultMetricRegistry.instance(moduleContext)
+                .timer(handlerName, isFailure ? MetricUtils.HANDLE_MESSAGE_ERROR_TIMER : MetricUtils.HANDLE_MESSAGE_SUCCESS_TIMER,
+                        Pair.of(MetricUtils.MESSAGE_SIZE_TAG, bucket)).count(), 0.0);
     }
 
     @TLMessageHandler(

@@ -7,9 +7,10 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -19,6 +20,11 @@ import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
+import io.reactivex.schedulers.TestScheduler;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -29,17 +35,25 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.reflect.Whitebox;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.CONFIG_CHECK_INTERVAL_MS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.NUMBER_OF_CONSUMERS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -73,6 +87,9 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     private TLMessagePipeline mockPipeline2;
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
     private MPFSqsClient mpfSqsClient;
+    private Vertx vertx;
+
+    private static final int MAX_SQS_POLL = 10;
 
     @BeforeClass
     public static void before() {
@@ -91,11 +108,10 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
-
-        Vertx vertx = Vertx.vertx();
+        vertx = spy(VERTX);
 
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
@@ -109,7 +125,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         contextReqs = Mockito.mock(MPFContextReqsCarrier.class);
         when(contextReqs.allNotNull()).thenReturn(true);
         when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
-                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()));
+                .thenReturn(Maybe.just(getMockAppMessageInfo()));
 
         PowerMockito.mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
@@ -127,9 +143,16 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         mockPipeline = mock(TLMessagePipeline.class);
         when(mockPipeline.start()).thenReturn(Completable.complete());
         when(mockPipeline.shutdown()).thenReturn(Completable.complete());
+        when(mockPipeline.pollSqs()).thenReturn(Single.just(Collections.emptyList()));
+        when(mockPipeline.pollSqsOnce()).thenReturn(Single.just(Collections.emptyList()));
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
         when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
-                .withMessagePipelineName("Pipeline-one"));
+                .withMessagePipelineName("Pipeline-one")
+                .withConsumerMaxPollRecords(15)
+                .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                        .withMpfSqsPollIntervalInMs(1000L)
+                        .withMpfSqsResumeAfterEmptyPolls(3)));
+        when(mockPipeline.getMaxNumberSqsMessages()).thenReturn(MAX_SQS_POLL);
         when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());
         mockPipeline2 = mock(TLMessagePipeline.class);
@@ -140,6 +163,8 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
                 .withMessagePipelineName("Pipeline-two"));
         when(mockPipeline2.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline2.pauseAllConsumers(any())).thenReturn(Completable.complete());
+        when(mockPipeline2.pollSqs()).thenReturn(Single.just(Collections.emptyList()));
+        when(mockPipeline2.pollSqsOnce()).thenReturn(Single.just(Collections.emptyList()));
         PowerMockito.whenNew(TLMessagePipeline.class).withAnyArguments().thenReturn(mockPipeline, mockPipeline2);
 
         pipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
@@ -175,6 +200,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         verify(powerMockTlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class),
                 anyString());
+        verify(mockPipeline, never()).pollSqsOnce();
         assertTrue(powerMockTlMessagePipelineManager.isPausedForStartup());
         verifyPrivate(powerMockTlMessagePipelineManager, never())
                 .invoke("startAndStoreMessagePipeline", any());
@@ -187,14 +213,13 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
                 .thenReturn(Maybe.empty());
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName())
-                .delay(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL, TimeUnit.MILLISECONDS)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
 
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
         verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMessageInfo(anyString());
-        verify(tlMessagePipelineManager, times(1)).checkAndConfigChange(anyString());
+        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
     }
 
     @Test
@@ -203,7 +228,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         doReturn(Completable.error(new RuntimeException(errorMessage)))
                 .when(mpfSqsClient).defineSqsQueues(anyList());
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName())
-                .delay(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL, TimeUnit.MILLISECONDS)
                 .test()
                 .awaitCount(1)
                 .assertError(RuntimeException.class)
@@ -211,10 +235,45 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
         verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMessageInfo(anyString());
+        verify(mockPipeline, never()).pollSqsOnce();
+    }
+
+    @Test
+    public void startPipelineReceiveSqsMessagesTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName())
+                .delay(10000, TimeUnit.MILLISECONDS)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMessageInfo(anyString());
+        verify(tlMessagePipelineManager, times(1)).start(any(MPFContextReqsCarrier.class),
+                anyString());
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+        verify(mockPipeline, atLeastOnce()).pollSqsOnce();
+    }
+
+    @Test
+    public void startPipelineNoSqsConfigTest() {
+        when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMessagePipelineName("Pipeline-one"));
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName())
+                .delay(10000, TimeUnit.MILLISECONDS)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMessageInfo(anyString());
+        verify(tlMessagePipelineManager, times(1)).start(any(MPFContextReqsCarrier.class),
+                anyString());
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
     }
 
     @Test
     public void pauseResumeForStartupTest() {
+        when(pipelineManagerRegistry.isAppStartUpComplete())
+                .thenReturn(false, true, false);
+
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
         tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
@@ -222,10 +281,37 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.pausePipelinesForStartup().blockingAwait();
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
     }
+    @Test
+    public void pauseResumeForStartupSqsTest() {
+        when(pipelineManagerRegistry.isAppStartUpComplete())
+                .thenReturn(false, true, false);
+
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+        tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
+        assertFalse(tlMessagePipelineManager.isPausedForStartup());
+        assertTrue(tlMessagePipelineManager.isPausedForSqsProcessing());
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().blockingAwait();
+        assertFalse(tlMessagePipelineManager.isPausedForSqsProcessing());
+    }
+
+    @Test
+    public void pauseResumeForStartupSqsNoMessageHandlersTest() {
+        when(pipelineManagerRegistry.isAppStartUpComplete()).thenReturn(false, true);
+
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+        // The main purpose of the test is no null pointer in the following call (resumePipelinesAfterStartUp())
+        tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
+        assertFalse(tlMessagePipelineManager.isPausedForStartup());
+        assertTrue(tlMessagePipelineManager.isPausedForSqsProcessing());
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().blockingAwait();
+        assertFalse(tlMessagePipelineManager.isPausedForSqsProcessing());
+    }
 
     @Test
     public void pauseResumeForDeploymentTest() {
-        ActionFetchAppMessageInfoAppMessageInfoTypeDef newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
+        when(pipelineManagerRegistry.isAppStartUpComplete()).thenReturn(true);
+        ActionFetchAppMessageInfoAppMessageInfoTypeDef newAppMsgInfo = getMockAppMessageInfo();
         newAppMsgInfo.getMessagePipelineList().get(0).setMessagePipelineName("new-pipeline");
         when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
                 .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
@@ -236,10 +322,11 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline, never()).pauseAllConsumers(any());
         verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.START);
 
-        tlMessagePipelineManager.handleManifestUndeploy(moduleContext.getManifestId());
+        tlMessagePipelineManager.markModuleContextStale();
         assertTrue(tlMessagePipelineManager.isModuleContextStale());
         ModuleContext newModuleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
         tlMessagePipelineManager.updateModuleContextAndLogger(newModuleContext);
+        verify(mpfSqsClient, atLeastOnce()).handleUpdateModuleContext(eq(newModuleContext));
         assertFalse(tlMessagePipelineManager.isModuleContextStale());
 
         tlMessagePipelineManager.pausePipelinesForDeployment()
@@ -253,7 +340,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void pauseResumeForDeploymentAppAlreadyStartedTest() {
-        ActionFetchAppMessageInfoAppMessageInfoTypeDef newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
+        ActionFetchAppMessageInfoAppMessageInfoTypeDef newAppMsgInfo = getMockAppMessageInfo();
         newAppMsgInfo.getMessagePipelineList().get(0).setMessagePipelineName("new-pipeline");
         when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
                 .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
@@ -271,11 +358,13 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         tlMessagePipelineManager.resumePipelinesAfterDeployment(true)
                 .test().assertNoErrors();
+
+        verify(mockPipeline2).resumeAllConsumers(eq(TLMessagePipeline.PauseType.START));
     }
 
     @Test
     public void pauseResumeForDeploymentAppNotStartedTest() {
-        ActionFetchAppMessageInfoAppMessageInfoTypeDef newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
+        ActionFetchAppMessageInfoAppMessageInfoTypeDef newAppMsgInfo = getMockAppMessageInfo();
         newAppMsgInfo.getMessagePipelineList().get(0).setMessagePipelineName("new-pipeline");
         when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
                 .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
@@ -299,10 +388,11 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @Test
     public void stopPipelineManagerTest() throws Exception {
         powerMockTlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+        when(pipelineManagerRegistry.isAppStartUpComplete()).thenReturn(true);
         verifyPrivate(powerMockTlMessagePipelineManager, times(1))
                 .invoke("startAndStoreMessagePipeline", any());
         verifyPrivate(powerMockTlMessagePipelineManager, never())
-                .invoke("startAndStoreMessagePipelineAfterStartup", any());
+                .invoke("startAndStoreMessagePipelineAfterStartup", any(), anyBoolean());
         powerMockTlMessagePipelineManager.stop().blockingAwait(5, TimeUnit.SECONDS);
         verifyPrivate(powerMockTlMessagePipelineManager, times(1))
                 .invoke("shutdownAndDeleteMessagePipeline", any());
@@ -310,7 +400,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void checkAndConfigChangeTest() {
-        ActionFetchAppMessageInfoAppMessageInfoTypeDef emptyAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
+        ActionFetchAppMessageInfoAppMessageInfoTypeDef emptyAppMsgInfo = getMockAppMessageInfo();
         emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
         int updatedNumberOfConsumers = NUMBER_OF_CONSUMERS - 1;
 
@@ -322,17 +412,85 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+        MpfSqsConfigurationTypeDefinition mpfSqsConfig = Whitebox.getInternalState(TLMessagePipelineManager.class,
+                "mpfSqsConfig");
+        assertEquals(3, mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls().intValue());
         assertTrue(tlMessagePipelineManager.hasMessagePipelines());
         verify(mockPipeline, times(1)).start();
         verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(mockPipeline.getConfig()));
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+        mpfSqsConfig = Whitebox.getInternalState(TLMessagePipelineManager.class,
+                "mpfSqsConfig");
+        assertEquals(5, mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls().intValue());
         assertTrue(tlMessagePipelineManager.hasMessagePipelines());
         verify(mockPipeline2, times(1)).start();
         verify(mockPipeline, times(1)).shutdown();
         verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(mockPipeline2.getConfig()));
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
-        verify(mockPipeline2, times(1)).shutdown();
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
+    }
+
+    @Test
+    public void checkAndConfigChangeLongCloseTest() {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        ActionFetchAppMessageInfoAppMessageInfoTypeDef emptyAppMsgInfo = getMockAppMessageInfo();
+        emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
+
+        when(mockPipeline2.getName()).thenReturn("Pipeline-one");
+        when(mockPipeline2.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMessagePipelineName("Pipeline-one"));
+
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
+                .thenReturn(Maybe.just(getMockAppMessageInfo()))
+                .thenReturn(Maybe.just(getMockAppMessageInfo().withMessagePipelineList(
+                        List.of(mockPipeline2.getConfig()))));
+
+        tlMessagePipelineManager.start(contextReqs, APP_NAME)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+        long timeToShutdown = 35000L;
+
+        when(mockPipeline.shutdown())
+                .thenReturn(Completable.complete()
+                        .delay(timeToShutdown, TimeUnit.MILLISECONDS, Schedulers.io()))
+                .thenReturn(Completable.complete());
+
+        when(mockPipeline2.start())
+                .thenReturn(Completable.error(new Exception("Intentional error.")))
+                .thenReturn(Completable.complete());
+
+        verify(mockPipeline, times(1)).start();
+        verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(getMockAppMessageInfo().getMessagePipelineList().get(0)));
+        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
+
+        TestObserver<Void> testObserver = tlMessagePipelineManager.checkAndConfigChange(APP_NAME).test();
+        verify(mockPipeline, times(1)).shutdown();
+        testObserver.assertNotComplete();
+        verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
+
+        testScheduler.advanceTimeBy(timeToShutdown, TimeUnit.MILLISECONDS);
+        verify(mockPipeline, times(1)).shutdown();
+        testObserver.assertComplete();
+        verify(vertx, times(2)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
+
+        tlMessagePipelineManager.checkAndConfigChange(APP_NAME).test().awaitTerminalEvent();
+        verify(mockPipeline2, times(0)).shutdown();
+        verify(mockPipeline2, times(1)).start();
+        verify(mockPipeline, times(1)).shutdown();
+        verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(mockPipeline2.getConfig()));
+        verify(vertx, times(3)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
+
+        tlMessagePipelineManager.checkAndConfigChange(APP_NAME).test().awaitTerminalEvent();
+        verify(mockPipeline2, times(0)).shutdown();
+        verify(mockPipeline2, times(2)).start();
+        verify(mockPipeline, times(1)).shutdown();
+        verify(mpfSqsClient, times(2)).defineSqsQueues(List.of(mockPipeline2.getConfig()));
+        verify(vertx, times(4)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
+
+        RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
     /**
@@ -355,5 +513,146 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         verifyPrivate(powerMockTlMessagePipelineManager, never()).invoke("getMessagePipelineConfigs", any());
         verify(mpfSqsClient, never()).defineSqsQueues(anyList());
+    }
+
+    @Test
+    public void pauseForSqsProcessingTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
+        verify(mockPipeline, times(1)).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+    }
+
+    @Test
+    public void pauseForSqsProcessingConfigChangeTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).delay(10, TimeUnit.SECONDS).blockingAwait();
+        tlMessagePipelineManager.pollSqs();
+        tlMessagePipelineManager.checkAndConfigChange(moduleContext.getAppName()).blockingAwait();
+        verify(mockPipeline2, atLeastOnce()).clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
+    }
+
+    @Test
+    public void resumeKafkaPollingIfNeededTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+
+        AtomicInteger emptyPollCount = Whitebox.getInternalState(tlMessagePipelineManager,
+                "consecutiveEmptyPollResponses");
+        assertEquals(0, emptyPollCount.get());
+
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(1, emptyPollCount.get());
+
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(2, emptyPollCount.get());
+
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
+        verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
+    }
+
+    @Test
+    public void resumeKafkaPollingAfterNonEmptyPollTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+
+        AtomicInteger emptyPollCount = Whitebox.getInternalState(tlMessagePipelineManager,
+                "consecutiveEmptyPollResponses");
+        assertEquals(0, emptyPollCount.get());
+
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(1, emptyPollCount.get());
+
+        when(mockPipeline.pollSqsOnce())
+                .thenReturn(Single.just(List.of(1)))
+                .thenReturn(Single.just(List.of(0)));
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(1, emptyPollCount.get());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(2, emptyPollCount.get());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
+    }
+
+    @Test
+    public void pollImmediatelyAfterMaxPollTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+        when(mockPipeline.pollSqsOnce())
+                .thenReturn(Single.just(List.of(MAX_SQS_POLL, MAX_SQS_POLL)))
+                .thenReturn(Single.just(List.of(MAX_SQS_POLL, MAX_SQS_POLL)))
+                .thenReturn(Single.just(List.of(MAX_SQS_POLL, MAX_SQS_POLL - 1)));
+
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, times(3)).pollSqsOnce();
+    }
+
+    @Test
+    public void resumeKafkaPollingIfNeededDefaultSqsConfigTest() throws Exception {
+        mockPipeline = mock(TLMessagePipeline.class);
+        when(mockPipeline.start()).thenReturn(Completable.complete());
+        when(mockPipeline.shutdown()).thenReturn(Completable.complete());
+        when(mockPipeline.pollSqs()).thenReturn(Single.just(Collections.emptyList()));
+        when(mockPipeline.pollSqsOnce()).thenReturn(Single.just(Collections.emptyList()));
+        when(mockPipeline.getName()).thenReturn("Pipeline-one");
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = mock(ActionFetchAppMessageInfoMessagePipelineTypeDef.class);
+        when(config.getMpfSqsConfiguration()).thenReturn(null);
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
+                .thenReturn(Maybe.just(getMockAppMessageInfo()))
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
+                .thenReturn(Maybe.just(getMockAppMessageInfo()))
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
+                .thenReturn(Maybe.just(getMockAppMessageInfo()))
+
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.just(getMockAppMessageInfo()))
+                .thenReturn(Maybe.just(getMockAppMessageInfo().withMessagePipelineList(
+                        List.of(MPFBaseUtil.getMockMessagePipeline().withNumberOfConsumers(updatedNumberOfConsumers).withMpfSqsConfiguration(null)))))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfoNoSqs()));
+
+        when(mockPipeline.getConfig()).thenReturn(config);
+        when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
+        when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());
+        PowerMockito.whenNew(TLMessagePipeline.class).withAnyArguments().thenReturn(mockPipeline);
+
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+
+        AtomicInteger emptyPollCount = Whitebox.getInternalState(tlMessagePipelineManager,
+                "consecutiveEmptyPollResponses");
+        assertEquals(0, emptyPollCount.get());
+
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(1, emptyPollCount.get());
+
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(2, emptyPollCount.get());
+
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(3, emptyPollCount.get());
+
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(4, emptyPollCount.get());
+
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
+        verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
     }
 }

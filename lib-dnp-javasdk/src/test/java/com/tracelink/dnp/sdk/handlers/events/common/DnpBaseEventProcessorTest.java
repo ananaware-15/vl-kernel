@@ -33,7 +33,6 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
@@ -197,7 +196,6 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManager.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
@@ -303,7 +301,6 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManager.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
@@ -378,6 +375,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(eventHeaders.processNetworkId(), is(PROCESS_NETWORK_ID));
                     assertThat(eventHeaders.partnerNetworkNodeId(), is(PARTNER_NETWORK_NODE_ID));
                     assertThat(eventHeaders.businessObjectTypeId(), is(BUSINESS_OBJECT_TYPE_ID));
+                    assertThat(eventHeaders.serviceId(), is(SERVICE_ID));
                     assertThat(headers.message(), is(not(nullValue())));
 
                     DnpContext dnpContext = (DnpContext) r.context();
@@ -438,6 +436,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(eventHeaders.processNetworkId(), is(PROCESS_NETWORK_ID));
                     assertThat(eventHeaders.partnerNetworkNodeId(), is(PARTNER_NETWORK_NODE_ID));
                     assertThat(eventHeaders.businessObjectTypeId(), is(BUSINESS_OBJECT_TYPE_ID));
+                    assertThat(eventHeaders.serviceId(), is(SERVICE_ID));
                     assertThat(headers.message(), is(not(nullValue())));
 
                     DnpContextRx dnpContext = (DnpContextRx) r.context();

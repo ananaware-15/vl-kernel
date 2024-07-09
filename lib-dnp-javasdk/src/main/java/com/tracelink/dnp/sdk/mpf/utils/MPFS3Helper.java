@@ -14,13 +14,19 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+
+import org.apache.commons.lang.StringUtils;
+
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -38,6 +44,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -63,10 +70,10 @@ public class MPFS3Helper {
     private final ModuleContext moduleContext;
     private final Timer s3ReadMetricTimer;
     private final Timer s3WriteMetricTimer;
-    private static Timer s3CopyPayloadTimer = null;
+    private final Timer s3CopyPayloadTimer;
     private final Timer s3GeneratePresignedUrlTimer;
-    protected static Timer multiRegionStaticCopyTimer = null;
-    protected static Timer multiRegionTransferCopyTimer = null;
+    protected final Timer multiRegionStaticCopyTimer;
+    protected final Timer multiRegionTransferCopyTimer;
     private final MPFS3Client mpfs3Client;
     static final String PRESIGNED_URL_COPY_FAILED =
             "Error occurred during copy of presignedUrl field [%s] of payload with schema name %s";
@@ -94,8 +101,8 @@ public class MPFS3Helper {
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, S3_READ_REQUEST_LATENCY_TIMER);
-        s3WriteMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, S3_WRITE_REQUEST_LATENCY_TIMER);
+        s3ReadMetricTimer = metricRegistry.timer(this.getClass(), S3_READ_REQUEST_LATENCY_TIMER);
+        s3WriteMetricTimer = metricRegistry.timer(this.getClass(), S3_WRITE_REQUEST_LATENCY_TIMER);
         s3CopyPayloadTimer = metricRegistry.timer(this.getClass(), S3_PAYLOAD_COPY_TIMER);
         s3GeneratePresignedUrlTimer = metricRegistry.timer(this.getClass(), S3_GENERATEPRESIGNEDURL_TIMER);
         multiRegionStaticCopyTimer = metricRegistry.timer(this.getClass(), MULTIREGION_S3_STATIC_COPY_TIMER);
@@ -112,6 +119,20 @@ public class MPFS3Helper {
      */
     public Completable putObjectAsBytes(String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum) {
         return mpfs3Client.putObjectAsBytes(fullKey, bytes, s3TypeEnum).ignoreElement();
+    }
+
+    /**
+     * Writes a transaction object to S3 that needs metadata
+     *
+     * @param fullKey    Full key of object
+     * @param bytes      the object in bytes
+     * @param s3TypeEnum S3 bucket type where message object should be written
+     * @param metadata   Metadata for modeled objects such as Transactions
+     * @return the result of the PutObject operation
+     */
+    protected Completable putTransactionObjectAsBytes(
+            String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum, Map<String, String> metadata) {
+        return mpfs3Client.putObjectAsBytes(fullKey, bytes, s3TypeEnum, metadata).ignoreElement();
     }
 
     /**
@@ -276,6 +297,56 @@ public class MPFS3Helper {
     }
 
     /**
+     * Retrieve a Transaction Workflow Object from s3. Will swallow any errors and return an empty Maybe.
+     *
+     * @param message   Message with associated transactionObjectId
+     * @param appName   App Name
+     * @return  Maybe of JsonObject
+     */
+    public Maybe<JsonObject> getTransactionWorkflowObject(Message message, String appName) {
+        return mpfs3Client.getTransactionWorkflowObject(message.getTransactionObjectId(),
+                        message.getContext().getHeaders().getDataspace(),
+                        appName,
+                        message.getContext().getPublishingOwnerId())
+                .map(response -> S3Utils.convertGetResponseToJsonObject(contextLogger, response))
+                .flatMapMaybe(Maybe::just)
+                .onErrorResumeNext(err -> {
+                    contextLogger.error("Error retrieving transactionWorkflowObject with transactionObjectId: "
+                            + generateTransactionWorkflowObjectId(message, appName), err);
+                    return Maybe.empty();
+                });
+    }
+
+    /**
+     * Save a Transaction Workflow Object to s3. Will swallow any errors and return a completable.
+     *
+     * @param message           Message with associated transactionObjectId
+     * @param appName           App Name
+     * @param workflowObject    Object to save
+     * @return  Completable
+     */
+    public Completable saveTransactionWorkflowObject(Message message, String appName, JsonObject workflowObject) {
+        String processNetwork = message.getContext().getHeaders().getProcessNetworkId();
+        Map<String, String> metadata = S3Utils.transformMetadata(contextLogger,
+                S3Utils.extractMetadataFromJsonObject(workflowObject),
+                new AtomicBoolean(StringUtils.isNotEmpty(processNetwork)),
+                new AtomicBoolean(true),
+                workflowObject, workflowObject, true,
+                message.getTransactionObjectId(), workflowObject.getString(JsonAttributes.OWNER_ID),
+                workflowObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID),
+                processNetwork, workflowObject.getString(JsonAttributes.LAST_UPDATED_BY_USER_ID));
+        return workflowObject.toBytes().toSingle()
+                .flatMapCompletable(bytes -> putTransactionObjectAsBytes(
+                        generateTransactionWorkflowObjectId(message, appName), bytes, S3TypeEnum.STATIC, metadata))
+                .onErrorResumeNext(err -> {
+                    contextLogger.error("Error encountered saving transaction workflow object with "
+                            + "transactionObjectId: "
+                            + generateTransactionWorkflowObjectId(message, appName));
+                    return Completable.complete();
+                });
+    }
+
+    /**
      * Saves the given MPF V2 Message to s3 static bucket using mpf s3 client and updates message with new version id.
      *
      * @param message      message to store in s3
@@ -334,9 +405,12 @@ public class MPFS3Helper {
                                                         Map<String, Object> payload,
                                                         String payloadSchemaName,
                                                         Message message, ContextLogger logger) {
-        return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName ->
-                copyPresignedUrlToMPFS3LocationIfNeeded(sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                            message, logger), true);
+        return Single.fromCallable(Timer::start)
+                .flatMapCompletable(sample -> Observable.fromIterable(sourcePresignedUrlFieldNames)
+                        .flatMapCompletable(sourcePresignedUrlFieldName ->
+                                copyPresignedUrlToMPFS3LocationIfNeeded(sourcePresignedUrlFieldName, payload,
+                                        payloadSchemaName, message, logger), true)
+                        .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer)));
     }
 
     /**
@@ -553,25 +627,30 @@ public class MPFS3Helper {
                 + fieldNames.get(0) + "] with URI: " + finalKey);
         payload.put(fieldNames.get(0), finalKey);
 
-        return mpfs3Client.copyPresignedUrl(presSignedUrl, localKey,
-                        message.getContext().getPublishingOwnerId())
+        return isMultiRegion ? Single.fromCallable(Timer::start).flatMapCompletable(sample ->
+                mpfs3Client.copyPresignedUrl(presSignedUrl, localKey, message.getContext().getPublishingOwnerId())
+                        .doOnEvent((resp, ex) -> sample.stop(multiRegionStaticCopyTimer))
+                        .doOnSuccess(contentLength -> {
+                            logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,
+                                    contentLength, logger);
+                            logger.debug("Increasing total message size from {} by {} for multi-region message {}",
+                                    message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
+                            message.increaseTotalMessageSize(contentLength);
+                        })
+                        .flatMapCompletable(contentLength -> Single.fromCallable(Timer::start)
+                                .flatMapCompletable(transferSample -> mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC,
+                                        localKey, S3TypeEnum.TRANSFER, finalKey, contextLogger)
+                                        .doOnEvent((resp, ex) -> transferSample.stop(multiRegionTransferCopyTimer))
+                                        .doOnSuccess(cl -> logCopySuccess(fieldPathKey, message.getS3MessageKey(),
+                                                true, finalKey, contentLength, logger)).ignoreElement())))
+                : mpfs3Client.copyPresignedUrl(presSignedUrl, localKey, message.getContext().getPublishingOwnerId())
                 .doOnSuccess(contentLength -> {
                     logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,
                             contentLength, logger);
                     logger.debug("Increasing total message size from {} by {} for message {}",
                             message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
                     message.increaseTotalMessageSize(contentLength);
-                })
-                .flatMapCompletable(contentLength -> {
-                    if (isMultiRegion) {
-                        return mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, localKey, S3TypeEnum.TRANSFER,
-                                        finalKey, contextLogger)
-                                .doOnSuccess(cl -> logCopySuccess(fieldPathKey, message.getS3MessageKey(),
-                                        true, finalKey, contentLength, logger)).ignoreElement();
-                    } else {
-                        return Completable.complete();
-                    }
-                });
+                }).ignoreElement();
     }
 
     /**
@@ -1116,4 +1195,17 @@ public class MPFS3Helper {
         return dateFormat.format(publishedDate);
     }
 
+    /**
+     * Generate the s3 key for a workflow transaction object.
+     *
+     * @param message   Message with associated transaction workflow object
+     * @param appName   App Name
+     * @return Full Key
+     */
+    private static String generateTransactionWorkflowObjectId(Message message, String appName) {
+        return MPFS3Client.generateTransactionWorkflowObjectKey(message.getTransactionObjectId(),
+                message.getContext().getHeaders().getDataspace(),
+                appName,
+                message.getContext().getPublishingOwnerId());
+    }
 }

@@ -132,7 +132,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     }
 
     @Test
-    public void testErrorRetrievingMessageFlowServiceFromRedis() {
+    public void testErrorRetrievingTransactionRunttimeServiceFromRedis() {
         String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
         ModuleContext moduleContext = createModuleContext(deployedAt);
         VerticleMessenger messenger = VerticleMessengerBuilder.builder()
@@ -151,7 +151,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
 
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException()));
-        delegateRx.registerMessageFlowHandlers(new JsonObject())
+        delegateRx.registerTransactionWorkflowHandlers(new JsonObject())
                 .test()
                 .assertNoErrors();
     }

@@ -243,8 +243,11 @@ public class TimerClientJsTest extends JsTestBase {
             assertThat(setIntervalMsgs.get(i), is("setInterval callback count=" + i + " now={}"));
         }
 
-        List<Long> vals =
-                valCaptor.getAllValues().stream().map(Long.class::cast).filter(lg -> lg > 100).collect(Collectors.toList());
+        List<Long> vals = valCaptor.getAllValues().stream()
+                .filter(obj -> obj instanceof Long)
+                .map(Long.class::cast)
+                .filter(lg -> lg > 100)
+                .collect(Collectors.toList());
         for (int i = 1; i < vals.size(); i++) {
             assertThat(vals.get(i - 1), is(lessThan(vals.get(i))));
         }

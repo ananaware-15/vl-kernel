@@ -90,7 +90,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         implements TLEventProcessor {
 
     private static final String METRIC_EVENT_PROCESS_PREFIX = "event.rx.process.";
+    private static final String METRIC_EVENT_HEADERS_PREFIX = "event.rx.extractHeaders.";
+    private static final String METRIC_EVENT_BUILD_CTX_PREFIX = "event.rx.buildContext.";
     private static final String METRIC_EVENT_HANDLE_PREFIX = "event.rx.handle.";
+    private static final String METRIC_EVENT_RESPONSE_PREFIX = "event.rx.buildResponse.";
 
     protected final Vertx vertx;
     protected TypeReferenceWrapper<T> requestClass;
@@ -114,8 +117,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private final String className;
     private String eventTopic;
-    private String processEventTimerName;
-    private String handleEventTimerName;
+    private String topicNameForMetric;
     private MessageConsumer<String> messageConsumer;
     private TLHandler tlHandler;
     private String breakerSubId;
@@ -359,9 +361,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .map(annotationInfo -> {
                     eventTopic = annotationInfo.input();
 
-                    String topicNameForMetric = eventTopic.replaceAll(":", "_");
-                    processEventTimerName = METRIC_EVENT_PROCESS_PREFIX + topicNameForMetric;
-                    handleEventTimerName = METRIC_EVENT_HANDLE_PREFIX + topicNameForMetric;
+                    topicNameForMetric = eventTopic.replaceAll(":", "_");
 
                     String replyTopic = annotationInfo.output();
                     String addressFQN = prefix + eventTopic;
@@ -434,7 +434,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
-        Timer.Sample processEventSample = Timer.start();
+        Timer.Sample sample = Timer.start();
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -448,18 +448,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
                 .flatMapCompletable(this::replyOnSuccess)
                 .doOnEvent(ex -> {
-                    Map<String, String> tags = Map.of(
-                            "topic", topic,
-                            "isSuccess", String.valueOf(Objects.isNull(ex)));
-                    Timer processEventTimer = metricRegistry.timer(processEventTimerName, tags);
-                    processEventSample.stop(processEventTimer);
+                    sample.stop(getEventTimer(METRIC_EVENT_PROCESS_PREFIX, topic, ex));
                 });
     }
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
+        Timer.Sample sample = Timer.start();
         return eventUtils.getHeadersFromEB(event)
                 .flatMap(this::appendChildLicensePlate)
                 .map(hdr -> CallStackUtils.pushEventToCallStack(moduleContext, createLogger(hdr), hdr))
+                .doOnEvent((ign, ex) -> sample.stop(getEventTimer(METRIC_EVENT_HEADERS_PREFIX, topic, ex)))
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
     }
 
@@ -478,17 +476,19 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .onFailure(ex -> defaultLogger.error("Message has no body for topic: " + topic, ex))
                 .mapException(ex -> new RuntimeException("Invalid event received: " + event.toString()))
                 .toMaybe()
-                .zipWith(buildContext(headers), (payload, context) -> Pair.of(context, payload))
+                .flatMap(payload -> buildContext(headers, topic).map(ctx -> Pair.of(ctx, payload)))
                 .flatMap(pair -> doesTopicMatch(pair, event, topic))
                 .flatMap(pair -> buildRequest(pair, headers, event));
     }
 
     protected abstract Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger);
 
-    private Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers) {
+    private Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, String topic) {
         ContextLogger logger = createLogger(headers);
         this.defaultLogger = createLogger(headers.getLicensePlate());
-        return buildContext(headers, logger);
+        Timer.Sample sample = Timer.start();
+        return buildContext(headers, logger)
+                .doOnEvent((ign, ex) -> sample.stop(getEventTimer(METRIC_EVENT_BUILD_CTX_PREFIX, topic, ex)));
     }
 
     private Maybe<Pair<TLContext, String>> doesTopicMatch(Pair<TLContext, String> contextPayload,
@@ -588,15 +588,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> {
                     long startTime = System.currentTimeMillis();
-                    Timer.Sample handleEventSample = Timer.start();
+                    Timer.Sample sample = Timer.start();
                     return handleEvent(in, request, topic)
-                            .doOnEvent((ign, ex) -> {
-                                Map<String, String> tags = Map.of(
-                                        "topic", topic,
-                                        "isSuccess", String.valueOf(Objects.isNull(ex)));
-                                Timer handleEventTimer = metricRegistry.timer(handleEventTimerName, tags);
-                                handleEventSample.stop(handleEventTimer);
-                            })
+                            .doOnEvent((ign, ex) -> sample.stop(getEventTimer(METRIC_EVENT_HANDLE_PREFIX, topic, ex)))
                             .doOnSuccess(req -> {
                                 logResponse(input.context().log(), topic, replyTopic, startTime, req.payload());
                                 handleEventSuccess.increment();
@@ -642,7 +636,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
                             err), input.event(), topic));
             }
-        } else if (err instanceof TooManyRetriesException || err instanceof TimeoutException) {
+        } else if (err instanceof TimeoutException) {
+            return Single.error(exceptionUtils.createDnpError(new GatewayTimeoutException(err.getMessage(), err),
+                    input.event(), topic));
+        } else if (err instanceof TooManyRetriesException) {
             return Single.error(exceptionUtils.createDnpError(new ServiceTemporaryUnavailableException(err.getMessage(),
                     err), input.event(), topic));
         } else {
@@ -661,11 +658,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Single<Pair<DeliveryOptions, DnpIntermediateRequest<String>>> createAndValidateResponse(
             DnpIntermediateRequest<V> input,
             String replyTopic) {
+        Timer.Sample sample = Timer.start();
         return Single.just(input)
                 .doOnSuccess(in ->
                         CallStackUtils.popEventFromCallStack(moduleContext, in.context().log(), in.headers()))
                 .map(in -> createSuccessMessage(in, replyTopic))
-                .flatMap(responsePair -> this.validateResponse(input, replyTopic, responsePair));
+                .flatMap(responsePair -> this.validateResponse(input, replyTopic, responsePair))
+                .doOnEvent((ign, ex) -> sample.stop(
+                        getEventTimer(METRIC_EVENT_RESPONSE_PREFIX, input.headers().getEventName(), ex)));
     }
 
     private Single<Pair<DeliveryOptions, DnpIntermediateRequest<String>>> validateResponse(
@@ -787,5 +787,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected Single<Boolean> toForbiddenExceptionIfDenied(boolean verificationResult) {
         return PolicyVerifyUtils.toForbiddenExceptionIfDenied(
                 verificationResult, moduleContext.getAppName(), this.getInput(), true);
+    }
+
+    protected Timer getEventTimer(String prefix, String topic, Throwable ex) {
+        Map<String, String> tags = Map.of(
+                "topic", topic,
+                "isSuccess", String.valueOf(Objects.isNull(ex)));
+        return metricRegistry.timer(prefix + topicNameForMetric, tags);
     }
 }

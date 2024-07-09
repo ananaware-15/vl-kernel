@@ -23,14 +23,14 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -39,14 +39,19 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
@@ -78,7 +83,6 @@ public class MessageUtils {
 
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
-    public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
     public static final String TIMER_MESSAGE_PAYLOAD_SCHEMA = "message-service-manager:timerMessagePayload:";
     public static final String ERROR_MESSAGE_PAYLOAD_SCHEMA = "environment-manager:mpfErrorPayload:";
 
@@ -262,6 +266,11 @@ public class MessageUtils {
         Map<String, Object> stackMap = Json.decodeValue(
                 factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
         timerPublishedMessageHeader.setStack(stackMap);
+        // Calling app is the last entry, so CallStackUtils.getCallingAppName, which uses the penultimate, can't be used
+        String callingAppName = Optional.ofNullable(stackMap.get(String.valueOf(stackMap.size() - 1)))
+                .map(callStackEntry -> CallStackUtils.getAppName((String) callStackEntry))
+                .orElse(headerV2.getContext().getAppName());
+        timerPublishedMessageHeader.getContext().setAppName(callingAppName);
 
         return timerPublishedMessageHeader;
     }
@@ -333,15 +342,16 @@ public class MessageUtils {
      *
      * @param stack  Stack for the new message
      * @param header Headers for the message being created
+     * @param logger Context logger
      * @return The new Message
      */
-    public static Message createNewMessage(List<MessageStackEntry> stack, HeadersInternalRequestHeaderV2 header) {
+    public static Message createNewMessage(List<MessageStackEntry> stack, HeadersInternalRequestHeaderV2 header,
+                                           ContextLogger logger) {
         return new Message()
                 .withSchemaVersion("2")
                 .withStack(stack)
-                //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
                 .withContext(new MessageContext()
-                        .withHeaders(header)
+                        .withHeaders(EventUtils.createHeaderV2(header, null, null, logger))
                         .withPublishingOwnerId(header.getContext().getOwnerId()))
                 .withS3Details(new MessageS3Detail()
                         .withSubscribingApps(new ArrayList<>())
@@ -365,7 +375,7 @@ public class MessageUtils {
      * @param partitionGroupConfiguration - configuration for partition group to use for message.
      * @param translateClient             - translateClient
      * @param stack                       - message stack to persist
-     * @param messageFlow                 - messageFlow information
+     * @param transactionObjectId         - transactionObjectId information
      * @return Message object for sending an MPF request
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
@@ -375,12 +385,12 @@ public class MessageUtils {
                                         String destinationTLRegion, String originatingTLRegion,
                                         PartitionGroupConfiguration partitionGroupConfiguration,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
-                                        TLMessageFlowState messageFlow) {
+                                        String transactionObjectId) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        Message message = MessageUtils.createNewMessage(stack, header)
+        Message message = MessageUtils.createNewMessage(stack, header, logger)
                 .withS3MessageFile(messageProcessingId)
                 .withPartitionGroupConfiguration(partitionGroupConfiguration)
                 //All BaseMessageDetail setters below this line
@@ -391,7 +401,7 @@ public class MessageUtils {
                 .withMessagePublishedTime(timeNow)
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
-                .withMessageFlow(messageFlow)
+                .withTransactionObjectId(transactionObjectId)
                 .withDestinationTLRegion(destinationTLRegion)
                 .withOriginatingTLRegion(originatingTLRegion)
                 .withContextVariables(new HashMap<>())
@@ -406,27 +416,21 @@ public class MessageUtils {
      * The method to create a v2 Message from an executed Request timer.
      *
      * @param logger              - contextLogger to log errors
-     * @param messageType         - message type
-     * @param messageService      - message service
-     * @param payload             - payload
      * @param header              - Header for the message being sent
      * @param redisMessageType    - Message type from Redis
      * @param messageProcessingId - Message ID based off the GUID and type/service
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @param timerHolder         - holder for timer values
-     * @param messageFlowState    - message flow state
      * @return Message object for sending an MPF request
      */
-    public static Single<Message> createTimerRequestMessage(ContextLogger logger, String messageType,
-                                                            String messageService, TLObject payload,
+    public static Single<Message> createTimerRequestMessage(ContextLogger logger,
                                                             HeadersInternalRequestHeaderV2 header,
                                                             ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
                                                             String messageProcessingId,
                                                             Optional<TranslateClient> translateClient,
                                                             List<MessageStackEntry> stack,
-                                                            TimerRequestHolder timerHolder,
-                                                            TLMessageFlowState messageFlowState) {
+                                                            TimerRequestHolder timerHolder) {
         long timeNow = MessageUtils.getTimeNow();
         List<MessageStackEntry> finalStack;
         finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
@@ -435,7 +439,7 @@ public class MessageUtils {
                         .withS3MessageFile(messageProcessingId)
                         .withSchemaVersion("2")
                         .withStack(finalStack)
-                        .withMessageFlow(messageFlowState)
+                        .withMessageFlow(timerHolder.getMessageFlowState())
                         .withContext(new MessageContext()
                                 .withHeaders(header)
                                 .withPublishingOwnerId(header.getContext().getOwnerId()))
@@ -446,8 +450,8 @@ public class MessageUtils {
                         .withCurrentRetryCount(timerHolder.getCurrentRetryCount())
                         //All BaseMessageDetail setters below this line
                         .withMessageProcessingId(messageProcessingId)
-                        .withMessageType(messageType)
-                        .withMessageService(messageService)
+                        .withMessageType(timerHolder.getMessageType())
+                        .withMessageService(timerHolder.getMessageService())
                         .withStepName(null)
                         .withMessagePublishedTime(timeNow)
                         .withMessageProcessingStartedTime(timeNow)
@@ -459,9 +463,12 @@ public class MessageUtils {
                         .withContextVariables(new HashMap<>())
                         .withMessageClass(redisMessageType.getMessageClass())
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                        .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                        .withPayload(MessageUtils.getPayload(logger, timerHolder.getPayload(), "sendRequest",
+                                translateClient))
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                .withPartitionGroupName(timerHolder.getPartitionGroup())))
+                                .withPartitionGroupName(timerHolder.getPartitionGroup()))
+                        .withTransactionObjectId(timerHolder.getTransactionObjectId()))
+                        .withSendNoResponse(finalStack.isEmpty())
                 );
     }
 
@@ -483,7 +490,7 @@ public class MessageUtils {
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
-     * @param messageFlow                  - Workflow states for message
+     * @param transactionObjectId          - Workflow object id
      * @param retryConfig                  - retry config on message
      * @return Message object for sending an MPF response
      */
@@ -497,13 +504,13 @@ public class MessageUtils {
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
-                                                TLMessageFlowState messageFlow,
+                                                String transactionObjectId,
                                                 MessageRetrialConfiguration retryConfig) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        Message newMessage = MessageUtils.createNewMessage(stack, header);
+        Message newMessage = MessageUtils.createNewMessage(stack, header, logger);
         return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)
@@ -516,7 +523,7 @@ public class MessageUtils {
                 .withMessagePublishedTime(timeNow)
                 .withMessageProcessingStartedTime(messageProcessingStartedTime)
                 .withPaused(false)
-                .withMessageFlow(messageFlow)
+                .withTransactionObjectId(transactionObjectId)
                 .withDestinationTLRegion(destinationTLRegion)
                 .withOriginatingTLRegion(originatingTLRegion)
                 .withContextVariables(new HashMap<>())
@@ -849,7 +856,7 @@ public class MessageUtils {
     public static Single<Pair<GenericTLObject, String>> getNestedPayloadToUpdateForMessage(
             String payload, String payloadSchemaName) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
+                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV2.class)
                         .toSingle().flatMap(errorPayload ->
                         getMessageType(errorPayload.getData().getInitiatingMessageType())
                                 .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
@@ -905,7 +912,7 @@ public class MessageUtils {
                                                                String payloadSchemaName,
                                                                String updatedInnerPayload) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
+                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV2.class)
                         .toSingle().flatMap(errorPayload ->
                                 getMessageType(
                                         errorPayload.getData().getInitiatingMessageType())
@@ -1017,7 +1024,7 @@ public class MessageUtils {
                 || MPFMessageClass.DECIDER_RESPONSE.equals(messageClass)
                 || MPFMessageClass.ERROR_RESPONSE.equals(messageClass)
                 || MPFMessageClass.DECIDER_REQUEST.equals(messageClass)
-                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass);
+                || MPFMessageClass.TRANSACTION_RESPONSE.equals(messageClass);
     }
 
     /**
@@ -1026,8 +1033,76 @@ public class MessageUtils {
      * @param messageClass - message class
      * @return whether is message flow message class or not
      */
-    public static boolean isMessageFlowClass(MPFMessageClass messageClass) {
-        return MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
-                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass);
+    public static boolean isTransactionWorkflowClass(MPFMessageClass messageClass) {
+        return MPFMessageClass.TRANSACTION_REQUEST.equals(messageClass)
+                || MPFMessageClass.TRANSACTION_RESPONSE.equals(messageClass);
+    }
+
+    /**
+     * Get a SingleMessage with statically defined error payload.
+     *
+     * @param singleMessage Generic SingleMessage to build from
+     * @param messageV2     Intermediate message to build from
+     * @return Single of SingleMessage of error payload
+     */
+    public static Single<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> getSingleErrorMessage(
+            SingleMessage singleMessage,
+            MPFIntermediateMessageV2 messageV2) {
+        return Single.fromCallable(() -> singleMessage.getPayload() instanceof EnvironmentManagerMpfErrorPayloadV2)
+                .flatMap(isLatestPayload -> {
+                    SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleErrorMessage;
+                    if (isLatestPayload) {
+                        singleErrorMessage = (SingleMessage<EnvironmentManagerMpfErrorPayloadV2>) singleMessage;
+                        return Single.just(singleErrorMessage);
+                    } else {
+                        return Json.convertValue(singleMessage.getPayload(), EnvironmentManagerMpfErrorPayloadV2.class)
+                                .toSingle()
+                                .map(updatedPayload -> new SingleMessageImpl<>(messageV2, updatedPayload));
+                    }
+                });
+    }
+
+    /**
+     * Get the first 2 and last part of the license plate and remove the rest.
+     *
+     * @param contextLogger logger
+     * @param licensePlate  the full license plate
+     * @return trimmed license plate with only the first 2 and last call from original
+     */
+    public static String trimLicensePlate(ContextLogger contextLogger, String licensePlate) {
+        String[] licenseParts = licensePlate.split("-");
+        if (licenseParts.length < 5) {
+            return licensePlate;
+        }
+        String trimmed = String.join("-", licenseParts[0], licenseParts[1], licenseParts[licenseParts.length - 1]);
+        contextLogger.info(String.format("Trimmed the license plate from %s to %s", licensePlate, trimmed));
+        return trimmed;
+    }
+
+    /**
+     * Trim the stack to only include the last 5 entries. Most policy verification look back up to last 5 entries.
+     * <a href="https://bitbucket.org/tracelinkinc/vl-kernel/pull-requests/1139/integration-tl-25053-mpf-optimizes-kafka#comment-477202032">
+     *     PR comment about removing the stack
+     * </a>
+     *
+     * @param contextLogger logger
+     * @param stack         original stack
+     * @return trimmed stack with last 5 entries from original stack
+     */
+    public static Map<String, Object> trimStack(ContextLogger contextLogger, Map<String, Object> stack) {
+        int lastEntryNum = stack.size() - 1;
+        if (lastEntryNum <= 4) {
+            return stack;
+        }
+
+        Map<String, Object> updatedStack = new HashMap<>();
+
+        int firstNewEntry = lastEntryNum - 4;
+        for (int i = firstNewEntry; i <= lastEntryNum; i++) {
+            updatedStack.put(String.valueOf(i - firstNewEntry), stack.get(String.valueOf(i)));
+        }
+        contextLogger.debug(String.format("Cut the stack (%s) to only include last 5 entries: %s",
+                stack, updatedStack));
+        return updatedStack;
     }
 }

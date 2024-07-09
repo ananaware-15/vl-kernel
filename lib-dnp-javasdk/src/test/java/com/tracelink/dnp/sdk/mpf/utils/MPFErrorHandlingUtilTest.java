@@ -103,7 +103,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.INDEX_DLQ_MESSAGE_V_1;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.TRANSACTION_DETAILS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.PROCESS_STATUS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;

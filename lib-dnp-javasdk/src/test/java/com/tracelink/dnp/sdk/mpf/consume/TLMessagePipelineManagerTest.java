@@ -610,19 +610,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         ActionFetchAppMessageInfoMessagePipelineTypeDef config = mock(ActionFetchAppMessageInfoMessagePipelineTypeDef.class);
         when(config.getMpfSqsConfiguration()).thenReturn(null);
         when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
-        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
-                .thenReturn(Maybe.just(getMockAppMessageInfo()))
-        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
-                .thenReturn(Maybe.just(getMockAppMessageInfo()))
-        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
-                .thenReturn(Maybe.just(getMockAppMessageInfo()))
-
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
-                .thenReturn(Maybe.just(getMockAppMessageInfo()))
-                .thenReturn(Maybe.just(getMockAppMessageInfo().withMessagePipelineList(
-                        List.of(MPFBaseUtil.getMockMessagePipeline().withNumberOfConsumers(updatedNumberOfConsumers).withMpfSqsConfiguration(null)))))
                 .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfoNoSqs()));
-
         when(mockPipeline.getConfig()).thenReturn(config);
         when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());

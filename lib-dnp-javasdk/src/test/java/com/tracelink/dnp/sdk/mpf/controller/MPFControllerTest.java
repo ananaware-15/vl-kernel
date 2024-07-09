@@ -141,7 +141,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockErrorMessage;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockMessageFlowMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockTransactionWorkflowMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
@@ -722,7 +721,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertResult(true);
 
         verify(adapterV2).retrievePayload();
-        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class));
+        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
@@ -751,7 +750,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertResult(false);
 
         verify(adapterV2).retrievePayload();
-        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class));
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).processMessage(any(), eq(dnpBaseDeciderProcessor1));
@@ -778,7 +777,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertResult(true);
 
         verify(adapterV2).retrievePayload();
-        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class));
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2, never()).processMessage(any(), eq(dnpBaseDeciderProcessor1));
@@ -822,7 +821,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertResult(true);
 
         verify(adapterV2).retrievePayload();
-        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class));
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), any());
@@ -865,7 +864,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
         verify(adapterV2, times(3)).getMessage();
         verify(adapterV2).retrievePayload();
-        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class));
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),

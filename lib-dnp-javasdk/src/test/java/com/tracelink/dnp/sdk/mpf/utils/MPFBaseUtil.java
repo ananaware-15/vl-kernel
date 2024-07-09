@@ -1180,6 +1180,22 @@ public class MPFBaseUtil {
             "\t\t}\n" +
             "}";
 
+    public static String MOCK_MSG_FILE_PRE_SIGNED_URL =
+            "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/static/default/mpf-"
+                    + "system/20240125/00000000-0000-0000-0000-000000000000/mpf-test%3Anegative-notification-messageType%3Av1-"
+                    + "FACT-2cd6c927-bbc1-11ee-a9ea-ff2a60a95da4?X-Amz-Security-Token=IQoJb3JpZ2luX2VjEN3%2F%2F%2F%2F%2F%2F%2F%"
+                    + "2F%2F%2FwEaCXVzLWVhc3QtMSJHMEUCIQDz9HKcIoeiQ3LOLsQnuB0Sx4j0tY71H8mpC%2BaqHVFgfwIgAJcQL2lAOWwjlmToq9MXHda"
+                    + "1wgrMbjvZsbay48SI80YqowIIlv%2F%2F%2F%2F%2F%2F%2F%2F%2F%2FARACGgw4NTgwODU1NjE2NzYiDL%2BM1zt9%2BH3VSbHuaSr"
+                    + "3AcdIFu5QXuynIAFIv9UyHJ8ybKlieU274LWUnZeFUfUUp3YwOZo6qkfmQqNIvH%2B5wlPZI4iwMgci%2BchzcXCCmz9TZbcOltCpZHK"
+                    + "zjv4uIjauvOuhk%2FUT474e4TYXltpONBl0BOxOeJ70Z3vuCw%2FXsJ478YWbKpzBUZcGD8QWVm3EEvrQA874SJyed9plys3WIo%2B6y"
+                    + "oC936d3Q7y4htHuHHe8YvctBd8TLMTesmiliQiJGyNgY6TbmpMtf3vOZ5vYkFzGmOZ%2F9%2B2azmh0gHpBKFSf2SYvcz6w2qlgzxn48"
+                    + "djPlfXhLGzT8kKDYe7VDoSC4kQh0upqQ4kw0YvLrQY6nQEggjlvQ8daF%2FrhzvXJ0HT9STBuqfleGOa5EdsqtT%2BDr0Zzr1Z1TQny6"
+                    + "WHxrjU%2FeJjreENRWJpAGKcP%2B18Da2OxUUSdZT6LWg2Zv5o%2BadLzXSZ%2Ba%2BPSNy4QNeGTGRMcHLuutrkJx0PadUEOkWUlxQo"
+                    + "vb5b1fawjUJjQNUid1VSOAOqKqbowoZR58R2DWEnoRxbvwlIN8MeUG2enUUNy&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Dat"
+                    + "e=20240125T203447Z&X-Amz-SignedHeaders=host&X-Amz-Credential=ASIA4PSPCSVGEE7S7AK6%2F20240125%2Fus-east-1"
+                    + "%2Fs3%2Faws4_request&X-Amz-Expires=60&X-Amz-Signature=4892042b2e8f8b7ba7474918a8aefe47901f6966cd740d8728"
+                    + "de995a3b396abb";
+
     public static String getTransactionObjectId() {
         String guid = Guid.type1();
         String objectSchema = "objectType=test-workflow-js:testDocumentJs";

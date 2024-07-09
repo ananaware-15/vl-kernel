@@ -18,7 +18,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;

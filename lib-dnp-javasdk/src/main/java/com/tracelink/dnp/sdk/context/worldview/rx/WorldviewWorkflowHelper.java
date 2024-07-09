@@ -45,7 +45,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.micrometer.core.instrument.Timer;
@@ -105,7 +105,6 @@ public class WorldviewWorkflowHelper {
     private static final int GUID_SIZE = 36;
     public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
     public static final String WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTING_TABLE:";
-    public static final String REDIS_WORKFLOW_DIRECTORY_HASH = "GLOBAL_WORKFLOW_DIRECTORY";
     public static final String REDIS_BASE_WORKFLOW_DATA_HASH = "GLOBAL_BASE_WORKFLOW_DATA";
     public static final String REDIS_SUB_WORKFLOW_DATA_HASH = "GLOBAL_SUB_WORKFLOW_DATA";
     public static final String REDIS_SUB_WORKFLOW_DIRECTORY_HASH = "WORKFLOW_DIRECTORY";
@@ -330,30 +329,39 @@ public class WorldviewWorkflowHelper {
                     modifiedJson.getString(JsonAttributes.OBJECT_TYPE))
                     .flatMap(versionIdOwnerId -> StringUtils.isEmpty(versionIdOwnerId.getLeft())
                             ? Single.just(Triple.of(null, null, null))
-                            : getSubWorkflowIdFromRedis(context, redisClient, modifiedJson)
+                            : getSubWorkflowIdWithOldKeyFallback(context, redisClient, modifiedJson)
                             .map(subWorkflowId -> Triple.of(subWorkflowId, versionIdOwnerId.getLeft(),
                                     versionIdOwnerId.getRight())));
         }
     }
 
     /**
-     * Get workflow type and version from Redis.
-     * Used for message flow processing which will use base object types
-     * TODO Remove when implementing sub types for message flow
+     * Fetches the sub workflow ID from redis if it is configured for the object type in the modified json.
+     * This will check 'WORKFLOW_DIRECTORY:contextualOwner' for 'solutionId|objectTypeFqn', if not found it will
+     * try the prometheus directory table, if not found it will fall back to the old directory key of just objectTypFqn
+     * without a solutionId.
      *
-     * @param context           context
-     * @param baseObjectType    object being saved
-     * @param redisClient       redis client
-     * @param bypassWorkflow    allows the bypass of workflow operations
-     * @return Pair of workflow type and version
+     * @param context DNP Context
+     * @param redisClient Access to redis
+     * @param modifiedJson Object that may have a (sub) workflow.
+     * @return Sub Workflow ID if it exists, or empty string
      */
-    public static Single<Triple<String, String, String>> getWorkflowTypeAndVersionAndOwner(
-            DnpContextRx context, String baseObjectType, RedisClient redisClient, boolean bypassWorkflow) {
-        return bypassWorkflow ? Single.just(Triple.of(null, null, null))
-                : checkWorkflowDirectory(context, redisClient, baseObjectType)
-                .flatMap(workflowType -> workflowVersionExistsInRedis(context, redisClient, baseObjectType)
-                        .map(versionIdOwnerId -> Triple.of(
-                                workflowType, versionIdOwnerId.getLeft(), versionIdOwnerId.getRight())));
+    private static Single<String> getSubWorkflowIdWithOldKeyFallback(
+            DnpContextRx context, RedisClient redisClient, JsonObject modifiedJson) {
+        String objectType = WorldviewWorkflowHelper.getObjectTypeFromJson(context, modifiedJson);
+        String key = String.join("|", context.solution().id(), objectType);
+        String tableName = String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH,
+                context.headers().event().contextualOwner());
+        return getSubWorkflowIdFromCompanyTableAndRebuildFlag(context, redisClient, key, tableName)
+                .flatMap(id -> StringUtils.isEmpty(id)
+                        && !StringUtils.equals(PROMETHEUS_OWNER_ID, context.headers().event().contextualOwner())
+                        ? redisClient.rxGetHashFieldValue(
+                                String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID), key)
+                        .onErrorResumeNext(err -> Single.just(""))
+                        : Single.just(id))
+                .flatMap(id -> StringUtils.isEmpty(id)
+                        ? getSubWorkflowIdFromRedisWithOldKeys(context, redisClient, modifiedJson)
+                        : Single.just(id));
     }
 
     /**
@@ -364,10 +372,10 @@ public class WorldviewWorkflowHelper {
      * @param modifiedJson - object being saved
      * @return subWorkflowId
      */
-    private static Single<String> getSubWorkflowIdFromRedis(DnpContextRx contextRx, RedisClient redisClient,
-                                                            JsonObject modifiedJson) {
+    private static Single<String> getSubWorkflowIdFromRedisWithOldKeys(
+            DnpContextRx contextRx, RedisClient redisClient, JsonObject modifiedJson) {
         return isCustomSolution(contextRx, redisClient)
-                .flatMap(isCustomSolution -> checkWorkflowDirectoryTables(contextRx, redisClient,
+                .flatMap(isCustomSolution -> checkWorkflowDirectoryTablesWithOldKeys(contextRx, redisClient,
                         WorldviewWorkflowHelper.getObjectTypeFromJson(contextRx, modifiedJson), isCustomSolution));
     }
 
@@ -1356,37 +1364,6 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
-     * Gets the workflow type from the directory cache.
-     *
-     * @param context     - dnp context rx
-     * @param redisClient - redis client
-     * @param objectType  - json object being transitioned
-     * @return workflow type and id
-     */
-    @Deprecated
-    private static Single<String> checkWorkflowDirectory(
-            DnpContextRx context, RedisClient redisClient, String objectType) {
-        String subKey = String.join(":", context.solution().id(), objectType);
-        return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_DIRECTORY_HASH, List.of(subKey, REDIS_REBUILD_FLAG))
-                .flatMap(workflowDirectoryRedisMap -> {
-                    context.log().debug("Checking rebuild flag for subkey {} in redis table {}", subKey,
-                            REDIS_WORKFLOW_DIRECTORY_HASH);
-                    return checkRebuildFlagForMap(
-                            context, workflowDirectoryRedisMap, getWorkflowDataCacheRebuildMessageType(context),
-                            subKey);
-                })
-                .onErrorResumeNext(e -> {
-                    if (e instanceof KeyNotFoundException) {
-                        context.log().debug("Workflow not found, skipping workflow processing for object: {}",
-                                objectType);
-                        return Single.just(WORKFLOW_DIRECTORY_KEY_NOT_FOUND);
-                    } else {
-                        return Single.error(e);
-                    }
-                });
-    }
-
-    /**
      * Gets the subWorkflow id from the appropriate directory cache.
      *
      * @param context     - dnp context rx
@@ -1395,7 +1372,7 @@ public class WorldviewWorkflowHelper {
      * @param isCustomSolution  - flag for custom or base solution
      * @return subWorkflowId
      */
-    private static Single<String> checkWorkflowDirectoryTables(
+    private static Single<String> checkWorkflowDirectoryTablesWithOldKeys(
             DnpContextRx context, RedisClient redisClient, String objectType, boolean isCustomSolution) {
         String tableName = isCustomSolution
                 ? String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH,
@@ -1403,24 +1380,38 @@ public class WorldviewWorkflowHelper {
                 : String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID);
         context.log().debug("Checking for subWorkflowId in table: {} for objectType: {}", tableName, objectType);
         if (isCustomSolution) {
-            return redisClient.rxGetMultiHashFieldValue(String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH,
-                                    PROMETHEUS_OWNER_ID),
-                            List.of(REDIS_REBUILD_FLAG))
-                    .flatMap(workflowDirectoryRedisMap -> {
-                        context.log().trace("Checking rebuild flag");
-                        return checkRebuildFlagFromPrometheus(context, workflowDirectoryRedisMap,
-                                WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2, objectType);
-                    })
-                    .flatMap(emptyString -> redisClient.rxGetHashFieldValue(tableName, objectType))
-                    .onErrorResumeNext(err -> Single.just(""));
+            return getSubWorkflowIdFromCompanyTableAndRebuildFlag(context, redisClient, objectType, tableName);
         } else {
             return redisClient.rxGetMultiHashFieldValue(tableName, List.of(objectType, REDIS_REBUILD_FLAG))
                     .flatMap(workflowDirectoryRedisMap -> {
-                        context.log().debug("Checking rebuild flag");
+                        context.log().debug("Checking rebuild flag on subWorkflow directory");
                         return checkRebuildFlagFromPrometheus(context, workflowDirectoryRedisMap,
                                 WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2, objectType);
                     });
         }
+    }
+
+    /**
+     * Fetches rebuild flag from prometheus directory, and the sub workflow ID from the indicated directory table.
+     *
+     * @param context     DNP Context
+     * @param redisClient Access to Redis
+     * @param key         Identifier to obtain sub workflow ID from redis
+     * @param tableName   Which redis table to access (based on company)
+     * @return Sub workflow ID or empty string if not found.
+     */
+    private static Single<String> getSubWorkflowIdFromCompanyTableAndRebuildFlag(
+            DnpContextRx context, RedisClient redisClient, String key, String tableName) {
+        return redisClient.rxGetMultiHashFieldValue(
+                String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID),
+                        List.of(REDIS_REBUILD_FLAG))
+                .flatMap(workflowDirectoryRedisMap -> {
+                    context.log().debug("Checking rebuild flag on subWorkflow directory");
+                    return checkRebuildFlagFromPrometheus(
+                            context, workflowDirectoryRedisMap, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2, key);
+                })
+                .flatMap(emptyString -> redisClient.rxGetHashFieldValue(tableName, key))
+                .onErrorResumeNext(err -> Single.just(""));
     }
 
     /**

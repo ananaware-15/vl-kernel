@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.context.transport;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
@@ -46,7 +47,7 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -237,7 +238,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         adapter = mock(MessageAdapterV2Impl.class);
         when(adapter.createKafkaMessage(anyString(), any(Message.class), nullable(MPFKafkaConfig.class)))
                 .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type",
-                        0, new PartitionGroupConfiguration())));
+                        0, new PartitionGroupConfiguration(), "anApp")));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 
         mockStatic(MessageAdapterV2Impl.class);
@@ -303,7 +304,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertResult();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
-        Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
     }
@@ -320,7 +320,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertResult();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
-        Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
     }
@@ -801,9 +800,13 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 s3MessageCaptor.capture());
         savedOutboundMessage = s3MessageCaptor.getValue();
 
+        Map<String, Object> expectedPayloadToUpdate = com.tracelink.dnp.utils.parser.Json.convertValue(
+                MessageUtils.getPayloadToUpdateForOutgoingMessage(savedInnerMessage).blockingGet().getLeft(),
+                new TypeReference<Map<String, Object>>() {
+                }).get();
+
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class),
-                any(ContextLogger.class));
+                eq(expectedPayloadToUpdate), anyString(), any(Message.class), any(ContextLogger.class));
         incrementMultiRegionMessageCountAndValidateMetric();
     }
 
@@ -893,11 +896,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
-        Message savedOutboundFactMessage = s3MessageCaptor.getValue();
-        assertEquals(FACT_MESSAGE_TYPE, savedOutboundFactMessage.getMessageType());
+        Message savedOutgoingFactMessage = s3MessageCaptor.getValue();
+        assertEquals(FACT_MESSAGE_TYPE, savedOutgoingFactMessage.getMessageType());
+        Map<String, Object> expectedPayloadToUpdate = com.tracelink.dnp.utils.parser.Json.convertValue(
+                MessageUtils.getPayloadToUpdateForOutgoingMessage(savedOutgoingFactMessage).blockingGet().getLeft(),
+                new TypeReference<Map<String, Object>>() {
+                }).get();
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class),
+                eq(expectedPayloadToUpdate), anyString(), any(Message.class),
                 any(ContextLogger.class));
     }
 
@@ -1162,8 +1169,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         PresignedUrlTestClass presignedUrlPayload =
                 MPFBaseUtil.createMockTlObjectWithPresignedUrls(newPresignedUrlValue);
         String encodedPresignedUrlPayload = Json.encode(presignedUrlPayload);
-        PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                anyString(), anyBoolean())).thenReturn(Single.just(encodedPresignedUrlPayload));
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(),
                         anyMap(), anyString(), any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());

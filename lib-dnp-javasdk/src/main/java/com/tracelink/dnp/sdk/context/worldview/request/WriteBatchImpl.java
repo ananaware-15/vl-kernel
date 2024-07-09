@@ -9,8 +9,8 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDBWriteOptions;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
-import com.tracelink.wv.common.util.Guid;
-import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.Guid;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import org.apache.commons.collections4.map.HashedMap;
 
@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 
 public class WriteBatchImpl implements WriteBatch {
     private static final TLDBWriteOptions DEFAULT_WV_OPTION = new TLDBWriteOptions();

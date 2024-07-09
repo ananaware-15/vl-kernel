@@ -3,9 +3,9 @@ package com.tracelink.dnp.sdk.database.worldview.util;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.database.worldview.model.Dog;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.common.internal.communication.DataWrapper;
-import com.tracelink.wv.common.schema.SchemaManager;
-import com.tracelink.wv.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.internal.communication.DataWrapper;
+import com.tracelink.wv.utils.common.schema.SchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import org.apache.commons.lang3.tuple.Pair;
 import org.joda.time.DateTime;
 

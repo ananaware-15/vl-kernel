@@ -75,7 +75,7 @@ import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -546,7 +546,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.just(new HashMap<>())).when(adapterV2).uploadMessagesToS3(anyList());
         doReturn(Single.just(
                 List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        0, new PartitionGroupConfiguration())))).when(
+                        0, new PartitionGroupConfiguration(), "anApp")))).when(
                 adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
@@ -567,7 +567,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.just(new HashMap<>())).when(adapterErrorV2).uploadMessagesToS3(anyList());
         doReturn(Single.just(
                 List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        0, new PartitionGroupConfiguration())))).when(
+                        0, new PartitionGroupConfiguration(), "anApp")))).when(
                 adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterErrorV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(Maps.newHashMap()));
@@ -1123,7 +1123,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         List<KafkaOutboundMessageWrapper> retVal = List.of(new KafkaOutboundMessageWrapper("",
                 Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",
-                Optional.empty())), MPF_DECIDER_ERROR_MESSAGE_TYPE, 0, new PartitionGroupConfiguration()));
+                Optional.empty())), MPF_DECIDER_ERROR_MESSAGE_TYPE, 0, new PartitionGroupConfiguration(), "anApp"));
         doReturn(Single.just(retVal)).when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
                 .test()

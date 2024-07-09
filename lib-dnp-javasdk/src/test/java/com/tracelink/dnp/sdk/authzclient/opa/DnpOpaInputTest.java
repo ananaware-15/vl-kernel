@@ -157,7 +157,7 @@ public class DnpOpaInputTest {
     public void ObjectOperationRequestSuccess() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
         headers.withContext(new HeaderContextV2().withAppName("testapp"));
-        headers.withBusinessObject("testobject");
+        headers.withBusinessObject("testapp:testobject");
         headers.withOperationType("new");
         headers.withBaseObjectType("testobject");
         DnpOpaInput input = DnpOpaInput.generate(createTokenClaims(operationAuthzToken),
@@ -169,8 +169,8 @@ public class DnpOpaInputTest {
     @Test
     public void ObjectOperationRequestPassThrough() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
-        headers.withContext(new HeaderContextV2().withAppName("testapp"));
-        headers.withBusinessObject("testobject");
+        headers.withContext(new HeaderContextV2().withAppName("not-test-app"));
+        headers.withBusinessObject("testapp:testobject");
         headers.withOperationType("new");
         headers.withBaseObjectType("testobject");
         DnpOpaInput input = DnpOpaInput.generate(createTokenClaims(operationAuthzToken),

@@ -11,8 +11,6 @@ import java.util.Optional;
 
 public class JavaScriptConfig implements PolyglotConfig {
 
-    private static final long DEFAULT_EXEC_TIMEOUT = 10 * 60 * 1000;    // 10 minutes
-
     public JavaScriptConfig() {
     }
 

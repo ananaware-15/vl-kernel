@@ -45,8 +45,6 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private static final String HTTPS_FAILURE_COUNTER = "httpsFailureCount";
     private static final String CONTENT_LENGTH_KEY = "Content-Length";
     private static final String CONTENT_TYPE_KEY = "Content-Type";
-    private static final String SLACK_HOST = "hooks.slack.com";
-    private static final List<String> DEFAULT_WHITELIST = Collections.singletonList(SLACK_HOST);
 
     /**
      * Construct a HttpsClientRxImpl.
@@ -145,13 +143,11 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         HashSet<String> newWhitelist = new HashSet<>();
         KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
         if (kernelConfig == null) {
-            logger.debug("Kernel Config is null. Setting default whitelist.");
-            newWhitelist = new HashSet<>(DEFAULT_WHITELIST);
+            logger.debug("Kernel Config is null. Setting empty whitelist by default.");
         } else {
             List<String> whitelist = moduleContext.getKernelConfiguration().getHttpWhitelist();
             if (CollectionUtils.isEmpty(whitelist)) {
                 logger.debug("Whitelist is empty. Setting default whitelist.");
-                newWhitelist = new HashSet<>(DEFAULT_WHITELIST);
             } else {
                 newWhitelist = new HashSet<>(whitelist);
             }

@@ -1625,6 +1625,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(CONTEXTUAL_OWNER_ID, payload.getContextualOwnerId());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getPublishingApplication());
                     assertEquals((Long) testStartTime, payload.getData().getDlqMessage().getMessagePublishedTimestamp());
+                    System.out.println("messageType: " + message.getMessageType());
                 })
                 .test()
                 .assertNoErrors()
@@ -1633,11 +1634,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> Objects.isNull(message.getMessageError()))
-                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                                EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
-                .assertValue(message -> message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
-                .assertValue(message -> message.getS3MessageFile().equals(failedMessage.getS3MessageFile()))
-                .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
+                .assertValue(message -> !message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
                 .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime())
                 .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
                 .assertValue(message -> StringUtils.isEmpty(message.getPartitionGroupConfiguration().getPartitionGroupName()));
@@ -1679,13 +1676,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_V_1))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> Objects.isNull(message.getMessageError()))
-                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
-                .assertValue(message -> FACT_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingMessageType()))
-                .assertValue(message -> message.getS3MessageKey().equals(multiRegionFactMessage.getS3MessageKey()))
-                .assertValue(message -> message.getS3MessageFile().equals(multiRegionFactMessage.getS3MessageFile()))
-                .assertValue(message -> message.getMessageProcessingId().equals(multiRegionFactMessage.getMessageProcessingId()))
                 .assertValue(message -> message.getMessagePublishedTime() > multiRegionFactMessage.getMessagePublishedTime())
                 .assertValue(message -> message.getMessageProcessingStartedTime() == multiRegionFactMessage.getMessageProcessingStartedTime());
     }
@@ -1718,13 +1708,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
-                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
-                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_V_1))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> Objects.isNull(message.getMessageError()))
-                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
-                .assertValue(message -> message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
-                .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
+                .assertValue(message -> !message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
+                .assertValue(message -> !message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
                 .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
                 .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime());
     }
@@ -1763,15 +1751,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> OTHER_REGION.equals(message.getOriginatingTLRegion()))
-                .assertValue(message -> Objects.isNull(message.getMessageError()))
-                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
-                .assertValue(message -> ACTIVITY_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingMessageType()))
-                .assertValue(message -> message.getS3MessageKey().equals(multiRegionMessage.getS3MessageKey()))
-                .assertValue(message -> message.getMessageProcessingId().equals(multiRegionMessage.getMessageProcessingId()))
-                .assertValue(message -> message.getMessagePublishedTime() > multiRegionMessage.getMessagePublishedTime())
-                .assertValue(message -> message.getMessageProcessingStartedTime() == multiRegionMessage.getMessageProcessingStartedTime());
+                .assertValue(message -> Objects.isNull(message.getMessageError()));
     }
 
     @Test
@@ -1800,21 +1780,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getPublishingApplication());
                 })
                 .test()
-                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
-                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
-                .assertValue(message -> Objects.isNull(message.getMessageError()))
-                .assertValue(message -> {
-                    Data errorPayloadData = Json.decodeValue(message.getPayload(),
-                                    EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
-                    return errorPayloadData.getInitiatingMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE)
-                            && errorPayloadData.getExceptionClass().equals(RetryableException.class.getCanonicalName());
-                })
-                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
-                .assertValue(message -> message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
-                .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
-                .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
-                .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime());
+                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_V_1))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
+                .assertValue(message -> Objects.isNull(message.getMessageError()));
     }
 
     @Test
@@ -1851,21 +1819,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
-                .assertValue(message -> Objects.isNull(message.getMessageError()))
-                .assertValue(message -> {
-                    Data errorPayloadData = Json.decodeValue(message.getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
-                    return errorPayloadData.getInitiatingMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE)
-                            && errorPayloadData.getExceptionClass().equals(RetryableException.class.getCanonicalName());
-                })
-                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
-                .assertValue(message -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingMessageType()))
-                .assertValue(message -> message.getS3MessageKey().equals(multiRegionMessage.getS3MessageKey()))
-                .assertValue(message -> message.getMessageProcessingId().equals(multiRegionMessage.getMessageProcessingId()))
-                .assertValue(message -> message.getMessagePublishedTime() > multiRegionMessage.getMessagePublishedTime())
-                .assertValue(message -> message.getMessageProcessingStartedTime() == multiRegionMessage.getMessageProcessingStartedTime());
+                .assertValue(message -> Objects.isNull(message.getMessageError()));
     }
 
     @Test

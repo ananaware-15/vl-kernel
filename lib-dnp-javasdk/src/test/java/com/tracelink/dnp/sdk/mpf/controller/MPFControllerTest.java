@@ -715,6 +715,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 anyString(), any())).thenReturn(
                 Single.just(Pair.of("badPrefix", "ownerId")));
 
+        doReturn(Single.just(createMockNotificationMessage(contextLogger))).when(adapterV2)
+                .updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
                 .test()
                 .awaitCount(1)

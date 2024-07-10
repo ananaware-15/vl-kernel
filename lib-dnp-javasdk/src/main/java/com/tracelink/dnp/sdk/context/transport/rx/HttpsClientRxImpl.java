@@ -25,6 +25,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 
 import java.util.Collections;
+import java.util.Objects;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -142,10 +143,8 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private HashSet<String> createWhitelist() {
         HashSet<String> newWhitelist = new HashSet<>();
         KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
-        if (kernelConfig == null) {
-            logger.debug("Kernel Config is null. Setting empty whitelist by default.");
-        } else {
-            List<String> whitelist = moduleContext.getKernelConfiguration().getHttpWhitelist();
+        if (Objects.nonNull(kernelConfig)) {
+            List<String> whitelist = kernelConfig.getHttpWhitelist();
             newWhitelist = new HashSet<>(CollectionUtils.emptyIfNull(whitelist));
         }
         return newWhitelist;

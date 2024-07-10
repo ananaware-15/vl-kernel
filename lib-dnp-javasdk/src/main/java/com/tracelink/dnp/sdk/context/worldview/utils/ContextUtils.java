@@ -3,8 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.wv.common.model.context.ReadContext;
-import com.tracelink.wv.common.model.context.WriteContext;
+import com.tracelink.wv.utils.common.model.context.ReadContext;
+import com.tracelink.wv.utils.common.model.context.WriteContext;
 
 public class ContextUtils {
 

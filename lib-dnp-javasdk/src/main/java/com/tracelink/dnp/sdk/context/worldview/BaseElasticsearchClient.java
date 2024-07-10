@@ -25,7 +25,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
@@ -392,7 +392,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         try {
             return loadLatestSchemaFromRedis(schemaId)
                     .toSingle(() -> Optional.ofNullable(schemaValidator.getSchema(schemaId, schemaVersion))
-                            .orElseThrow(() -> new Exception("SchemaManager: invalid input: schema is null")));
+                            .orElseThrow(() -> new Exception("SchemaManager: invalid input: schema is null."
+                                    + "SchemaId:" + schemaId + " and Schema Version:" + schemaVersion)));
         } catch (Throwable t) {
             return Single.error(t);
         }

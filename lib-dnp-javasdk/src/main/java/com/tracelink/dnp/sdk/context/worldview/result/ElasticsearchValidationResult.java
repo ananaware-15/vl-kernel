@@ -74,6 +74,10 @@ public class ElasticsearchValidationResult {
         return result;
     }
 
+    public void setResult(Try<JsonObject> result) {
+        this.result = result;
+    }
+
     public String getSchemaId() {
         return schemaId;
     }

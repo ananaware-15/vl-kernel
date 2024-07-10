@@ -100,7 +100,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingExc
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionWorkflowObject;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.INDEX_DLQ_MESSAGE_V_1;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.INDEX_DLQ_MESSAGE_TYPE_V_1;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.TRANSACTION_DETAILS;
@@ -1629,7 +1629,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors()
-                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_V_1))
+                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_TYPE_V_1))
                 .assertValue(message -> OTHER_REGION.equals(message.getOriginatingTLRegion()))
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
@@ -1673,7 +1673,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
-                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_V_1))
+                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_TYPE_V_1))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> Objects.isNull(message.getMessageError()))
                 .assertValue(message -> message.getMessagePublishedTime() > multiRegionFactMessage.getMessagePublishedTime())
@@ -1708,7 +1708,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
-                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_V_1))
+                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_TYPE_V_1))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> Objects.isNull(message.getMessageError()))
                 .assertValue(message -> !message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
@@ -1747,7 +1747,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors()
-                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_V_1))
+                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_TYPE_V_1))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> OTHER_REGION.equals(message.getOriginatingTLRegion()))
@@ -1780,7 +1780,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getPublishingApplication());
                 })
                 .test()
-                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_V_1))
+                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_TYPE_V_1))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> Objects.isNull(message.getMessageError()));
     }
@@ -1815,7 +1815,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors()
-                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_V_1))
+                .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_TYPE_V_1))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))

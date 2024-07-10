@@ -79,7 +79,8 @@ public class MPFErrorHandlingUtil {
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
     public static final String IS_RETRYABLE_BY_DEFAULT = "isRetryableByDefault";
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
-    public static final String INDEX_DLQ_MESSAGE_V_1 = "mpf-dlq-manager:index-dlq-message:v1";
+    public static final String INDEX_DLQ_MESSAGE_TYPE_V_1 = "mpf-dlq-manager:index-dlq-message:v1";
+    public static final String INDEX_DLQ_MESSAGE_SCHEMA_V_1 = "mpf-dlq-manager:indexDlqMessageTypeDef:v1";
     private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
@@ -930,7 +931,7 @@ public class MPFErrorHandlingUtil {
                                                             ContextLogger logger) {
         Single<String> preSignedUrlSingle = mpfs3Helper.generatePresignedUrl(message.getS3MessageKey());
         Single<ActionFetchMessageTypeMessageTypeTypeDef> redisMsgTypeSingle =
-                MessageUtils.getMessageType(INDEX_DLQ_MESSAGE_V_1);
+                MessageUtils.getMessageType(INDEX_DLQ_MESSAGE_TYPE_V_1);
         return Single.zip(preSignedUrlSingle, redisMsgTypeSingle,
                 (presignedUrl, redisMsgType) -> {
                     MpfDlqManagerIndexDlqMessageTypeDefV1 payload =
@@ -940,9 +941,9 @@ public class MPFErrorHandlingUtil {
                     return message.clone()
                             .withS3MessageFile(messageProcessingId)
                             .withMessageProcessingId(messageProcessingId)
-                            .withMessageType(INDEX_DLQ_MESSAGE_V_1)
+                            .withMessageType(INDEX_DLQ_MESSAGE_TYPE_V_1)
                             .withMessageService(null)
-                            .withPayloadSchemaName("errorPayloadSchema")
+                            .withPayloadSchemaName(INDEX_DLQ_MESSAGE_SCHEMA_V_1)
                             .withMessageClass(redisMsgType.getMessageClass())
                             .withMessagePublishedTime(MessageUtils.getTimeNow())
                             .withPartitionGroupConfiguration(new PartitionGroupConfiguration())

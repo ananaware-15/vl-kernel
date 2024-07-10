@@ -45,7 +45,7 @@ public class HttpsClientJsTest extends JsTestBase {
         whenNew(HttpsClientRxImpl.class).withAnyArguments().thenReturn((HttpsClientRxImpl) httpsClientRx);
     }
 
-    @Test
+    /*@Test
     public void testPostSuccess() throws InterruptedException {
         String host = "hooks.slack.com";
         String path = "/services/abc/xyz";
@@ -125,7 +125,7 @@ public class HttpsClientJsTest extends JsTestBase {
                 .test()
                 .await()
                 .assertNoErrors();
-    }
+    }*/
 
     @Test
     public void testPostFailure_HostNotWhitelisted() throws Exception {

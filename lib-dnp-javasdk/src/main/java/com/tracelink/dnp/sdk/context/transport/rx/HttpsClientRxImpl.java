@@ -146,11 +146,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
             logger.debug("Kernel Config is null. Setting empty whitelist by default.");
         } else {
             List<String> whitelist = moduleContext.getKernelConfiguration().getHttpWhitelist();
-            if (CollectionUtils.isEmpty(whitelist)) {
-                logger.debug("Whitelist is empty. Setting default whitelist.");
-            } else {
-                newWhitelist = new HashSet<>(whitelist);
-            }
+            newWhitelist = new HashSet<>(CollectionUtils.emptyIfNull(whitelist));
         }
         return newWhitelist;
     }

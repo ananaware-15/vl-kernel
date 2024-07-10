@@ -1713,7 +1713,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             })
                             .map(c -> {
                                 // check if schema has the processNetworkId
-                                Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).get();
+                                Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
+                                        ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
                                 contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
                                         schemaVersion);
                                 if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())

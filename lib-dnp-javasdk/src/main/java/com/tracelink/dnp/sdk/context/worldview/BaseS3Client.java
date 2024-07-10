@@ -1954,7 +1954,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             subtypeName = owningAppName + ":" + subType;
             schema =  clientSchemaManager.getSchema(subtypeName);
         } else {
-            schema =  clientSchemaManager.getSchema(schemaId, schemaVersion).get();
+            schema =  clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
+                    ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
         }
 
         if (schema == null) {

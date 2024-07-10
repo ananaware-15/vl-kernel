@@ -450,7 +450,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     try {
                         schemaId = getSchemaIdFromJsonObject(jsonObject);
                         schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-                        Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).get();
+                        Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
+                                ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
                         if (schema == null) {
                             throw (schemaNotFoundException(schemaId, schemaVersion));
                         }
@@ -584,7 +585,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                         // check if this is a valid schemaId and schemaVersion to update
                         isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadataFromS3);
 
-                        Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).get();
+                        Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
+                                ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
                         if (schema == null) {
                             throw (schemaNotFoundException(schemaId, schemaVersion));
                         }

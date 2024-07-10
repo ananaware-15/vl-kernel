@@ -124,6 +124,8 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
             throw new NoSuchFieldException("field " + SCHEMA_VERSION + " not found");
         }
         return clientSchemaManager.getSchema(jsonObject.get().getString(SCHEMA_ID),
+                jsonObject.get().getInteger(SCHEMA_VERSION)).isEmpty() ? null :
+                clientSchemaManager.getSchema(jsonObject.get().getString(SCHEMA_ID),
                 jsonObject.get().getInteger(SCHEMA_VERSION)).get();
     }
 

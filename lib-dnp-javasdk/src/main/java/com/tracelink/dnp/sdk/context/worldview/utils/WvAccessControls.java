@@ -196,6 +196,8 @@ public class WvAccessControls {
                     DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
                             accessControlFields.get(SCHEMA_ID).toString());
             schema = clientSchemaManager.getSchema(accessControlFields.get(SCHEMA_ID).toString(),
+                    schemaVersion).isEmpty() ? null :
+                    clientSchemaManager.getSchema(accessControlFields.get(SCHEMA_ID).toString(),
                     schemaVersion).get();
         }
 

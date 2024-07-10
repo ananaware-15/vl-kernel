@@ -30,8 +30,8 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -90,7 +90,7 @@ public class BaseElasticsearchClientTest {
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
-    private static SchemaValidator schemaValidator;
+    private static ClientSchemaManager clientSchemaManager;
     private static WvAccessControls ownerWvAccessControlsMock;
     private static SolutionClient solutionClient;
     private static DnpContextRx dnpContextRx;
@@ -140,7 +140,7 @@ public class BaseElasticsearchClientTest {
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
-        schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
+        clientSchemaManager = new ClientSchemaManager(SchemaType.ELASTICSEARCH);
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -181,7 +181,7 @@ public class BaseElasticsearchClientTest {
 
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
-                schemaValidator,
+                clientSchemaManager,
                 ownerWvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
@@ -191,7 +191,7 @@ public class BaseElasticsearchClientTest {
                 null));
 
 
-        ElasticsearchClientRxImplTest.mockCustomizationFromRedis(defaultElasticsearchClientRx, schemaValidator);
+        ElasticsearchClientRxImplTest.mockCustomizationFromRedis(defaultElasticsearchClientRx, clientSchemaManager);
 
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))

@@ -8,11 +8,10 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.reflect.FieldUtils;
 
-import java.util.Objects;
 import java.util.Set;
 
 import static java.util.Objects.isNull;
@@ -31,7 +30,7 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
     protected WvAccessControls wvAccessControls;
     //following fields constructed by Wv data access layer
     protected AwsClientConfiguration awsClientConfiguration;
-    protected SchemaValidator schemaValidator;
+    protected ClientSchemaManager clientSchemaManager;
     private RedisClient redisClient;
     private SolutionClient solutionClient;
     protected Set<String> requiredFields = Sets.newHashSet(
@@ -41,7 +40,7 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
             "vertx",
             "wvAccessControls",
             "awsClientConfiguration",
-            "schemaValidator");
+            "clientSchemaManager");
 
     public T withVertx(Vertx vertx) {
         this.vertx = vertx;
@@ -58,8 +57,8 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
         return (T) this;
     }
 
-    public T withSchemaValidator(SchemaValidator schemaValidator) {
-        this.schemaValidator = schemaValidator;
+    public T withSchemaValidator(ClientSchemaManager clientSchemaManager) {
+        this.clientSchemaManager = clientSchemaManager;
         return (T) this;
     }
 
@@ -164,8 +163,8 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
         return redisClient;
     }
 
-    public SchemaValidator getSchemaValidator() {
-        return schemaValidator;
+    public ClientSchemaManager getClientSchemaManager() {
+        return clientSchemaManager;
     }
 
     public AwsClientConfiguration getAwsClientConfiguration() {

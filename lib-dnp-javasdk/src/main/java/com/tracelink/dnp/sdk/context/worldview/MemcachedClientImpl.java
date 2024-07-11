@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.rx.BaseMemcachedClient;
@@ -11,7 +10,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 
 import java.util.Map;
@@ -30,15 +29,15 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
                                 ModuleContext moduleContext,
                                   MemcachedClientDelegate delegate,
                                   DnpHeaderData dnpHeaderData,
-                                  SchemaValidator schemaValidator,
+                                  ClientSchemaManager clientSchemaManager,
                                   WvAccessControls wvAccessControls) {
-        super(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls, null);
+        super(logger, delegate, dnpHeaderData, clientSchemaManager, wvAccessControls, null);
         this.memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
                 logger,
                 moduleContext,
                 delegate,
                 dnpHeaderData,
-                schemaValidator,
+                clientSchemaManager,
                 wvAccessControls);
     }
 
@@ -50,7 +49,7 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
      * @param moduleContext module context
      * @param delegate the memcachedClientDelegate
      * @param dnpHeaderData dnpHeaderData to use for access control
-     * @param schemaValidator the schemaValidator to use
+     * @param clientSchemaManager the clientSchemaManager to use
      * @param wvAccessControls access control util
      * @return the MemcachedClientImpl
      */
@@ -58,14 +57,14 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
                                                         ModuleContext moduleContext,
                                                         MemcachedClientDelegate delegate,
                                                         DnpHeaderData dnpHeaderData,
-                                                        SchemaValidator schemaValidator,
+                                                        ClientSchemaManager clientSchemaManager,
                                                         WvAccessControls wvAccessControls) {
         return new MemcachedClientImpl(
                 logger,
                 moduleContext,
                 delegate,
                 dnpHeaderData,
-                schemaValidator,
+                clientSchemaManager,
                 wvAccessControls);
     }
 

@@ -25,8 +25,8 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -106,7 +106,7 @@ public class BaseS3ClientTest {
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
         Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(contextualOwnerId);
 
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         dnpContextRxMock = Mockito.mock(DnpContextRx.class);
         dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
@@ -152,7 +152,7 @@ public class BaseS3ClientTest {
                 awsAsyncS3Client,
                 awsClientConfiguration,
                 contextLogger,
-                schemaValidator,
+                clientSchemaManager,
                 worldviewMetricRegistryMock,
                 messageClientMock,
                 messageClientRxMock,
@@ -252,7 +252,7 @@ public class BaseS3ClientTest {
                                        S3AsyncClient s3AsyncClient,
                                        AwsClientConfiguration clientConfig,
                                        ContextLogger contextLogger,
-                                       SchemaValidator schemaValidator,
+                                       ClientSchemaManager clientSchemaManager,
                                        WorldviewMetricRegistry worldviewMetricRegistry,
                                        MessageClient messageClient,
                                        MessageClientRx messageClientRx,
@@ -262,7 +262,7 @@ public class BaseS3ClientTest {
                                        WvAccessControls wvAccessControls,
                                        ModuleContext moduleContext) {
             super(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig,
-                    contextLogger, schemaValidator, worldviewMetricRegistry,
+                    contextLogger, clientSchemaManager, worldviewMetricRegistry,
                     messageClient, messageClientRx, redisClient, solutionClient,
                     wvFactGenerationConfig, wvAccessControls, moduleContext);
         }

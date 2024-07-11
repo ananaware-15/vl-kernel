@@ -17,7 +17,7 @@ import com.tracelink.wv.utils.common.model.context.WriteContext;
 import com.tracelink.wv.utils.common.model.misc.Metadata;
 import com.tracelink.wv.utils.common.model.query.Query;
 import com.tracelink.wv.utils.common.schema.IndexDef;
-import com.tracelink.wv.utils.common.schema.SchemaManager;
+import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
@@ -180,7 +180,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     }
 
     @Override
-    public SchemaManager getSchemaManager() {
+    public ServerSchemaManager getSchemaManager() {
         return null;
     }
 

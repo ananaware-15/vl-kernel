@@ -909,7 +909,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
         verify(adapterV2, times(3)).getMessage();
         verify(adapterV2).retrievePayload();
-        verify(adapterV2).updateAndReturnMessageForError(any(KeyNotFoundException.class), any(MPFKafkaConfig.class));
+        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),

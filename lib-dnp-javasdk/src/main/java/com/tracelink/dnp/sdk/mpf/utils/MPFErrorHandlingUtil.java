@@ -81,6 +81,7 @@ public class MPFErrorHandlingUtil {
     public static final String INDEX_DLQ_MESSAGE_TYPE_V_1 = "mpf-dlq-manager:index-dlq-message:v1";
     public static final String INDEX_DLQ_MESSAGE_SCHEMA_V_1 = "mpf-dlq-manager:indexDlqMessageTypeDef:v1";
     private static final String DLQ_FACT = "DLQ-FACT";
+    private static final String UNKNOWN_MSG_SERVICE = "unknown";
     private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
@@ -972,7 +973,7 @@ public class MPFErrorHandlingUtil {
                                 .withMessageType(message.getMessageType())
                                 .withMessageService(StringUtils.isNotBlank(message.getMessageService())
                                         ? message.getMessageService()
-                                        : "unknown")
+                                        : UNKNOWN_MSG_SERVICE)
                                 .withMessageClass(DlqMessage.MessageClass
                                         .fromValue(message.getMessageClass().toString()))
                                 .withMessageProcessingIdentifier(message.getMessageProcessingId())

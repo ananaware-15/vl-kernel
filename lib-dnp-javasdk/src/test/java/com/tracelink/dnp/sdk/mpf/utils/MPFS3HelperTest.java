@@ -1573,10 +1573,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             + "0000-000000000000/mpf-test%3Asimple-decider-messageService-PROCESS-6b6f4b10-cfd6-11ed-8542-9bd9d3de21ba-"
             + "data-testPresignedUrl";
 
-    private static final String MOCK_MSG_FILE_URI = "s3://devkubvir-plattest03-dnp-static/mpf-system/00/dataspace=defa"
-            + "ult/ownerid=00000000-0000-0000-0000-000000000000/mpf-test-js:simple-js-notification-messageType:v1-FACT-"
-            + "000a3d4f-9a56-11ee-a5f1-4d1df02c0452";
-
     private long calculateCount(String timerName) {
         defaultMetricRegistry = DefaultMetricRegistry.instance(moduleContext);
         Timer timer = MetricTestUtils.setupTimer(defaultMetricRegistry, mpfs3Helper.getClass().getName(), timerName);

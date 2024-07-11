@@ -27,7 +27,9 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.client.database.TLDatabaseRxImpl;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -91,6 +93,10 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         TLDBDelegator delegator = PowerMockito.mock(TLDBDelegator.class);
         PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(Single.just(delegator));
         PowerMockito.when(delegator.setCacheAdapter(any(TLDBClientRxCacheAdapter.class))).thenReturn(delegator);
+        TLDatabaseRxImpl tlDatabaseRxMock = Mockito.mock(TLDatabaseRxImpl.class);
+        PowerMockito.when(delegator.getInternalDatabase()).thenReturn(tlDatabaseRxMock);
+        PowerMockito.when(tlDatabaseRxMock.getSchemaManager()).thenReturn(Mockito.mock(ServerSchemaManager.class));
+
 
         TLDBDelegator.Builder builder1 = PowerMockito.spy(TLDBDelegator.builder());
         PowerMockito.when(builder1.build()).thenReturn(delegator);
@@ -170,6 +176,10 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         TLDBDelegator delegator = PowerMockito.mock(TLDBDelegator.class);
         PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(Single.just(delegator));
         PowerMockito.when(delegator.setCacheAdapter(any(NoOpRxCacheAdapter.class))).thenReturn(delegator);
+        TLDatabaseRxImpl tlDatabaseRxMock = Mockito.mock(TLDatabaseRxImpl.class);
+        PowerMockito.when(delegator.getInternalDatabase()).thenReturn(tlDatabaseRxMock);
+        PowerMockito.when(tlDatabaseRxMock.getSchemaManager()).thenReturn(Mockito.mock(ServerSchemaManager.class));
+
         TLDBDelegator.Builder builder1 = PowerMockito.spy(TLDBDelegator.builder());
         PowerMockito.when(builder1.build()).thenReturn(delegator);
         PowerMockito.mockStatic(TLDBDelegator.class);

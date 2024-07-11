@@ -10,9 +10,9 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
-import com.tracelink.wv.utils.schema.Schema;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import org.apache.commons.collections4.MapUtils;
@@ -28,10 +28,10 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
     protected BaseMemcachedClient(ContextLogger contextLogger,
                                   MemcachedClientDelegate delegate,
                                   DnpHeaderData dnpHeaderData,
-                                  SchemaValidator schemaValidator,
+                                  ClientSchemaManager clientSchemaManager,
                                   WvAccessControls wvAccessControls,
                                   WorldviewMetricRegistry worldviewMetricRegistry) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, null,
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, null,
                 null);
         this.memcachedClientDelegate = delegate;
     }
@@ -85,7 +85,7 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                                          RequestAccessControl requestAccessControl,
                                          Map<String, Object> accessControlFields)
             throws Exception {
-        if (!wvAccessControls.hasAccess(accessControlFields, requestAccessControl, schemaValidator)) {
+        if (!wvAccessControls.hasAccess(accessControlFields, requestAccessControl, clientSchemaManager)) {
             throw new AccessDeniedException("User doesn't have permission for doc:" + primaryKey);
         }
     }
@@ -123,8 +123,10 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
         if (!jsonObject.get().containsKey(SCHEMA_VERSION)) {
             throw new NoSuchFieldException("field " + SCHEMA_VERSION + " not found");
         }
-        return schemaValidator.getSchema(jsonObject.get().getString(SCHEMA_ID),
-                jsonObject.get().getInteger(SCHEMA_VERSION));
+        return clientSchemaManager.getSchema(jsonObject.get().getString(SCHEMA_ID),
+                jsonObject.get().getInteger(SCHEMA_VERSION)).isEmpty() ? null :
+                clientSchemaManager.getSchema(jsonObject.get().getString(SCHEMA_ID),
+                jsonObject.get().getInteger(SCHEMA_VERSION)).get();
     }
 
 }

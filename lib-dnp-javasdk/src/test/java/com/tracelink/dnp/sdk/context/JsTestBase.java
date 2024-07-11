@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
+import com.tracelink.dnp.sdk.context.transport.rx.HttpsClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
@@ -30,6 +31,9 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.http.RequestOptions;
+import io.vertx.reactivex.core.http.HttpClient;
+import io.vertx.reactivex.core.http.HttpClientRequest;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -40,8 +44,10 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -132,11 +138,19 @@ public class JsTestBase extends ContextTestHelper {
 
         mockFeatureToggleClient();
 
+        List<String> whitelist = new ArrayList<>();
+        whitelist.add("hooks.slack.com");
+        KernelConfigurationSettingsTypeDefinition mockedKernelConfig =
+                Mockito.mock(KernelConfigurationSettingsTypeDefinition.class);
+        Mockito.when(mockedKernelConfig.getHttpWhitelist()).thenReturn(whitelist);
+        ModuleContext mockedModuleContext = Mockito.mock(ModuleContext.class);
+        Mockito.when(mockedModuleContext.getKernelConfiguration()).thenReturn(mockedKernelConfig);
+
         dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
                 .withHeader(header)
                 .withLogger(contextLogger)
-                .withModuleContext(moduleContext)
+                .withModuleContext(mockedModuleContext)
                 .withPrefixLookupManager(prefixLookupManager)
                 .withVertx(vertx)
                 .withApplicationCoordinator(applicationCoordinator)

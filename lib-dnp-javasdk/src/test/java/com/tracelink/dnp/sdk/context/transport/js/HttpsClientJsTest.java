@@ -46,6 +46,79 @@ public class HttpsClientJsTest extends JsTestBase {
     }
 
     @Test
+    public void testPostSuccess() throws InterruptedException {
+        String host = "hooks.slack.com";
+        String path = "/services/abc/xyz";
+        String testName = "testPostSuccess";
+        JsTestEntity jsTestEntity = createEntity("testPost");
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> {
+                    io.vertx.core.json.JsonObject data = new io.vertx.core.json.JsonObject().put("name", "test");
+                    return jsTestEntity.asyncExecute(createEvent(testName, host, path, data));
+                })
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    Assert.assertThat(res.size(), Matchers.is(9));
+                    Assert.assertThat(res.getInteger("statusCode"), Matchers.is(200));
+                    Assert.assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
+                    Assert.assertThat(res.getInteger("contentLength"), Matchers.is(1000));
+                    Assert.assertThat(res.getString("contentType"), Matchers.is("1000"));
+                    Assert.assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
+                    Assert.assertThat(res.getString("headerValue"), Matchers.is("bar"));
+                    Assert.assertThat(res.getString("message"), Matchers.is("OK"));
+                    JsonObject headers = res.getJsonObject("headers");
+                    Assert.assertThat(headers.size(), Matchers.is(1));
+                    Assert.assertThat(headers.getString("foo"), Matchers.is("bar"));
+                    JsonObject jsonContent = res.getJsonObject("jsonContent");
+                    Assert.assertThat(jsonContent.size(), Matchers.is(1));
+                    Assert.assertThat(jsonContent.getString("message"), Matchers.is("OK"));
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .await()
+                .assertNoErrors();
+    }
+    @Test
+    public void testPostSuccess_CustomHeaders() throws Exception {
+        String host = "hooks.slack.com";
+        String path = "/services/abc/xyz";
+        String testName = "testPostSuccess";
+        JsTestEntity jsTestEntity = createEntity("testPostCustomHeaders");
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> {
+                    io.vertx.core.json.JsonObject data = new io.vertx.core.json.JsonObject().put("name", "test");
+                    io.vertx.core.json.JsonObject customHeaders =
+                            new io.vertx.core.json.JsonObject().put("server", "apache");
+                    return jsTestEntity.asyncExecute(createEvent(testName, host, path, data, customHeaders));
+                })
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    Assert.assertThat(res.size(), Matchers.is(9));
+                    Assert.assertThat(res.getInteger("statusCode"), Matchers.is(200));
+                    Assert.assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
+                    Assert.assertThat(res.getInteger("contentLength"), Matchers.is(1000));
+                    Assert.assertThat(res.getString("contentType"), Matchers.is("1000"));
+                    Assert.assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
+                    Assert.assertThat(res.getString("headerValue"), Matchers.is("bar"));
+                    Assert.assertThat(res.getString("message"), Matchers.is("OK"));
+                    JsonObject headers = res.getJsonObject("headers");
+                    Assert.assertThat(headers.size(), Matchers.is(1));
+                    Assert.assertThat(headers.getString("foo"), Matchers.is("bar"));
+                    JsonObject jsonContent = res.getJsonObject("jsonContent");
+                    Assert.assertThat(jsonContent.size(), Matchers.is(1));
+                    Assert.assertThat(jsonContent.getString("message"), Matchers.is("OK"));
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .await()
+                .assertNoErrors();
+    }
+
+    @Test
     public void testPostFailure_HostNotWhitelisted() throws Exception {
         String host = "google.com";
         String path = "/services/abc/xyz";

@@ -22,7 +22,6 @@ import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
@@ -81,6 +80,7 @@ public class MPFErrorHandlingUtil {
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
     public static final String INDEX_DLQ_MESSAGE_TYPE_V_1 = "mpf-dlq-manager:index-dlq-message:v1";
     public static final String INDEX_DLQ_MESSAGE_SCHEMA_V_1 = "mpf-dlq-manager:indexDlqMessageTypeDef:v1";
+    private static final String DLQ_FACT = "DLQ-FACT";
     private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
@@ -929,49 +929,41 @@ public class MPFErrorHandlingUtil {
                                                             ModuleContext moduleContext, MPFS3Helper mpfs3Helper,
                                                             String dlqTopicName,
                                                             ContextLogger logger) {
-        Single<String> preSignedUrlSingle = mpfs3Helper.generatePresignedUrl(message.getS3MessageKey());
-        Single<ActionFetchMessageTypeMessageTypeTypeDef> redisMsgTypeSingle =
-                MessageUtils.getMessageType(INDEX_DLQ_MESSAGE_TYPE_V_1);
-        return Single.zip(preSignedUrlSingle, redisMsgTypeSingle,
-                (presignedUrl, redisMsgType) -> {
-                    MpfDlqManagerIndexDlqMessageTypeDefV1 payload =
-                            getDlqMMessagePayload(message, presignedUrl, error, moduleContext, dlqTopicName);
-                    String messageProcessingId = String.format("%s-%s-%s", message.getMessageType(),
-                            "DLQ-FACT", Guid.type1());
-                    return message.clone()
-                            .withS3MessageFile(messageProcessingId)
-                            .withMessageProcessingId(messageProcessingId)
-                            .withMessageType(INDEX_DLQ_MESSAGE_TYPE_V_1)
-                            .withMessageService(null)
-                            .withPayloadSchemaName(INDEX_DLQ_MESSAGE_SCHEMA_V_1)
-                            .withMessageClass(redisMsgType.getMessageClass())
-                            .withMessagePublishedTime(MessageUtils.getTimeNow())
-                            .withPartitionGroupConfiguration(new PartitionGroupConfiguration())
-                            .withPayload(MessageUtils.getPayload(logger, payload, "createMpfDlqErrorPayload",
-                                    Optional.empty()))
-                            .withStack(Collections.emptyList())
-                            .withTotalMessageSize(0L); // Why is this needed?
-                })
-                .map(MessageKeyUtils::populateS3MessageKeyForSelf);
+        return MessageUtils.getMessageType(INDEX_DLQ_MESSAGE_TYPE_V_1).map(redisMsgType -> {
+            MpfDlqManagerIndexDlqMessageTypeDefV1 payload =
+                    getDlqMMessagePayload(message, error, moduleContext, dlqTopicName);
+            String messageProcessingId = String.format("%s-%s-%s", message.getMessageType(), DLQ_FACT, Guid.type1());
+            return message.clone()
+                    .withS3MessageFile(messageProcessingId)
+                    .withMessageProcessingId(messageProcessingId)
+                    .withMessageType(INDEX_DLQ_MESSAGE_TYPE_V_1)
+                    .withMessageService(null)
+                    .withPayloadSchemaName(INDEX_DLQ_MESSAGE_SCHEMA_V_1)
+                    .withMessageClass(redisMsgType.getMessageClass())
+                    .withMessagePublishedTime(MessageUtils.getTimeNow())
+                    .withPartitionGroupConfiguration(new PartitionGroupConfiguration())
+                    .withPayload(MessageUtils.getPayload(logger, payload, "createMpfDlqErrorPayload",
+                            Optional.empty()))
+                    .withStack(Collections.emptyList())
+                    .withTotalMessageSize(0L);
+        }).map(MessageKeyUtils::populateS3MessageKeyForSelf);
     }
 
     /**
      * Get the payload object for the index DLQ message.
      *
      * @param message               Message in error
-     * @param msgFilePresignedUrl   Pre-signed URL to the message file
      * @param error                 Encountered error
      * @param moduleContext         ModuleContext
      * @param dlqTopicName          Name of DLQ
      * @return  populated MpfDlqManagerIndexDlqMessageTypeDefV1
      */
     private static MpfDlqManagerIndexDlqMessageTypeDefV1 getDlqMMessagePayload(Message message,
-                                                                               String msgFilePresignedUrl,
                                                                                Throwable error,
                                                                                ModuleContext moduleContext,
                                                                                String dlqTopicName) {
         return new MpfDlqManagerIndexDlqMessageTypeDefV1().withData(new com.tracelink.dnp.pojos.mpfdlqmanager
-                        .indexdlqmessagetypedefv1.Data().withMessageFilePreSignedUrl(msgFilePresignedUrl)
+                        .indexdlqmessagetypedefv1.Data().withMessageFilePreSignedUrl(message.getS3MessageKey())
                         .withDlqMessage(new DlqMessage().withMessageFailedAtApplication(moduleContext.getAppName())
                                 .withMessageFailedAtTimestamp(MessageUtils.getTimeNow())
                                 .withExceptionClass(error.getClass().getCanonicalName())

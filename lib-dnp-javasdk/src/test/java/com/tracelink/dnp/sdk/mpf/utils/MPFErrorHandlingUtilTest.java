@@ -81,7 +81,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_RESPONSE_MESSA
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MOCK_MSG_FILE_PRE_SIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
@@ -217,7 +216,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 });
         when(mpfS3Helper.putObjectAsBytes(anyString(), any(), eq(S3TypeEnum.TRANSFER)))
                 .thenReturn(Completable.complete());
-        when(mpfS3Helper.generatePresignedUrl(anyString())).thenReturn(Single.just(MOCK_MSG_FILE_PRE_SIGNED_URL));
         jsonObjectCaptor = ArgumentCaptor.forClass(JsonObject.class);
 
         when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), eq(APP_NAME)))
@@ -1609,7 +1607,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .doOnSuccess(message -> {
                     MpfDlqManagerIndexDlqMessageTypeDefV1 payload = Json.decodeValue(message.getPayload(),
                             MpfDlqManagerIndexDlqMessageTypeDefV1.class).get();
-                    assertEquals(MOCK_MSG_FILE_PRE_SIGNED_URL, payload.getData().getMessageFilePreSignedUrl());
+                    assertEquals(failedMessage.getS3MessageKey(), payload.getData().getMessageFilePreSignedUrl());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getMessageFailedAtApplication());
                     assertTrue(payload.getData().getDlqMessage().getMessageFailedAtTimestamp() < getTimeNow()
                             && payload.getData().getDlqMessage().getMessageFailedAtTimestamp() > testStartTime);
@@ -1638,8 +1636,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime())
                 .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
                 .assertValue(message -> StringUtils.isEmpty(message.getPartitionGroupConfiguration().getPartitionGroupName()));
-
-        verify(mpfS3Helper).generatePresignedUrl(anyString());
     }
 
     @Test
@@ -1655,7 +1651,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .doOnSuccess(message -> {
                     MpfDlqManagerIndexDlqMessageTypeDefV1 payload = Json.decodeValue(message.getPayload(),
                             MpfDlqManagerIndexDlqMessageTypeDefV1.class).get();
-                    assertEquals(MOCK_MSG_FILE_PRE_SIGNED_URL, payload.getData().getMessageFilePreSignedUrl());
+                    assertEquals(multiRegionFactMessage.getS3MessageKey(), payload.getData().getMessageFilePreSignedUrl());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getMessageFailedAtApplication());
                     assertEquals(RetryableException.class.getCanonicalName(), payload.getData().getDlqMessage().getExceptionClass());
                     assertEquals(EXPECTED_ERROR_MESSAGE, payload.getData().getDlqMessage().getErrorMessage());
@@ -1692,7 +1688,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .doOnSuccess(message -> {
                     MpfDlqManagerIndexDlqMessageTypeDefV1 payload = Json.decodeValue(message.getPayload(),
                             MpfDlqManagerIndexDlqMessageTypeDefV1.class).get();
-                    assertEquals(MOCK_MSG_FILE_PRE_SIGNED_URL, payload.getData().getMessageFilePreSignedUrl());
+                    assertEquals(failedMessage.getS3MessageKey(), payload.getData().getMessageFilePreSignedUrl());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getMessageFailedAtApplication());
                     assertEquals(MPFException.class.getCanonicalName(), payload.getData().getDlqMessage().getExceptionClass());
                     assertEquals("Expected", payload.getData().getDlqMessage().getErrorMessage());
@@ -1732,7 +1728,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .doOnSuccess(message -> {
                     MpfDlqManagerIndexDlqMessageTypeDefV1 payload = Json.decodeValue(message.getPayload(),
                             MpfDlqManagerIndexDlqMessageTypeDefV1.class).get();
-                    assertEquals(MOCK_MSG_FILE_PRE_SIGNED_URL, payload.getData().getMessageFilePreSignedUrl());
+                    assertEquals(multiRegionMessage.getS3MessageKey(), payload.getData().getMessageFilePreSignedUrl());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getMessageFailedAtApplication());
                     assertEquals(MPFException.class.getCanonicalName(), payload.getData().getDlqMessage().getExceptionClass());
                     assertEquals(EXPECTED_ERROR_MESSAGE, payload.getData().getDlqMessage().getErrorMessage());
@@ -1765,7 +1761,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .doOnSuccess(message -> {
                     MpfDlqManagerIndexDlqMessageTypeDefV1 payload = Json.decodeValue(message.getPayload(),
                             MpfDlqManagerIndexDlqMessageTypeDefV1.class).get();
-                    assertEquals(MOCK_MSG_FILE_PRE_SIGNED_URL, payload.getData().getMessageFilePreSignedUrl());
+                    assertEquals(failedMessage.getS3MessageKey(), payload.getData().getMessageFilePreSignedUrl());
                     assertEquals(failedMessage.getMessageProcessingId(), payload.getData().getDlqMessage().getMessageProcessingIdentifier());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getMessageFailedAtApplication());
                     assertEquals(RetryableException.class.getCanonicalName(), payload.getData().getDlqMessage().getExceptionClass());
@@ -1799,7 +1795,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .doOnSuccess(message -> {
                     MpfDlqManagerIndexDlqMessageTypeDefV1 payload = Json.decodeValue(message.getPayload(),
                             MpfDlqManagerIndexDlqMessageTypeDefV1.class).get();
-                    assertEquals(MOCK_MSG_FILE_PRE_SIGNED_URL, payload.getData().getMessageFilePreSignedUrl());
+                    assertEquals(multiRegionMessage.getS3MessageKey(), payload.getData().getMessageFilePreSignedUrl());
                     assertEquals(multiRegionMessage.getMessageProcessingId(), payload.getData().getDlqMessage().getMessageProcessingIdentifier());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getMessageFailedAtApplication());
                     assertEquals(RetryableException.class.getCanonicalName(), payload.getData().getDlqMessage().getExceptionClass());

@@ -75,7 +75,6 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MOCK_MSG_FILE_PRE_SIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TWR_TEST_JSON;
@@ -1364,18 +1363,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         assertEquals("eff65b36-4d15-4b1f-ad35-fc6e0948fdf9", metadata.get("schema-id"));
         assertEquals("1", metadata.get("schema-data_version"));
         assertEquals("new", metadata.get("schema-current_base_state"));
-    }
-
-    @Test
-    public void testGeneratePresignedUrl() {
-        when(mpfs3Client.generatePresignedUrl(eq(MOCK_MSG_FILE_URI), any(ContextLogger.class)))
-                .thenReturn(Single.just(MOCK_MSG_FILE_PRE_SIGNED_URL));
-
-        spiedMpfs3Helper.generatePresignedUrl(MOCK_MSG_FILE_URI)
-                .test()
-                .assertValue(MOCK_MSG_FILE_PRE_SIGNED_URL);
-
-        verify(mpfs3Client).generatePresignedUrl(eq(MOCK_MSG_FILE_URI), any(ContextLogger.class));
     }
 
     /**************

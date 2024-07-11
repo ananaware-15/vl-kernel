@@ -818,16 +818,23 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
-     * Generates an array of index names within fromDate-1 to toDate plus seed index (Oldest index pointed
-     * to by write_once_read alias) as well
+     * Generates an array of index names within fromDate - 2 days to toDate + 3 days,
+     * plus the seed index (the oldest index pointed to by the write_once_read alias).
      *
      * @param fromDate The start date of the range (inclusive) in milliseconds since the epoch.
      * @param toDate   The end date of the range (inclusive) in milliseconds since the epoch.
-     * @return An array of index names within fromDate-1 to toDate.
+     * @param alias    The alias for the seed index.
+     * @return An array of index names within the adjusted date range.
      */
     private String[] getIndexNameArrayBasedOnRange(long fromDate, long toDate, String alias) {
-        // Include fromDate - 1 index
-        fromDate = fromDate - 86400000L;
+        // Adjust fromDate by subtracting 2 days (2 * 86400000 milliseconds) to cover missing index case
+        // due to rollover edge case.
+        fromDate -= (2 * 86400000L);
+        // Adjust toDate by adding 3 days (3 * 86400000 milliseconds) to cover replayed error documents
+        // on the next day / next to next day.
+        toDate += (3 * 86400000L);
+
+        // Generate indices within the adjusted date range.
         List<String> indicesInRange = ElasticsearchIndexGenerator.generateIndices(fromDate, toDate);
         // Include the seed index
         getSeedIndex(alias).ifPresent(indicesInRange::add);

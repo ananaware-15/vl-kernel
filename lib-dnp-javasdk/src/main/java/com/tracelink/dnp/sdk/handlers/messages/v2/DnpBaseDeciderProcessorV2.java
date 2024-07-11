@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -48,6 +49,7 @@ import io.reactivex.schedulers.Schedulers;
 import jodd.util.StringUtil;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -145,10 +147,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage, mpfS3Helper)
                 .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload))
                 .flatMap(payload -> {
-                    if (payload.getMessage().getMessageClass() == MPFMessageClass.ACTIVITY_RESPONSE
-                            || payload.getMessage().getMessageClass() == DECIDER_RESPONSE
-                            || payload.getMessage().getMessageClass() == TRANSACTION_RESPONSE
-                            || payload.getMessage().getMessageClass() == ERROR_RESPONSE) {
+                    if (payload.getMessage().getMessageClass().isResponse) {
                         if (CollectionUtils.isEmpty(payload.getMessage().getStack())) {
                             return Single.error(new IllegalStateException("Message stack is empty for response message"
                                     + " with id " + payload.getMessage().getMessageProcessingId()
@@ -175,7 +174,52 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return validateDeciderReturn(deciderReturn)
                 .andThen(Single.defer(() -> updateMessageHeaderInternalFromContext(mpfIntermediateMessage))
                         .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn,
-                                mpfs3Helper)));
+                                mpfs3Helper)
+                                .doOnSuccess(messagesToSend -> {
+                                    String messageState = determineMessageState(messagesToSend, deciderReturn);
+                                    if (mpfIntermediateMessage.getMessage().getMessageClass().isResponse) {
+                                        mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
+                                                Pair.of(MESSAGE_STATE_PREFIX
+                                                        + determineParentProcessingId(mpfIntermediateMessage),
+                                                        messageState)
+                                        );
+                                    } else {
+                                        String[] keySplit = mpfIntermediateMessage.getMessage().getS3MessageKey()
+                                                .split("/");
+                                        String messageProcessingId = keySplit[keySplit.length - 1];
+
+                                        mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
+                                                Pair.of(MESSAGE_STATE_PREFIX + messageProcessingId,
+                                                        messageState)
+                                        );
+                                    }
+                                    mpfIntermediateMessage.getMessage().setMessageState(
+                                            deciderReturn.getActionType()
+                                                    .equals(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
+                                                    ? MPFMessageState.COMPLETED
+                                                    : MPFMessageState.AWAITING_RESPONSE
+                                    );
+                                })));
+    }
+
+    /**
+     * Determine the message state of the incoming or parent message based on decider return and messages created
+     *
+     * @param messagesToSend    messages created to send
+     * @param deciderReturnV2   decider return
+     * @return Message state to update in REDIS
+     */
+    String determineMessageState(List<MPFPayloadBase> messagesToSend, TLDeciderReturnV2 deciderReturnV2) {
+        if (deciderReturnV2.getActionType().equals(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)) {
+            return MPFMessageState.COMPLETED.toString();
+        }
+        for (MPFPayloadBase msg : messagesToSend) {
+            if (!((Message) msg).isSendNoResponse() && ((Message) msg).getMessageClass() != FACT) {
+                String[] keySplit = ((Message) msg).getS3MessageKey().split("/");
+                return MPFMessageState.AWAITING_RESPONSE + ":" + keySplit[keySplit.length - 1];
+            }
+        }
+        return MPFMessageState.COMPLETED.toString();
     }
 
     /**
@@ -208,10 +252,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         String s3MessageKey = MessageKeyUtils.determineS3MessageKey(mpfIntermediateMessage.getMessage());
         String s3VersionId = mpfIntermediateMessage.getMessage().getS3VersionId();
         // If receiving a response, the latest stack entry is the message to update for response or childlist.
-        if (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
-                || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE
-                || mpfIntermediateMessage.getMessage().getMessageClass() == TRANSACTION_RESPONSE
-                || mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE) {
+        if (mpfIntermediateMessage.getMessage().getMessageClass().isResponse) {
             MessageStackEntry requestMessage = stack.get(stack.size() - 1);
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();

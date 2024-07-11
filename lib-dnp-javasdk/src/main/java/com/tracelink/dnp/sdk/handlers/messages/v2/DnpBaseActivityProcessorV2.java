@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
@@ -29,6 +30,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Optional;
@@ -119,7 +121,17 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                         ? createOutboundActivityResponse(mpfIntermediateMessage, message, mpfS3Helper)
                         : Single.just(message))
                 .map(message -> List.of((MPFPayloadBase) message))
-                .switchIfEmpty(Single.just(List.of()));
+                .switchIfEmpty(Single.just(List.of()))
+                .map(list -> {
+                    mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(Pair.of(
+                            MESSAGE_STATE_PREFIX
+                                    + (mpfIntermediateMessage.getMessage().getMessageClass().isRequest
+                                    ? mpfIntermediateMessage.getMessage().getMessageProcessingId()
+                                    : mpfIntermediateMessage.getMessageAdapter().determineParentProcessingId()),
+                            MPFMessageState.COMPLETED.toString()
+                    ));
+                    return list;
+                });
     }
 
     protected Maybe<Message> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,

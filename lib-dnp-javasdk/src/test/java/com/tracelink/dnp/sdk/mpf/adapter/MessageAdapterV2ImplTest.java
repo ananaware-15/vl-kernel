@@ -336,7 +336,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     @Test
     public void testSkipMessageFromDLQ() {
         incomingMessage.setS3MessageFile("");
-        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped());
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped(anyString()));
     }
 
     @Test

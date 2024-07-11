@@ -11,11 +11,18 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Objects;
+
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.TRANSACTION_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 
@@ -33,6 +40,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     private ContextLogger contextLogger;
     private String consumerClientId;
     private String consumerBatchId;
+    private MessageAdapter messageAdapter;
 
     /**
      * Getter for message.
@@ -211,6 +219,35 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
      */
     public MPFIntermediateMessageV2 withConsumerBatchId(String consumerBatchId) {
         this.consumerBatchId = consumerBatchId;
+        return this;
+    }
+
+    /**
+     * Gets message adapter.
+     *
+     * @return the message adapter
+     */
+    public MessageAdapter getMessageAdapter() {
+        return messageAdapter;
+    }
+
+    /**
+     * Sets message adapter.
+     *
+     * @param messageAdapter the message adapter
+     */
+    public void setMessageAdapter(MessageAdapter messageAdapter) {
+        this.messageAdapter = messageAdapter;
+    }
+
+    /**
+     * Set the message adapter and return this message object
+     *
+     * @param messageAdapter the message adapter
+     * @return this message object
+     */
+    public MPFIntermediateMessageV2 withMessageAdapter(MessageAdapter messageAdapter) {
+        this.messageAdapter = messageAdapter;
         return this;
     }
 }

@@ -81,9 +81,10 @@ public interface MessageAdapter {
     /**
      * Determines if the message should be skipped.
      *
+     * @param messageState state of the message
      * @return value stored for determining if the message should be skipped.
      */
-    boolean shouldMessageBeSkipped();
+    boolean shouldMessageBeSkipped(String messageState);
 
     /**
      * Sets the value stored for determining if the message should be skipped.
@@ -208,4 +209,39 @@ public interface MessageAdapter {
      * @return MPFS3Helper
      */
     MPFS3Helper getMpfS3Helper();
+
+    /**
+     * Find the message processing ID of latest parent message of incoming message
+     *
+     * @return message processing ID of latest parent message
+     */
+    String determineParentProcessingId();
+
+    /**
+     * Get the message state key value pair to update in redis
+     *
+     * @return key value pair to update in redis
+     */
+    Pair<String, String> getMessageStateToUpdate();
+
+    /**
+     * Set the message state key value pair to be updated
+     *
+     * @param messageStateToUpdate message state key value pair
+     */
+    void setMessageStateToUpdate(Pair<String, String> messageStateToUpdate);
+
+    /**
+     * Retrieve message state from REDIS based on the incoming message
+     *
+     * @return message state
+     */
+    Single<String> getMessageStateFromRedis();
+
+    /**
+     * Set the message state based on the state value in the adapter in REDIS
+     *
+     * @return OK if successful
+     */
+    Completable setMessageStateInRedis();
 }

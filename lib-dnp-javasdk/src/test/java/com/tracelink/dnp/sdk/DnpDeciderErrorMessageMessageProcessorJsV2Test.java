@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderErrorMessageMessageProcessorJsV2;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.MPFMessageJs;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImplJs;
@@ -49,7 +50,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V4;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
@@ -146,7 +147,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
                 .assertNoErrors()
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"timerName\":\"timerName_"))
-                .assertValue(list -> ((Message) list.get(0)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V4));
+                .assertValue(list -> ((Message) list.get(0)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5));
         verify(processor, times(1)).useDefaultRetry(any(DnpContextJs.class), any(MPFMessageJs.class), any(SingleMessage.class), any(TLDefaultMpfErrorHandler.class));
         verify(processor, times(1)).calculateWaitIntervalSecs(any(DnpContextJs.class), any(MPFMessageJs.class), anyInt(), anyLong());
         verify(processor, times(1)).preProcessErrorMessage(any(DnpContextJs.class), any(MPFMessageJs.class));
@@ -198,7 +199,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
-        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger));
+        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))
+                .withMessageAdapter(Mockito.mock(MessageAdapter.class));
         message.setContextReqs(createMPFContextReqsCarrier());
         message.getMessage().setPayload("{\n" +
                 "  \"id\": \"test-ID\",\n" +

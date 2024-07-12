@@ -142,7 +142,8 @@ public class JsTestBase extends ContextTestHelper {
 
         List<String> whitelist = new ArrayList<>();
         whitelist.add("hooks.slack.com");
-        KernelConfigurationSettingsTypeDefinition mockedKernelConfig = Mockito.mock(KernelConfigurationSettingsTypeDefinition.class);
+        KernelConfigurationSettingsTypeDefinition mockedKernelConfig =
+                Mockito.mock(KernelConfigurationSettingsTypeDefinition.class);
         Mockito.when(mockedKernelConfig.getHttpWhitelist()).thenReturn(whitelist);
 
         Mockito.doReturn(mockedKernelConfig).when(moduleContext).getKernelConfiguration();

@@ -26,6 +26,7 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.utils.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -137,7 +138,13 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         .flatMap(updatedStack -> createTimerMessage(mpfIntermediateMessage, updatedStack,
                                 translateClient, timerMessage, disableTranslate, logger, includeMessageKey
                                         ? mpfIntermediateMessage.getMessage().getS3MessageKey()
-                                        : null)));
+                                        : MPFS3Helper.generateStaticS3KeyForV2Message(
+                                        String.format("%s-%s-%s", timerMessage.getMessageService(), "PROCESS",
+                                                Guid.type1()),
+                                        mpfIntermediateMessage.getMessage().getContext().getPublishingOwnerId(),
+                                        System.currentTimeMillis() + timerMessage.getMsUntilExecute(),
+                                        mpfIntermediateMessage.getMessage().getContext().getHeaders().getDataspace()
+                                ))));
     }
 
     /**

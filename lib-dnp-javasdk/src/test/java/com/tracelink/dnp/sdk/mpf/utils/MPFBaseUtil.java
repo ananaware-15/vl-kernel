@@ -505,7 +505,8 @@ public class MPFBaseUtil {
                 .withMessageType(DECIDER_MESSAGE_TYPE)
                 .withPublishedToPartitionGroup(PARTITION_GROUP_NAME)
                 .withConsumedFromTopic(TOPIC)
-                .withConsumedFromPartition(2);
+                .withConsumedFromPartition(2)
+                .withStack(new ArrayList<>());
         return message;
     }
 
@@ -529,7 +530,8 @@ public class MPFBaseUtil {
                 "Decider createStartMessageInternal",
                 Optional.empty()));
         s3Detail.withChildListEntry(childListEntry)
-                .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
+                .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME))
+                .withHistory(new ArrayList<>());
         message.withS3MessageFile(Guid.type1())
                 .withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)

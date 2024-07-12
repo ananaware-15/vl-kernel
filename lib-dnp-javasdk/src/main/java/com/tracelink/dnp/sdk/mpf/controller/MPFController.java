@@ -144,9 +144,9 @@ public class MPFController {
                 .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
-        .andThen(Single.defer(() -> messageAdapter.getMessageStateFromRedis()
-                .flatMap(messageState -> {
-                    if (messageAdapter.shouldMessageBeSkipped(messageState)) {
+        .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
+                .flatMap(shouldBeSkipped -> {
+                    if (shouldBeSkipped) {
                         // skip the record
                         Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
                                 .ifPresent(Counter::increment);
@@ -173,7 +173,7 @@ public class MPFController {
                                     return Single.just(true);
                                 })));
                     }
-                })))
+                }))
         .onErrorResumeNext(err -> {
             if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                 messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
@@ -218,10 +218,10 @@ public class MPFController {
                 .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
-        .andThen(Single.defer(() -> messageAdapter.getMessageStateFromRedis()
-                .flatMap(messageState -> {
+        .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
+                .flatMap(shouldBeSkipped -> {
                     sample.set(Timer.start());
-                    if (messageAdapter.shouldMessageBeSkipped(messageState)) {
+                    if (shouldBeSkipped) {
                         // skip the record
                         Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
                                 .ifPresent(Counter::increment);
@@ -254,7 +254,7 @@ public class MPFController {
                                         .postMessageProcessing(consumerRecord), "message.post.process")
                                         .andThen(Single.just(bool)))));
                     }
-                })))
+                }))
         .onErrorResumeNext(err -> {
             if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                 messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "

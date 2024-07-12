@@ -45,6 +45,7 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -117,7 +118,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_NON_RETRYABLE_EXCEPTIONS;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
@@ -142,7 +143,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({
         JsonSchemaManager.class, DnpBaseMessageProcessorV2.class, MPFErrorHandlingUtil.class,
-        DnpDeciderProcessorRxV2.class, EnvironmentUtils.class
+        DnpDeciderProcessorRxV2.class, EnvironmentUtils.class, MessageAdapter.class
 })
 public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRxV2<SingleMessage<TLObject>> deciderMessageHandlerRx;
@@ -213,7 +214,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(transportClient.events()).thenReturn(eventClient);
         when(context.transport()).thenReturn(transportClient);
         message = MPFBaseUtil.createMockDeciderMessage(logger);
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs)
+                .withMessageAdapter(mock(MessageAdapter.class));
         mpfIntermediateMessage.setContextLogger(logger);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         messageStackCaptor = ArgumentCaptor.forClass(List.class);
@@ -227,7 +229,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 });
 
         responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
-        responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs);
+        responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs)
+                .withMessageAdapter(mock(MessageAdapter.class));
         responseMpfIntermediateMessage.setContextLogger(logger);
         parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(context.log(), responseMessage, false);
 
@@ -480,7 +483,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Message messageWithUpdatedOwner = message.clone();
         messageWithUpdatedOwner.getContext().withPublishingOwnerId(OWNER_ID_2);
         MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(messageWithUpdatedOwner,
-                contextReqs);
+                contextReqs).withMessageAdapter(mock(MessageAdapter.class));
 
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()
@@ -616,7 +619,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void deciderResponseTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
-        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
+        legacyMessage.setS3MessageKey(MessageKeyUtils.determineS3MessageKey(legacyMessage));
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs)
+                .withMessageAdapter(mock(MessageAdapter.class));
         when(mpfs3Helper.getAndDecodeS3File(eq(MessageKeyUtils.determineS3MessageKey(legacyMessage)),
                 any(ContextLogger.class))).thenReturn(Single.just(legacyMessage));
 
@@ -762,7 +767,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 2))
                 .assertValue(value -> ((Message) value.get(1)).getMessageType()
-                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE));
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE));
     }
 
     @Test
@@ -789,7 +794,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 1))
                 .assertValue(value -> ((Message) value.get(0)).getMessageType()
-                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE));
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE));
     }
 
     @Test
@@ -819,7 +824,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 1))
                 .assertValue(value -> ((Message) value.get(0)).getMessageType()
-                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()))
                 .assertValue(value -> OTHER_REGION.equals(
@@ -852,7 +857,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 1))
                 .assertValue(value -> ((Message) value.get(0)).getMessageType()
-                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()));
     }
@@ -893,7 +898,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 2))
                 .assertValue(value -> ((Message) value.get(1)).getMessageType()
-                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE))
                 .assertValue(value -> ((Message) value.get(1)).getStack().isEmpty())
                 .assertValue(value -> ((Message) value.get(1)).getPayload().contains("qwerty-qwertz-azerty"))
                 .assertValue(value -> !((Message) value.get(1)).getPayload().contains("headerStackEntry7"))
@@ -1189,7 +1194,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         Message legacyResponseMessage = MPFBaseUtil.createMockLegacyMessage(responseMessage);
         MPFIntermediateMessageV2 legacyResponseIntermediateMessage = new MPFIntermediateMessageV2(legacyResponseMessage,
-                contextReqs);
+                contextReqs).withMessageAdapter(mock(MessageAdapter.class));
 
         Message parentDeciderMessage = MPFBaseUtil.createMockLegacyMessage(MPFBaseUtil
                 .createMockParentDeciderMessage(context.log(), legacyResponseMessage, false));

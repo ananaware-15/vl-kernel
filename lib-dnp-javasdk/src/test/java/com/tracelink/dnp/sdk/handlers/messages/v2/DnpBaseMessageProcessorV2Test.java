@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpNotificationProcessorRxV
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -91,11 +92,12 @@ import static org.mockito.Mockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({PojoSchemaUtils.class, JsonSchemaManager.class, MultiRegionMessageUtils.class,
-        NotificationMessageUtils.class, RequestMessageUtils.class, ModuleCollection.class})
+        NotificationMessageUtils.class, RequestMessageUtils.class, ModuleCollection.class, MessageAdapter.class})
 public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
     private final Message message = new Message();
-    private final MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs);
+    private final MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs)
+            .withMessageAdapter(mock(MessageAdapter.class));
     private ModuleContext moduleContext;
     private TLMessagePipelineManager pipelineManager;
     private DnpNotificationProcessorRxV2 processor;

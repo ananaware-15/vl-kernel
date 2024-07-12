@@ -347,8 +347,8 @@ public class RequestMessageUtils {
                     Message processedMessage = processedIntermediateMessage.getMessage();
                     List<MessageStackEntry> stack = processedMessage.getStack().stream().map(MessageStackEntry::copy)
                             .collect(Collectors.toList());
-                    if (!(!stack.isEmpty()
-                            && (processedMessage.getMessageClass().isResponse))) {
+                    if (!(!stack.isEmpty() && (RequestMessageUtils.isResponseOrErrorMessageClass(
+                                    processedMessage.getMessageClass())))) {
                         addMessageStackEntry(processedIntermediateMessage, processedMessage, stack,
                                 processedMessageDestinationTLRegion.orElse(null));
                     } else {

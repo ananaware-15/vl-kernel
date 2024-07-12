@@ -327,6 +327,8 @@ public class MPFTestBaseHelper {
 
         Mockito.doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        Mockito.doReturn(Single.just("nil")).when(redisClient).rxGetKey(anyString(), any(ContextLogger.class));
+        Mockito.doReturn(Single.just("OK")).when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any(ContextLogger.class));
 
         headers.setLocalizationCode("en-US");
         if (context instanceof DnpContextRx) {

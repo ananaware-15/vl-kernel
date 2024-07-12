@@ -45,6 +45,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -62,6 +63,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -104,6 +106,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -213,6 +216,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         init();
 
         Vertx vertx = Vertx.vertx();
+        redisClient = RedisClientHolder.getInstance(vertx);
+        Mockito.doReturn(Single.just("nil")).when(redisClient).rxGetKey(anyString(), any(ContextLogger.class));
+        Mockito.doReturn(Single.just("OK")).when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any(ContextLogger.class));
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
@@ -339,7 +345,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     @Test
     public void testSkipMessageFromDLQ() {
         incomingMessage.setS3MessageFile("");
-        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped(anyString()));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
     }
 
     @Test

@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -81,10 +82,9 @@ public interface MessageAdapter {
     /**
      * Determines if the message should be skipped.
      *
-     * @param messageState state of the message
      * @return value stored for determining if the message should be skipped.
      */
-    boolean shouldMessageBeSkipped(String messageState);
+    Single<Boolean> shouldMessageBeSkipped();
 
     /**
      * Sets the value stored for determining if the message should be skipped.
@@ -231,13 +231,6 @@ public interface MessageAdapter {
      * @param messageStateToUpdate message state key value pair
      */
     void setMessageStateToUpdate(Pair<String, String> messageStateToUpdate);
-
-    /**
-     * Retrieve message state from REDIS based on the incoming message
-     *
-     * @return message state
-     */
-    Single<String> getMessageStateFromRedis();
 
     /**
      * Set the message state based on the state value in the adapter in REDIS

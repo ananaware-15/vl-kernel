@@ -127,8 +127,11 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DATASPACE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
@@ -136,9 +139,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MAX_MESSAGE_PROCESSING_TIME_IN_MINS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NOTATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockErrorMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
@@ -154,6 +159,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
@@ -183,7 +189,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TransportClientRxImpl.class, MPFKafkaProducer.class, MPFController.class,
         MessageAdapterV2Impl.class, VaultKeyLoader.class, TLDeciderHandlersRepo.class, SolutionIdCache.class,
         SMClientRxFactory.class, JsonSchemaManager.class, MPFErrorHandlingUtil.class, RedisClientHolder.class,
-        DnpBaseMessageProcessorV2.class
+        DnpBaseMessageProcessorV2.class, RedisClientHolder.class
 })
 public class MPFControllerTest extends MPFTestBaseHelper {
 
@@ -383,6 +389,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void beforeEach() throws Exception {
         init();
         Vertx vertx = VERTX;
+        redisClient = RedisClientHolder.getInstance(vertx);
+        Mockito.doReturn(Single.just("nil")).when(redisClient).rxGetKey(anyString(), any(ContextLogger.class));
+        Mockito.doReturn(Single.just("OK")).when(redisClient).setKeyWithExpiry(anyString(),anyLong(), anyString(), any(ContextLogger.class));
 
         offsetTracker = mock(OffsetTracker.class);
         doNothing().when(offsetTracker).updateRecordWithMessageId(any(), any());
@@ -399,9 +408,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         JsonObject moduleConfig = JsonObject.of(moduleContext.getConfigMap());
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
-        PowerMockito.mockStatic(JsonSchemaManager.class);
-        Mockito.when(JsonSchemaManager.getInstance(any(ModuleContext.class))).thenReturn(jsonSchemaManager);
-        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+        mockStatic(JsonSchemaManager.class);
+        when(JsonSchemaManager.getInstance(any(ModuleContext.class))).thenReturn(jsonSchemaManager);
+        when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());
 
         TLDeciderTest handler = new TLDeciderTest();
@@ -516,8 +525,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         mockStatic(MPFKafkaProducer.class);
         kafkaProducer = mock(MPFKafkaProducer.class);
-        Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(kafkaProducer);
-        Mockito.when(kafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
+        when(MPFKafkaProducer.getInstance()).thenReturn(kafkaProducer);
+        when(kafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
         PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
 
         MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
@@ -796,7 +805,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 anyString(), any())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
         Message message = (Message) adapterV2.getMessage();
-        message.setStack(List.of(new MessageStackEntry()));
+        message.setStack(List.of(new MessageStackEntry().withMessageProcessingId("id")
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
+                .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION)));
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
                 .test()
                 .awaitCount(1)
@@ -817,7 +829,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 Single.just(Pair.of("badPrefix", "ownerId")));
 
         Message message = (Message) adapterV2.getMessage();
-        message.setStack(List.of(new MessageStackEntry()));
+        message.setStack(List.of(new MessageStackEntry().withMessageProcessingId("id")
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
+                .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION)));
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
                 .test()
                 .awaitCount(1)
@@ -944,7 +959,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 anyString(), any())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
         Message message = (Message) adapterV2.getMessage();
-        message.setStack(List.of(new MessageStackEntry()));
+        message.setStack(List.of(new MessageStackEntry().withMessageProcessingId("id")
+                        .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                        .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
+                        .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION)));
         spiedController.processConsumerRecordWithBatchProcessing(getMockKafkaConsumerRecordV2(), adapterV2, offsetTracker)
                 .test()
                 .awaitCount(1)

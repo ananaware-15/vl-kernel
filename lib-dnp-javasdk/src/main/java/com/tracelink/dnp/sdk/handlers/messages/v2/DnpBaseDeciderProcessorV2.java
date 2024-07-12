@@ -28,6 +28,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -66,6 +67,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RES
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.TRANSACTION_RESPONSE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
@@ -147,7 +149,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage, mpfS3Helper)
                 .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload))
                 .flatMap(payload -> {
-                    if (payload.getMessage().getMessageClass().isResponse) {
+                    if (RequestMessageUtils.isResponseOrErrorMessageClass(payload.getMessage().getMessageClass())) {
                         if (CollectionUtils.isEmpty(payload.getMessage().getStack())) {
                             return Single.error(new IllegalStateException("Message stack is empty for response message"
                                     + " with id " + payload.getMessage().getMessageProcessingId()
@@ -177,7 +179,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 mpfs3Helper)
                                 .doOnSuccess(messagesToSend -> {
                                     String messageState = determineMessageState(messagesToSend, deciderReturn);
-                                    if (mpfIntermediateMessage.getMessage().getMessageClass().isResponse) {
+                                    if (RequestMessageUtils.isResponseOrErrorMessageClass(
+                                            mpfIntermediateMessage.getMessage().getMessageClass())) {
                                         mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
                                                 Pair.of(MESSAGE_STATE_PREFIX
                                                         + determineParentProcessingId(mpfIntermediateMessage),
@@ -214,12 +217,20 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             return MPFMessageState.COMPLETED.toString();
         }
         for (MPFPayloadBase msg : messagesToSend) {
-            if (!((Message) msg).isSendNoResponse() && ((Message) msg).getMessageClass() != FACT) {
-                String[] keySplit = ((Message) msg).getS3MessageKey().split("/");
+            Message message = (Message) msg;
+            if (!message.isSendNoResponse() && message.getMessageClass() != FACT) {
+                String[] keySplit = message.getS3MessageKey().split("/");
+                return MPFMessageState.AWAITING_RESPONSE + ":" + keySplit[keySplit.length - 1];
+            } else if (message.getMessageClass() == FACT && message.getMessageType()
+                    .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE)) {
+                MessageServiceManagerTimerMessagePayloadV4 timerPayload = Json.decodeValue(
+                        message.getPayload(), MessageServiceManagerTimerMessagePayloadV4.class)
+                        .orElseThrow(err -> new RuntimeException("Failed to decode timerPayload: " + err.getMessage()));
+                String[] keySplit = timerPayload.getData().getMessageKey().split("/");
                 return MPFMessageState.AWAITING_RESPONSE + ":" + keySplit[keySplit.length - 1];
             }
         }
-        return MPFMessageState.COMPLETED.toString();
+        throw new IllegalStateException("requestList on decider response cannot be empty");
     }
 
     /**
@@ -252,7 +263,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         String s3MessageKey = MessageKeyUtils.determineS3MessageKey(mpfIntermediateMessage.getMessage());
         String s3VersionId = mpfIntermediateMessage.getMessage().getS3VersionId();
         // If receiving a response, the latest stack entry is the message to update for response or childlist.
-        if (mpfIntermediateMessage.getMessage().getMessageClass().isResponse) {
+        if (RequestMessageUtils.isResponseOrErrorMessageClass(mpfIntermediateMessage.getMessage().getMessageClass())) {
             MessageStackEntry requestMessage = stack.get(stack.size() - 1);
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();

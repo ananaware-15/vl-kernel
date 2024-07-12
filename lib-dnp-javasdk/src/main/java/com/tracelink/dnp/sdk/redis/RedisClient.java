@@ -305,14 +305,15 @@ public class RedisClient {
     }
 
     /**
-     * @param key   key to be set
-     * @param secs  time in seconds to be set for expiration
-     * @param value the value to be set for the key
+     * @param key       key to be set
+     * @param secs      time in seconds to be set for expiration
+     * @param value     the value to be set for the key
+     * @param logger     context logger
      * @return OK for success
      */
-    public Single<String> setKeyWithExpiry(String key, long secs, String value) {
+    public Single<String> setKeyWithExpiry(String key, long secs, String value, ContextLogger logger) {
         return init()
-                .flatMap(client -> client.setKeyWithExpiry(key, secs, value));
+                .flatMap(client -> client.setKeyWithExpiry(key, secs, value, logger));
     }
 
     /**

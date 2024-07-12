@@ -159,10 +159,11 @@ public interface MessageAdapter {
      * Return the message that should be sent to the DLQ when the incoming message fails.
      * Update the incoming message to indicate that it failed.
      *
-     * @param error Error that cause the incoming message to fail.
+     * @param error     Error that cause the incoming message to fail.
+     * @param config    MPFKafkaConfig for pipeline
      * @return the message that should be sent to the DLQ when the incoming message fails.
      */
-    Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error);
+    Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error, MPFKafkaConfig config);
 
     /**
      * Checks if the message has a transaction attached.

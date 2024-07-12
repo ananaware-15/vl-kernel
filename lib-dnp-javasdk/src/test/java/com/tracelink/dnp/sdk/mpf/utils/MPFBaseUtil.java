@@ -530,7 +530,7 @@ public class MPFBaseUtil {
                 Optional.empty()));
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
-        message.withS3MessageFile(messageProcessingId)
+        message.withS3MessageFile(Guid.type1())
                 .withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ERROR_RESPONSE)

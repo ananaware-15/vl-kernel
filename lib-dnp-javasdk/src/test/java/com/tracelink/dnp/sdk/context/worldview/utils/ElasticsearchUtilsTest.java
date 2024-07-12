@@ -16,8 +16,8 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.schema.Schema;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
@@ -59,6 +59,7 @@ import org.testcontainers.elasticsearch.ElasticsearchContainer;
 import java.io.IOException;
 import java.util.List;
 import java.util.Arrays;
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
@@ -215,38 +216,38 @@ public class ElasticsearchUtilsTest {
     @Test
     public void testvalidateSubtypeFieldAgainstESSchema() throws Exception {
         String payload = "{ \"id\": \"Test 2222\", \"schemaId\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"subType\": \"ooo\",\"currentSubState\": \"trueSubState\", \"currentBaseState\": \"trueState\", \"schemaVersion\": 3, \"dataVersion\": 1, \"objectType\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"tlqe-jswvtestapp:tlqeESJSDnpUser\": { \"tlqeESNotes\": \"testNote\", \"tlqeESBranch\" : \"BBKS-Test\", \"tlqeESUsername\" : \"testsdf23s23df\" } }";
-        SchemaValidator schemaValidator = PowerMockito.mock(SchemaValidator.class);
+        ClientSchemaManager clientSchemaManager = PowerMockito.mock(ClientSchemaManager.class);
         String schema = SCHEMA_JSON_TEST_SUBTYPE;
         Schema schema1 = PowerMockito.mock(Schema.class);
-        PowerMockito.when(schemaValidator.getSchema(anyString(), anyInt())).thenReturn(schema1);
+        PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
-        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
                 .test().assertNoErrors().awaitCount(1);
     }
 
     @Test
     public void testvalidateSubtypeFieldAgainstESSchemaCachedValue() throws Exception {
         String payload = "{ \"id\": \"Test 2222\", \"schemaId\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"subType\": \"ooo\",\"currentSubState\": \"trueSubState\", \"currentBaseState\": \"trueState\", \"schemaVersion\": 3, \"dataVersion\": 1, \"objectType\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"tlqe-jswvtestapp:tlqeESJSDnpUser\": { \"tlqeESNotes\": \"testNote\", \"tlqeESBranch\" : \"BBKS-Test\", \"tlqeESUsername\" : \"testsdf23s23df\" } }";
-        SchemaValidator schemaValidator = PowerMockito.mock(SchemaValidator.class);
+        ClientSchemaManager clientSchemaManager = PowerMockito.mock(ClientSchemaManager.class);
         String schema = SCHEMA_JSON_TEST_SUBTYPE;
         Schema schema1 = PowerMockito.mock(Schema.class);
-        PowerMockito.when(schemaValidator.getSchema(anyString(), anyInt())).thenReturn(schema1);
+        PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
-        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
                 .test().assertNoErrors().awaitCount(1);
-        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
         .test().assertNoErrors().awaitCount(1);
     }
 
     @Test
     public void testvalidateSubtypeFieldAgainstESSchemaErrorScenario() throws Exception {
         String payload = "{ \"id\": \"Test 2222\", \"schemaId\": \"tlqe-jswvtestapp:tlqeESJSDnpUser1\", \"subType\": \"ooo\",\"currentSubState\": \"trueSubState\", \"currentBaseState\": \"trueState\", \"schemaVersion\": 3, \"dataVersion\": 1, \"objectType\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"tlqe-jswvtestapp:tlqeESJSDnpUser\": { \"tlqeESNotes\": \"testNote\", \"tlqeESBranch\" : \"BBKS-Test\", \"tlqeESUsername\" : \"testsdf23s23df\" } }";
-        SchemaValidator schemaValidator = PowerMockito.mock(SchemaValidator.class);
+        ClientSchemaManager clientSchemaManager = PowerMockito.mock(ClientSchemaManager.class);
         String schema = SCHEMA_JSON_TEST;
         Schema schema1 = PowerMockito.mock(Schema.class);
-        PowerMockito.when(schemaValidator.getSchema(anyString(), anyInt())).thenReturn(schema1);
+        PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
-        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
             .test()
             .assertError(err -> err.getMessage().equals("Error: schema doesn't support subType. Primary Key: tlqe-jswvtestapp:tlqeESJSDnpUser1#Test 2222"));
     }

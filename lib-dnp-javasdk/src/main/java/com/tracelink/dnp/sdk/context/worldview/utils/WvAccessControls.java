@@ -7,8 +7,8 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.wv.utils.schema.Schema;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.security.DataAccessControl;
 import com.tracelink.wv.utils.security.RequestAccessControl;
@@ -102,13 +102,13 @@ public class WvAccessControls {
      *
      * @param accessControlFields   record or document accessControlFields
      * @param requestAccessControl  access control fields from requester
-     * @param schemaValidator       schemaValidator
+     * @param clientSchemaManager       clientSchemaManager
      * @return true if has access, else false
      * @throws Exception Exception
      */
     public boolean hasAccess(Map<String, Object> accessControlFields,
                              RequestAccessControl requestAccessControl,
-                             SchemaValidator schemaValidator) throws Exception {
+                             ClientSchemaManager clientSchemaManager) throws Exception {
 
         if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
             contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
@@ -116,7 +116,7 @@ public class WvAccessControls {
             return true;
         }
 
-        var dataAccessControlAndSchema = prepareDataAccessControl(accessControlFields, schemaValidator);
+        var dataAccessControlAndSchema = prepareDataAccessControl(accessControlFields, clientSchemaManager);
         var dataAccessControl = dataAccessControlAndSchema.getLeft();
         var schema = dataAccessControlAndSchema.getRight();
 
@@ -134,7 +134,7 @@ public class WvAccessControls {
      * @param accessControlFields   record or document accessControlFields
      * @param dnpHeaderData         dnpHeaderData
      * @param isUpdate              whether this is an update operation
-     * @param schemaValidator       schemaValidator
+     * @param clientSchemaManager       clientSchemaManager
      * @return true if has access, else false
      * @throws Exception Exception
      */
@@ -142,7 +142,7 @@ public class WvAccessControls {
                              Map<String, Object> accessControlFields,
                              DnpHeaderData dnpHeaderData,
                              boolean isUpdate,
-                             SchemaValidator schemaValidator) throws Exception {
+                             ClientSchemaManager clientSchemaManager) throws Exception {
 
         if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
             contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
@@ -178,12 +178,13 @@ public class WvAccessControls {
         }
 
         var requestAccessControl = requestAccessControlBuilder.build();
-        return hasAccess(accessControlFields, requestAccessControl, schemaValidator);
+        return hasAccess(accessControlFields, requestAccessControl, clientSchemaManager);
 
     }
 
     private Pair<DataAccessControl, Schema> prepareDataAccessControl(Map<String, Object> accessControlFields,
-                                                                     SchemaValidator schemaValidator) throws Exception {
+                                                                     ClientSchemaManager clientSchemaManager)
+            throws Exception {
         DataAccessControl.Builder dataAccessControlBuilder;
         Schema schema = null;
         // case for unmodeled object/record
@@ -194,8 +195,10 @@ public class WvAccessControls {
             dataAccessControlBuilder =
                     DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
                             accessControlFields.get(SCHEMA_ID).toString());
-            schema = schemaValidator.getSchema(accessControlFields.get(SCHEMA_ID).toString(),
-                    schemaVersion);
+            schema = clientSchemaManager.getSchema(accessControlFields.get(SCHEMA_ID).toString(),
+                    schemaVersion).isEmpty() ? null :
+                    clientSchemaManager.getSchema(accessControlFields.get(SCHEMA_ID).toString(),
+                    schemaVersion).get();
         }
 
         if (accessControlFields.get(PARTNER_NETWORK_NODE_ID) != null) {

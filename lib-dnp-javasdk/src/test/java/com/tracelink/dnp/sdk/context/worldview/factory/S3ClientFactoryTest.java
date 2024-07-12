@@ -15,8 +15,8 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
@@ -53,7 +53,7 @@ public class S3ClientFactoryTest {
     private static Headers headersMock;
     private static EventHeaders eventHeadersMock;
     private static ContextLogger loggerMock;
-    private static SchemaValidator schemaValidatorMock;
+    private static ClientSchemaManager clientSchemaManagerMock;
     private static Vertx vertxMock;
     private static ModuleContext moduleContextMock;
     private static TLAuthzTokenClient tlAuthzTokenClientMock;
@@ -76,7 +76,7 @@ public class S3ClientFactoryTest {
         headersMock = mock(Headers.class);
         eventHeadersMock = mock(EventHeaders.class);
         loggerMock = mock(ContextLogger.class);
-        schemaValidatorMock = mock(SchemaValidator.class);
+        clientSchemaManagerMock = mock(ClientSchemaManager.class);
         vertxMock = mock(Vertx.class);
         dnpPolicyClientImplMock = mock(DnpPolicyClientImpl.class);
         dnpPolicyClientRxImplMock = mock(DnpPolicyClientRxImpl.class);
@@ -92,8 +92,8 @@ public class S3ClientFactoryTest {
         //mock the hub
         awsHubMock = mock(AwsHub.class);
 
-        //ensure the hub returns the schemaValidator when asked
-        when(awsHubMock.getSchemaValidator(SchemaType.S3)).thenReturn(schemaValidatorMock);
+        //ensure the hub returns the clientSchemaManager when asked
+        when(awsHubMock.getSchemaValidator(SchemaType.S3)).thenReturn(clientSchemaManagerMock);
 
         //make the static factory method return our awsHub instance when asked.
         PowerMockito.mockStatic(AwsHub.class);

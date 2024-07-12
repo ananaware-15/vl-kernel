@@ -59,10 +59,10 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
@@ -180,7 +180,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
     private static ElasticsearchContainer container;
-    private static SchemaValidator schemaValidator;
+    private static ClientSchemaManager clientSchemaManager;
     private static SolutionClient solutionClient;
     private static DnpContextRx dnpContextRx;
     private static ElasticsearchClientRxFactory elasticsearchClientRxFactory = mock(ElasticsearchClientRxFactory.class);
@@ -257,7 +257,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
         assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
 
-        schemaValidator = loadSchemaValidator();
+        clientSchemaManager = loadClientSchemaManager();
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -305,7 +305,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // default client is owner membership with linking enabled
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
-                schemaValidator,
+                clientSchemaManager,
                 ownerWvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
@@ -324,7 +324,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         accessControlDisabledElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
-                schemaValidator,
+                clientSchemaManager,
                 disabledWvAccessControlMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
@@ -333,8 +333,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 
-        mockCustomizationFromRedis(defaultElasticsearchClientRx, schemaValidator);
-        mockCustomizationFromRedis(accessControlDisabledElasticsearchClientRx, schemaValidator);
+        mockCustomizationFromRedis(defaultElasticsearchClientRx, clientSchemaManager);
+        mockCustomizationFromRedis(accessControlDisabledElasticsearchClientRx, clientSchemaManager);
 
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
@@ -401,9 +401,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         }
     }
 
-    public static SchemaValidator loadSchemaValidator() throws Exception {
+    public static ClientSchemaManager loadClientSchemaManager() throws Exception {
         // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.ELASTICSEARCH);
         List<String> schemas = new ArrayList<>();
 
         // load the schemas for these tests
@@ -427,12 +427,12 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         schemas.add(dnpUserSubtype);
         schemas.add(dnpUserNested);
 
-        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
-        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(List.of(playerVersion2SchemaStr)).get());
-        return schemaValidator;
+        clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(schemas).get());
+        clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(List.of(playerVersion2SchemaStr)).get());
+        return clientSchemaManager;
     }
 
-    public static void mockCustomizationFromRedis(ElasticsearchClientRxImpl esClient, SchemaValidator schemaValidator) throws Exception {
+    public static void mockCustomizationFromRedis(ElasticsearchClientRxImpl esClient, ClientSchemaManager clientSchemaManager) throws Exception {
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
             String schemaId = invocation.getArgument(1);
@@ -445,8 +445,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 }
             }
             if (schemasMatched.size() > 0) {
-                List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
-                schemaValidator.loadSchema(schemaRegistryInfoList);
+                List<SchemaRegistryInfo> schemaRegistryInfoList = clientSchemaManager.toRegistryInfoList(schemasMatched).get();
+                clientSchemaManager.loadSchema(schemaRegistryInfoList);
                 customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             }
             return Single.just(customization);
@@ -2103,7 +2103,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             BulkResponse indexResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload).blockingGet();
         });
 
-        assertException(indexOperation, Exception.class, "SchemaManager: invalid input: schema is null");
+        assertException(indexOperation, Exception.class, "ServerSchemaManager: invalid input: schema is null");
 
         // verify metrics
         verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 0, 1);
@@ -3260,7 +3260,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
-                schemaValidator,
+                clientSchemaManager,
                 wvAccessControls,
                 restHighLevelClientRx,
                 restHighLevelClient,
@@ -3269,7 +3269,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 
-        mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);
+        mockCustomizationFromRedis(elasticsearchClientRx, clientSchemaManager);
 
         return elasticsearchClientRx;
     }
@@ -3320,7 +3320,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
-                schemaValidator,
+                clientSchemaManager,
                 wvAccessControls,
                 restHighLevelClientRxSpy,
                 restHighLevelClient,
@@ -3329,7 +3329,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 
-        mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);
+        mockCustomizationFromRedis(elasticsearchClientRx, clientSchemaManager);
 
         return elasticsearchClientRx;
     }

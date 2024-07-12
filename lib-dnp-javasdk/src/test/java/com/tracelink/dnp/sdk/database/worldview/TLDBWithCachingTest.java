@@ -33,8 +33,8 @@ import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.utils.common.model.context.WriteContext;
 import com.tracelink.wv.utils.common.model.query.QueryBuilder;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.util.Guid;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
@@ -177,21 +177,21 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
         DnpHeaderData dnpHeaderData = mock(DnpHeaderData.class);
         when(dnpHeaderData.getAppName()).thenReturn(APP);
-        SchemaValidator schemaValidator = mock(SchemaValidator.class);
+        ClientSchemaManager clientSchemaManager = mock(ClientSchemaManager.class);
         WvAccessControls wvAccessControls = mock(WvAccessControls.class);
 
         when(wvAccessControls.isAccessControlsDisabled()).thenReturn(true);
         when(wvAccessControls.hasAccess(anyString(),any(Map.class),
                 any(DnpHeaderData.class),
                 any(Boolean.class),
-                any(SchemaValidator.class))).thenReturn(true);
+                any(ClientSchemaManager.class))).thenReturn(true);
 
         MemcachedClientRxImpl memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
                 logger,
                 ModuleContext.builder().build(),
                 memcachedClientDelegate,
                 dnpHeaderData,
-                schemaValidator,
+                clientSchemaManager,
                 wvAccessControls);
 
 

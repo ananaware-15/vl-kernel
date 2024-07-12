@@ -32,7 +32,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
@@ -127,7 +127,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      *
      * @param contextLogger           the contextLogger
      * @param dnpHeaderData           the dnpHeaderData
-     * @param schemaValidator         the schemaValidator to use
+     * @param clientSchemaManager         the clientSchemaManager to use
      * @param wvAccessControls        access control wrapper object
      * @param restHighLevelClientRx   restHighLevelClientRx used to communicate with ES
      * @param restHighLevelClient     non-rx restHighLevelClient used to communicate with ES
@@ -138,7 +138,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
                                      DnpHeaderData dnpHeaderData,
-                                     SchemaValidator schemaValidator,
+                                     ClientSchemaManager clientSchemaManager,
                                      WvAccessControls wvAccessControls,
                                      RestHighLevelClient restHighLevelClientRx,
                                      org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
@@ -147,7 +147,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      DnpContextRx dnpContextRx,
                                      ElasticsearchClientRxFactory factory
                                      ) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
                 dnpContextRx.solution());
         this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
@@ -1102,7 +1102,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return Observable.fromIterable(payload)
                 .flatMapSingle(jsonObj -> {
                     return SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger,
-                                    schemaValidator, null, jsonObj)
+                                    clientSchemaManager, jsonObj)
                             .andThen(Single.just(jsonObj));
                 })
                 .flatMapSingle(currentPayload ->

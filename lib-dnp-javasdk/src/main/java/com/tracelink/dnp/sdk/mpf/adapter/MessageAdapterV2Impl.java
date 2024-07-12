@@ -315,8 +315,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         } else {
             // Sender did not specify group, use default
             message.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
-            message.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                    .withPartitionGroupName(DEFAULT_PARTITION_GROUP));
+            if (Objects.isNull(message.getPartitionGroupConfiguration())) {
+                message.setPartitionGroupConfiguration(new PartitionGroupConfiguration());
+            }
+            message.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
         }
     }
 

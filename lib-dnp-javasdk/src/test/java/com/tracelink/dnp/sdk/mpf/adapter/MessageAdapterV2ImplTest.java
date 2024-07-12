@@ -512,7 +512,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     @Test
     public void testNullPartitionGroup() {
         MPFKafkaConfig config = new MPFKafkaConfig();
+        String partitionKey = "partitionKey";
         outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionKey(partitionKey)
                 .withFailOnInvalidPartitionGroup(true));
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
@@ -520,8 +522,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(val -> {
                     Message message = Json.decodeValue(val.getKafkaMessageJson(), Message.class);
-                    return DEFAULT_PARTITION_GROUP.equals(message.getPublishedToPartitionGroup());
-                });
+                    return DEFAULT_PARTITION_GROUP.equals(message.getPublishedToPartitionGroup())
+                            && partitionKey.equals(message.getPartitionGroupConfiguration().getPartitionKey());
+                })
+                .assertValue(val -> partitionKey.equals(val.getPartitionGroupConfiguration().getPartitionKey()))
+                .assertValue(val -> DEFAULT_PARTITION_GROUP.equals(val.getPartitionGroupConfiguration().getPartitionGroupName()));
     }
 
     @Test

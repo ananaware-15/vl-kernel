@@ -2,10 +2,10 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import io.vertx.core.json.JsonObject;
 
 import java.util.List;
 import java.util.Map;
@@ -25,8 +25,10 @@ public class JsS3Options {
      * @param json the jason  to be converted.
      * @return a S3Options object.
      */
-    public static S3Options toS3Options(JsonObject json) {
-        return Optional.ofNullable(json).map(obj -> obj.mapTo(S3Options.class)).orElse(null);
+    public static S3Options toS3Options(TLJsonObject json) {
+        return Optional.ofNullable(json)
+                .map(obj -> obj.mapTo(S3Options.class).getOrElseGet(ex -> null))
+                .orElse(null);
     }
 
     @JsProperty(type = GenericTLObject.class,

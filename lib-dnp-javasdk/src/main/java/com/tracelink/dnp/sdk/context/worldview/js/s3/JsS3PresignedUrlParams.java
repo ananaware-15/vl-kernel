@@ -2,11 +2,10 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
-import io.vertx.core.json.JsonObject;
 
-import java.util.Map;
 import java.util.Optional;
 
 @JsClass(displayName = "S3PresignedUrlParams", description = "S3 Presigned Url Params")
@@ -18,8 +17,10 @@ public class JsS3PresignedUrlParams {
      * @param json the jason  to be converted.
      * @return a S3PresignedUrlParams object.
      */
-    public static S3PresignedUrlParams toS3PresignedUrlParams(JsonObject json) {
-        return Optional.ofNullable(json).map(obj -> obj.mapTo(S3PresignedUrlParams.class)).orElse(null);
+    public static S3PresignedUrlParams toS3PresignedUrlParams(TLJsonObject json) {
+        return Optional.ofNullable(json)
+                .map(obj -> obj.mapTo(S3PresignedUrlParams.class).getOrElseGet(ex -> null))
+                .orElse(null);
     }
 
     @JsProperty(type = String.class,

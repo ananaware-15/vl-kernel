@@ -138,19 +138,20 @@ public class JsTestBase extends ContextTestHelper {
 
         mockFeatureToggleClient();
 
+        moduleContext= Mockito.spy(moduleContext);
+
         List<String> whitelist = new ArrayList<>();
         whitelist.add("hooks.slack.com");
-        KernelConfigurationSettingsTypeDefinition mockedKernelConfig =
-                Mockito.mock(KernelConfigurationSettingsTypeDefinition.class);
+        KernelConfigurationSettingsTypeDefinition mockedKernelConfig = Mockito.mock(KernelConfigurationSettingsTypeDefinition.class);
         Mockito.when(mockedKernelConfig.getHttpWhitelist()).thenReturn(whitelist);
-        ModuleContext mockedModuleContext = Mockito.mock(ModuleContext.class);
-        Mockito.when(mockedModuleContext.getKernelConfiguration()).thenReturn(mockedKernelConfig);
+
+        Mockito.doReturn(mockedKernelConfig).when(moduleContext).getKernelConfiguration();
 
         dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
                 .withHeader(header)
                 .withLogger(contextLogger)
-                .withModuleContext(mockedModuleContext)
+                .withModuleContext(moduleContext)
                 .withPrefixLookupManager(prefixLookupManager)
                 .withVertx(vertx)
                 .withApplicationCoordinator(applicationCoordinator)
@@ -161,7 +162,6 @@ public class JsTestBase extends ContextTestHelper {
                 .buildRx()
                 .blockingGet();
         dnpContextJs = new DnpContextJs(dnpContext, moduleContext);
-
         mockStatic(MPFPayloadScanner.class);
         MPFPayloadScanner mpfPayloadScanner = PowerMockito.mock(MPFPayloadScanner.class);
         Mockito.when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientHolder.class), anyString()))

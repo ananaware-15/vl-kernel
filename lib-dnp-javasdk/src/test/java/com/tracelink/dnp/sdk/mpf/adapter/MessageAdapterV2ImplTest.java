@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
@@ -78,6 +79,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
@@ -110,6 +112,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
@@ -125,7 +128,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFS3Helper.class, MessageAdapterV2Impl.class, ClassLoader.class, TLAuthzTokenFactory.class,
         PrefixLookupManager.class, VaultKeyLoader.class, KafkaOutboundMessageWrapper.class, MessageUtils.class,
-        Utils.class})
+        Utils.class, MPFErrorHandlingUtil.class})
 public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -330,7 +333,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(Map.of(outgoingMessage.getS3MessageKey(), outgoingMessage));
 
         verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3HelperImpl).saveMPFMessageToS3(any(Message.class), anyString());
     }
 
     @Test
@@ -411,8 +414,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         String appDLQName = "app-name:dead-letter-queue";
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
-        Message outgoingMessageClone = outgoingMessage.clone()
-                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null);
+        Message outgoingMessageClone = outgoingMessage.clone();
         outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
@@ -429,8 +431,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testErrorKafkaMessageNoAppDLQ() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        Message outgoingMessageClone = outgoingMessage.clone()
-                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null);
+        Message outgoingMessageClone = outgoingMessage.clone();
         outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
@@ -446,7 +447,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testErrorKafkaMessageNoDLQ() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME)))
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME)))
                 .thenReturn(Maybe.just(getMockAppMessageInfo().withDeadLetterQueue(null)));
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
@@ -459,7 +460,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testErrorKafkaMessageNoEMAppMessageInfo() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
                 .empty());
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
@@ -472,7 +473,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testErrorKafkaMessageErrorWithEMAppMessageInfo() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
                 .error(new MPFBadRequestException("The Message config for App: environment-manager doesn't exist.")));
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
@@ -701,6 +702,30 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(CONTEXTUAL_OWNER_ID));
+    }
+
+    @Test
+    public void testUpdateAndReturnMessageForError() {
+        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        mockStatic(MPFErrorHandlingUtil.class);
+        when(MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
+                any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE)))
+                .thenReturn(Single.just(message));
+
+        spiedMessageAdapter
+                .updateAndReturnMessageForError(new RetryableException(EXPECTED_ERROR_MESSAGE), new MPFKafkaConfig())
+                .doOnSuccess(x -> {
+                    assertEquals(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()),
+                            ((Message) spiedMessageAdapter.getMessage()).getMessageType());
+                })
+                .doOnError(err -> contextLogger.error("Error", err))
+                .test()
+                .assertNoErrors();
+
+        verifyStatic(MPFErrorHandlingUtil.class);
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
+                any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE));
+
     }
 
     /*************************

@@ -204,9 +204,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     uploadMessage.increaseTotalMessageSize(encodedMsg.length());
                     return message;
                 })
-                .flatMap(updatedMsg -> isErrorMessageForDLQ(uploadMessage)
-                        ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
-                        : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
+                .flatMap(updatedMsg -> mpfS3Helper.saveMPFMessageToS3(uploadMessage,
                         MessageKeyUtils.determineS3MessageKey(uploadMessage)))
                 .map(id -> Pair.of(id, message));
     }
@@ -254,14 +252,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
             messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
                     + outgoingMessage.getTotalMessageSize());
-            if (isMessageForDLQ) {
-                messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
-                        + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");
-                outgoingMessage.setStack(null);
-                outgoingMessage.setRetrialConfiguration(null);
-                outgoingMessage.setS3Details(null);
-                outgoingMessage.setS3MessageFile(null);
-            } else if (messageSize < kafkaStoragePayloadSize) {
+            if (messageSize < kafkaStoragePayloadSize) {
                 messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             } else {
@@ -347,7 +338,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 messageLogger.info("No dead letter queue configured for pipeline {}, using {}'s dead letter queue.",
                         config.getConsumerGroupName(), ENV_MANAGER_APP_NAME);
                 deadLetterQueueName = MPFConfigRetriever.getInstance()
-                        .getConfigForAppMesssageInfo(ENV_MANAGER_APP_NAME)
+                        .getConfigForAppMessageInfo(ENV_MANAGER_APP_NAME)
                         .map(ActionFetchAppMessageInfoAppMessageInfoTypeDef::getDeadLetterQueue)
                         .switchIfEmpty(Single.defer(() -> {
                             messageLogger.warn("Unable to find app message info for environment manager");
@@ -523,9 +514,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     @Override
-    public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error) {
-        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger, incomingMessage, error,
-                        mpfS3Helper, this.moduleContext)
+    public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error, MPFKafkaConfig config) {
+        return getTopicName(config, incomingMessage, true)
+                .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
+                        incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
                 .map(message -> {
                     incomingMessage.setMessageType(MPFErrorHandlingUtil
                             .getErrorMessageTypeFQN(moduleContext.getAppName()));

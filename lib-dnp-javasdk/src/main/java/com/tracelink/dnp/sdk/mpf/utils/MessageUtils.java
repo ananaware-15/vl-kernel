@@ -203,7 +203,6 @@ public class MessageUtils {
     public static DNPMessageHeaderInternal createDNPMessageHeader(HeadersInternalRequestHeaderV2 headerV2) {
         HeaderContextV2 contextV2 = headerV2.getContext();
 
-        //TODO Networkobject id?
         DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
         dnpMessageHeaderInternal.setLicensePlate(headerV2.getLicensePlate());
         dnpMessageHeaderInternal.setLocalizationCode(headerV2.getLocalizationCode());

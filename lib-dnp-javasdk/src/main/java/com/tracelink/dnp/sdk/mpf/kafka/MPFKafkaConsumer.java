@@ -27,11 +27,9 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.DnpUtils;
-import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.wv.utils.common.util.Guid;
@@ -39,11 +37,10 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
-import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.functions.Function;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
@@ -51,7 +48,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.reactivestreams.Publisher;
+import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -129,7 +126,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private final AtomicInteger activePausesOrResumes = new AtomicInteger(0);
     private final AtomicInteger isProcessing = new AtomicInteger(0);
-    private final AtomicBoolean arePartitionsRevoked = new AtomicBoolean(false);
     private final AtomicBoolean isOuterBatchPollComplete = new AtomicBoolean(false);
     private long pollWhileConsumerIsPausedTimerId;
     private long healthCheckTimerId;
@@ -150,6 +146,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter s3ThrottlingExceptionCounter;
     private final Counter consumerRestartCounter;
     private final Map<String, DistributionSummary> distributionSummaryByTopics = new HashMap<>();
+    private final Map<String, Set<Integer>> assignedPartitions = new ConcurrentHashMap<>();
     public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
     public static final String CONSUMER_CLIENT_ID_KEY = "client.id";
     public static final String CONSUMER_BATCH_ID_KEY = "client.batch.id";
@@ -281,6 +278,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     //TODO Enable this once field is added in TLKafkaConsumerConfig
                     //.withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())
                     .withMaxPollIntervalMs(getMaxPollIntervalWithBuffer())
+                    .withPartitionAssignmentStrategy(CooperativeStickyAssignor.class.getCanonicalName())
                     .build();
 
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
@@ -299,8 +297,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 contextLogger.debug(() -> "Kafka consumer paused on init for either a health check or deployment.");
             }
 
-            kafkaConsumer.partitionsRevokedHandler(revokedPartitions -> arePartitionsRevoked.set(true));
-            kafkaConsumer.partitionsAssignedHandler(assignedPartitions -> arePartitionsRevoked.set(false));
+            kafkaConsumer.partitionsRevokedHandler(this::revokePartitions);
+            kafkaConsumer.partitionsAssignedHandler(this::assignPartitions);
 
             pollWhileConsumerIsPausedTimerId = messagePipeline.getPipelineManager().getVertx()
                     .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2, (id) ->
@@ -316,6 +314,31 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}",
                                 config.getTopicsToPoll()))
                         .doOnError(err -> contextLogger.error("Fail to create kafka consumer", err)));
+    }
+
+    /**
+     * Revoke the supplied set of partitions from the consumer
+     *
+     * @param revokedPartitions Partitions to revoke
+     */
+    private void revokePartitions(Set<TopicPartition> revokedPartitions) {
+        revokedPartitions.forEach(topicPartition -> {
+            if (assignedPartitions.containsKey(topicPartition.getTopic())) {
+                assignedPartitions.get(topicPartition.getTopic()).remove(topicPartition.getPartition());
+            }
+        });
+    }
+
+    /**
+     * Assigns the supplied set of partitions to the consumer
+     *
+     * @param newlyAssignedPartitions Partitions to assign
+     */
+    private void assignPartitions(Set<TopicPartition> newlyAssignedPartitions) {
+        newlyAssignedPartitions.forEach(topicPartition -> {
+            assignedPartitions.computeIfAbsent(topicPartition.getTopic(), topic -> new ConcurrentHashSet<>())
+                    .add(topicPartition.getPartition());
+        });
     }
 
     /**
@@ -519,6 +542,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         TimeUnit.MILLISECONDS, Schedulers.io(),
                         config.getConsumerMaxPollRecords())
                 .takeUntil(ign -> shuttingDown)
+                .map(this::filterForPartitionAssignment)
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(records -> {
@@ -534,10 +558,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             .flatMapCompletable(this::consumerCommit)
                             .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                     records.size()))
-                            .onErrorResumeNext(err -> resumePartition()
+                            .onErrorResumeNext(err -> resumePartitions()
                                     .onErrorComplete()
                                     .andThen(Completable.defer(() -> Completable.error(err))))
-                            .andThen(Completable.defer(this::resumePartition));
+                            .andThen(Completable.defer(this::resumePartitions));
                 })
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
@@ -556,6 +580,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         TimeUnit.MILLISECONDS, Schedulers.io(),
                         config.getBatchConsumerMaxPollRecords())
                 .takeUntil(ign -> shuttingDown)
+                .map(this::filterForPartitionAssignment)
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(recordsPolled -> {
@@ -589,6 +614,30 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     return handleConsumerPollingError();
                 });
 
+    }
+
+    /**
+     * Filter out any records that are from partitions that have been revoked from this consumer.
+     *
+     * @param records List of records
+     * @return Filtered list of records
+     */
+    private List<KafkaConsumerRecord<String, String>> filterForPartitionAssignment(
+            List<KafkaConsumerRecord<String, String>> records) {
+        return records.stream()
+                .filter(this::isPartitionAssignedForRecord)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Determine if the consumer is still assigned the partition for a record.
+     *
+     * @param record KafkaConsumerRecord
+     * @return True if the partition is still assigned, false otherwise
+     */
+    private boolean isPartitionAssignedForRecord(KafkaConsumerRecord<String, String> record) {
+        Set<Integer> partitions = assignedPartitions.get(record.topic());
+        return Objects.nonNull(partitions) && partitions.contains(record.partition());
     }
 
     /**
@@ -1011,7 +1060,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      *
      * @return Completable
      */
-    private Completable resumePartition() {
+    private Completable resumePartitions() {
         return Single.fromCallable(() -> {
             if (isProcessing.get() < 1) {
                 contextLogger.warn("Processing is not started to resume");
@@ -1042,7 +1091,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 || !isOuterBatchPollComplete.getAndSet(false)) {
             return Completable.complete();
         }
-        return resumePartition();
+        return resumePartitions();
     }
 
     /**
@@ -1062,9 +1111,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     + "HEALTH-CHECK/DEPLOYMENT. These messages will be re-polled when the consumer is resumed",
                     records.size());
             return false;
-        } else if (arePartitionsRevoked.get()) {
-            contextLogger.warn(KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG);
-            return false;
         }
         return true;
     }
@@ -1079,51 +1125,36 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (CollectionUtils.isEmpty(records)) {
             return resumePartitionsAfterCommit();
         }
-        return Completable.defer(this::isReBalancingInProgress)
-                .doOnError(err -> contextLogger.error("Retrying commit message failure due to ", err))
-                .retryWhen(retryWhileReBalancingInProgress())
-                .andThen(Single.defer(() -> Single.fromCallable(isConsumerClosed::get)))
+        return Single.fromCallable(isConsumerClosed::get)
                 .flatMapCompletable(consumerIsClosed -> consumerIsClosed
                         ? Completable.fromAction(() -> contextLogger.info("{} messages were processed, but will not"
                         + " be committed because the consumer was closed. These messages will be processed again at a"
                         + " later point", records.size()))
-                        : Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
-                                kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
-                                kafkaOffsetMetricTimer)
+                        : Completable.defer(() ->
+                        wrapMetricInCompletable(commitIfNeeded(records), kafkaOffsetMetricTimer)
                                 .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))))
-                .onErrorComplete(err -> {
-                    contextLogger.error("Failed to commit offset. Reason: ", err);
-                    boolean shouldSwallowError = arePartitionsRevoked.get();
-                    if (shouldSwallowError) {
-                        contextLogger.info("The partitions are revoked and consumers are still re-balancing. "
-                                + "{} message(s) are not going to be committed and will be reprocessed later.",
-                                records.size());
-                    }
-                    return shouldSwallowError;
-                })
+                .doOnError(err -> contextLogger.error("Failed to commit offset. Reason: ", err))
                 .onErrorResumeNext(err -> resumePartitionsAfterCommit()
                         .onErrorComplete()
                         .andThen(Completable.defer(() -> Completable.error(err))))
                 .andThen(Completable.defer(this::resumePartitionsAfterCommit));
     }
 
-    protected Completable isReBalancingInProgress() {
-        return Single.fromCallable(arePartitionsRevoked::get)
-                .flatMapCompletable(partitionsRevoked -> partitionsRevoked
-                        ? Completable.error(new MPFReBalancingInProgressException(
-                                "Re-balancing in progress cannot commit messages"))
-                        : Completable.complete()
-                );
-    }
-
-    private Function<Flowable<Throwable>, Publisher<?>> retryWhileReBalancingInProgress() {
-        return error -> {
-            ExponentialRetryRx backoff = ExponentialRetryRx.builder()
-                    .withExponentialDelay(EnvironmentUtils.getMessageBackoffMs(), 1.5)
-                    .withMaximumRetryCount(EnvironmentUtils.getMessageRetries())
-                    .build();
-            return backoff.apply(error);
-        };
+    /**
+     * Commit any records whose partitions have not been revoked.
+     *
+     * @param records Records used to determine if commit is needed
+     * @return Completable
+     */
+    private Completable commitIfNeeded(List<KafkaConsumerRecord<String, String>> records) {
+        return Completable.defer(() -> {
+            Map<TopicPartition, OffsetAndMetadata> commitMap = sortedOffsetMap(records);
+            if (commitMap.isEmpty()) {
+                return Completable.complete();
+            }
+            return ScheduledRxUtils
+                    .completableFromFuture(kafkaConsumer.getDelegate().commit(commitMap).toCompletionStage());
+        });
     }
 
     /**
@@ -1187,6 +1218,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Map<TopicPartition, OffsetAndMetadata> sortedOffsetMap(List<KafkaConsumerRecord<String, String>> records) {
         return records.stream()
+                .filter(this::isPartitionAssignedForRecord)
                 .collect(Collectors.groupingBy(record -> record.topic() + "~" + record.partition(),
                         Collectors.maxBy(Comparator.comparingLong(KafkaConsumerRecord::offset))))
                 .values().stream()

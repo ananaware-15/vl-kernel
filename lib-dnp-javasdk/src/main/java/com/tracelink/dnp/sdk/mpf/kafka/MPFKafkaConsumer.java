@@ -324,6 +324,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private void revokePartitions(Set<TopicPartition> revokedPartitions) {
         revokedPartitions.forEach(topicPartition -> {
             if (assignedPartitions.containsKey(topicPartition.getTopic())) {
+                contextLogger.info("Revoking {} for consumer {}", topicPartition.toString(), consumerClientId);
                 assignedPartitions.get(topicPartition.getTopic()).remove(topicPartition.getPartition());
             }
         });
@@ -336,6 +337,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private void assignPartitions(Set<TopicPartition> newlyAssignedPartitions) {
         newlyAssignedPartitions.forEach(topicPartition -> {
+            contextLogger.info("Assigning {} for consumer {}", topicPartition.toString(), consumerClientId);
             assignedPartitions.computeIfAbsent(topicPartition.getTopic(), topic -> new ConcurrentHashSet<>())
                     .add(topicPartition.getPartition());
         });

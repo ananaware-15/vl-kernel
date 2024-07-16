@@ -659,12 +659,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     MPFMessageState.ERROR.toString()));
         } else {
             this.setMessageStateToUpdate(Pair.of(
-                    MESSAGE_STATE_PREFIX +
-                            (RequestMessageUtils.isResponseOrErrorMessageClass(
-                                    this.getMessageClass())
-                                    ? this.determineParentProcessingId()
-                                    : ((Message) this.getMessage())
-                                    .getMessageProcessingId()),
+                    MESSAGE_STATE_PREFIX
+                            + (RequestMessageUtils.isResponseOrErrorMessageClass(this.getMessageClass())
+                            ? this.determineParentProcessingId()
+                            : ((Message) this.getMessage()).getMessageProcessingId()),
                     MPFMessageState.ERROR.toString()
             ));
         }

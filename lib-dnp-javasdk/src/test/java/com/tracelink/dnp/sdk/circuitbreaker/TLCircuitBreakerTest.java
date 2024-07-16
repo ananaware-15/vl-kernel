@@ -452,7 +452,7 @@ public class TLCircuitBreakerTest {
         KafkaException kafkaException = new KafkaException("Expected");
 
         MPFKafkaProducer clientImpl = PowerMockito.mock(MPFKafkaProducer.class);
-        PowerMockito.when(clientImpl.publishKafkaMessageTransactional(any(KafkaOutboundMessageWrapper.class))).thenAnswer(inv -> {
+        PowerMockito.when(clientImpl.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class))).thenAnswer(inv -> {
             TestUtils.sleep(RandomUtils.nextInt(1, 5));
             if (readCount.getAndIncrement() < minimumNumberOfCalls) {
                 return Single.error(kafkaException);
@@ -462,8 +462,8 @@ public class TLCircuitBreakerTest {
         });
 
         KafkaOutboundMessageWrapper messageWrapper = new KafkaOutboundMessageWrapper("topic", "json", "test");
-        rxClientTestSingle(clientImpl, TLKafkaProducer.class, "kafkaProducer", readCount, KafkaException.class,
-                client -> client.publishKafkaMessageTransactional(messageWrapper));
+        rxClientTestCompletable(clientImpl, TLKafkaProducer.class, "kafkaProducer", readCount, KafkaException.class,
+                client -> client.publishKafkaMessage(messageWrapper));
     }
 
     @Test

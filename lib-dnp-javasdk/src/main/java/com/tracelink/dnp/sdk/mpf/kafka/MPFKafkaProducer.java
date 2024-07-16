@@ -13,9 +13,10 @@ import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.kafka.client.config.KafkaConfigValidator;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
@@ -30,14 +31,15 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
+import org.apache.kafka.common.record.CompressionType;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_SIZE_BYTES_SUMMARY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_CUSTOM_PARTITIONER_CLASSPATH;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PARTITIONER_CLASS;
 
 /**
@@ -103,42 +105,64 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     /**
      * Creates the kafka producer object.
      *
-     * @param bootstrapServerAddress bootstrap server address
      * @return completable
      */
-    @Override
-    public Completable createKafkaProducer(String bootstrapServerAddress) {
-        if (null != kafkaProducer) {
+    public Completable createKafkaProducer() {
+        if (Objects.nonNull(kafkaProducer)) {
             return Completable.complete();
         }
-        return Completable.fromAction(() -> {
+        return MPFConfigRetriever.getInstance().getKafkaBootstrapServerAddress()
+                .flatMapCompletable(bootstrapServerAddress -> Completable.fromAction(() -> {
+                    TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
+                            .withBootstrapServers(bootstrapServerAddress)
+                            .withRetries(3)
+                            .withCompressionType(getCompressionType())
+                            .withIsLocal(PropertiesUtils.isLocal());
 
-            TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
-                    .withBootstrapServers(bootstrapServerAddress)
-                    .withRetries(3)
-                    .withIsLocal(PropertiesUtils.isLocal());
+                    TLKafkaProducerConfig kafkaProducerConfig = builder.build();
 
-            TLKafkaProducerConfig kafkaProducerConfig = builder.build();
-
-            Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
-            producerConfigs.put(PARTITIONER_CLASS, MPF_CUSTOM_PARTITIONER_CLASSPATH);
-            kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
-        })
-                .doOnComplete(() -> contextLogger.debug(() -> "Successfully initialized kafka producer."))
+                    Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
+                    producerConfigs.put(PARTITIONER_CLASS, MPFCustomPartitioner.class.getCanonicalName());
+                    kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
+                }))
+                .doOnComplete(() -> contextLogger.info(() -> "Successfully initialized kafka producer."))
                 .doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
+    }
+
+    /**
+     * Verifies that the configured compression type is valid. If not, defaults to LZ4.
+     *
+     * Note: SNAPPY is not currently supported.
+     *
+     * @return CompressionType to use for KafkaProducer
+     */
+    private CompressionType getCompressionType() {
+        String configuredCompression = EnvironmentUtils.getMessageProducerCompressionType();
+        CompressionType finalCompressionType = CompressionType.LZ4;
+        if (KafkaConfigValidator.isValidCompressionType(configuredCompression)) {
+            CompressionType configuredCompressionType = CompressionType.forName(configuredCompression);
+            if (CompressionType.SNAPPY == configuredCompressionType) {
+                contextLogger.warn("snappy compression type is not currently supported. Defaulting compression type "
+                                + "to {}", CompressionType.LZ4.name);
+            } else {
+                finalCompressionType = configuredCompressionType;
+            }
+        } else {
+            contextLogger.warn("Invalid compression type {} specified. Defaulting compression type to {}",
+                    configuredCompression, CompressionType.LZ4.name);
+        }
+        return finalCompressionType;
     }
 
     /**
      * Recreates the Kafka producer by setting the kafkaProducer to null and calling
      * the createKafkaProducer method.
      *
-     * @param bootstrapServerAddress bootstrap server address
      * @return a Completable
      */
-    @Override
-    public Completable recreateKafkaProducer(String bootstrapServerAddress) {
+    public Completable recreateKafkaProducer() {
         dispose();
-        return createKafkaProducer(bootstrapServerAddress);
+        return createKafkaProducer();
     }
 
     /**
@@ -147,55 +171,26 @@ public class MPFKafkaProducer implements TLKafkaProducer {
      * @param outputMessages the list of pairs of kafka topics and payloads
      * @param consumerRecord incoming consumer record
      * @param messageLogger  message logger
-     * @return Single(true) if consumer has to commit the message to kafka.
-     *     Single(false) if the producer committed the message to kafka.
+     * @return Completable
      */
     @Override
-    public Single<Boolean> handleKafkaTransaction(List<KafkaOutboundMessageWrapper> outputMessages,
-                                                  KafkaConsumerRecord<String, String> consumerRecord,
-                                                  ContextLogger messageLogger) {
+    public Completable publishKafkaMessages(List<KafkaOutboundMessageWrapper> outputMessages,
+                                                KafkaConsumerRecord<String, String> consumerRecord,
+                                                ContextLogger messageLogger) {
         return Observable.fromIterable(outputMessages)
-                .flatMapSingle(this::publishKafkaMessageTransactional)
-                .toList()
-                .map(recordMetadata -> true)
+                .flatMapCompletable(this::publishKafkaMessage)
                 .retryWhen(this::recreateProducerOnInvalidPidMappingException);
-    }
-
-    /**
-     * Publish kafka message to the transactional producer. This requires a transaction to work against.
-     * rxBeginTransaction must be called before this method.
-     *
-     * @param outboundKafkaMessage message to send
-     * @return Result of publishing the Kafka message
-     */
-    @Override
-    public Single<RecordMetadata> publishKafkaMessageTransactional(KafkaOutboundMessageWrapper outboundKafkaMessage) {
-        return publishKafkaMessage(outboundKafkaMessage, kafkaProducer);
-    }
-
-    /**
-     * Publish kafka message to the non-transactional producer. This should not have a transaction to work against.
-     *
-     * @param outboundKafkaMessage message to send
-     * @return Result of publishing the Kafka message
-     */
-    @Override
-    public Single<RecordMetadata> publishKafkaMessageNonTransactional(
-            KafkaOutboundMessageWrapper outboundKafkaMessage) {
-        return publishRecord(outboundKafkaMessage, kafkaMetricRecordSize, kafkaMetricTimer);
     }
 
     /**
      * Publishes a single Kafka message
      *
      * @param outboundKafkaMessage The wrapper object containing all the values for the Kafka message
-     * @param producer kafka producer to call rxSend on. (transactional or non-transactional)
-     * @return Result of publishing the Kafka message
+     * @return Completable
      */
-    private Single<RecordMetadata> publishKafkaMessage(KafkaOutboundMessageWrapper outboundKafkaMessage,
-                                                       KafkaProducer<Object, String> producer) {
-        return publishRecord(producer, outboundKafkaMessage,
-                kafkaMetricRecordSize, kafkaMetricTimer);
+    @Override
+    public Completable publishKafkaMessage(KafkaOutboundMessageWrapper outboundKafkaMessage) {
+        return publishRecord(outboundKafkaMessage, kafkaMetricRecordSize, kafkaMetricTimer).ignoreElement();
     }
 
     /**
@@ -206,16 +201,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
      * @param sendTimer                         metric to record send time
      * @return Record metadata
      */
-    @Override
-    public Single<RecordMetadata> publishRecord(KafkaOutboundMessageWrapper kafkaOutboundMessageWrapper,
-                                                DistributionSummary recordSize,
-                                                Timer sendTimer) {
-        return ProducerRegistry.getInstance().getKafkaProducer()
-                .flatMap(producer -> publishRecord(producer, kafkaOutboundMessageWrapper, recordSize, sendTimer));
-    }
-
-    private Single<RecordMetadata> publishRecord(KafkaProducer<Object, String> producer,
-                                                 KafkaOutboundMessageWrapper kafkaOutboundMessageWrapper,
+    private Single<RecordMetadata> publishRecord(KafkaOutboundMessageWrapper kafkaOutboundMessageWrapper,
                                                  DistributionSummary recordSize,
                                                  Timer sendTimer) {
         KafkaProducerRecord<Object, String> record = kafkaOutboundMessageWrapper.toProducerRecord();
@@ -223,7 +209,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
         Timer.Sample sample = Timer.start();
         String partitionGroupName = kafkaOutboundMessageWrapper.getPartitionGroupConfiguration()
                 .getPartitionGroupName();
-        return producer.rxSend(record)
+        return kafkaProducer.rxSend(record)
                 .doOnSuccess(recordMetadata -> {
                     MPFPartitionGroupInfoRetriever.getInstance()
                             .incrementProducerPartitionCounter(
@@ -256,10 +242,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
 
             if (isInvalidPidMappingException) {
                 contextLogger.warn("Recreating kafka producer because of isInvalidPidMappingException");
-                return MPFConfigRetriever.getInstance()
-                        .getKafkaBootstrapServerAddress()
-                        .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
-                        .flatMapCompletable(this::recreateKafkaProducer)
+                return recreateKafkaProducer()
                         .subscribeOn(Schedulers.io())
                         .andThen(Flowable.just(""));
             }
@@ -270,8 +253,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     /**
      * Dispose method that sets the kafkaProducer to null. Used by the teardown method
      */
-    @Override
-    public synchronized void dispose() {
+    private synchronized void dispose() {
         kafkaProducer = null;
     }
 }

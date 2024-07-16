@@ -18,7 +18,6 @@ import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -49,12 +48,8 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROU
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
@@ -69,7 +64,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({Cluster.class, MPFPartitionGroupInfoRetriever.class, DefaultMetricRegistry.class,
         TLRedisClientRegistry.class, AwsUtils.class, MPFConfigRetriever.class, KafkaProducer.class,
-        ProducerRegistry.class, MPFMessagePipelineManagerRegistry.class, FeatureToggleClient.class,
+        MPFMessagePipelineManagerRegistry.class, FeatureToggleClient.class,
         RedisClientHolder.class, MPFPayloadScanner.class})
 public class MPFCustomPartitionerTest {
 

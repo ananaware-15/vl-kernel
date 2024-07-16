@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.Json;
@@ -84,7 +83,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFConfigRetriever.class, ProducerRegistry.class, JsonSchemaManager.class, KafkaProducer.class,
+@PrepareForTest({MPFConfigRetriever.class, JsonSchemaManager.class, KafkaProducer.class,
         MPFKafkaProducer.class, MessageAdapterV2Impl.class, RedisClientHolder.class})
 @SuppressWarnings("unchecked")
 public class MessageClientJsTest extends JsTestBase {
@@ -107,12 +106,6 @@ public class MessageClientJsTest extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-
-        ProducerRegistry producerRegistry = PowerMockito.mock(ProducerRegistry.class);
-        PowerMockito.mockStatic(ProducerRegistry.class);
-        when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
-        kafkaProducer = mock(KafkaProducer.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);

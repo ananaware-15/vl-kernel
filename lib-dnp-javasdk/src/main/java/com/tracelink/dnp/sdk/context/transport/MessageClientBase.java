@@ -6,9 +6,7 @@
 
 package com.tracelink.dnp.sdk.context.transport;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.reflect.TypeToken;
 import com.google.gson.Gson;
 import com.tracelink.dnp.adminutils.FactGeneratorUtils;
@@ -75,7 +73,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -874,9 +871,8 @@ public class MessageClientBase {
                         uploadPair.getValue().getKey(),
                         uploadPair.getValue().getValue(),
                         null))
-                .flatMap(record -> MPFKafkaProducer.getInstance().publishKafkaMessageNonTransactional(record))
-                .observeOn(Schedulers.io())
-                .ignoreElement();
+                .flatMapCompletable(record -> MPFKafkaProducer.getInstance().publishKafkaMessage(record))
+                .observeOn(Schedulers.io());
     }
 
     /**

@@ -21,7 +21,6 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
@@ -97,7 +96,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFKafkaProducer.class, ProducerRegistry.class, ClassLoader.class, TimerClientRxImpl.class,
+@PrepareForTest({MPFKafkaProducer.class, ClassLoader.class, TimerClientRxImpl.class,
         KafkaProducer.class, Producer.class, MPFConfigRetriever.class, MPFMessagePipelineManagerRegistry.class,
         DefaultMetricRegistry.class, DnpContextBuilder.class, FeatureToggleClient.class, TLRedisClientRegistry.class,
         RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class , RedisClientHolder.class,
@@ -161,14 +160,9 @@ public class MPFKafkaProducerTest {
         mockStatic(KafkaProducer.class);
         when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn((KafkaProducer) kafkaProducer);
 
-        ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
-        mockStatic(ProducerRegistry.class);
-        when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
-
         MPFKafkaProducer.init(vertx, moduleContext);
         mpfKafkaProducer = MPFKafkaProducer.getInstance();
-        mpfKafkaProducer.createKafkaProducer("127.0.0.1:9092").subscribe();
+        mpfKafkaProducer.createKafkaProducer().subscribe();
 
         mockStatic(MPFPartitionGroupInfoRetriever.class);
         configRetriever = mock(MPFPartitionGroupInfoRetriever.class);
@@ -176,17 +170,15 @@ public class MPFKafkaProducerTest {
     }
 
     @After
-    public void afterEach() {
-        mpfKafkaProducer.dispose();
-    }
+    public void afterEach() {}
 
     @Test
     public void handleKafkaTransaction() {
-        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
+        mpfKafkaProducer.publishKafkaMessages(getOutgoingMessages(), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
                 .awaitCount(1)
-                .assertResult(true);
+                .assertNoErrors();
 
         verify(kafkaProducer, never()).rxInitTransactions();
         verify(kafkaProducer, never()).rxBeginTransaction();
@@ -198,11 +190,11 @@ public class MPFKafkaProducerTest {
 
     @Test
     public void handleKafkaTransactionUnknownCallingApp() {
-        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessagesWithCallingAppName(null), getMockKafkaConsumerRecord(),
+        mpfKafkaProducer.publishKafkaMessages(getOutgoingMessagesWithCallingAppName(null), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
                 .awaitCount(1)
-                .assertResult(true);
+                .assertNoErrors();
 
         verify(kafkaProducer, never()).rxInitTransactions();
         verify(kafkaProducer, never()).rxBeginTransaction();
@@ -218,11 +210,11 @@ public class MPFKafkaProducerTest {
                 .thenReturn(Single.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
                 .thenReturn(Single.just(getMockRecordMetadata()));
 
-        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
+        mpfKafkaProducer.publishKafkaMessages(getOutgoingMessages(), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
                 .awaitCount(1)
-                .assertResult(true);
+                .assertNoErrors();
 
         verify(kafkaProducer, never()).rxInitTransactions();
         verify(kafkaProducer, never()).rxBeginTransaction();
@@ -238,11 +230,11 @@ public class MPFKafkaProducerTest {
                 .thenReturn(Completable.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
                 .thenReturn(Completable.complete());
 
-        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
+        mpfKafkaProducer.publishKafkaMessages(getOutgoingMessages(), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
                 .awaitCount(1)
-                .assertResult(true);
+                .assertNoErrors();
 
         verify(kafkaProducer, never()).rxInitTransactions();
         verify(kafkaProducer, never()).rxBeginTransaction();

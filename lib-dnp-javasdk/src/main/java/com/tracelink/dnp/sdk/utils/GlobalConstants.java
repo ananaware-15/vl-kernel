@@ -48,8 +48,6 @@ public class GlobalConstants {
     public static final String FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE =
             "forwarding:outbound-request-messageService";
     public static final String DEFAULT_PARTITION_GROUP = "DEFAULT_PARTITION_GROUP";
-    public static final String MPF_CUSTOM_PARTITIONER_CLASSPATH =
-            "com.tracelink.dnp.sdk.mpf.kafka.MPFCustomPartitioner";
     public static final String PARTITIONER_CLASS = "partitioner.class";
     public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT = 5;
     public static final String EXPECTED_TIMEOUT_ERROR_MESSAGE = "Timeout executing %s:handleMessage";
@@ -86,4 +84,5 @@ public class GlobalConstants {
 
     public static final String TIMER_MESSAGE_TYPE_V4 = "message-service-manager:submit-message-timer:v4";
     public static final String TIMER_MESSAGE_TYPE_V5 = "message-service-manager:submit-message-timer:v5";
+    public static final String DEFAULT_MPF_COMPRESSION_TYPE = "lz4";
 }

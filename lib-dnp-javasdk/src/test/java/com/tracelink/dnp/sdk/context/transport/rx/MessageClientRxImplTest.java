@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -55,8 +56,6 @@ import io.vertx.core.json.DecodeException;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.producer.Producer;
@@ -107,7 +106,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
@@ -151,13 +149,12 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({Utils.class, MessageClientBase.class, Producer.class, JsonSchemaManager.class, 
-        MessageAdapterV2Impl.class})
+        MPFKafkaProducer.class, MessageAdapterV2Impl.class})
 public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
     private static MPFS3Helper mpfs3Helper;
-    private static KafkaProducer<Object, String> kafkaProducer;
     private static MessageAdapterV2Impl adapter;
     private static MessageClientRxImpl messageClientRx;
     private static MessageClientRxImpl spiedMessageClientRx;
@@ -222,12 +219,11 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         io.vertx.kafka.client.producer.KafkaProducer<Object, String> kafkaProducerDelegate = mock(io.vertx.kafka.client.producer.KafkaProducer.class);
         when(kafkaProducerDelegate.unwrap()).thenReturn(producer);
 
-        kafkaProducer = mock(KafkaProducer.class);
-        when(kafkaProducer.rxBeginTransaction()).thenReturn(Completable.complete());
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
-        when(kafkaProducer.rxCommitTransaction()).thenReturn(Completable.complete());
-        when(kafkaProducer.rxAbortTransaction()).thenReturn(Completable.complete());
-        when(kafkaProducer.getDelegate()).thenReturn(kafkaProducerDelegate);
+        mpfKafkaProducer = mock(MPFKafkaProducer.class);
+        when(mpfKafkaProducer.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class)))
+                .thenReturn(Completable.complete());
+        PowerMockito.mockStatic(MPFKafkaProducer.class);
+        when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
 
         adapter = mock(MessageAdapterV2Impl.class);
         when(adapter.uploadMessageToS3(any(Message.class)))
@@ -498,7 +494,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(NotImplementedException.class)
                 .assertError(err -> "Start Processing is no longer implemented".equals(err.getMessage()));
-        verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfKafkaProducer, never()).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
     }
 
     @Test

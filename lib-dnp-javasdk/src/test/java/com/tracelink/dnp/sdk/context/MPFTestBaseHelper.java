@@ -87,7 +87,6 @@ import io.vertx.core.json.Json;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -500,18 +499,16 @@ public class MPFTestBaseHelper {
         contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
                 mock(PolicyVerifier.class), applicationCoordinator);
 
-        if (useProducerMock) {
-            mockStatic(MPFKafkaProducer.class);
-            mpfKafkaProducer = mock(MPFKafkaProducer.class);
+        mockStatic(MPFKafkaProducer.class);
+        mpfKafkaProducer = mock(MPFKafkaProducer.class);
 
-            Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
-            Mockito.when(mpfKafkaProducer.createKafkaProducer()).thenReturn(Completable.complete());
-            Mockito.when(mpfKafkaProducer.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class)))
-                    .thenReturn(Completable.complete());
-            PowerMockito.when(mpfKafkaProducer, "publishRecord", any(KafkaProducer.class), any(KafkaProducerRecord.class), any(DistributionSummary.class), any(Timer.class))
-                    .thenCallRealMethod();
-            PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
-        }
+        Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
+        Mockito.when(mpfKafkaProducer.createKafkaProducer()).thenReturn(Completable.complete());
+        Mockito.when(mpfKafkaProducer.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class)))
+                .thenReturn(Completable.complete());
+        PowerMockito.when(mpfKafkaProducer, "publishKafkaMessage", any(KafkaOutboundMessageWrapper.class))
+                .thenCallRealMethod();
+        PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
 
         Whitebox.setInternalState(mpfConfigRetriever, "initialized", true);
         Whitebox.setInternalState(messagePipelineManager, "started", true);

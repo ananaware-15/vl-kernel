@@ -7,6 +7,8 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -20,8 +22,6 @@ import com.tracelink.dnp.sdk.models.Hello;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.Json;
@@ -39,7 +39,6 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -83,7 +82,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFConfigRetriever.class, JsonSchemaManager.class, KafkaProducer.class,
+@PrepareForTest({MPFConfigRetriever.class, MPFKafkaProducer.class, JsonSchemaManager.class, KafkaProducer.class,
         MPFKafkaProducer.class, MessageAdapterV2Impl.class, RedisClientHolder.class})
 @SuppressWarnings("unchecked")
 public class MessageClientJsTest extends JsTestBase {
@@ -92,8 +91,6 @@ public class MessageClientJsTest extends JsTestBase {
 
     private JsTestEntity jsEntity;
 
-    @Mock
-    private KafkaProducer<Object, String> kafkaProducer;
     private static MessageAdapterV2Impl adapter;
 
     @Captor
@@ -112,6 +109,13 @@ public class MessageClientJsTest extends JsTestBase {
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());
+
+        MPFKafkaProducer mpfKafkaProducer = mock(MPFKafkaProducer.class);
+        when(mpfKafkaProducer.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class)))
+                .thenReturn(Completable.complete());
+        PowerMockito.mockStatic(MPFKafkaProducer.class);
+        when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
+
 
         adapter = mock(MessageAdapterV2Impl.class);
         when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))

@@ -47,7 +47,6 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomUtils;
@@ -455,9 +454,9 @@ public class TLCircuitBreakerTest {
         PowerMockito.when(clientImpl.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class))).thenAnswer(inv -> {
             TestUtils.sleep(RandomUtils.nextInt(1, 5));
             if (readCount.getAndIncrement() < minimumNumberOfCalls) {
-                return Single.error(kafkaException);
+                return Completable.error(kafkaException);
             } else {
-                return Single.just(new RecordMetadata());
+                return Completable.complete();
             }
         });
 

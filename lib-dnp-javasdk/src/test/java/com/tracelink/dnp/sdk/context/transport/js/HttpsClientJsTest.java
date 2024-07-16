@@ -50,7 +50,6 @@ public class HttpsClientJsTest extends JsTestBase {
         String host = "hooks.slack.com";
         String path = "/services/abc/xyz";
         String testName = "testPostSuccess";
-
         JsTestEntity jsTestEntity = createEntity("testPost");
         Single.just(testName)
                 .observeOn(Schedulers.io())
@@ -68,15 +67,12 @@ public class HttpsClientJsTest extends JsTestBase {
                     Assert.assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
                     Assert.assertThat(res.getString("headerValue"), Matchers.is("bar"));
                     Assert.assertThat(res.getString("message"), Matchers.is("OK"));
-
                     JsonObject headers = res.getJsonObject("headers");
                     Assert.assertThat(headers.size(), Matchers.is(1));
                     Assert.assertThat(headers.getString("foo"), Matchers.is("bar"));
-
                     JsonObject jsonContent = res.getJsonObject("jsonContent");
                     Assert.assertThat(jsonContent.size(), Matchers.is(1));
                     Assert.assertThat(jsonContent.getString("message"), Matchers.is("OK"));
-
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)
@@ -84,13 +80,11 @@ public class HttpsClientJsTest extends JsTestBase {
                 .await()
                 .assertNoErrors();
     }
-
     @Test
     public void testPostSuccess_CustomHeaders() throws Exception {
         String host = "hooks.slack.com";
         String path = "/services/abc/xyz";
         String testName = "testPostSuccess";
-
         JsTestEntity jsTestEntity = createEntity("testPostCustomHeaders");
         Single.just(testName)
                 .observeOn(Schedulers.io())
@@ -110,15 +104,12 @@ public class HttpsClientJsTest extends JsTestBase {
                     Assert.assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
                     Assert.assertThat(res.getString("headerValue"), Matchers.is("bar"));
                     Assert.assertThat(res.getString("message"), Matchers.is("OK"));
-
                     JsonObject headers = res.getJsonObject("headers");
                     Assert.assertThat(headers.size(), Matchers.is(1));
                     Assert.assertThat(headers.getString("foo"), Matchers.is("bar"));
-
                     JsonObject jsonContent = res.getJsonObject("jsonContent");
                     Assert.assertThat(jsonContent.size(), Matchers.is(1));
                     Assert.assertThat(jsonContent.getString("message"), Matchers.is("OK"));
-
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)

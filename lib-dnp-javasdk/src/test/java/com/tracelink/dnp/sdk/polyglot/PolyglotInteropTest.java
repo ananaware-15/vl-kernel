@@ -92,6 +92,12 @@ public class PolyglotInteropTest extends PolyglotTestBase {
                             assertThat(subData.get("valid"), is(true));
                             assertThat(subData.containsKey("isNull"), is(false));
                             assertThat(subData.containsKey("isUndefined"), is(false));
+
+                            List<Object> arr = (List<Object>) subData.get("array");
+                            Map<String, Object> arrData = (Map<String, Object>) arr.get(0);
+                            assertThat(arrData.get("name"), is("testNullAndUndefined-0"));
+                            assertThat(arrData.containsKey("isNull"), is(false));
+                            assertThat(arrData.containsKey("isUndefined"), is(false));
                             return resp;
                         }));
     }

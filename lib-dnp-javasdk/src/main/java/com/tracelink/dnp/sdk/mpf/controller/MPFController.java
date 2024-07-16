@@ -303,12 +303,13 @@ public class MPFController {
                     return Single.just(map);
                 })
                 .flatMapObservable(map -> Observable.fromIterable(map.entrySet()))
-                        .map(processorPair -> Pair.of(processorPair, (Throwable) null))
-                        .onErrorReturn(err -> Pair.of(null, err))
+                .map(processorPair -> Pair.of(processorPair, (Throwable) null))
+                .onErrorReturn(err -> Pair.of(null, err))
                 .flatMapSingle(processorErrorPair -> {
                     if (Objects.nonNull(processorErrorPair.getLeft())) {
                         Map.Entry<TLMessageProcessor, MPFPayloadBase> processorPair = processorErrorPair.getLeft();
-                        return messageAdapter.processMessage(processorPair.getValue(), processorPair.getKey());
+                        return messageAdapter.processMessage(processorPair.getValue(), processorPair.getKey())
+                                .doOnError(err -> setMessageServiceIfNeeded(messageAdapter, processorPair.getKey()));
                     } else {
                         return handlePreMessageProcessingError(messageAdapter, processorErrorPair.getRight());
                     }
@@ -327,17 +328,30 @@ public class MPFController {
                             err).increment(1);
                     long time = sample.stop(mpfMetricRegistry
                             .getTimer("message.process.consumer.record.failure"));
-                    mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure",err)
+                    mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure", err)
                             .record(time, TimeUnit.NANOSECONDS);
                     if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                         return Observable.error(err);
                     }
-                    return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();
+                    return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of).toObservable();
                 })
                 .flatMapSingle(messageAdapter::uploadMessagesToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
                 .flatMapSingle(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
                         consumerRecord)));
+    }
+
+    /**
+     * Set the message service on the message in error if it is not present. This is needed for DLQ indexing.
+     *
+     * @param messageAdapter    MessageAdapter
+     * @param processor         TLMessageProcessor
+     */
+    private void setMessageServiceIfNeeded(MessageAdapter messageAdapter, TLMessageProcessor processor) {
+        Message message = (Message) messageAdapter.getMessage();
+        if (Objects.isNull(message.getMessageService())) {
+            message.setMessageService(processor.getMessageService());
+        }
     }
 
     /**

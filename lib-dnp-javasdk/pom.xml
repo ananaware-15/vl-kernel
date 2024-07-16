@@ -6,7 +6,7 @@
     <parent>
         <groupId>com.tracelink</groupId>
         <artifactId>vl-kernel-sdk</artifactId>
-        <version>4.46.0-SNAPSHOT</version>
+        <version>4.47.0-SNAPSHOT</version>
     </parent>
 
     <modelVersion>4.0.0</modelVersion>
@@ -102,7 +102,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.24.0</version>
+            <version>1.26.0</version>
         </dependency>
 
         <dependency>
@@ -114,7 +114,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.65.0</version>
+            <version>4.66.0</version>
         </dependency>
 
         <dependency>
@@ -233,7 +233,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
-            <version>1.13.0</version>
+            <version>1.14.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -800,6 +800,7 @@
                         <param>schemas/types/forwarding:outboundMpfMessage:v1</param>
                         <param>schemas/types/workflow-manager:rebuildCacheMessage:v1</param>
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
+                        <param>schemas/types/mpf-dlq-manager:indexDlqMessageTypeDef:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

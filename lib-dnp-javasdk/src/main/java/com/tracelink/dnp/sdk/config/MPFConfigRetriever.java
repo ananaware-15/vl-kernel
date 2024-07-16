@@ -182,7 +182,7 @@ public class MPFConfigRetriever implements TLCache {
      * @param appName             app name
      * @return app message info config
      */
-    public Maybe<ActionFetchAppMessageInfoAppMessageInfoTypeDef> getConfigForAppMesssageInfo(String appName) {
+    public Maybe<ActionFetchAppMessageInfoAppMessageInfoTypeDef> getConfigForAppMessageInfo(String appName) {
         ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                 .withExponentialDelay(
                         EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)

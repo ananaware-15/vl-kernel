@@ -844,6 +844,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return String.format("%s:%s", messageService, messageType);
     }
 
+    @Override
     public String getMessageService() {
         return messageService;
     }

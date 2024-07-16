@@ -43,6 +43,8 @@ import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.common.util.VPackUtils;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -50,8 +52,6 @@ import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
@@ -192,7 +192,7 @@ public class TLDBProcessChainRxTest {
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         String baseSchema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
         PowerMockito.doReturn(Single.just(baseSchema))
-                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any(), any());
+                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any());
     }
 
     @After
@@ -262,8 +262,8 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);
 
@@ -316,8 +316,8 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, "testSubType"), customization);
         mockTLCustomizationCache(map);
 
@@ -325,7 +325,7 @@ public class TLDBProcessChainRxTest {
         data = data.replaceFirst("\"id\": \"xxx1\",", "");
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.doReturn(Single.just(ext_schema))
-                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any(), any());
+                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any());
         WriteResult writeResult = clientRx.insertOne(data, mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
 
@@ -362,8 +362,8 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, ""), customization);
         mockTLCustomizationCache(map);
 
@@ -406,8 +406,8 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", "wv:dnp-user-schema_st", null), customization);
         mockTLCustomizationCache(map);
 
@@ -446,8 +446,8 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization);
         mockTLCustomizationCache(map);
@@ -521,8 +521,8 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, "testSubType"), customization);
         //map.put(new MutableTriple<>("solutionId", "dnp-user-schema", "testSubType"), customization);
         mockTLCustomizationCache(map);
@@ -532,7 +532,7 @@ public class TLDBProcessChainRxTest {
 
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.doReturn(Single.just(ext_schema))
-                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any(), any());
+                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any());
         WriteResult writeResult = clientRx.insertMany(List.of(data), mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
 
@@ -571,8 +571,8 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization);
         mockTLCustomizationCache(map);
@@ -1090,8 +1090,8 @@ public class TLDBProcessChainRxTest {
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(clientSchemaManager.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);
 

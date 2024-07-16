@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
-import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 /**

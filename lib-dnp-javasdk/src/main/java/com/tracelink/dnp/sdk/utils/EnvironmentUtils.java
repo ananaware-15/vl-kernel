@@ -38,6 +38,8 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_STATIC_URL_EXPIRY_MINUTES", 1);
     private static final int MESSAGE_TRANSFER_URL_EXPIRY_MINUTES =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_TRANSFER_URL_EXPIRY_MINUTES", 1);
+    private static final int MESSAGE_STATE_CACHE_EXPIRY_MINUTES =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_STATE_CACHE_EXPIRY_MINUTES", 720);
     private static final long MAX_PAYLOAD_SIZE_KB =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MAX_PAYLOAD_SIZE_KB", 500000L);
     private static final long WARN_PAYLOAD_SIZE_KB =
@@ -199,6 +201,15 @@ public class EnvironmentUtils {
      */
     public static int getMessageTransferUrlExpiryMinutes() {
         return MESSAGE_TRANSFER_URL_EXPIRY_MINUTES;
+    }
+
+    /**
+     * Gets the value in minutes for message state cache expiry
+     *
+     * @return Value in minutes
+     */
+    public static int getMessageStateCacheExpiryMinutes() {
+        return MESSAGE_STATE_CACHE_EXPIRY_MINUTES;
     }
 
     /**

@@ -19,7 +19,6 @@
     <!--In modules section, we define what modules to build when building this aggregate pom, making it a multi-module project-->
 
     <properties>
-        <skipTests>true</skipTests>
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
         <buildNumber>local</buildNumber>
         <graalvm.version>21.3.10</graalvm.version>

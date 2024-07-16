@@ -552,7 +552,7 @@ public class MessageUtils {
      */
     public static MessageStackEntry getLatestMessageStackEntry(Message message) {
         List<MessageStackEntry> stack = message.getStack();
-        if (Objects.isNull(stack) || stack.isEmpty()) {
+        if (CollectionUtils.isEmpty(stack)) {
             return null;
         }
         return stack.get(stack.size() - 1);

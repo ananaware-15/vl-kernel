@@ -12,6 +12,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
@@ -99,6 +100,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.messageProcessingId;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -350,6 +352,35 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testSkipMessageFromDLQ() {
         incomingMessage.setS3MessageFile("");
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+    }
+
+    @Test
+    public void testSkipMessageMessageState() {
+        spiedMessageAdapter.setSkipMessage(false);
+        incomingMessage.setMessageClass(MPFMessageClass.FACT);
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+
+        incomingMessage.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
+        assertMessageStateRequest();
+
+        incomingMessage.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
+        assertMessageStateRequest();
+
+        incomingMessage.setMessageClass(MPFMessageClass.TRANSACTION_REQUEST);
+        assertMessageStateRequest();
+
+        incomingMessage.setMessageClass(MPFMessageClass.ACTIVITY_RESPONSE);
+        assertMessageStateResponse();
+
+        incomingMessage.setMessageClass(MPFMessageClass.DECIDER_RESPONSE);
+        assertMessageStateResponse();
+
+        incomingMessage.setMessageClass(MPFMessageClass.TRANSACTION_RESPONSE);
+        assertMessageStateResponse();
+
+        incomingMessage.setMessageClass(MPFMessageClass.ERROR_RESPONSE);
+        assertMessageStateResponse();
+
     }
 
     @Test
@@ -743,9 +774,52 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testDetermineParentProcessingI() {
+    public void testDetermineParentProcessingId() {
         assertEquals(1, incomingMessage.getStack().size());
         assertEquals(incomingMessage.getStack().get(0).getMessageProcessingId(), spiedMessageAdapter.determineParentProcessingId());
+    }
+
+    private void assertMessageStateRequest() {
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.COMPLETED.toString()));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":12301394u10"));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.ERROR.toString()));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just("nil"));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+    }
+
+    private void assertMessageStateResponse() {
+        spiedMessageAdapter.setSkipMessage(false);
+        String parentId = incomingMessage.getStack().get(0).getMessageProcessingId();
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.COMPLETED.toString()));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":veryDifferentMessageProcessingId"));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
+                .thenReturn(Single.just(String.join(":", MPFMessageState.AWAITING_RESPONSE.toString(), incomingMessage.getMessageProcessingId())));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.ERROR.toString()));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
+                .thenReturn(Single.just("nil"));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
     }
 
     /*************************

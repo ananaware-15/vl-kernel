@@ -926,7 +926,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
 
-        verify(adapterV2).retrievePayload();
+        verify(adapterV2, atLeastOnce()).retrievePayload();
         verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());

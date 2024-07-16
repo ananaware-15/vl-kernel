@@ -465,29 +465,35 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Single<Boolean> shouldMessageBeSkipped() {
-        return getMessageStateFromRedis()
-                .map(messageState -> {
-                    boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
-                    if (isMessageFromDLQ) {
-                        setSkipMessage(true);
-                        messageLogger.warn("No s3 message file found for message with id {}, skipping message.",
-                                incomingMessage.getMessageProcessingId());
-                    }
-                    if (messageState.isEmpty() || incomingMessage.getMessageClass() == FACT) {
-                        return skipMessage;
-                    }
-                    String msgState = messageState.get();
-                    if (msgState.equals(MPFMessageState.COMPLETED.toString())) {
-                        setSkipMessage(true);
-                    } else if (msgState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
-                        if (incomingMessage.getMessageClass().isRequest
-                                || (RequestMessageUtils.isResponseOrErrorMessageClass(incomingMessage.getMessageClass())
-                                && msgState.split(":")[1].equals(incomingMessage.getMessageProcessingId()))) {
-                            setSkipMessage(true);
-                        }
-                    }
-                    return skipMessage;
-                });
+        boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
+                incomingMessage.getMessageClass());
+        return Single.just(isResponse)
+                .flatMapCompletable(isResponseMessage ->
+                        isResponseMessage && CollectionUtils.isEmpty(incomingMessage.getStack())
+                                ? this.retrievePayload()
+                                : Completable.complete())
+                .andThen(Single.defer(() -> getMessageStateFromRedis(isResponse ? determineParentProcessingId()
+                                : incomingMessage.getMessageProcessingId()))
+                        .map(messageState -> {
+                            boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
+                            if (isMessageFromDLQ) {
+                                setSkipMessage(true);
+                                messageLogger.warn("No s3 message file found for message with id {}, skipping message.",
+                                        incomingMessage.getMessageProcessingId());
+                            }
+                            if (messageState.isEmpty() || incomingMessage.getMessageClass() == FACT) {
+                                return skipMessage;
+                            }
+                            String msgState = messageState.get();
+                            if (msgState.equals(MPFMessageState.COMPLETED.toString())) {
+                                setSkipMessage(true);
+                            } else if (msgState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
+                                if (!isResponse || !msgState.split(":")[1].equals(incomingMessage.getMessageProcessingId())) {
+                                    setSkipMessage(true);
+                                }
+                            }
+                            return skipMessage;
+                        }));
     }
 
     @Override
@@ -631,10 +637,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.messageStateToUpdate = messageStateToUpdate;
     }
 
-    Single<Optional<String>> getMessageStateFromRedis() {
-        String messageProcessingId = incomingMessage.getMessageClass().isResponse
-                ? incomingMessage.getMessageProcessingId()
-                : determineParentProcessingId();
+    Single<Optional<String>> getMessageStateFromRedis(String messageProcessingId) {
         return redisClient.rxGetKey(MESSAGE_STATE_PREFIX + messageProcessingId, messageLogger)
                 .map(Optional::ofNullable)
                 .onErrorReturn(err -> Optional.empty());

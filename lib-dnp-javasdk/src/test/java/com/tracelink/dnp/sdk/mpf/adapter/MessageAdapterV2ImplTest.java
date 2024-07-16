@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
@@ -75,6 +76,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
@@ -93,6 +95,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.messageProcessingId;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static org.junit.Assert.assertEquals;
@@ -112,6 +115,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -726,12 +730,22 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 })
                 .doOnError(err -> contextLogger.error("Error", err))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         verifyStatic(MPFErrorHandlingUtil.class);
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
                 any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE));
 
+        verify(spiedMessageAdapter).setMessageStateToUpdate(eq(Pair.of(MESSAGE_STATE_PREFIX
+                + incomingMessage.getMessageProcessingId(), MPFMessageState.ERROR.toString())));
+
+    }
+
+    @Test
+    public void testDetermineParentProcessingI() {
+        assertEquals(1, incomingMessage.getStack().size());
+        assertEquals(incomingMessage.getStack().get(0).getMessageProcessingId(), spiedMessageAdapter.determineParentProcessingId());
     }
 
     /*************************

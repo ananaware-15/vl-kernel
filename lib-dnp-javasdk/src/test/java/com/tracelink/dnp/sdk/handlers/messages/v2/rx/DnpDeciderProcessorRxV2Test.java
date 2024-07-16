@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -46,6 +47,7 @@ import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -66,6 +68,7 @@ import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -94,6 +97,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN_2;
@@ -112,7 +116,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeader;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
@@ -122,6 +125,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -143,7 +148,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({
         JsonSchemaManager.class, DnpBaseMessageProcessorV2.class, MPFErrorHandlingUtil.class,
-        DnpDeciderProcessorRxV2.class, EnvironmentUtils.class, MessageAdapter.class
+        DnpDeciderProcessorRxV2.class, EnvironmentUtils.class, MessageAdapterV2Impl.class
 })
 public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRxV2<SingleMessage<TLObject>> deciderMessageHandlerRx;
@@ -162,6 +167,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static MPFS3Helper mpfs3Helper;
     private static TestScheduler testScheduler;
+    private MessageAdapterV2Impl adapter;
 
     @Captor
     private ArgumentCaptor<List<MessageStackEntry>> messageStackCaptor;
@@ -214,8 +220,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(transportClient.events()).thenReturn(eventClient);
         when(context.transport()).thenReturn(transportClient);
         message = MPFBaseUtil.createMockDeciderMessage(logger);
+        adapter = mock(MessageAdapterV2Impl.class);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+                .withMessageAdapter(adapter);
         mpfIntermediateMessage.setContextLogger(logger);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         messageStackCaptor = ArgumentCaptor.forClass(List.class);
@@ -230,7 +237,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+                .withMessageAdapter(adapter);
         responseMpfIntermediateMessage.setContextLogger(logger);
         parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(context.log(), responseMessage, false);
 
@@ -347,6 +354,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2);
         DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(deciderMessageHandlerRx.getClass(),
                 DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET, false, 1, moduleContext);
+
+        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
+        verify(adapter).setMessageStateToUpdate(pairCaptor.capture());
+        Pair<String, String> messageState = pairCaptor.getValue();
+        assertEquals(messageState.getLeft(), MESSAGE_STATE_PREFIX + mpfIntermediateMessage.getMessage().getMessageProcessingId());
+        assertTrue(messageState.getRight().contains(MPFMessageState.AWAITING_RESPONSE.toString()));
+        assertFalse(messageState.getRight().contains(mpfIntermediateMessage.getMessage().getMessageProcessingId()));
     }
 
     @Test
@@ -593,6 +607,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(message.getPayloadSchemaName()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestTotalMessageSize()
                         == message.getTotalMessageSize());
+
+        verify(adapter).setMessageStateToUpdate(eq(Pair.of(MESSAGE_STATE_PREFIX + mpfIntermediateMessage.getMessage().getMessageProcessingId(),
+                MPFMessageState.COMPLETED.toString())));
     }
 
     @Test
@@ -1136,6 +1153,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
+        String parentId = "parent-id";
+        Mockito.when(adapter.determineParentProcessingId()).thenReturn(parentId);
 
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
@@ -1147,6 +1166,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), "app-name:decider-service:v1"))
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE));
+
+        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
+        verify(adapter).setMessageStateToUpdate(pairCaptor.capture());
+        Pair<String, String> messageState = pairCaptor.getValue();
+        assertEquals(messageState.getLeft(), MESSAGE_STATE_PREFIX + parentId);
+        assertTrue(messageState.getRight().contains(MPFMessageState.AWAITING_RESPONSE.toString()));
+        assertFalse(messageState.getRight().contains(responseMpfIntermediateMessage.getMessage().getMessageProcessingId()));
     }
 
     @Test
@@ -1324,6 +1350,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
+        String parentId = "parent-id";
+        Mockito.when(adapter.determineParentProcessingId()).thenReturn(parentId);
+
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -1364,6 +1393,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .getRequestPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageContext().getPublishingOwnerId()
                         .equals(parentDeciderMessage.getContext().getPublishingOwnerId()));
+
+        verify(adapter).setMessageStateToUpdate(eq(Pair.of(MESSAGE_STATE_PREFIX + parentId, MPFMessageState.COMPLETED.toString())));
     }
 
     @Test

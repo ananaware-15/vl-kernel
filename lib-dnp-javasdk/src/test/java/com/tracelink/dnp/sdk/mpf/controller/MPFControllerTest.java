@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.controller;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -67,6 +68,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -100,6 +102,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -119,6 +122,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
@@ -152,7 +156,9 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.messageProcessingId;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -596,6 +602,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).retrievePayload();
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2, never()).setMessageStateToUpdate(any());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -613,6 +621,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(adapterV2, never()).setMessageStateInRedis();
+        verify(adapterV2, never()).setMessageStateToUpdate(any());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -630,6 +640,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(adapterV2, never()).setMessageStateInRedis();
+        verify(adapterV2, never()).setMessageStateToUpdate(any());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -646,6 +658,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(adapterV2, never()).setMessageStateInRedis();
+        verify(adapterV2, never()).setMessageStateToUpdate(any());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -673,6 +687,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).updateAndReturnMessageForError(any(MPFException.class), any(MPFKafkaConfig.class));
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2, never()).setMessageStateToUpdate(any());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -689,12 +705,19 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
+        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
+
         verify(adapterV2).retrievePayload();
         verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2).setMessageStateToUpdate(pairCaptor.capture());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+
+        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
+                pairCaptor.getValue());
     }
 
     @Test
@@ -709,12 +732,19 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
+        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
+
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2).setMessageStateToUpdate(pairCaptor.capture());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+
+        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
+                pairCaptor.getValue());
     }
 
     @Test
@@ -732,14 +762,21 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
+        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
+
         verify(adapterV2).retrievePayload();
         verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2).setMessageStateToUpdate(pairCaptor.capture());
         verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), any());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+
+        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
+                pairCaptor.getValue());
     }
 
     @Test
@@ -765,6 +802,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2, never()).setMessageStateToUpdate(any());
         verify(adapterV2).processMessage(any(), eq(dnpBaseDeciderProcessor1));
         verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), any());
@@ -788,15 +827,22 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertResult(true);
 
+        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
+
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2).setMessageStateToUpdate(pairCaptor.capture());
         verify(adapterV2, never()).processMessage(any(), eq(dnpBaseDeciderProcessor1));
         verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), any());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+
+        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
+                pairCaptor.getValue());
     }
 
     @Test
@@ -814,12 +860,19 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
+        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
+
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2).setMessageStateToUpdate(pairCaptor.capture());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+
+        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
+                pairCaptor.getValue());
     }
 
     @Test
@@ -838,14 +891,52 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
+        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
+
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), any());
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2).setMessageStateToUpdate(pairCaptor.capture());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+
+        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
+                pairCaptor.getValue());
+    }
+
+    @Test
+    public void processResponseConsumerRecordKeyNotFoundWithStack() {
+        PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), any())).thenReturn(
+                Single.error(new KeyNotFoundException("Key not found")));
+        Message message = ((Message) adapterV2.getMessage()).withMessageClass(MPFMessageClass.DECIDER_RESPONSE);
+        String parentId = "parent-id";
+        message.setStack(List.of(new MessageStackEntry().withMessageProcessingId(parentId)
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
+                .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION)));
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
+
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2, atLeastOnce()).setMessageStateToUpdate(pairCaptor.capture());
+        verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+
+        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + parentId, MPFMessageState.ERROR.toString()),
+                pairCaptor.getValue());
     }
 
     @Test

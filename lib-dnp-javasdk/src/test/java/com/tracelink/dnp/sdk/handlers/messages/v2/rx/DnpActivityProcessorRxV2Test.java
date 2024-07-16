@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
@@ -43,6 +44,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -97,6 +99,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_SIZE_RANGE_CONFIG_KEY;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
@@ -141,7 +144,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @PrepareForTest({
         ClassLoader.class, RedisClientHolder.class,
-        JsonSchemaManager.class, MPFErrorHandlingUtil.class, DnpBaseMessageProcessorV2.class, MessageAdapter.class
+        JsonSchemaManager.class, MPFErrorHandlingUtil.class, DnpBaseMessageProcessorV2.class, MessageAdapterV2Impl.class
 })
 @RunWith(PowerMockRunner.class)
 public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
@@ -154,6 +157,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private Message multiRegionMessage;
     private MPFIntermediateMessageV2 multiRegionMpfIntermediateMessage;
+    private MessageAdapterV2Impl adapter;
     private EventHeaders eventHeaders;
     private static ModuleContext moduleContext;
     private static ContextLogger logger;
@@ -221,11 +225,12 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         capturedStaticMessages = new ArrayList<>();
         s3TransferMessageCaptor = ArgumentCaptor.forClass(Message.class);
         message = MPFBaseUtil.createMockActivityMessage(logger);
+        adapter = mock(MessageAdapterV2Impl.class);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+                .withMessageAdapter(adapter);
         multiRegionMessage = MPFBaseUtil.createMockActivityMultiRegionMessage(logger);
         multiRegionMpfIntermediateMessage = new MPFIntermediateMessageV2(multiRegionMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+                .withMessageAdapter(adapter);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.spy(MPFErrorHandlingUtil.class);
         PowerMockito.when(MPFErrorHandlingUtil.handleMessageError(any(MPFIntermediateMessageV2.class), anyList(),
@@ -355,6 +360,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
+        verify(adapter).setMessageStateToUpdate(eq(Pair.of(MESSAGE_STATE_PREFIX + mpfIntermediateMessage
+                .getMessage().getMessageProcessingId(), MPFMessageState.COMPLETED.toString())));
         assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, false);
     }
 
@@ -469,7 +476,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     public void activityPositiveTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
         MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+                .withMessageAdapter(adapter);
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
 
@@ -498,6 +505,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(legacyMessage.getStack()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
                         .equals(legacyMessage.getContext()));
+        verify(adapter).setMessageStateToUpdate(eq(Pair.of(MESSAGE_STATE_PREFIX + legacyMessage.getMessageProcessingId(),
+                MPFMessageState.COMPLETED.toString())));
     }
 
     @Test

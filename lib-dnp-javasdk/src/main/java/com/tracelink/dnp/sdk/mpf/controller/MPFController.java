@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.controller;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
@@ -32,6 +33,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -56,6 +58,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_ERROR_COUNTER;
@@ -160,13 +163,18 @@ public class MPFController {
                     } else {
                         return messageAdapter.retrievePayload()
                                 .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord, null)
-                                .doOnSuccess(ign -> messageAdapter.getMessageLogger()
-                                        .info("Successfully processed and committed message to kafka "
-                                                + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
+                                .doOnSuccess(ign ->  {
+                                    messageAdapter.setMessageStateInRedis();
+                                    messageAdapter.getMessageLogger()
+                                            .info("Successfully processed and committed message to kafka "
+                                                    + "with s3 object id: {}", messageAdapter.getS3ObjectId());
+                                })
                                 .onErrorResumeNext(err -> {
                                     if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                                         return Single.error(err);
                                     }
+                                    messageAdapter.setErrorMessageState();
+                                    messageAdapter.setMessageStateInRedis();
                                     messageAdapter.getMessageLogger().error("Failed to process message."
                                             + " Something went wrong, committing the message with exception", err);
                                     // TODO For notification handlers, only retry those failed ones
@@ -181,6 +189,8 @@ public class MPFController {
                         err);
                 return Single.error(err);
             }
+            messageAdapter.setErrorMessageState();
+            messageAdapter.setMessageStateInRedis();
             messageAdapter.getMessageLogger().error("Error occurred while processing message before reaching Adapter. "
                     + "Committing message with exception.", err);
             return Single.just(true);
@@ -340,11 +350,7 @@ public class MPFController {
                 .flatMapSingle(messageAdapter::uploadMessagesToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
                 .flatMapSingle(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
-                        consumerRecord))
-                .map(bool -> {
-                    messageAdapter.setMessageStateInRedis();
-                    return bool;
-                }));
+                        consumerRecord)));
     }
 
     /**

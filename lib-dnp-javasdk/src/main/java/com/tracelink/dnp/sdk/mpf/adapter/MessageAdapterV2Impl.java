@@ -542,6 +542,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error, MPFKafkaConfig config) {
+        this.setErrorMessageState();
         return getTopicName(config, incomingMessage, true)
                 .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
                         incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
@@ -648,5 +649,24 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return redisClient.setKeyWithExpiry(messageStateToUpdate.getKey(), messageStateExpiryInSec,
                         messageStateToUpdate.getValue(), messageLogger)
                 .ignoreElement();
+    }
+
+    @Override
+    public void setErrorMessageState() {
+        if (Objects.nonNull(this.getMessageStateToUpdate())) {
+            this.setMessageStateToUpdate(Pair.of(
+                    this.getMessageStateToUpdate().getLeft(),
+                    MPFMessageState.ERROR.toString()));
+        } else {
+            this.setMessageStateToUpdate(Pair.of(
+                    MESSAGE_STATE_PREFIX +
+                            (RequestMessageUtils.isResponseOrErrorMessageClass(
+                                    this.getMessageClass())
+                                    ? this.determineParentProcessingId()
+                                    : ((Message) this.getMessage())
+                                    .getMessageProcessingId()),
+                    MPFMessageState.ERROR.toString()
+            ));
+        }
     }
 }

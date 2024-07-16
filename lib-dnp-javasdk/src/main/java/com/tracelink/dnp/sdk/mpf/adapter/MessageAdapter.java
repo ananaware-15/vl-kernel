@@ -238,4 +238,9 @@ public interface MessageAdapter {
      * @return OK if successful
      */
     Completable setMessageStateInRedis();
+
+    /**
+     * Setting message state of incoming message or its parent to Error
+     */
+    void setErrorMessageState();
 }

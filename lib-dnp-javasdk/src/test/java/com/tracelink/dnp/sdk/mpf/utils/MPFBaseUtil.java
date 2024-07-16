@@ -505,8 +505,7 @@ public class MPFBaseUtil {
                 .withMessageType(DECIDER_MESSAGE_TYPE)
                 .withPublishedToPartitionGroup(PARTITION_GROUP_NAME)
                 .withConsumedFromTopic(TOPIC)
-                .withConsumedFromPartition(2)
-                .withStack(new ArrayList<>());
+                .withConsumedFromPartition(2);
         return message;
     }
 

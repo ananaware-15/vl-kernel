@@ -153,7 +153,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     public static final String CONSUMER_BATCH_ID_KEY = "client.batch.id";
     public static final String KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG = "Messages were polled after the consumer "
             + "started re-balancing. This might cause messages to fail to commit.";
-    private static final String MPF_CONSUMER_SESSION_TIMEOUT = "mpfConsumerSessionTimeout";
+    public static final String MPF_CONSUMER_SESSION_TIMEOUT = "mpfConsumerSessionTimeout";
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -271,6 +271,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             partitionOffsetMapForResume.clear();
             this.contextLogger.addBusinessContext(CONSUMER_CLIENT_ID_KEY, consumerClientId);
 
+            contextLogger.info("configmap: {}", messagePipeline.getPipelineManager().getModuleContext()
+                    .getConfigMap().toString());
+            int timeout = MapUtils.getInteger(messagePipeline.getPipelineManager().getModuleContext()
+                    .getConfigMap(), MPF_CONSUMER_SESSION_TIMEOUT, 41234);
+            contextLogger.info("{}: {}", MPF_CONSUMER_SESSION_TIMEOUT, timeout);
+
             TLKafkaConsumerConfig kafkaConsumerConfig = TLKafkaConsumerConfig.builder()
                     .withBootstrapServers(bootstrapServerAddress)
                     .withEnableAutoCommit(false)
@@ -280,8 +286,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     //TODO Enable this once field is added in TLKafkaConsumerConfig
                     //.withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())
                     .withMaxPollIntervalMs(getMaxPollIntervalWithBuffer())
-                    .withSessionTimeoutMs(MapUtils.getInteger(messagePipeline.getPipelineManager().getModuleContext()
-                                    .getConfigMap(), MPF_CONSUMER_SESSION_TIMEOUT, 45000))
+                    .withSessionTimeoutMs(timeout)
                     .withPartitionAssignmentStrategy(CooperativeStickyAssignor.class.getCanonicalName())
                     .build();
 

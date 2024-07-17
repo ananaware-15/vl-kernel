@@ -356,7 +356,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
                         .equals(message.getContext()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestTotalMessageSize()
-                        == (message.getTotalMessageSize()));
+                        == (message.getTotalMessageSize()))
+                .assertValue(value -> ((Message) value.get(0)).getMessageState().equals(MPFMessageState.COMPLETED));
         verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
@@ -466,7 +467,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> !((Message) value.get(0)).getS3Details().getRequestDetails()
                         .getRequestPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
-                        .equals(message.getContext()));
+                        .equals(message.getContext()))
+                .assertValue(value -> ((Message) value.get(0)).getMessageState().equals(MPFMessageState.COMPLETED));
         verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
@@ -504,7 +506,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getStack()
                         .equals(legacyMessage.getStack()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
-                        .equals(legacyMessage.getContext()));
+                        .equals(legacyMessage.getContext()))
+                .assertValue(value -> ((Message) value.get(0)).getMessageState().equals(MPFMessageState.COMPLETED));
         verify(adapter).setMessageStateToUpdate(eq(Pair.of(MESSAGE_STATE_PREFIX + legacyMessage.getMessageProcessingId(),
                 MPFMessageState.COMPLETED.toString())));
     }

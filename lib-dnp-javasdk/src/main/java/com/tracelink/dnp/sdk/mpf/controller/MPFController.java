@@ -163,23 +163,21 @@ public class MPFController {
                     } else {
                         return messageAdapter.retrievePayload()
                                 .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord, null)
-                                .doOnSuccess(ign ->  {
-                                    messageAdapter.setMessageStateInRedis();
-                                    messageAdapter.getMessageLogger()
-                                            .info("Successfully processed and committed message to kafka "
-                                                    + "with s3 object id: {}", messageAdapter.getS3ObjectId());
-                                })
-                                .onErrorResumeNext(err -> {
-                                    if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                                        return Single.error(err);
-                                    }
-                                    messageAdapter.setErrorMessageState();
-                                    messageAdapter.setMessageStateInRedis();
-                                    messageAdapter.getMessageLogger().error("Failed to process message."
-                                            + " Something went wrong, committing the message with exception", err);
-                                    // TODO For notification handlers, only retry those failed ones
-                                    return Single.just(true);
-                                })));
+                                        .flatMap(bool -> messageAdapter.setMessageStateInRedis().toSingleDefault(bool))
+                                        .doOnSuccess(ign ->  messageAdapter.getMessageLogger()
+                                                .info("Successfully processed and committed message to kafka "
+                                                        + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
+                                        .onErrorResumeNext(err -> {
+                                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                                                return Single.error(err);
+                                            }
+                                            messageAdapter.setErrorMessageState();
+                                            messageAdapter.getMessageLogger().error("Failed to process message."
+                                                    + " Something went wrong, committing the message with exception",
+                                                    err);
+                                            // TODO For notification handlers, only retry those failed ones
+                                            return messageAdapter.setMessageStateInRedis().toSingleDefault(true);
+                                        })));
                     }
                 }))
         .onErrorResumeNext(err -> {
@@ -190,10 +188,9 @@ public class MPFController {
                 return Single.error(err);
             }
             messageAdapter.setErrorMessageState();
-            messageAdapter.setMessageStateInRedis();
             messageAdapter.getMessageLogger().error("Error occurred while processing message before reaching Adapter. "
                     + "Committing message with exception.", err);
-            return Single.just(true);
+            return messageAdapter.setMessageStateInRedis().toSingleDefault(true);
         })
         .observeOn(Schedulers.io());
     }

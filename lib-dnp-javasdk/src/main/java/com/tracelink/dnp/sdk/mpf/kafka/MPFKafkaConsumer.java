@@ -154,7 +154,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     public static final String KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG = "Messages were polled after the consumer "
             + "started re-balancing. This might cause messages to fail to commit.";
     public static final String MPF_CONSUMER_SESSION_TIMEOUT = "mpfConsumerSessionTimeout";
-    private static final int DEFAULT_SESSION_TIMEOUT = 45000;
+    private static final int DEFAULT_SESSION_TIMEOUT_MS = 45000;
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -282,7 +282,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     //.withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())
                     .withMaxPollIntervalMs(getMaxPollIntervalWithBuffer())
                     .withSessionTimeoutMs(MapUtils.getInteger(messagePipeline.getPipelineManager().getModuleContext()
-                            .getConfigMap(), MPF_CONSUMER_SESSION_TIMEOUT, DEFAULT_SESSION_TIMEOUT))
+                            .getConfigMap(), MPF_CONSUMER_SESSION_TIMEOUT, DEFAULT_SESSION_TIMEOUT_MS))
                     .withPartitionAssignmentStrategy(CooperativeStickyAssignor.class.getCanonicalName())
                     .build();
 

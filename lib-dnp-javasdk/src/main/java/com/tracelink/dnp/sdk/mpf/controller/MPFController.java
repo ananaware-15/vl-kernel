@@ -168,10 +168,11 @@ public class MPFController {
                                                 .info("Successfully processed and committed message to kafka "
                                                         + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
                                         .onErrorResumeNext(err -> {
-                                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                                                return Single.error(err);
-                                            }
                                             messageAdapter.setErrorMessageState();
+                                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                                                return messageAdapter.setMessageStateInRedis()
+                                                        .andThen(Single.defer(() -> Single.error(err)));
+                                            }
                                             messageAdapter.getMessageLogger().error("Failed to process message."
                                                     + " Something went wrong, committing the message with exception",
                                                     err);
@@ -181,13 +182,14 @@ public class MPFController {
                     }
                 }))
         .onErrorResumeNext(err -> {
+            messageAdapter.setErrorMessageState();
             if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                 messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
                                 + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
                         err);
-                return Single.error(err);
+                return messageAdapter.setMessageStateInRedis()
+                        .andThen(Single.defer(() -> Single.error(err)));
             }
-            messageAdapter.setErrorMessageState();
             messageAdapter.getMessageLogger().error("Error occurred while processing message before reaching Adapter. "
                     + "Committing message with exception.", err);
             return messageAdapter.setMessageStateInRedis().toSingleDefault(true);

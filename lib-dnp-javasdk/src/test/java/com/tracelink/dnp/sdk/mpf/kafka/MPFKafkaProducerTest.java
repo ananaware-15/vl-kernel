@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wv.utils.common.util.AwsUtils;
 import io.reactivex.Completable;
@@ -42,6 +43,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
+import org.apache.kafka.common.record.CompressionType;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -49,6 +51,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -71,6 +74,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
+import static junit.framework.TestCase.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -86,6 +90,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
@@ -103,7 +108,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         KafkaProducer.class, Producer.class, MPFConfigRetriever.class, MPFMessagePipelineManagerRegistry.class,
         DefaultMetricRegistry.class, DnpContextBuilder.class, FeatureToggleClient.class, TLRedisClientRegistry.class,
         RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class , RedisClientHolder.class,
-        MPFPayloadScanner.class, MPFPartitionGroupInfoRetriever.class, MultiRegionMessageUtils.class})
+        MPFPayloadScanner.class, MPFPartitionGroupInfoRetriever.class, MultiRegionMessageUtils.class,
+        EnvironmentUtils.class})
 public class MPFKafkaProducerTest {
 
     private static ContextLogger contextLogger;
@@ -253,6 +259,56 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, never()).rxAbortTransaction();
         verify(kafkaProducer, never()).rxCommitTransaction();
         verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME));
+    }
+
+    @Test
+    public void validCompressionTypeTest() {
+        mockStatic(EnvironmentUtils.class);
+        when(EnvironmentUtils.getMessageProducerCompressionType()).thenReturn(CompressionType.GZIP.name);
+
+        ArgumentCaptor<Map<String, String>> configCaptor = ArgumentCaptor.forClass(Map.class);
+        // dispose of producer created in beforeEach()
+        mpfKafkaProducer.dispose();
+        mpfKafkaProducer.createKafkaProducer()
+                .test()
+                .assertNoErrors();
+        verifyStatic(KafkaProducer.class, times(2));
+        KafkaProducer.create(any(Vertx.class), configCaptor.capture());
+        Map<String, String> config = configCaptor.getValue();
+        assertEquals(config.get("compression.type"), CompressionType.GZIP.name);
+    }
+    @Test
+    public void invalidCompressionTypeTest() {
+        mockStatic(EnvironmentUtils.class);
+        when(EnvironmentUtils.getMessageProducerCompressionType()).thenReturn("invalid");
+
+        ArgumentCaptor<Map<String, String>> configCaptor = ArgumentCaptor.forClass(Map.class);
+
+        mpfKafkaProducer.dispose();
+        mpfKafkaProducer.createKafkaProducer()
+                .test()
+                .assertNoErrors();
+        verifyStatic(KafkaProducer.class, times(2));
+        KafkaProducer.create(any(Vertx.class), configCaptor.capture());
+        Map<String, String> config = configCaptor.getValue();
+        assertEquals(config.get("compression.type"), CompressionType.LZ4.name);
+    }
+
+    @Test
+    public void snappyCompressionTypeTest() {
+        mockStatic(EnvironmentUtils.class);
+        when(EnvironmentUtils.getMessageProducerCompressionType()).thenReturn(CompressionType.SNAPPY.name);
+
+        ArgumentCaptor<Map<String, String>> configCaptor = ArgumentCaptor.forClass(Map.class);
+
+        mpfKafkaProducer.dispose();
+        mpfKafkaProducer.createKafkaProducer()
+                .test()
+                .assertNoErrors();
+        verifyStatic(KafkaProducer.class, times(2));
+        KafkaProducer.create(any(Vertx.class), configCaptor.capture());
+        Map<String, String> config = configCaptor.getValue();
+        assertEquals(config.get("compression.type"), CompressionType.LZ4.name);
     }
 
     private List<KafkaOutboundMessageWrapper> getOutgoingMessages() {

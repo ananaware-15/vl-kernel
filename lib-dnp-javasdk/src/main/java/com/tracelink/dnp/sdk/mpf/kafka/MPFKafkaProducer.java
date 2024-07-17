@@ -37,6 +37,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_SIZE_BYTES_SUMMARY;
@@ -49,6 +50,8 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PARTITIONER_CLASS;
  * Created by alyman on 27Oct2021
  */
 public class MPFKafkaProducer implements TLKafkaProducer {
+    public static final String INVALID_COMPRESSION_TYPE = "{} is not a valid compression type. Configured value must be"
+            + " one of: ‘lz4', ‘gzip’, ‘zstd’, ‘none’. Compression type defaulted to 'lz4’";
     private KafkaProducer<Object, String> kafkaProducer;
     private final Vertx vertx;
     private final ContextLogger contextLogger;
@@ -138,20 +141,15 @@ public class MPFKafkaProducer implements TLKafkaProducer {
      */
     private CompressionType getCompressionType() {
         String configuredCompression = EnvironmentUtils.getMessageProducerCompressionType();
-        CompressionType finalCompressionType = CompressionType.LZ4;
-        if (KafkaConfigValidator.isValidCompressionType(configuredCompression)) {
-            CompressionType configuredCompressionType = CompressionType.forName(configuredCompression);
-            if (CompressionType.SNAPPY == configuredCompressionType) {
-                contextLogger.warn("snappy compression type is not currently supported. Defaulting compression type "
-                                + "to {}", CompressionType.LZ4.name);
-            } else {
-                finalCompressionType = configuredCompressionType;
-            }
+        Set<String> validCompressionTypes = KafkaConfigValidator.getValidCompressionTypes();
+        // Snappy not currently supported
+        validCompressionTypes.remove(CompressionType.SNAPPY.name);
+        if (validCompressionTypes.contains(configuredCompression)) {
+            return CompressionType.forName(configuredCompression);
         } else {
-            contextLogger.warn("Invalid compression type {} specified. Defaulting compression type to {}",
-                    configuredCompression, CompressionType.LZ4.name);
+            contextLogger.warn(INVALID_COMPRESSION_TYPE, configuredCompression);
+            return CompressionType.LZ4;
         }
-        return finalCompressionType;
     }
 
     /**

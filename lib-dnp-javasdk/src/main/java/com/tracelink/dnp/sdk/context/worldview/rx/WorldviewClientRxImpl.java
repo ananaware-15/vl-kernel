@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.rx.RedshiftClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLOSClientRx;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 
 import java.util.Optional;
@@ -26,6 +27,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final RedshiftClientRx redshiftClient;
     private final S3ClientRx s3Client;
     private final TLDBClientRx tldbClient;
+    private final TLOSClientRx tlosClient;
     private final Consumer<String> changeOwnerId;
     private final Consumer<String> changeContextualOwnerId;
 
@@ -38,6 +40,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.redisClient = getProxy(builder.redisClient, RedisClientRx.class);
         this.redshiftClient = getProxy(builder.redshiftClient, RedshiftClientRx.class);
         this.s3Client = getProxy(builder.s3Client, S3ClientRx.class);
+        this.tlosClient = getProxy(builder.tlosClient, TLOSClientRx.class);
         this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
 
         changeOwnerId = (ownerToBe) -> {
@@ -92,6 +95,11 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     }
 
     @Override
+    public TLOSClientRx tlos() {
+        return tlosClient;
+    }
+
+    @Override
     public TLDBClientRx tldb() {
         return tldbClient;
     }
@@ -126,6 +134,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         private RedshiftClientRx redshiftClient;
         private S3ClientRx s3Client;
         private TLDBClientRx tldbClient;
+        private TLOSClientRx tlosClient;
 
         private WALRxClientBuilder() {
         }
@@ -162,6 +171,11 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
         public WALRxClientBuilder withS3(S3ClientRx s3) {
             this.s3Client = s3;
+            return this;
+        }
+
+        public WALRxClientBuilder withTLOSClient(TLOSClientRx tlosClient) {
+            this.tlosClient = tlosClient;
             return this;
         }
 

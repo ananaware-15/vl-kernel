@@ -21,9 +21,9 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLOSClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
-import com.tracelink.dnp.sdk.authzclient.AuthzConstants;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -49,6 +49,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.TLOSClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
@@ -326,7 +327,18 @@ public class DnpContextRxImpl implements DnpContextRx {
                                                 tokenClient,
                                                 redisClient,
                                                 this,
-                                                isLinking)),
+                                                isLinking))
+                                        .withTLOSClient(getTLOSClient(vertx,
+                                                headers.event(),
+                                                logger,
+                                                moduleContext,
+                                                tokenClient,
+                                                redisClient,
+                                                this,
+                                                isLinking,
+                                                s3ClientOwner,
+                                                memcachedClientRx
+                                                )),
                                 memcachedClientRx))
                 .flatMapMaybe(pair -> {
                     WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
@@ -345,6 +357,47 @@ public class DnpContextRxImpl implements DnpContextRx {
                 })
                 .map(WorldviewClientRxImpl.WALRxClientBuilder::build)
                 .doOnEvent((ign, ex) -> fullSample.stop(metricRegistry.timer(getClass(), metric)));
+    }
+
+    /**
+     * This function returns a TlosClient
+     * @param vertx vertx
+     * @param eventHeaders eventHeaders
+     * @param logger logger
+     * @param moduleContext moduleContext
+     * @param tokenClient tokenClient
+     * @param redisClient redisClient
+     * @param dnpContextRx dnpContextRx
+     * @param isLinking isLinking
+     * @param s3ClientOwner s3ClientOwner
+     * @param memcachedClientRx memcachedClientRx
+     * @return tlosClient
+     */
+    private TLOSClientRx getTLOSClient(Vertx vertx,
+                                       EventHeaders eventHeaders,
+                                       ContextLogger logger,
+                                       ModuleContext moduleContext,
+                                       TLAuthzTokenClient tokenClient,
+                                       RedisClient redisClient,
+                                       DnpContextRxImpl dnpContextRx,
+                                       boolean isLinking,
+                                       S3ClientOwner s3ClientOwner,
+                                       MemcachedClientRxImpl memcachedClientRx) {
+        var elasticsearchClientRx = getElasticsearch(vertx,
+                headers.event(),
+                logger,
+                moduleContext,
+                tokenClient,
+                redisClient,
+                this,
+                isLinking);
+
+        var s3ClientRx = getS3(vertx, moduleContext, tokenClient, redisClient,
+                getS3CacheAdapter(memcachedClientRx, moduleContext),
+                this, isLinking, s3ClientOwner);
+
+        return new TLOSClientRxFactory(elasticsearchClientRx, s3ClientRx, logger).createClient();
+
     }
 
     private boolean excludeTldbForApp(Headers headers) {

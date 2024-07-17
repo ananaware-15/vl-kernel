@@ -187,21 +187,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                         messageState)
                                         );
                                     } else {
-                                        String[] keySplit = mpfIntermediateMessage.getMessage().getS3MessageKey()
-                                                .split("/");
-                                        String messageProcessingId = keySplit[keySplit.length - 1];
-
                                         mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
-                                                Pair.of(MESSAGE_STATE_PREFIX + messageProcessingId,
-                                                        messageState)
-                                        );
+                                                Pair.of(MESSAGE_STATE_PREFIX + mpfIntermediateMessage.getMessage()
+                                                                .getMessageProcessingId(), messageState));
                                     }
-                                    mpfIntermediateMessage.getMessage().setMessageState(
-                                            deciderReturn.getActionType()
-                                                    .equals(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
-                                                    ? MPFMessageState.COMPLETED
-                                                    : MPFMessageState.AWAITING_RESPONSE
-                                    );
                                 })));
     }
 
@@ -219,8 +208,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         for (MPFPayloadBase msg : messagesToSend) {
             Message message = (Message) msg;
             if (!message.isSendNoResponse() && message.getMessageClass() != FACT) {
-                String[] keySplit = message.getS3MessageKey().split("/");
-                return MPFMessageState.AWAITING_RESPONSE + ":" + keySplit[keySplit.length - 1];
+                return MPFMessageState.AWAITING_RESPONSE + ":" + message.getMessageProcessingId();
             } else if (message.getMessageClass() == FACT && message.getMessageType()
                     .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE)) {
                 MessageServiceManagerTimerMessagePayloadV4 timerPayload = Json.decodeValue(
@@ -824,8 +812,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         : updateChildListAndHistory(message, childRequests, deciderReturnV2.getActionType()))
                 .flatMap(message -> Single.just(message.withContextVariables(deciderReturnV2.getContextVariables())))
                 .map(message -> assignUpdatedTransactionId(mpfIntermediateMessage, message))
-                .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey)
-                        .map(s3Id -> message))
+                .flatMap(message -> {
+                    message.setMessageState(
+                            deciderReturnV2.getActionType()
+                                    .equals(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
+                                    ? MPFMessageState.COMPLETED
+                                    : MPFMessageState.AWAITING_RESPONSE
+                    );
+                    return mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey)
+                            .map(s3Id -> message);
+                })
                 .flatMapCompletable(message -> Observable.fromIterable(childRequests)
                         // Save the versionId that the context variables were saved with
                         .flatMapCompletable(outgoingMessage -> updateParentVersionIdOnStack(outgoingMessage,

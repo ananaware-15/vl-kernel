@@ -11,6 +11,7 @@ import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
@@ -531,7 +532,8 @@ public class MessageUtils {
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
                 .withTotalMessageSize(0L)
-                .withRetrialConfiguration(retryConfig);
+                .withRetrialConfiguration(retryConfig)
+                .withMessageState(MPFMessageState.COMPLETED);
     }
 
     /**

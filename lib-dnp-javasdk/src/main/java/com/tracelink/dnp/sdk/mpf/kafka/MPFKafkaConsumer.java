@@ -46,6 +46,7 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
@@ -152,6 +153,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     public static final String CONSUMER_BATCH_ID_KEY = "client.batch.id";
     public static final String KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG = "Messages were polled after the consumer "
             + "started re-balancing. This might cause messages to fail to commit.";
+    public static final String MPF_CONSUMER_SESSION_TIMEOUT_MS = "mpfConsumerSessionTimeoutMs";
+    private static final int DEFAULT_SESSION_TIMEOUT_MS = 45000;
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -278,6 +281,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     //TODO Enable this once field is added in TLKafkaConsumerConfig
                     //.withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())
                     .withMaxPollIntervalMs(getMaxPollIntervalWithBuffer())
+                    .withSessionTimeoutMs(MapUtils.getInteger(messagePipeline.getPipelineManager().getModuleContext()
+                            .getConfigMap(), MPF_CONSUMER_SESSION_TIMEOUT_MS, DEFAULT_SESSION_TIMEOUT_MS))
                     .withPartitionAssignmentStrategy(CooperativeStickyAssignor.class.getCanonicalName())
                     .build();
 

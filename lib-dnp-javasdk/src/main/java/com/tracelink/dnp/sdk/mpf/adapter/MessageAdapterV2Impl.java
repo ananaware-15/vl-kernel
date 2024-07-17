@@ -488,7 +488,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             if (msgState.equals(MPFMessageState.COMPLETED.toString())) {
                                 setSkipMessage(true);
                             } else if (msgState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
-                                if (!isResponse || !msgState.split(":")[1].equals(incomingMessage.getMessageProcessingId())) {
+                                if (!isResponse || !msgState.split(":")[1].equals(
+                                        incomingMessage.getMessageProcessingId())) {
                                     setSkipMessage(true);
                                 }
                             }

@@ -120,7 +120,7 @@ import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT;
-import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_SESSION_TIMEOUT;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_SESSION_TIMEOUT_MS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_CONSUMER_MAX_POLL_RECORDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
@@ -459,7 +459,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
                 .thenReturn(Single.just(false));
 
-        moduleContext.getConfigMap().put(MPF_CONSUMER_SESSION_TIMEOUT, 30000);
+        moduleContext.getConfigMap().put(MPF_CONSUMER_SESSION_TIMEOUT_MS, 30000);
 
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()

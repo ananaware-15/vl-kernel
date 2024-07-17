@@ -786,7 +786,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
         when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
-                .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":12301394u10"));
+                .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":12301394:u10"));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
         when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
@@ -806,12 +806,12 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
         when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
-                .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":veryDifferentMessageProcessingId"));
+                .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":veryDifferentMessage:ProcessingId"));
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
         when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
                 .thenReturn(Single.just(String.join(":", MPFMessageState.AWAITING_RESPONSE.toString(), incomingMessage.getMessageProcessingId())));
-        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
         spiedMessageAdapter.setSkipMessage(false);
         when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
                 .thenReturn(Single.just(MPFMessageState.ERROR.toString()));

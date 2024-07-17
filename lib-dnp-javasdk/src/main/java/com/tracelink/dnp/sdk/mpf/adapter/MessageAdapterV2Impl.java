@@ -467,13 +467,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     public Single<Boolean> shouldMessageBeSkipped() {
         boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                 incomingMessage.getMessageClass());
+        String messageProcessingIdToCheck = isResponse ? determineParentProcessingId()
+                : incomingMessage.getMessageProcessingId();
         return Single.just(isResponse)
                 .flatMapCompletable(isResponseMessage ->
                         isResponseMessage && CollectionUtils.isEmpty(incomingMessage.getStack())
                                 ? this.retrievePayload()
                                 : Completable.complete())
-                .andThen(Single.defer(() -> getMessageStateFromRedis(isResponse ? determineParentProcessingId()
-                                : incomingMessage.getMessageProcessingId()))
+                .andThen(Single.defer(() -> getMessageStateFromRedis(messageProcessingIdToCheck))
                         .map(messageState -> {
                             boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
                             if (isMessageFromDLQ) {
@@ -486,10 +487,17 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             }
                             String msgState = messageState.get();
                             if (msgState.equals(MPFMessageState.COMPLETED.toString())) {
+                                messageLogger.info("Message with id {} has COMPLETED message state, skipping message.",
+                                        messageProcessingIdToCheck);
                                 setSkipMessage(true);
                             } else if (msgState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
-                                if (!isResponse || !msgState.split(":")[1].equals(
+                                if (!isResponse || !msgState.substring(msgState.indexOf(":") + 1).equals(
                                         incomingMessage.getMessageProcessingId())) {
+                                    messageLogger.info("Message with id {} has {} message state, while incoming"
+                                            + " message has id {} and class {}, skipping message.",
+                                            messageProcessingIdToCheck, msgState,
+                                            incomingMessage.getMessageProcessingId(),
+                                            incomingMessage.getMessageClass());
                                     setSkipMessage(true);
                                 }
                             }

@@ -36,8 +36,8 @@ import org.apache.kafka.common.record.CompressionType;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_SIZE_BYTES_SUMMARY;
@@ -57,7 +57,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     private final ContextLogger contextLogger;
     private static TLKafkaProducer kafkaProducerInstance;
     private static volatile boolean initialized = false;
-
+    private static AtomicBoolean kafkaProducerCreated = new AtomicBoolean(false);
     private final DistributionSummary kafkaMetricRecordSize;
     private final Timer kafkaMetricTimer;
 
@@ -111,25 +111,36 @@ public class MPFKafkaProducer implements TLKafkaProducer {
      * @return completable
      */
     public Completable createKafkaProducer() {
-        if (Objects.nonNull(kafkaProducer)) {
-            return Completable.complete();
+        if (kafkaProducerCreated.compareAndSet(false,true)) {
+            return MPFConfigRetriever.getInstance().getKafkaBootstrapServerAddress()
+                    .flatMapCompletable(bootstrapServerAddress ->
+                            Completable.fromAction((() -> createKafkaProducer(bootstrapServerAddress))))
+                    .doOnComplete(() -> contextLogger.info(() -> "Successfully initialized kafka producer."))
+                    .doOnError(err -> {
+                        kafkaProducerCreated.set(false);
+                        contextLogger.error("Fail to create kafka producer", err);
+                    });
         }
-        return MPFConfigRetriever.getInstance().getKafkaBootstrapServerAddress()
-                .flatMapCompletable(bootstrapServerAddress -> Completable.fromAction(() -> {
-                    TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
-                            .withBootstrapServers(bootstrapServerAddress)
-                            .withRetries(3)
-                            .withCompressionType(getCompressionType())
-                            .withIsLocal(PropertiesUtils.isLocal());
+        return Completable.complete();
+    }
 
-                    TLKafkaProducerConfig kafkaProducerConfig = builder.build();
+    /**
+     * Create the Kafka Producer.
+     *
+     * @param bootstrapServerAddress Boostrap server address
+     */
+    private synchronized void createKafkaProducer(String bootstrapServerAddress) {
+        TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
+                .withBootstrapServers(bootstrapServerAddress)
+                .withRetries(3)
+                .withCompressionType(getCompressionType())
+                .withIsLocal(PropertiesUtils.isLocal());
 
-                    Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
-                    producerConfigs.put(PARTITIONER_CLASS, MPFCustomPartitioner.class.getCanonicalName());
-                    kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
-                }))
-                .doOnComplete(() -> contextLogger.info(() -> "Successfully initialized kafka producer."))
-                .doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
+        TLKafkaProducerConfig kafkaProducerConfig = builder.build();
+
+        Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
+        producerConfigs.put(PARTITIONER_CLASS, MPFCustomPartitioner.class.getCanonicalName());
+        kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
     }
 
     /**
@@ -159,8 +170,8 @@ public class MPFKafkaProducer implements TLKafkaProducer {
      * @return a Completable
      */
     public Completable recreateKafkaProducer() {
-        dispose();
-        return createKafkaProducer();
+        return Completable.fromAction(this::dispose)
+                .andThen(Completable.defer(this::createKafkaProducer));
     }
 
     /**
@@ -254,6 +265,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     @Override
     public  synchronized void dispose() {
         kafkaProducer = null;
+        kafkaProducerCreated.set(false);
     }
 }
 

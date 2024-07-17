@@ -277,6 +277,7 @@ public class MPFKafkaProducerTest {
         Map<String, String> config = configCaptor.getValue();
         assertEquals(config.get("compression.type"), CompressionType.GZIP.name);
     }
+
     @Test
     public void invalidCompressionTypeTest() {
         mockStatic(EnvironmentUtils.class);
@@ -309,6 +310,21 @@ public class MPFKafkaProducerTest {
         KafkaProducer.create(any(Vertx.class), configCaptor.capture());
         Map<String, String> config = configCaptor.getValue();
         assertEquals(config.get("compression.type"), CompressionType.LZ4.name);
+    }
+
+    @Test
+    public void raceConditionTest() {
+        mpfKafkaProducer.dispose();
+        Completable completable1 = mpfKafkaProducer.createKafkaProducer();
+        Completable completable2 = mpfKafkaProducer.createKafkaProducer();
+        Completable completable3 = mpfKafkaProducer.createKafkaProducer();
+        Completable.merge(List.of(completable1, completable2, completable3))
+                .test()
+                .assertNoErrors();
+
+        // Called once in the beforeEach() and then once again after being disposed
+        verifyStatic(KafkaProducer.class, times(2));
+        KafkaProducer.create(any(Vertx.class), anyMap());
     }
 
     private List<KafkaOutboundMessageWrapper> getOutgoingMessages() {

@@ -64,7 +64,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({Cluster.class, MPFPartitionGroupInfoRetriever.class, DefaultMetricRegistry.class,
         TLRedisClientRegistry.class, AwsUtils.class, MPFConfigRetriever.class, KafkaProducer.class,
-        MPFMessagePipelineManagerRegistry.class, FeatureToggleClient.class,
+        MPFKafkaProducer.class, MPFMessagePipelineManagerRegistry.class, FeatureToggleClient.class,
         RedisClientHolder.class, MPFPayloadScanner.class})
 public class MPFCustomPartitionerTest {
 

@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -55,9 +56,11 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
@@ -96,11 +99,11 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFKafkaProducer.class, ClassLoader.class, TimerClientRxImpl.class,
+@PrepareForTest({ClassLoader.class, TimerClientRxImpl.class,
         KafkaProducer.class, Producer.class, MPFConfigRetriever.class, MPFMessagePipelineManagerRegistry.class,
         DefaultMetricRegistry.class, DnpContextBuilder.class, FeatureToggleClient.class, TLRedisClientRegistry.class,
         RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class , RedisClientHolder.class,
-        MPFPayloadScanner.class, MPFPartitionGroupInfoRetriever.class})
+        MPFPayloadScanner.class, MPFPartitionGroupInfoRetriever.class, MultiRegionMessageUtils.class})
 public class MPFKafkaProducerTest {
 
     private static ContextLogger contextLogger;
@@ -167,10 +170,18 @@ public class MPFKafkaProducerTest {
         mockStatic(MPFPartitionGroupInfoRetriever.class);
         configRetriever = mock(MPFPartitionGroupInfoRetriever.class);
         when(MPFPartitionGroupInfoRetriever.getInstance()).thenReturn(configRetriever);
+
+        mockStatic(MultiRegionMessageUtils.class);
+        when(MultiRegionMessageUtils.getAvailableTLRegions(any(ContextLogger.class)))
+                .thenReturn(Single.just(Collections.emptyList()));
+        when(MultiRegionMessageUtils.getCurrentTLRegion(any(ContextLogger.class)))
+                .thenReturn(Single.just(Optional.empty()));
     }
 
     @After
-    public void afterEach() {}
+    public void afterEach() throws Exception {
+        mpfKafkaProducer.dispose();
+    }
 
     @Test
     public void handleKafkaTransaction() {

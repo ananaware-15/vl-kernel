@@ -41,4 +41,9 @@ public interface TLKafkaProducer {
      * @return Completable indicating the result of publishing the message
      */
     Completable publishKafkaMessage(KafkaOutboundMessageWrapper outboundKafkaMessage);
+
+    /**
+     * Dispose method that sets the kafkaProducer to null. Used by the teardown method
+     */
+    void dispose();
 }

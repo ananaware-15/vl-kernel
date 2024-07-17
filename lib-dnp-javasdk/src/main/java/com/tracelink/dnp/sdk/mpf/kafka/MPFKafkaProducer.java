@@ -253,7 +253,8 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     /**
      * Dispose method that sets the kafkaProducer to null. Used by the teardown method
      */
-    private synchronized void dispose() {
+    @Override
+    public  synchronized void dispose() {
         kafkaProducer = null;
     }
 }

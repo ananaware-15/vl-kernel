@@ -1439,7 +1439,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any()))
                 .thenAnswer(invocationOnMock -> {
                     partitionsRevokedCapture.getValue().handle(Set.of());
-                    return Single.just(true).doOnSuccess(x -> {
+                    return Completable.complete().doOnComplete(() -> {
                         io.vertx.kafka.client.common.TopicPartition topicPartition = new io.vertx.kafka.client.common.TopicPartition("topic", 0);
                         Whitebox.invokeMethod(spiedMpfKafkaConsumer, "revokePartitions", Set.of(topicPartition));
                     });
@@ -1468,7 +1468,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void testConsumerReBalancingAfterProcessingSuccess() throws Exception {
         doAnswer(invocationOnMock -> {
             partitionsRevokedCapture.getValue().handle(Set.of());
-            return Single.just(true);
+            return Completable.complete();
         }).when(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any());
 
         when(kafkaConsumerDelegate.commit(anyMap()))

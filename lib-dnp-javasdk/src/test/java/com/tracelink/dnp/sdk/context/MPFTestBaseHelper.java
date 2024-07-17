@@ -499,16 +499,18 @@ public class MPFTestBaseHelper {
         contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
                 mock(PolicyVerifier.class), applicationCoordinator);
 
-        mockStatic(MPFKafkaProducer.class);
-        mpfKafkaProducer = mock(MPFKafkaProducer.class);
+        if (useProducerMock) {
+            mockStatic(MPFKafkaProducer.class);
+            mpfKafkaProducer = mock(MPFKafkaProducer.class);
 
-        Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
-        Mockito.when(mpfKafkaProducer.createKafkaProducer()).thenReturn(Completable.complete());
-        Mockito.when(mpfKafkaProducer.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class)))
-                .thenReturn(Completable.complete());
-        PowerMockito.when(mpfKafkaProducer, "publishKafkaMessage", any(KafkaOutboundMessageWrapper.class))
-                .thenCallRealMethod();
-        PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
+            Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
+            Mockito.when(mpfKafkaProducer.createKafkaProducer()).thenReturn(Completable.complete());
+            Mockito.when(mpfKafkaProducer.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class)))
+                    .thenReturn(Completable.complete());
+            PowerMockito.when(mpfKafkaProducer, "publishKafkaMessage", any(KafkaOutboundMessageWrapper.class))
+                    .thenCallRealMethod();
+            PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
+        }
 
         Whitebox.setInternalState(mpfConfigRetriever, "initialized", true);
         Whitebox.setInternalState(messagePipelineManager, "started", true);

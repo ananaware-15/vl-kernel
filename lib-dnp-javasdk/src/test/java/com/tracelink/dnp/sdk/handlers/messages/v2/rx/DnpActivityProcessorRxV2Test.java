@@ -133,11 +133,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
@@ -233,12 +235,13 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageAdapter(adapter);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.spy(MPFErrorHandlingUtil.class);
-        PowerMockito.when(MPFErrorHandlingUtil.handleMessageError(any(MPFIntermediateMessageV2.class), anyList(),
-                        any(ModuleContext.class), anyBoolean(), any(Throwable.class), any(MPFS3Helper.class)))
-                .thenAnswer((Answer<Single<List<MPFPayloadBase>>>) invocationOnMock -> {
-                    Object[] args = invocationOnMock.getArguments();
-                    return Single.error((Throwable) args[4]);
-                });
+        mockStatic(MPFErrorHandlingUtil.class, invocationOnMock -> {
+            if (invocationOnMock.getMethod().getName().equals("handleMessageError")) {
+                Object[] args = invocationOnMock.getArguments();
+                return Single.error((Throwable) args[4]);
+            }
+            return invocationOnMock.callRealMethod();
+        });
 
         mpfS3Helper = mock(MPFS3Helper.class);
         try {
@@ -303,7 +306,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         disableTranslateDnpActivityProcessorRx = new DnpActivityProcessorRxV2(disableMessageProcessorBuilder);
         disableTranslateDnpActivityProcessorRx = spy(disableTranslateDnpActivityProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
-        PowerMockito.mockStatic(JsonSchemaManager.class);
+        mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());

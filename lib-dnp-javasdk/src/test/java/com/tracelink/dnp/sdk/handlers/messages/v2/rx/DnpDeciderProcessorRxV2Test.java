@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
@@ -80,7 +79,6 @@ import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mockito;
-import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -171,6 +169,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Captor
     private ArgumentCaptor<List<MessageStackEntry>> messageStackCaptor;
+    private List<MessageStackEntry> capturedStack = null;
 
     @BeforeClass
     public static void before() {
@@ -227,13 +226,14 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         messageStackCaptor = ArgumentCaptor.forClass(List.class);
         PowerMockito.spy(MPFErrorHandlingUtil.class);
-        PowerMockito.when(MPFErrorHandlingUtil.handleMessageError(any(MPFIntermediateMessageV2.class),
-                        messageStackCaptor.capture(), any(ModuleContext.class), anyBoolean(), any(Throwable.class),
-                        any(MPFS3Helper.class)))
-                .thenAnswer((Answer<Single<List<MPFPayloadBase>>>) invocationOnMock -> {
-                    Object[] args = invocationOnMock.getArguments();
-                    return Single.error((Throwable) args[4]);
-                });
+        mockStatic(MPFErrorHandlingUtil.class, invocationOnMock -> {
+            if (invocationOnMock.getMethod().getName().equals("handleMessageError")) {
+                Object[] args = invocationOnMock.getArguments();
+                capturedStack = (List<MessageStackEntry>) args[1];
+                return Single.error((Throwable) args[4]);
+            }
+            return invocationOnMock.callRealMethod();
+        });
 
         responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs)
@@ -1471,7 +1471,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertError(IllegalArgumentException.class)
                 .assertError(err -> err.getMessage().equals("payload on outgoing response is empty"));
-        List<MessageStackEntry> capturedStack = messageStackCaptor.getValue();
         assertEquals(expectedStackSize, capturedStack.size());
         assertEquals(expectedLastMessageService, capturedStack.get(capturedStack.size() - 1).getMessageService());
     }
@@ -1837,7 +1836,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertError(RetryableException.class);
         verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
-        List<MessageStackEntry> capturedStack = messageStackCaptor.getValue();
         assertEquals(expectedStackSize, capturedStack.size());
         assertEquals(expectedLastMessageService, capturedStack.get(capturedStack.size() - 1).getMessageService());
     }

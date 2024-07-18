@@ -143,6 +143,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
@@ -231,12 +232,13 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.spy(MPFErrorHandlingUtil.class);
-        when(MPFErrorHandlingUtil.handleMessageError(any(MPFIntermediateMessageV2.class), anyList(),
-                        any(ModuleContext.class), anyBoolean(), any(Throwable.class), any(MPFS3Helper.class)))
-                .thenAnswer((Answer<Single<List<MPFPayloadBase>>>) invocationOnMock -> {
-                    Object[] args = invocationOnMock.getArguments();
-                    return Single.error((Throwable) args[4]);
-                });
+        mockStatic(MPFErrorHandlingUtil.class, invocationOnMock -> {
+            if (invocationOnMock.getMethod().getName().equals("handleMessageError")) {
+                Object[] args = invocationOnMock.getArguments();
+                return Single.error((Throwable) args[4]);
+            }
+            return invocationOnMock.callRealMethod();
+        });
 
         mpfs3Helper = mock(MPFS3Helper.class);
         try {

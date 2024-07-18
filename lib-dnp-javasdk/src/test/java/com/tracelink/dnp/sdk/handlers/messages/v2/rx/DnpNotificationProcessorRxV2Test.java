@@ -43,6 +43,8 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -133,7 +135,7 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @PrepareForTest({
-        JsonSchemaManager.class, DnpBaseMessageProcessorV2.class
+        JsonSchemaManager.class, DnpBaseMessageProcessorV2.class, MessageAdapter.class
 })
 @RunWith(PowerMockRunner.class)
 public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
@@ -214,7 +216,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         s3StaticMessageCaptor = ArgumentCaptor.forClass(Message.class);
         s3TransferMessageCaptor = ArgumentCaptor.forClass(Message.class);
         message = MPFBaseUtil.createMockNotificationMessage(logger);
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs)
+                .withMessageAdapter(mock(MessageAdapter.class));
 
         when(messageHeaders.messageType()).thenReturn(message.getMessageType());
 

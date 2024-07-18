@@ -47,12 +47,10 @@ import io.reactivex.functions.Function;
 import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.impl.logging.LoggerFactory;
 import io.vertx.core.tracelink.impl.launcher.commands.TLWatcher;
-import okhttp3.Request;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.bouncycastle.cert.ocsp.Req;
 import org.reactivestreams.Publisher;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
@@ -262,7 +260,7 @@ public class MPFErrorHandlingUtil {
         messageV2.getMessageAdapter().setMessageStateToUpdate(Pair.of(
                 MESSAGE_STATE_PREFIX + (RequestMessageUtils.isResponseOrErrorMessageClass(
                         messageV2.getMessage().getMessageClass())
-                        ? messageV2.getMessageAdapter().determineParentProcessingId()
+                        ? messageV2.getMessageAdapter().determineCallerProcessingId()
                         : messageV2.getMessage().getMessageProcessingId()),
                 MPFMessageState.ERROR.toString()));
         if (isS3ThrottlingException(err)) {

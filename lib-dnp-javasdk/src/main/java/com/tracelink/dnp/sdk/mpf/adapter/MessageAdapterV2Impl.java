@@ -63,7 +63,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
@@ -465,9 +464,30 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Single<Boolean> shouldMessageBeSkipped() {
+        boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
+        if (isMessageFromDLQ) {
+            setSkipMessage(true);
+            messageLogger.warn("No s3 message file found for message with id {}, skipping message.",
+                    incomingMessage.getMessageProcessingId());
+            return Single.just(skipMessage);
+        }
+
+        if (MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
+            return isMessageADuplicate();
+        } else {
+            return Single.just(skipMessage);
+        }
+    }
+
+    /**
+     * Check if the message is a duplicate by reading REDIS
+     *
+     * @return whether the message should be skipped because it is a duplicate
+     */
+    private Single<Boolean> isMessageADuplicate() {
         boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                 incomingMessage.getMessageClass());
-        String messageProcessingIdToCheck = isResponse ? determineParentProcessingId()
+        String messageProcessingIdToCheck = isResponse ? determineCallerProcessingId()
                 : incomingMessage.getMessageProcessingId();
         return Single.just(isResponse)
                 .flatMapCompletable(isResponseMessage ->
@@ -476,13 +496,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                 : Completable.complete())
                 .andThen(Single.defer(() -> getMessageStateFromRedis(messageProcessingIdToCheck))
                         .map(messageState -> {
-                            boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
-                            if (isMessageFromDLQ) {
-                                setSkipMessage(true);
-                                messageLogger.warn("No s3 message file found for message with id {}, skipping message.",
-                                        incomingMessage.getMessageProcessingId());
-                            }
-                            if (messageState.isEmpty() || incomingMessage.getMessageClass() == FACT) {
+                            if (messageState.isEmpty()) {
                                 return skipMessage;
                             }
                             String msgState = messageState.get();
@@ -494,7 +508,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                 if (!isResponse || !msgState.substring(msgState.indexOf(":") + 1).equals(
                                         incomingMessage.getMessageProcessingId())) {
                                     messageLogger.info("Message with id {} has {} message state, while incoming"
-                                            + " message has id {} and class {}, skipping message.",
+                                                    + " message has id {} and class {}, skipping message.",
                                             messageProcessingIdToCheck, msgState,
                                             incomingMessage.getMessageProcessingId(),
                                             incomingMessage.getMessageClass());
@@ -626,7 +640,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     @Override
-    public String determineParentProcessingId() {
+    public String determineCallerProcessingId() {
         MessageStackEntry latestStackEntry = getLatestMessageStackEntry(incomingMessage);
         if (Objects.isNull(latestStackEntry)) {
             return "unknown";
@@ -636,7 +650,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return keySplit[keySplit.length - 1];
     }
 
-    @Override
+    /**
+     * Get the message state key value pair to update in redis
+     *
+     * @return key value pair to update in redis
+     */
     public Pair<String, String> getMessageStateToUpdate() {
         return messageStateToUpdate;
     }
@@ -654,7 +672,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Completable setMessageStateInRedis() {
-        if (Objects.isNull(messageStateToUpdate)) {
+        if (Objects.isNull(messageStateToUpdate) || !MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
             return Completable.complete();
         }
         long messageStateExpiryInSec = EnvironmentUtils.getValue("mpfMessageStateCacheExpiryMins", 720L) * 60L;
@@ -673,7 +691,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             this.setMessageStateToUpdate(Pair.of(
                     MESSAGE_STATE_PREFIX
                             + (RequestMessageUtils.isResponseOrErrorMessageClass(this.getMessageClass())
-                            ? this.determineParentProcessingId()
+                            ? this.determineCallerProcessingId()
                             : ((Message) this.getMessage()).getMessageProcessingId()),
                     MPFMessageState.ERROR.toString()
             ));

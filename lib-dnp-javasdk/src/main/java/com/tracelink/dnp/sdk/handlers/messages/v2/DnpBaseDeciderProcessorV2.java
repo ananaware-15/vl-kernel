@@ -178,20 +178,32 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn,
                                 mpfs3Helper)
                                 .doOnSuccess(messagesToSend -> {
-                                    String messageState = determineMessageState(messagesToSend, deciderReturn);
-                                    if (RequestMessageUtils.isResponseOrErrorMessageClass(
-                                            mpfIntermediateMessage.getMessage().getMessageClass())) {
-                                        mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
-                                                Pair.of(MESSAGE_STATE_PREFIX
-                                                        + determineParentProcessingId(mpfIntermediateMessage),
-                                                        messageState)
-                                        );
-                                    } else {
-                                        mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
-                                                Pair.of(MESSAGE_STATE_PREFIX + mpfIntermediateMessage.getMessage()
-                                                                .getMessageProcessingId(), messageState));
-                                    }
+                                    setMessageStateToUpdate(messagesToSend, deciderReturn, mpfIntermediateMessage);
                                 })));
+    }
+
+    /**
+     * Determine the message state based on the messages being sent and decider return action type
+     *
+     * @param messagesToSend            List of messages being sent
+     * @param deciderReturn             Decider return
+     * @param mpfIntermediateMessage    Intermediate message with details of message in processing
+     */
+    private void setMessageStateToUpdate(List<MPFPayloadBase> messagesToSend, TLDeciderReturnV2 deciderReturn,
+                                         MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        String messageState = determineMessageState(messagesToSend, deciderReturn);
+        if (RequestMessageUtils.isResponseOrErrorMessageClass(
+                mpfIntermediateMessage.getMessage().getMessageClass())) {
+            mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
+                    Pair.of(MESSAGE_STATE_PREFIX
+                                    + determineParentProcessingId(mpfIntermediateMessage),
+                            messageState)
+            );
+        } else {
+            mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
+                    Pair.of(MESSAGE_STATE_PREFIX + mpfIntermediateMessage.getMessage()
+                            .getMessageProcessingId(), messageState));
+        }
     }
 
     /**
@@ -218,7 +230,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 return MPFMessageState.AWAITING_RESPONSE + ":" + keySplit[keySplit.length - 1];
             }
         }
-        throw new IllegalStateException("requestList on decider response cannot be empty");
+        throw new IllegalStateException("decider response has to have at least one coupled request");
     }
 
     /**

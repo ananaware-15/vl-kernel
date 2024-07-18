@@ -123,13 +123,17 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .map(message -> List.of((MPFPayloadBase) message))
                 .switchIfEmpty(Single.just(List.of()))
                 .map(list -> {
-                    mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(Pair.of(
-                            MESSAGE_STATE_PREFIX
-                                    + (mpfIntermediateMessage.getMessage().getMessageClass().isRequest
-                                    ? mpfIntermediateMessage.getMessage().getMessageProcessingId()
-                                    : mpfIntermediateMessage.getMessageAdapter().determineParentProcessingId()),
-                            MPFMessageState.COMPLETED.toString()
-                    ));
+                    String processingIdToUpdate;
+                    if (RequestMessageUtils.isResponseOrErrorMessageClass(
+                            mpfIntermediateMessage.getMessage().getMessageClass())) {
+                        processingIdToUpdate = mpfIntermediateMessage.getMessageAdapter()
+                                .determineCallerProcessingId();
+                    } else {
+                        processingIdToUpdate = mpfIntermediateMessage.getMessage().getMessageProcessingId();
+                    }
+                    mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
+                            Pair.of(MESSAGE_STATE_PREFIX + processingIdToUpdate,
+                                    MPFMessageState.COMPLETED.toString()));
                     return list;
                 });
     }

@@ -215,17 +215,12 @@ public interface MessageAdapter {
      *
      * @return message processing ID of latest parent message
      */
-    String determineParentProcessingId();
-
-    /**
-     * Get the message state key value pair to update in redis
-     *
-     * @return key value pair to update in redis
-     */
-    Pair<String, String> getMessageStateToUpdate();
+    String determineCallerProcessingId();
 
     /**
      * Set the message state key value pair to be updated
+     * key being 'MPFMessageState:' + messageProcessingId of message being updated
+     * value is the message state of the message being updated
      *
      * @param messageStateToUpdate message state key value pair
      */

@@ -1062,7 +1062,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         Map<String, String> args = Maps.newHashMap();
         args.put("key1", "val1");
         args.put("key2", "val2");
-        when(adapter.determineParentProcessingId()).thenReturn("parent-id");
+        when(adapter.determineCallerProcessingId()).thenReturn("parent-id");
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,

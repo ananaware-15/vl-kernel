@@ -1154,7 +1154,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         String parentId = "parent-id";
-        Mockito.when(adapter.determineParentProcessingId()).thenReturn(parentId);
+        Mockito.when(adapter.determineCallerProcessingId()).thenReturn(parentId);
 
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
@@ -1351,7 +1351,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         String parentId = "parent-id";
-        Mockito.when(adapter.determineParentProcessingId()).thenReturn(parentId);
+        Mockito.when(adapter.determineCallerProcessingId()).thenReturn(parentId);
 
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)

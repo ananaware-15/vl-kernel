@@ -118,7 +118,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
                     .doOnComplete(() -> contextLogger.info(() -> "Successfully initialized kafka producer."))
                     .doOnError(err -> {
                         kafkaProducerCreated.set(false);
-                        contextLogger.error("Fail to create kafka producer", err);
+                        contextLogger.error("Failed to create kafka producer", err);
                     });
         }
         return Completable.complete();
@@ -263,7 +263,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
      * Dispose method that sets the kafkaProducer to null. Used by the teardown method
      */
     @Override
-    public  synchronized void dispose() {
+    public synchronized void dispose() {
         kafkaProducer = null;
         kafkaProducerCreated.set(false);
     }

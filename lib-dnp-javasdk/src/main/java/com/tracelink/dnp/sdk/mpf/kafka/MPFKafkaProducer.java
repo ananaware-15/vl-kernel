@@ -51,7 +51,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PARTITIONER_CLASS;
  */
 public class MPFKafkaProducer implements TLKafkaProducer {
     public static final String INVALID_COMPRESSION_TYPE = "{} is not a valid compression type. Configured value must be"
-            + " one of: ‘lz4', ‘gzip’, ‘zstd’, ‘none’. Compression type defaulted to 'lz4’";
+            + " one of: {}. Compression type defaulted to '{}’";
     private KafkaProducer<Object, String> kafkaProducer;
     private final Vertx vertx;
     private final ContextLogger contextLogger;
@@ -60,6 +60,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     private static AtomicBoolean kafkaProducerCreated = new AtomicBoolean(false);
     private final DistributionSummary kafkaMetricRecordSize;
     private final Timer kafkaMetricTimer;
+    public static final CompressionType DEFAULT_MPF_COMPRESSION_TYPE = CompressionType.LZ4;
 
     /**
      * Initialization for mpf kafka producer.
@@ -158,8 +159,10 @@ public class MPFKafkaProducer implements TLKafkaProducer {
         if (validCompressionTypes.contains(configuredCompression)) {
             return CompressionType.forName(configuredCompression);
         } else {
-            contextLogger.warn(INVALID_COMPRESSION_TYPE, configuredCompression);
-            return CompressionType.LZ4;
+            contextLogger.warn(INVALID_COMPRESSION_TYPE, configuredCompression,
+                    String.join(",", validCompressionTypes),
+                    DEFAULT_MPF_COMPRESSION_TYPE.name);
+            return DEFAULT_MPF_COMPRESSION_TYPE;
         }
     }
 

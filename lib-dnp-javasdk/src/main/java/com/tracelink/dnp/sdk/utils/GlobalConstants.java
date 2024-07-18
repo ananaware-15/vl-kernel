@@ -84,5 +84,4 @@ public class GlobalConstants {
 
     public static final String TIMER_MESSAGE_TYPE_V4 = "message-service-manager:submit-message-timer:v4";
     public static final String TIMER_MESSAGE_TYPE_V5 = "message-service-manager:submit-message-timer:v5";
-    public static final String DEFAULT_MPF_COMPRESSION_TYPE = "lz4";
 }

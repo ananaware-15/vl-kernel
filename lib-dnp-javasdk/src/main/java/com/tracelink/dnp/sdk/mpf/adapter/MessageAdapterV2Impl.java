@@ -473,18 +473,18 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }
 
         if (MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
-            return isMessageADuplicate();
+            return isDuplicateMessage();
         } else {
             return Single.just(skipMessage);
         }
     }
 
     /**
-     * Check if the message is a duplicate by reading REDIS
+     * Check if the incomingMessage is a duplicate by reading REDIS state of incomingMessage
      *
-     * @return whether the message should be skipped because it is a duplicate
+     * @return whether the incomingMessage should be skipped because it is a duplicate
      */
-    private Single<Boolean> isMessageADuplicate() {
+    private Single<Boolean> isDuplicateMessage() {
         boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                 incomingMessage.getMessageClass());
         String messageProcessingIdToCheck = isResponse ? determineCallerProcessingId()

@@ -225,7 +225,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);
 
         Single<List<Message>> factList = getFactListMessages(translatedClient, mpfIntermediateMessage,
-                deciderReturn);
+                deciderReturn, messageProcessingId);
 
         List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
         long numTimerRequests = timerMessages.stream().filter(tlTimerMessageV2 ->
@@ -266,7 +266,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
                                                       MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                      TLDeciderReturnV2 deciderReturn) {
+                                                      TLDeciderReturnV2 deciderReturn, String parentProcessingId) {
         return translatedClient
                 .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
                         .flatMapObservable(Observable::fromIterable)
@@ -279,7 +279,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         tlFactMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                        tlFactMessage.getMessageOptions()
+                                        tlFactMessage.getMessageOptions(),
+                                        parentProcessingId
                                 ))).toList());
     }
 
@@ -507,7 +508,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 stack,
                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
                 s3MessageKey, mpfIntermediateMessage.getMessage().getTransactionObjectId(),
-                        populateRetrialDefaultsIfNeeded(tlRequestMessage.getMessageOptions()).getRetrialConfiguration())
+                        populateRetrialDefaultsIfNeeded(tlRequestMessage.getMessageOptions()).getRetrialConfiguration(),
+                        mpfIntermediateMessage.getMessage().getParentProcessingId())
                 .doOnSuccess(responseMessage -> {
                     String givenDestinationRegion = getDestinationTLRegion(tlRequestMessage.getMessageOptions())
                             .orElse(null);
@@ -546,7 +548,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         stack,
                         tlRequestMessage.getMessageOptions(),
                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
-                        tlRequestMessage.isSendNoResponse())
+                        tlRequestMessage.isSendNoResponse(),
+                        mpfIntermediateMessage.getMessage().getMessageProcessingId())
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
     }
 

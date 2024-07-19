@@ -110,7 +110,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         Collections.emptyList(),
                         null,
                         getDestinationTLRegion(messageOptions).orElse(null),
-                                null))));
+                                null, header.getContext().getEventId()))));
     }
 
 
@@ -191,7 +191,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         updatedMessageStack,
                                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                         destinationRegion.orElse(null),
-                                        messageKey)
+                                        messageKey, mpfIntermediateMessage.getMessage().getParentProcessingId())
                                 )));
     }
 
@@ -250,7 +250,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             TranslateClient translateClient, boolean disableTranslate, ContextLogger contextLogger,
             String finalProcessNetworkId, Integer maxRetryCount, Long parkBackOffInSeconds,
             List<MessageStackEntry> updatedMessageStack, String transactionObjectId,
-            String destinationRegion, String messageKey) {
+            String destinationRegion, String messageKey, String parentProcessingID) {
 
         String lp = header.getLicensePlate();
         Map<String, Object> headerStack = header.getStack();
@@ -304,7 +304,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         header,
                         disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),
                         new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
-                                .withParkBackOffInSeconds(parkBackOffInSeconds)));
+                                .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID));
 
     }
 

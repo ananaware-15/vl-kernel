@@ -170,7 +170,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         new ArrayList<>(),
                                         tlRequestMessage.getMessageOptions(),
                                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
-                                        false))))
+                                        false,
+                                        mpfIntermediateMessage.getMessage().getMessageProcessingId()))))
                         .toList());
     }
 
@@ -189,7 +190,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         tlFactMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                        tlFactMessage.getMessageOptions())))
+                                        tlFactMessage.getMessageOptions(),
+                                        mpfIntermediateMessage.getMessage().getMessageProcessingId())))
                         .toList());
     }
 

@@ -5,6 +5,8 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer.DEFAULT_MPF_COMPRESSION_TYPE;
+
 public class EnvironmentUtils {
 
     private static final boolean WV_ENABLE =
@@ -40,6 +42,8 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_TRANSFER_URL_EXPIRY_MINUTES", 1);
     private static final int MESSAGE_STATE_CACHE_EXPIRY_MINUTES =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_STATE_CACHE_EXPIRY_MINUTES", 720);
+    private static final String MESSAGE_PRODUCER_COMPRESSION_TYPE = com.tracelink.dnp.adminutils.sdk.EnvironmentUtils
+                    .getValue("MESSAGE_PRODUCER_COMPRESSION_TYPE", DEFAULT_MPF_COMPRESSION_TYPE.name);
     private static final long MAX_PAYLOAD_SIZE_KB =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MAX_PAYLOAD_SIZE_KB", 500000L);
     private static final long WARN_PAYLOAD_SIZE_KB =
@@ -210,6 +214,10 @@ public class EnvironmentUtils {
      */
     public static int getMessageStateCacheExpiryMinutes() {
         return MESSAGE_STATE_CACHE_EXPIRY_MINUTES;
+    }
+
+    public static String getMessageProducerCompressionType() {
+        return MESSAGE_PRODUCER_COMPRESSION_TYPE;
     }
 
     /**

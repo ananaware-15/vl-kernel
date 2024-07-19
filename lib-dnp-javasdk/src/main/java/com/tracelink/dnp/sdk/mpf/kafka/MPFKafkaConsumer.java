@@ -244,8 +244,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .getKafkaBootstrapServerAddress()
                 .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                 .flatMapCompletable(bootstrapServerAddress ->
-                        createKafkaConsumer(bootstrapServerAddress)
-                                .andThen(MPFKafkaProducer.getInstance().createKafkaProducer(bootstrapServerAddress)));
+                        createKafkaConsumer(bootstrapServerAddress));
     }
 
     /**
@@ -599,8 +598,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                     config.getBatchConsumerMaxConcurrentMessages())
                             .filter(CollectionUtils::isNotEmpty)
                             .concatMapCompletable(records -> Observable.fromIterable(records)
-                                    .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
-                                            "append.record"))
+                                    .concatMapSingle(record ->
+                                            wrapInMetricsSingle(offsetTracker.appendRecord(record), "append.record"))
                                     .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                             .map(adapter -> Pair.of(record, adapter)))
                                     .toList()
@@ -876,13 +875,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
         return Observable.fromIterable(lists.get(true))
                 .flatMapSingle(pair ->
-                        wrapMetricInSingle(config.isBatchProcessingEnabled()
-                                        ? wrapInMetricsSingle(mpfController
+                        wrapMetricInCompletable(config.isBatchProcessingEnabled()
+                                        ? wrapInMetricsCompletable(mpfController
                                         .processConsumerRecordWithBatchProcessing(pair.getLeft(),
                                         pair.getRight(), offsetTracker),"message.process.consumer.record")
                                         : mpfController.processConsumerRecord(pair.getLeft(), pair.getRight()),
                                 messageProcessingTimer)
-                                .doOnEvent((hasProcessed, thr) -> {
+                                .doOnEvent(thr -> {
                                     Message message = ((Message) pair.getRight().getMessage());
                                     String memoryMapKey = getMemoryMapKey(message);
                                     MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry
@@ -898,7 +897,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                             .removeMessageFromQueue(getMemoryMapKey(message));
                                 })
                                 .subscribeOn(Schedulers.io())
-                                .map(hasProcessed -> Pair.of(pair.getLeft(), Timer.start()))
+                                .andThen(Single.fromCallable(() -> Pair.of(pair.getLeft(), Timer.start())))
                                 .onErrorResumeNext(throwable -> {
                                     if (MPFErrorHandlingUtil.isS3ThrottlingException(throwable)) {
                                         incrementS3ThrottlingExceptionCounter();
@@ -1430,6 +1429,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample ->
                         action.doOnEvent((val, ex) -> {
+                            recordCounterMetricData(metric,ex);
+                            recordTimerMetricData(metric, sample, ex);
+                        })).observeOn(Schedulers.io());
+    }
+
+    protected Completable wrapInMetricsCompletable(Completable action, String metric) {
+        return Single.fromCallable(Timer::start)
+                .flatMapCompletable(sample ->
+                        action.doOnEvent(ex -> {
                             recordCounterMetricData(metric,ex);
                             recordTimerMetricData(metric, sample, ex);
                         })).observeOn(Schedulers.io());

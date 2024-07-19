@@ -970,7 +970,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 throwGenericMemcacheException(s3AbsolutePath.get(),
                                                         cacheKey, throwable);
                                             }
-                                            throwOptLockOnFailToAcquireMemcacheLock(s3AbsolutePath.get(),
+                                            throwOLEOnFailToAcquireMemcacheLock(s3AbsolutePath.get(),
                                                     cacheKey, throwable);
                                         }
                                     })
@@ -1033,7 +1033,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Integer existingDataVersion = getDataVersionFromExistingObjMetadata(metadataOfExistingObject);
 
         if (newDataVersion <= existingDataVersion) {
-            throwOptLockOnDataVersionMismatch(s3AbsolutePath.get(), existingDataVersion, newDataVersion);
+            throwOLEOnDataVersionMismatch(s3AbsolutePath.get(), existingDataVersion, newDataVersion);
         }
         contextLogger.debug("S3_OPTIMISTIC_LOCKING: S3 Absolute Path: {}, New Data Version: {}, "
                         + "Existing Data Version: {}", s3AbsolutePath.get(),

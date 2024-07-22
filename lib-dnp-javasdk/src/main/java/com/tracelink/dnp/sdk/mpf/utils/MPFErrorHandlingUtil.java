@@ -50,7 +50,6 @@ import io.vertx.core.tracelink.impl.launcher.commands.TLWatcher;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.reactivestreams.Publisher;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
@@ -66,7 +65,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
@@ -257,12 +255,7 @@ public class MPFErrorHandlingUtil {
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
         messageV2.getMessage().setMessageState(MPFMessageState.ERROR);
-        messageV2.getMessageAdapter().setMessageStateToUpdate(Pair.of(
-                MESSAGE_STATE_PREFIX + (RequestMessageUtils.isResponseOrErrorMessageClass(
-                        messageV2.getMessage().getMessageClass())
-                        ? messageV2.getMessageAdapter().determineCallerProcessingId()
-                        : messageV2.getMessage().getMessageProcessingId()),
-                MPFMessageState.ERROR.toString()));
+        messageV2.getMessageAdapter().setErrorMessageState();
         if (isS3ThrottlingException(err)) {
             return Single.error(err);
         }

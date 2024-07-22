@@ -99,7 +99,6 @@ import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_SIZE_RANGE_CONFIG_KEY;
-import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
@@ -364,8 +363,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
-        verify(adapter).setMessageStateToUpdate(eq(Pair.of(MESSAGE_STATE_PREFIX + mpfIntermediateMessage
-                .getMessage().getMessageProcessingId(), MPFMessageState.COMPLETED.toString())));
+        verify(adapter).setMessageState(eq(MPFMessageState.COMPLETED));
         assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, false);
     }
 
@@ -511,8 +509,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
                         .equals(legacyMessage.getContext()))
                 .assertValue(value -> ((Message) value.get(0)).getMessageState().equals(MPFMessageState.COMPLETED));
-        verify(adapter).setMessageStateToUpdate(eq(Pair.of(MESSAGE_STATE_PREFIX + legacyMessage.getMessageProcessingId(),
-                MPFMessageState.COMPLETED.toString())));
+        verify(adapter).setMessageState(eq(MPFMessageState.COMPLETED));
     }
 
     @Test

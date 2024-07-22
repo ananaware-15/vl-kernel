@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -64,9 +65,9 @@ import java.util.Optional;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
-import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
@@ -91,7 +92,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private String consumerBatchId;
     private final MPFContextReqsCarrier contextReqs;
     private boolean skipMessage = false;
-    private Pair<String, String> messageStateToUpdate;
+    private MPFMessageStateHolder messageStateToUpdate;
     private RedisClient redisClient;
 
     /**
@@ -650,21 +651,39 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return keySplit[keySplit.length - 1];
     }
 
-    /**
-     * Get the message state key value pair to update in redis
-     *
-     * @return key value pair to update in redis
-     */
-    public Pair<String, String> getMessageStateToUpdate() {
-        return messageStateToUpdate;
+    private String determineMessageProcessingIdToUpdate() {
+        return (RequestMessageUtils.isResponseOrErrorMessageClass(this.getMessageClass())
+                ? this.determineCallerProcessingId()
+                : ((Message) this.getMessage()).getMessageProcessingId());
     }
 
     @Override
-    public void setMessageStateToUpdate(Pair<String, String> messageStateToUpdate) {
-        this.messageStateToUpdate = messageStateToUpdate;
+    public MPFMessageStateHolder getMessageStateToUpdate() {
+        return this.messageStateToUpdate;
     }
 
-    Single<Optional<String>> getMessageStateFromRedis(String messageProcessingId) {
+    @Override
+    public void setMessageState(MPFMessageState state) {
+        this.messageStateToUpdate = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate(), state);
+    }
+
+    @Override
+    public void setMessageStateToAwaitResponse(String childProcessingId) {
+        this.messageStateToUpdate = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate(),
+                childProcessingId);
+    }
+
+    @Override
+    public void setErrorMessageState() {
+        if (Objects.nonNull(this.messageStateToUpdate)) {
+            this.messageStateToUpdate.setErrorMessageState();
+        } else {
+            this.messageStateToUpdate = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate(),
+                    MPFMessageState.ERROR);
+        }
+    }
+
+    private Single<Optional<String>> getMessageStateFromRedis(String messageProcessingId) {
         return redisClient.rxGetKey(MESSAGE_STATE_PREFIX + messageProcessingId, messageLogger)
                 .map(Optional::ofNullable)
                 .onErrorReturn(err -> Optional.empty());
@@ -676,25 +695,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return Completable.complete();
         }
         long messageStateExpiryInSec = EnvironmentUtils.getValue("mpfMessageStateCacheExpiryMins", 720L) * 60L;
-        return redisClient.setKeyWithExpiry(messageStateToUpdate.getKey(), messageStateExpiryInSec,
-                        messageStateToUpdate.getValue(), messageLogger)
+        return redisClient.setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), messageStateExpiryInSec,
+                        messageStateToUpdate.getMessageStateValueForRedis(), messageLogger)
                 .ignoreElement();
-    }
-
-    @Override
-    public void setErrorMessageState() {
-        if (Objects.nonNull(this.getMessageStateToUpdate())) {
-            this.setMessageStateToUpdate(Pair.of(
-                    this.getMessageStateToUpdate().getLeft(),
-                    MPFMessageState.ERROR.toString()));
-        } else {
-            this.setMessageStateToUpdate(Pair.of(
-                    MESSAGE_STATE_PREFIX
-                            + (RequestMessageUtils.isResponseOrErrorMessageClass(this.getMessageClass())
-                            ? this.determineCallerProcessingId()
-                            : ((Message) this.getMessage()).getMessageProcessingId()),
-                    MPFMessageState.ERROR.toString()
-            ));
-        }
     }
 }

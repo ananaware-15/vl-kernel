@@ -72,7 +72,6 @@ import java.util.Map;
 import java.util.Objects;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
@@ -122,6 +121,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -297,9 +297,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
-        verify(adapter).setMessageStateToUpdate(eq(Pair.of(
-                MESSAGE_STATE_PREFIX + intermediateMessageV2.getMessage().getMessageProcessingId(),
-                MPFMessageState.ERROR.toString())));
+        verify(adapter, atLeastOnce()).setErrorMessageState();
+
         assertEquals(intermediateMessageV2.getMessage().getMessageState(), MPFMessageState.ERROR);
     }
 
@@ -1109,11 +1108,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             && errorPayloadData.getInitiatingMessageType().equals(responseMessage.getMessageType())
                             && errorPayloadData.getMessageProcessingStartedTime().equals(responseMessage.getMessageProcessingStartedTime());
                 });
-        verify(adapter, never()).setMessageStateToUpdate(eq(Pair.of(
-                MESSAGE_STATE_PREFIX + responseIntermediateMessageV2.getMessage().getMessageProcessingId(),
-                MPFMessageState.ERROR.toString())));
-        verify(adapter).setMessageStateToUpdate(eq(Pair.of(
-                MESSAGE_STATE_PREFIX + "parent-id", MPFMessageState.ERROR.toString())));
+        verify(adapter, atLeastOnce()).setErrorMessageState();
+
         assertEquals(responseIntermediateMessageV2.getMessage().getMessageState(), MPFMessageState.ERROR);
     }
 

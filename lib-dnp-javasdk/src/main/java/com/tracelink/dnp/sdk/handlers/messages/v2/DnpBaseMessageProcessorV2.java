@@ -141,7 +141,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             List.of(50L, 100L, KB_PER_MB, 10 * KB_PER_MB, 100 * KB_PER_MB, 250 * KB_PER_MB, 500 * KB_PER_MB, KB_PER_GB);
     public static final String MESSAGE_SIZE_RANGE_CONFIG_KEY = "mpfMessageSizeMetricRanges";
     private static final ConcurrentMap<String, List<Long>> MESSAGE_SIZE_RANGE_MAP = Maps.newConcurrentMap();
-    public static final String MESSAGE_STATE_PREFIX = "MPFMessageState:";
 
     DnpBaseMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder.getModuleContext(), builder.getConfig(), builder.getLicensePlate());
@@ -1098,15 +1097,5 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     public Completable preCommitHook(DnpContextRx dnpContextRx,
                                      List<Pair<String, String>> messageProcessingIdTypePairs) {
         return messageHandlerRx.preCommitHook(dnpContextRx, messageProcessingIdTypePairs);
-    }
-
-    /**
-     * Find the message processing ID of latest parent message of incoming message
-     *
-     * @param mpfIntermediateMessageV2 incoming message
-     * @return message processing ID of latest parent message
-     */
-    String determineParentProcessingId(MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
-        return mpfIntermediateMessageV2.getMessageAdapter().determineCallerProcessingId();
     }
 }

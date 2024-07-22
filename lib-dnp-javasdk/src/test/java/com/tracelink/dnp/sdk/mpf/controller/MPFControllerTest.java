@@ -122,7 +122,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
@@ -156,7 +155,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.messageProcessingId;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -603,7 +601,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).setMessageStateInRedis();
-        verify(adapterV2, never()).setMessageStateToUpdate(any());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -622,7 +619,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(adapterV2, atLeastOnce()).setMessageStateInRedis();
-        verify(adapterV2, atLeastOnce()).setMessageStateToUpdate(any());
+        verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -641,7 +638,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(adapterV2, atLeastOnce()).setMessageStateInRedis();
-        verify(adapterV2, atLeastOnce()).setMessageStateToUpdate(any());
+        verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -659,7 +656,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(adapterV2).setMessageStateInRedis();
-        verify(adapterV2).setMessageStateToUpdate(any());
+        verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -688,7 +685,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).updateAndReturnMessageForError(any(MPFException.class), any(MPFKafkaConfig.class));
         verify(adapterV2).setMessageStateInRedis();
-        verify(adapterV2, never()).setMessageStateToUpdate(any());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -705,19 +701,14 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
-        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
-
         verify(adapterV2).retrievePayload();
         verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).setMessageStateInRedis();
-        verify(adapterV2, atLeastOnce()).setMessageStateToUpdate(pairCaptor.capture());
+        verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
-
-        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
-                pairCaptor.getValue());
     }
 
     @Test
@@ -732,19 +723,14 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
-        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
-
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2, atLeastOnce()).setMessageStateInRedis();
-        verify(adapterV2, atLeastOnce()).setMessageStateToUpdate(pairCaptor.capture());
+        verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
-
-        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
-                pairCaptor.getValue());
     }
 
     @Test
@@ -762,21 +748,16 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
-        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
-
         verify(adapterV2).retrievePayload();
         verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2, atLeastOnce()).setMessageStateInRedis();
-        verify(adapterV2, atLeastOnce()).setMessageStateToUpdate(pairCaptor.capture());
+        verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), any());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
-
-        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
-                pairCaptor.getValue());
     }
 
     @Test
@@ -803,7 +784,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).setMessageStateInRedis();
-        verify(adapterV2, never()).setMessageStateToUpdate(any());
         verify(adapterV2).processMessage(any(), eq(dnpBaseDeciderProcessor1));
         verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), any());
@@ -827,22 +807,17 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertResult(true);
 
-        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
-
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2, atLeastOnce()).setMessageStateInRedis();
-        verify(adapterV2, atLeastOnce()).setMessageStateToUpdate(pairCaptor.capture());
+        verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(adapterV2, never()).processMessage(any(), eq(dnpBaseDeciderProcessor1));
         verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), any());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
-
-        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
-                pairCaptor.getValue());
     }
 
     @Test
@@ -860,19 +835,14 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
-        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
-
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2, atLeastOnce()).setMessageStateInRedis();
-        verify(adapterV2, atLeastOnce()).setMessageStateToUpdate(pairCaptor.capture());
+        verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
-
-        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
-                pairCaptor.getValue());
     }
 
     @Test
@@ -891,8 +861,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
-        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
-
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
@@ -900,12 +868,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 anyString(), any());
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).setMessageStateInRedis();
-        verify(adapterV2, atLeastOnce()).setMessageStateToUpdate(pairCaptor.capture());
+        verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
-
-        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + MPFBaseUtil.messageProcessingId, MPFMessageState.ERROR.toString()),
-                pairCaptor.getValue());
     }
 
     @Test
@@ -924,19 +889,14 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
-        ArgumentCaptor<Pair<String, String>> pairCaptor = ArgumentCaptor.forClass(Pair.class);
-
         verify(adapterV2, atLeastOnce()).retrievePayload();
         verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).setMessageStateInRedis();
-        verify(adapterV2, atLeastOnce()).setMessageStateToUpdate(pairCaptor.capture());
+        verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
-
-        assertEquals(Pair.of(MESSAGE_STATE_PREFIX + parentId, MPFMessageState.ERROR.toString()),
-                pairCaptor.getValue());
     }
 
     @Test
@@ -1013,7 +973,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertResult(true);
 
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
-        verify(adapterV2, times(3)).getMessage();
+        verify(adapterV2, times(4)).getMessage();
         verify(adapterV2).retrievePayload();
         verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
@@ -1035,7 +995,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertResult(true);
 
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
-        verify(adapterV2, times(3)).getMessage();
+        verify(adapterV2, times(4)).getMessage();
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
@@ -1060,7 +1020,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertResult(true);
 
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
-        verify(adapterV2, times(4)).getMessage();
+        verify(adapterV2, times(5)).getMessage();
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));

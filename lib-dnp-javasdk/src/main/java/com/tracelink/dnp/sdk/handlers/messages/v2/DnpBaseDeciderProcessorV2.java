@@ -31,6 +31,7 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.Messa
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
@@ -63,10 +64,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.TRANSACTION_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
@@ -176,61 +175,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return validateDeciderReturn(deciderReturn)
                 .andThen(Single.defer(() -> updateMessageHeaderInternalFromContext(mpfIntermediateMessage))
                         .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn,
-                                mpfs3Helper)
-                                .doOnSuccess(messagesToSend -> {
-                                    setMessageStateToUpdate(messagesToSend, deciderReturn, mpfIntermediateMessage);
-                                })));
-    }
-
-    /**
-     * Determine the message state based on the messages being sent and decider return action type
-     *
-     * @param messagesToSend            List of messages being sent
-     * @param deciderReturn             Decider return
-     * @param mpfIntermediateMessage    Intermediate message with details of message in processing
-     */
-    private void setMessageStateToUpdate(List<MPFPayloadBase> messagesToSend, TLDeciderReturnV2 deciderReturn,
-                                         MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        String messageState = determineMessageState(messagesToSend, deciderReturn);
-        if (RequestMessageUtils.isResponseOrErrorMessageClass(
-                mpfIntermediateMessage.getMessage().getMessageClass())) {
-            mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
-                    Pair.of(MESSAGE_STATE_PREFIX
-                                    + determineParentProcessingId(mpfIntermediateMessage),
-                            messageState)
-            );
-        } else {
-            mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
-                    Pair.of(MESSAGE_STATE_PREFIX + mpfIntermediateMessage.getMessage()
-                            .getMessageProcessingId(), messageState));
-        }
-    }
-
-    /**
-     * Determine the message state of the incoming or parent message based on decider return and messages created
-     *
-     * @param messagesToSend    messages created to send
-     * @param deciderReturnV2   decider return
-     * @return Message state to update in REDIS
-     */
-    String determineMessageState(List<MPFPayloadBase> messagesToSend, TLDeciderReturnV2 deciderReturnV2) {
-        if (deciderReturnV2.getActionType().equals(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)) {
-            return MPFMessageState.COMPLETED.toString();
-        }
-        for (MPFPayloadBase msg : messagesToSend) {
-            Message message = (Message) msg;
-            if (!message.isSendNoResponse() && message.getMessageClass() != FACT) {
-                return MPFMessageState.AWAITING_RESPONSE + ":" + message.getMessageProcessingId();
-            } else if (message.getMessageClass() == FACT && message.getMessageType()
-                    .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE)) {
-                MessageServiceManagerTimerMessagePayloadV4 timerPayload = Json.decodeValue(
-                        message.getPayload(), MessageServiceManagerTimerMessagePayloadV4.class)
-                        .orElseThrow(err -> new RuntimeException("Failed to decode timerPayload: " + err.getMessage()));
-                String[] keySplit = timerPayload.getData().getMessageKey().split("/");
-                return MPFMessageState.AWAITING_RESPONSE + ":" + keySplit[keySplit.length - 1];
-            }
-        }
-        throw new IllegalStateException("decider response has to have at least one coupled request");
+                                mpfs3Helper)));
     }
 
     /**
@@ -396,7 +341,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()))
                                 .andThen(Single.defer(() -> createOutgoingDeciderResponseMessage(mpfIntermediateMessage,
                                         tlRequestMessage, messageProcessingId, messageProcessingStartedTime,
-                                        s3MessageKey, s3VersionId, translateClient, mpfS3Helper)));
+                                        s3MessageKey, s3VersionId, translateClient, mpfS3Helper)))
+                                .map(responseMessage -> {
+                                    mpfIntermediateMessage.getMessageAdapter()
+                                            .setMessageState(MPFMessageState.COMPLETED);
+                                    return responseMessage;
+                                });
                     } else {
                         return RequestMessageUtils
                                 .validateRequest(tlRequestMessage.getMessageType(),
@@ -415,7 +365,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         updatedStack))
                                 .flatMap(requestMessage -> RequestMessageUtils
                                         .validateRequestMessageStackOriginatingTLRegion(requestMessage)
-                                        .toSingleDefault(requestMessage));
+                                        .toSingleDefault(requestMessage))
+                                .map(message -> {
+                                    if (!message.isSendNoResponse()) {
+                                        mpfIntermediateMessage.getMessageAdapter().setMessageStateToAwaitResponse(
+                                                message.getMessageProcessingId());
+                                    }
+                                    return message;
+                                });
                     }
                 }).toList();
     }

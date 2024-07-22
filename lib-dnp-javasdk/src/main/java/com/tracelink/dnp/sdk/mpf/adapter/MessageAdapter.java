@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -13,6 +14,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -218,13 +220,30 @@ public interface MessageAdapter {
     String determineCallerProcessingId();
 
     /**
-     * Set the message state key value pair to be updated
-     * key being 'MPFMessageState:' + messageProcessingId of message being updated
-     * value is the message state of the message being updated
+     * Get the messageStateHolder object from the adapter
      *
-     * @param messageStateToUpdate message state key value pair
+     * @return get the messageStateHolder object from the adapter
      */
-    void setMessageStateToUpdate(Pair<String, String> messageStateToUpdate);
+    MPFMessageStateHolder getMessageStateToUpdate();
+
+    /**
+     * Set a messageStateToUpdate to AWAITING_RESPONSE with child processing id reference
+     *
+     * @param childProcessingId child processing id that message is awaiting response from
+     */
+    void setMessageStateToAwaitResponse(String childProcessingId);
+
+    /**
+     * Set a messageStateToUpdate to any message state besides AWAITING_RESPONSE
+     *
+     * @param state message state to update to in REDIS
+     */
+    void setMessageState(MPFMessageState state);
+
+    /**
+     * Setting message state of incoming message or its parent to Error
+     */
+    void setErrorMessageState();
 
     /**
      * Set the message state based on the state value in the adapter in REDIS
@@ -232,9 +251,4 @@ public interface MessageAdapter {
      * @return OK if successful
      */
     Completable setMessageStateInRedis();
-
-    /**
-     * Setting message state of incoming message or its parent to Error
-     */
-    void setErrorMessageState();
 }

@@ -21,6 +21,7 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.Messa
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -164,6 +165,11 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                      TranslateClient translateClient, TLTimerMessageV2 timerMessage,
                                                      boolean disableTranslate, ContextLogger contextLogger,
                                                      String messageKey) {
+        if (Objects.isNull(mpfIntermediateMessage.getMessageAdapter().getMessageStateToUpdate())
+                && !timerMessage.isSendNoResponse()) {
+            String[] keySplit = messageKey.split("/");
+            mpfIntermediateMessage.getMessageAdapter().setMessageStateToAwaitResponse(keySplit[keySplit.length - 1]);
+        }
         HeadersInternalRequestHeaderV2 header = Optional.ofNullable(mpfIntermediateMessage.getUpdatedHeader())
                 .orElse(mpfIntermediateMessage.getMessage().getContext().getHeaders());
         Message message = mpfIntermediateMessage.getMessage();

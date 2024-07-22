@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -123,17 +124,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .map(message -> List.of((MPFPayloadBase) message))
                 .switchIfEmpty(Single.just(List.of()))
                 .map(list -> {
-                    String processingIdToUpdate;
-                    if (RequestMessageUtils.isResponseOrErrorMessageClass(
-                            mpfIntermediateMessage.getMessage().getMessageClass())) {
-                        processingIdToUpdate = mpfIntermediateMessage.getMessageAdapter()
-                                .determineCallerProcessingId();
-                    } else {
-                        processingIdToUpdate = mpfIntermediateMessage.getMessage().getMessageProcessingId();
-                    }
-                    mpfIntermediateMessage.getMessageAdapter().setMessageStateToUpdate(
-                            Pair.of(MESSAGE_STATE_PREFIX + processingIdToUpdate,
-                                    MPFMessageState.COMPLETED.toString()));
+                    mpfIntermediateMessage.getMessageAdapter().setMessageState(MPFMessageState.COMPLETED);
                     return list;
                 });
     }

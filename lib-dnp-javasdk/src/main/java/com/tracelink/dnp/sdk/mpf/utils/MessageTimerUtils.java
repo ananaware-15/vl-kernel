@@ -21,7 +21,6 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.Messa
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -142,7 +141,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         : MPFS3Helper.generateStaticS3KeyForV2Message(
                                         String.format("%s-%s-%s", timerMessage.getMessageService(), "PROCESS",
                                                 Guid.type1()),
-                                        mpfIntermediateMessage.getMessage().getContext().getPublishingOwnerId(),
+                                        mpfIntermediateMessage.getMessage().getContext()
+                                                .getHeaders().getContext().getOwnerId(),
                                         System.currentTimeMillis() + timerMessage.getMsUntilExecute(),
                                         mpfIntermediateMessage.getMessage().getContext().getHeaders().getDataspace()
                                 ))));

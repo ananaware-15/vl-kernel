@@ -248,7 +248,7 @@ public interface MessageAdapter {
     /**
      * Set the message state based on the state value in the adapter in REDIS
      *
-     * @return OK if successful
+     * @return Completable
      */
     Completable setMessageStateInRedis();
 }

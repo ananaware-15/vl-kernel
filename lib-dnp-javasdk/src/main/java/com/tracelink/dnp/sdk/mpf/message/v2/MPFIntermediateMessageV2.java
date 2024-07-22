@@ -16,13 +16,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import org.apache.commons.lang3.StringUtils;
-
-import java.util.Objects;
-
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.TRANSACTION_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 

@@ -13,7 +13,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
-import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
+
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -39,6 +39,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -646,9 +647,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         if (Objects.isNull(latestStackEntry)) {
             return "unknown";
         }
-        String messageKey = MessageKeyUtils.determineS3MessageKey(latestStackEntry);
-        String[] keySplit = messageKey.split("/");
-        return keySplit[keySplit.length - 1];
+        return latestStackEntry.getMessageProcessingId();
     }
 
     private String determineMessageProcessingIdToUpdate() {
@@ -691,10 +690,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Completable setMessageStateInRedis() {
-        if (Objects.isNull(messageStateToUpdate) || !MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
+        if (Objects.isNull(messageStateToUpdate)
+                || incomingMessage.getMessageClass().equals(MPFMessageClass.FACT)
+                || !MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
             return Completable.complete();
         }
-        long messageStateExpiryInSec = EnvironmentUtils.getValue("mpfMessageStateCacheExpiryMins", 720L) * 60L;
+        long messageStateExpiryInSec = EnvironmentUtils.getMessageStateCacheExpiryMinutes();
         return redisClient.setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), messageStateExpiryInSec,
                         messageStateToUpdate.getMessageStateValueForRedis(), messageLogger)
                 .ignoreElement();

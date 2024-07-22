@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
@@ -81,7 +80,6 @@ import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
-import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -132,7 +130,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -145,7 +142,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @PrepareForTest({
         ClassLoader.class, RedisClientHolder.class,
-        JsonSchemaManager.class, MPFErrorHandlingUtil.class, DnpBaseMessageProcessorV2.class, MessageAdapterV2Impl.class
+        JsonSchemaManager.class, MPFErrorHandlingUtil.class, DnpBaseMessageProcessorV2.class
 })
 @RunWith(PowerMockRunner.class)
 public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {

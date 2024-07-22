@@ -42,6 +42,7 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -60,7 +61,6 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -83,7 +83,6 @@ public class MessageUtils {
 
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
-    public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
     public static final String TIMER_MESSAGE_PAYLOAD_SCHEMA = "message-service-manager:timerMessagePayload:";
     public static final String ERROR_MESSAGE_PAYLOAD_SCHEMA = "environment-manager:mpfErrorPayload:";
 
@@ -204,7 +203,6 @@ public class MessageUtils {
     public static DNPMessageHeaderInternal createDNPMessageHeader(HeadersInternalRequestHeaderV2 headerV2) {
         HeaderContextV2 contextV2 = headerV2.getContext();
 
-        //TODO Networkobject id?
         DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
         dnpMessageHeaderInternal.setLicensePlate(headerV2.getLicensePlate());
         dnpMessageHeaderInternal.setLocalizationCode(headerV2.getLocalizationCode());
@@ -268,6 +266,11 @@ public class MessageUtils {
         Map<String, Object> stackMap = Json.decodeValue(
                 factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
         timerPublishedMessageHeader.setStack(stackMap);
+        // Calling app is the last entry, so CallStackUtils.getCallingAppName, which uses the penultimate, can't be used
+        String callingAppName = Optional.ofNullable(stackMap.get(String.valueOf(stackMap.size() - 1)))
+                .map(callStackEntry -> CallStackUtils.getAppName((String) callStackEntry))
+                .orElse(headerV2.getContext().getAppName());
+        timerPublishedMessageHeader.getContext().setAppName(callingAppName);
 
         return timerPublishedMessageHeader;
     }

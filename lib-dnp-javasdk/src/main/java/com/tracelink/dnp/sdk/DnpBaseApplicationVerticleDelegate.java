@@ -36,7 +36,6 @@ import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -77,7 +76,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
-        ProducerRegistry.getInstance().init(getVertex());
         MPFConfigRetriever.getInstance().init(getVertex());
         MPFPartitionGroupInfoRetriever.getInstance().init(getVertex());
         MPFPayloadScanner.init(parent.moduleContext);
@@ -155,6 +153,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> logRegisterError("error message handlers", err))
                 .andThen(Completable.defer(() -> registerConditionTransitions(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("condition/transition handlers", err))
+                .andThen(Completable.defer(() -> MPFKafkaProducer.getInstance().createKafkaProducer()))
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("post registration", err))
                 .doOnComplete(() -> defaultLogger.info("Finished registering application module and handlers"));

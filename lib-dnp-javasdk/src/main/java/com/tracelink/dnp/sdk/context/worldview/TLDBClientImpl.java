@@ -33,8 +33,6 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
@@ -92,7 +90,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
      * @return TLDBClientImpl
      */
     public TLDBClientImpl initProcessorChain() {
-        tlCustomizationCache = new TLCustomizationCache(dbRx.getVertx(), dnpContext.transport().events());
+        tlCustomizationCache = new TLCustomizationCache(dbRx.getVertx(), dnpContext.transport().events(),
+                dbRx.getInternalDatabase().getSchemaManager());
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientImpl.class, moduleContext);
         return this;

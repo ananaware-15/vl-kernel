@@ -25,6 +25,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 
 import java.util.Collections;
+import java.util.Objects;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -45,8 +46,6 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private static final String HTTPS_FAILURE_COUNTER = "httpsFailureCount";
     private static final String CONTENT_LENGTH_KEY = "Content-Length";
     private static final String CONTENT_TYPE_KEY = "Content-Type";
-    private static final String SLACK_HOST = "hooks.slack.com";
-    private static final List<String> DEFAULT_WHITELIST = Collections.singletonList(SLACK_HOST);
 
     /**
      * Construct a HttpsClientRxImpl.
@@ -144,17 +143,9 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private HashSet<String> createWhitelist() {
         HashSet<String> newWhitelist = new HashSet<>();
         KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
-        if (kernelConfig == null) {
-            logger.debug("Kernel Config is null. Setting default whitelist.");
-            newWhitelist = new HashSet<>(DEFAULT_WHITELIST);
-        } else {
-            List<String> whitelist = moduleContext.getKernelConfiguration().getHttpWhitelist();
-            if (CollectionUtils.isEmpty(whitelist)) {
-                logger.debug("Whitelist is empty. Setting default whitelist.");
-                newWhitelist = new HashSet<>(DEFAULT_WHITELIST);
-            } else {
-                newWhitelist = new HashSet<>(whitelist);
-            }
+        if (Objects.nonNull(kernelConfig)) {
+            List<String> whitelist = kernelConfig.getHttpWhitelist();
+            newWhitelist = new HashSet<>(CollectionUtils.emptyIfNull(whitelist));
         }
         return newWhitelist;
     }

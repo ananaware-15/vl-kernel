@@ -24,11 +24,11 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -85,7 +85,7 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
                 ResourceUtils.loadResource("s3/schemas/user-schema-v2.json"),
                 ResourceUtils.loadResource("s3/schemas/user-schema-ext.json"));
 
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
@@ -102,7 +102,7 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
                 awsS3Client,
                 awsAsyncS3Client,
                 worldviewMetricRegistry,
-                schemaValidator,
+                clientSchemaManager,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
                 Mockito.mock(RedisClient.class),
@@ -129,8 +129,8 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
                     schemasMatched.add(schemaStr);
                 }
             }
-            List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
-            schemaValidator.loadSchema(schemaRegistryInfoList);
+            List<SchemaRegistryInfo> schemaRegistryInfoList = clientSchemaManager.toRegistryInfoList(schemasMatched).get();
+            clientSchemaManager.loadSchema(schemaRegistryInfoList);
             customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));

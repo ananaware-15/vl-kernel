@@ -114,4 +114,11 @@ public interface TLMessageProcessor {
     default boolean disableRouting() {
         return PropertiesUtils.disableRouting();
     }
+
+    /**
+     * Get the message service associated with the processor's message handler.
+     *
+     * @return Message Service
+     */
+    String getMessageService();
 }

@@ -12,7 +12,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -40,7 +40,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * Constructor
      * @param contextLogger the contextLogger
      * @param dnpHeaderData the eventHeaders
-     * @param schemaValidator the schemaValidator
+     * @param clientSchemaManager the clientSchemaManager
      * @param wvAccessControls access control wrapper object
      * @param restHighLevelClient restHighLevelClient used to communicate with ES
      * @param worldviewMetricRegistry worldviewRegistry
@@ -49,13 +49,13 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      */
     public ElasticsearchClientImpl(ContextLogger contextLogger,
                                    DnpHeaderData dnpHeaderData,
-                                   SchemaValidator schemaValidator,
+                                   ClientSchemaManager clientSchemaManager,
                                    WvAccessControls wvAccessControls,
                                    RestHighLevelClient restHighLevelClient,
                                    WorldviewMetricRegistry worldviewMetricRegistry,
                                    RedisClient redisClient,
                                    SolutionClient solutionClient) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+        super(contextLogger, dnpHeaderData, clientSchemaManager, wvAccessControls, worldviewMetricRegistry, redisClient,
                 solutionClient);
         this.restHighLevelClient = restHighLevelClient;
     }

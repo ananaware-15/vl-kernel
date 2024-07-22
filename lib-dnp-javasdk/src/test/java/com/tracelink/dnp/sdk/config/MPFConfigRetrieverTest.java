@@ -38,8 +38,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -174,11 +174,11 @@ public class MPFConfigRetrieverTest {
         appMessageInfo.setApplicationName(appMessageInfo.getApplicationName() + "-1");
         when(redisClient.rxGetHashFieldValue(eq(APP_MESSAGE_INFO_TABLE), eq(appMessageInfo.getApplicationName())))
                 .thenReturn(Single.just(Json.encode(appMessageInfo).get()));
-        mpfConfigRetriever.getConfigForAppMesssageInfo(appMessageInfo.getApplicationName())
+        mpfConfigRetriever.getConfigForAppMessageInfo(appMessageInfo.getApplicationName())
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> appMessageInfo.getApplicationName().equals(val.getApplicationName()));
 
-        mpfConfigRetriever.getConfigForAppMesssageInfo(appMessageInfo.getApplicationName())
+        mpfConfigRetriever.getConfigForAppMessageInfo(appMessageInfo.getApplicationName())
                 .test().awaitCount(1).assertNoErrors();
 
         verify(redisClient, times(1))
@@ -191,7 +191,7 @@ public class MPFConfigRetrieverTest {
         appMessageInfo.setApplicationName(appMessageInfo.getApplicationName() + "-3");
         when(redisClient.rxGetHashFieldValue(eq(APP_MESSAGE_INFO_TABLE), eq(appMessageInfo.getApplicationName())))
                 .thenReturn(Single.error(new Exception()));
-        mpfConfigRetriever.getConfigForAppMesssageInfo(appMessageInfo.getApplicationName())
+        mpfConfigRetriever.getConfigForAppMessageInfo(appMessageInfo.getApplicationName())
                 .test().awaitCount(1)
                 .assertEmpty();
 

@@ -18,6 +18,11 @@ function testNullAndUndefined(ctx) {
             valid: true,
             isNull: null,
             isUndefined: undefined,
+            array: [{
+              name: 'testNullAndUndefined-0',
+              isNull: null,
+              isUndefined: undefined
+            }]
         }
     };
 

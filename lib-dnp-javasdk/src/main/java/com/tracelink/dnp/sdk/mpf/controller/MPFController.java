@@ -243,7 +243,8 @@ public class MPFController {
                                                 messageAdapter.getS3ObjectId()));
                     } else {
                         return messageAdapter.retrievePayload()
-                                .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord, offsetTracker)
+                                .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord,
+                                        offsetTracker)
                                 .doOnComplete(() -> messageAdapter.getMessageLogger()
                                         .info("Successfully processed and committed message to kafka "
                                                 + "with s3 object id: {}", messageAdapter.getS3ObjectId()))

@@ -767,6 +767,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE));
 
         verify(spiedMessageAdapter).setErrorMessageState();
+        verify(spiedMessageAdapter, never()).determineCallerProcessingId();
 
     }
 

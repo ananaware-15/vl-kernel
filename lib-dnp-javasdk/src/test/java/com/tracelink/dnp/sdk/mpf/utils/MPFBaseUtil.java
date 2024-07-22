@@ -34,6 +34,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedArrayField;
@@ -84,6 +85,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_M
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
@@ -884,7 +886,8 @@ public class MPFBaseUtil {
         Message errorResponseMessage = createMockErrorMessage(logger).withPayload(payload);
         return MessageTimerUtils.createTimerMessageForReplay(new MPFIntermediateMessageV2(errorResponseMessage)
                         .withUpdatedHeader(errorResponseMessage.getContext().getHeaders())
-                        .withContextLogger(logger),1000, false, translateClient)
+                        .withContextLogger(logger)
+                        .withMessageAdapter(mock(MessageAdapter.class)),1000, false, translateClient)
                 .blockingGet();
     }
 

@@ -20,6 +20,7 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.Messa
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -103,7 +104,8 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         when(moduleContext.getModuleClassLoader()).thenReturn(getClass().getClassLoader());
         mpfIntermediateMessage = new MPFIntermediateMessageV2(MPFBaseUtil.createMockTimerMessage(contextLogger,
                 new HelloRequest()))
-                .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()));
+                .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()))
+                .withMessageAdapter(mock(MessageAdapter.class));
         mpfIntermediateMessage.setContextLogger(contextLogger);
     }
 

@@ -27,8 +27,8 @@ public class TLOSClientJs {
 
     /**
      * Initializes the TLOS javascript client.
-     * @param tlosClientRx - The Rx tlos client.
-     * @param jsJava - The javascript promise transformer.
+     * @param tlosClientRx  The Rx tlos client.
+     * @param jsJava        The javascript promise transformer.
      */
     public TLOSClientJs(TLOSClientRx tlosClientRx, PolyglotInterop jsJava) {
         this.tlosClientRx = tlosClientRx;
@@ -40,15 +40,15 @@ public class TLOSClientJs {
      * Opensearch. For S3 the data is inserted into specified s3TypeEnum
      * and keyRelative while for Opensearch data is inserted in indexType
      *
-     * @param s3Type            S3 compartment type
+     * @param s3Type                S3 compartment type
      * @param indexType             type of index. Possible values are WRITE_ONCE for non-changing data and
      *                              MUTABLE for updatable data
      * @param keyRelative           message specific suffix string to be appended to keyPrefix
-     * @param jsonObject            The input object containing both metadata and data
-     *                               to be uploaded to Amazon S3 and Opensearch
+     * @param data                  The input object containing both metadata and data
+     *                              to be uploaded to Amazon S3 and Opensearch
      * @param s3Options             The {@link S3Options} object built using the {@link S3Options.Builder}
      *                              containing optional information
-     * @return tLOSUpsertResponse response contains result information from Opensearch and S3
+     * @return tLOSUpsertResponse   response contains result information from Opensearch and S3
      */
     @JsFunction(description = "Creates or Replaces an object to S3",
             parameters = {
@@ -72,8 +72,8 @@ public class TLOSClientJs {
                     genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value upsert(String s3Type, String indexType
-            , String keyRelative, JsonObject data, JsonObject s3Options) {
+    public Value upsert(String s3Type, String indexType,
+                        String keyRelative, JsonObject data, JsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         ESIndexTypeEnum enumIndexType = JsS3Type.convertStringIndexValueToEnum(indexType);
         //usharma make .map(JsPutObjectResponse::fromAwsResponse); to output from AWS

@@ -161,7 +161,7 @@ public class MPFController {
                     } else {
                         return messageAdapter.retrievePayload()
                                 .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord, null)
-                                        .flatMapCompletable(bool -> messageAdapter.setMessageStateInRedis())
+                                        .andThen(Completable.defer(messageAdapter::setMessageStateInRedis))
                                         .doOnComplete(() ->  messageAdapter.getMessageLogger()
                                                 .info("Successfully processed and committed message to kafka "
                                                         + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
@@ -370,7 +370,8 @@ public class MPFController {
         messageAdapter.getMessageLogger().error("Error encountered prior to message processing", error);
         Message message = (Message) messageAdapter.getMessage();
         MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2(message)
-                .withContextLogger(messageAdapter.getMessageLogger());
+                .withContextLogger(messageAdapter.getMessageLogger())
+                .withMessageAdapter(messageAdapter);
 
         return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
                 messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper());

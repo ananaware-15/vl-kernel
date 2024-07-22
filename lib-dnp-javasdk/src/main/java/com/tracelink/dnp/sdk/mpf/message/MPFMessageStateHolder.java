@@ -58,7 +58,7 @@ public class MPFMessageStateHolder {
      */
     public String getMessageStateValueForRedis() {
         if (messageState.equals(MPFMessageState.AWAITING_RESPONSE)) {
-            return this.messageState + awaitingResponseMessageProcessingId;
+            return this.messageState + ":" + awaitingResponseMessageProcessingId;
         } else {
             return messageState.name();
         }

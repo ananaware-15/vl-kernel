@@ -130,10 +130,9 @@ public class MPFController {
      *
      * @param consumerRecord incoming consumer record from MPFKafkaConsumer
      * @param messageAdapter MessageAdapter for polled message
-     * @return Single(true) if consumer has to commit the message to kafka.
-     *     Single(false) if the producer committed the message to kafka.
+     * @return Completable
      */
-    public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
+    public Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
                                                  MessageAdapter messageAdapter) {
         return Completable.fromAction(() -> {
             messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
@@ -147,7 +146,7 @@ public class MPFController {
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
         .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
-                .flatMap(shouldBeSkipped -> {
+                .flatMapCompletable(shouldBeSkipped -> {
                     if (shouldBeSkipped) {
                         // skip the record
                         Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
@@ -155,28 +154,28 @@ public class MPFController {
                         messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
                                 + messageAdapter.getS3ObjectId());
 
-                        return Single.just(true).doOnSuccess(ign ->
+                        return Completable.fromAction(() ->
                                 messageAdapter.getMessageLogger().info("Skipping message. Successfully committed"
                                                 + " message to kafka with s3 object id: {}",
                                         messageAdapter.getS3ObjectId()));
                     } else {
                         return messageAdapter.retrievePayload()
-                                .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord, null)
-                                        .flatMap(bool -> messageAdapter.setMessageStateInRedis().toSingleDefault(bool))
-                                        .doOnSuccess(ign ->  messageAdapter.getMessageLogger()
+                                .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord, null)
+                                        .flatMapCompletable(bool -> messageAdapter.setMessageStateInRedis())
+                                        .doOnComplete(() ->  messageAdapter.getMessageLogger()
                                                 .info("Successfully processed and committed message to kafka "
                                                         + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
                                         .onErrorResumeNext(err -> {
                                             messageAdapter.setErrorMessageState();
                                             if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                                                 return messageAdapter.setMessageStateInRedis()
-                                                        .andThen(Single.defer(() -> Single.error(err)));
+                                                        .andThen(Completable.defer(() -> Completable.error(err)));
                                             }
                                             messageAdapter.getMessageLogger().error("Failed to process message."
                                                     + " Something went wrong, committing the message with exception",
                                                     err);
                                             // TODO For notification handlers, only retry those failed ones
-                                            return messageAdapter.setMessageStateInRedis().toSingleDefault(true);
+                                            return messageAdapter.setMessageStateInRedis();
                                         })));
                     }
                 }))
@@ -187,11 +186,11 @@ public class MPFController {
                                 + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
                         err);
                 return messageAdapter.setMessageStateInRedis()
-                        .andThen(Single.defer(() -> Single.error(err)));
+                        .andThen(Completable.defer(() -> Completable.error(err)));
             }
             messageAdapter.getMessageLogger().error("Error occurred while processing message before reaching Adapter. "
                     + "Committing message with exception.", err);
-            return messageAdapter.setMessageStateInRedis().toSingleDefault(true);
+            return messageAdapter.setMessageStateInRedis();
         })
         .observeOn(Schedulers.io());
     }
@@ -206,10 +205,9 @@ public class MPFController {
      * @param consumerRecord incoming consumer record from MPFKafkaConsumer
      * @param messageAdapter MessageAdapter for polled message
      * @param offsetTracker track which messages eligible for commit
-     * @return Single(true) if consumer has to commit the message to kafka.
-     *     Single(false) if the producer committed the message to kafka.
+     * @return Completable
      */
-    public Single<Boolean> processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
+    public Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
                                                                     MessageAdapter messageAdapter,
                                                                     OffsetTracker offsetTracker) {
         AtomicReference<Timer.Sample> sample = new AtomicReference<>();
@@ -227,7 +225,7 @@ public class MPFController {
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
         .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
-                .flatMap(shouldBeSkipped -> {
+                .flatMapCompletable(shouldBeSkipped -> {
                     sample.set(Timer.start());
                     if (shouldBeSkipped) {
                         // skip the record
@@ -239,28 +237,26 @@ public class MPFController {
                                 .flatMapCompletable(procAndPayload -> wrapInMetricsCompletable(offsetTracker
                                                 .postMessageProcessing(consumerRecord, true),
                                         "message.post.process"))
-                                .andThen(Single.just(true))
-                                .doOnSuccess(ign ->
+                                .doOnComplete(() ->
                                         messageAdapter.getMessageLogger().debug("Skipping message. Successfully "
                                                         + "committed message to kafka with s3 object id: {}",
                                                 messageAdapter.getS3ObjectId()));
                     } else {
                         return messageAdapter.retrievePayload()
-                                .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord, offsetTracker)
-                                .doOnSuccess(ign -> messageAdapter.getMessageLogger()
+                                .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord, offsetTracker)
+                                .doOnComplete(() -> messageAdapter.getMessageLogger()
                                         .info("Successfully processed and committed message to kafka "
                                                 + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
                                 .onErrorResumeNext(err -> {
                                     if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                                        return Single.error(err);
+                                        return Completable.error(err);
                                     }
                                     messageAdapter.getMessageLogger().error("Failed to process message."
                                             + " Something went wrong, committing the message with exception", err);
                                     // TODO For notification handlers, only retry those failed ones
-                                    return Single.just(true);
-                                }).flatMap(bool -> wrapInMetricsCompletable(offsetTracker
-                                        .postMessageProcessing(consumerRecord), "message.post.process")
-                                        .andThen(Single.just(bool)))));
+                                    return Completable.complete();
+                                }).andThen(Completable.defer(() -> wrapInMetricsCompletable(offsetTracker
+                                        .postMessageProcessing(consumerRecord), "message.post.process")))));
                     }
                 }))
         .onErrorResumeNext(err -> {
@@ -268,7 +264,7 @@ public class MPFController {
                 messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
                                 + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
                         err);
-                return Single.error(err);
+                return Completable.error(err);
             }
             messageAdapter.getMessageLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
@@ -282,8 +278,7 @@ public class MPFController {
                     .flatMapCompletable(procAndPayload ->
                             wrapInMetricsCompletable(offsetTracker
                                             .postMessageProcessing(consumerRecord, true),
-                                    "message.post.process"))
-                    .andThen(Single.just(true));
+                                    "message.post.process"));
         })
         .observeOn(Schedulers.io());
     }
@@ -295,16 +290,15 @@ public class MPFController {
      *
      * @param messageAdapter message adapter
      * @param consumerRecord incoming kafka consumer message.
-     * @return Single(true) if consumer has to commit the message to kafka.
-     *     Single(false) if the producer committed the message to kafka.
+     * @return Completable
      */
-    private Single<Boolean> processRecord(MessageAdapter messageAdapter,
+    private Completable processRecord(MessageAdapter messageAdapter,
                                           KafkaConsumerRecord<String, String> consumerRecord,
                                           OffsetTracker offsetTracker) {
         Timer.Sample sample = Timer.start();
         // Clone the input message for processing.
         // If any error happens later, the original message will be put to the configured dead letter queue
-        return Single.fromObservable(Single.fromCallable(messageAdapter::cloneMessage)
+        return Single.fromCallable(messageAdapter::cloneMessage)
                 .flatMap(payload -> getMessageProcessors(messageAdapter, payload, false))
                 .flatMap(map -> {
                     if (offsetTracker != null) {
@@ -347,8 +341,8 @@ public class MPFController {
                 })
                 .flatMapSingle(messageAdapter::uploadMessagesToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
-                .flatMapSingle(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
-                        consumerRecord)));
+                .flatMapCompletable(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
+                        consumerRecord));
     }
 
     /**
@@ -376,8 +370,7 @@ public class MPFController {
         messageAdapter.getMessageLogger().error("Error encountered prior to message processing", error);
         Message message = (Message) messageAdapter.getMessage();
         MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2(message)
-                .withContextLogger(messageAdapter.getMessageLogger())
-                .withMessageAdapter(messageAdapter);
+                .withContextLogger(messageAdapter.getMessageLogger());
 
         return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
                 messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper());
@@ -393,15 +386,14 @@ public class MPFController {
      * @param outputMessages list of triples of topic names and kafka json messages and message type.
      *                       message type will be used to check for an error message.
      * @param consumerRecord input kafka consumer record
-     * @return Single(true) if consumer has to commit the message to kafka.
-     *     Single(false) if the producer committed the message to kafka.
+     * @return Completable
      */
-    private Single<Boolean> processOutgoingMessages(MessageAdapter messageAdapter,
+    private Completable processOutgoingMessages(MessageAdapter messageAdapter,
                                                     List<KafkaOutboundMessageWrapper> outputMessages,
                                                     KafkaConsumerRecord<String, String> consumerRecord) {
         if (outputMessages.isEmpty()) {
             messageAdapter.getMessageLogger().debug("outputMessages is empty.");
-            return Single.just(true);
+            return Completable.complete();
         } else {
             //Only need to check the first message type because if there is an error there
             //will only be one message in the list.
@@ -410,11 +402,11 @@ public class MPFController {
                     && StringUtils.isEmpty(outputMessages.get(0).getTopicName())) {
                 messageAdapter.getMessageLogger()
                         .warn("No dead letter has been configured, the message will be just committed");
-                return Single.just(true);
+                return Completable.complete();
             }
         }
         return MPFKafkaProducer.getInstance()
-                .handleKafkaTransaction(outputMessages, consumerRecord, messageAdapter.getMessageLogger());
+                .publishKafkaMessages(outputMessages, consumerRecord, messageAdapter.getMessageLogger());
     }
 
     /**

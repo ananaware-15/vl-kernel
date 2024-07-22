@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -58,6 +59,7 @@ import com.tracelink.wv.client.schemaSource.GlobalSchemaManager;
 import com.tracelink.wv.utils.common.exception.LuceneInternalIndexNameMissingException;
 import com.tracelink.wv.utils.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.utils.common.internal.communication.DataWrapper;
+import com.tracelink.wv.utils.common.model.exception.ErrorInfo;
 import com.tracelink.wv.utils.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.utils.common.model.query.QueryWithScope;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
@@ -1028,7 +1030,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 dnpException = new NotUniqueException(code.name(), ex);
                 break;
             case SCHEMA_VALIDATION_ERROR:
-                dnpException = new SchemaValidationException(ex.getMessage(), ex);
+                try {
+                    ObjectMapper mapper = com.tracelink.dnp.utils.parser.Json.IMPL.getMapper();
+                    JsonNode readTreeNode = mapper.readTree(ex.getMessage());
+                    String errMsg = mapper.writeValueAsString(readTreeNode.get("errorInfo").get("errMsg"));
+                    String unescapedJson = mapper.readValue(errMsg, String.class);
+                    dnpException = new SchemaValidationException(unescapedJson, ex);
+                } catch (Exception e) {
+                    dnpException = new SchemaValidationException(ex.getMessage(), ex);
+                }
                 break;
             case LOWER_SCHEMA_VERSION_ERROR:
                 dnpException = new LowerSchemaVersionException(code.name(), ex);

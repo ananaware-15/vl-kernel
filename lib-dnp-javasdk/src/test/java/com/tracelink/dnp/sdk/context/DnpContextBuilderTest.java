@@ -20,7 +20,6 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -73,7 +72,6 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         super.beforeEach();
 
         Whitebox.setInternalState(MPFConfigRetriever.getInstance(), "initialized", true);
-        Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
 
         mockTLDBClientRxInit();
         mockFeatureToggleClient();

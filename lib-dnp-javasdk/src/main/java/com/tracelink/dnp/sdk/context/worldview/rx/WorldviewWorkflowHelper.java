@@ -2461,6 +2461,7 @@ public class WorldviewWorkflowHelper {
                 && isTransactionWorkflowHeaderChanged(transactionWorkflowJson, jsonFromStore)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL));
         } else if (processStatusFromStore == TransactionProcessStatus.PAUSED
+                        || processStatusFromStore == TransactionProcessStatus.PAUSED_WTH_ERROR
                 && (processStatus != TransactionProcessStatus.DONE
                 && processStatus != TransactionProcessStatus.SUBMITTED
                 && processStatus != TransactionProcessStatus.PAUSED)) {

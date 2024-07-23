@@ -19,8 +19,10 @@ import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
@@ -56,7 +58,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             DnpContextRx context, SingleMessage<TLJsonObject> message) {
         context.log().debug("TRANSACTION WORKFLOW RUNTIME for {}", message.getMessageProcessingId());
         TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        setTransactionIdIfObjectIsPrepopulated(message);
+        setTransactionIdIfObjectIsPrepopulated(context, message);
         return Single.just(message.getPayload())
                 .flatMap(requestObject -> StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                             ? Single.just(requestObject)
@@ -233,25 +235,38 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     private static void beginTransactionWorkflow(
             DnpContextRx context, SingleMessage<TLJsonObject> message, TLJsonObject transaction) {
-        String payloadSchemaName = message.getPayloadWrapper().getPayloadSchemaName();
+        Pair<String, String[]> objectTypeParse = extractObjectTypeFromPayloadSchemaName(
+                context, message.getPayloadWrapper().getPayloadSchemaName());
+        transaction.put(JsonAttributes.SCHEMA_ID, objectTypeParse.getLeft());
+        transaction.put(JsonAttributes.OBJECT_TYPE, objectTypeParse.getLeft());
+        //the version is the number between the "v" and ".json" so chop off the last part and substring the v.
+        String[] versionParts = objectTypeParse.getRight().length >= 3
+                ? objectTypeParse.getRight()[2].split("\\.")
+                : objectTypeParse.getRight();
+        int version = Integer.parseInt(StringUtils.substring(versionParts[0], 1));
+        transaction.put(JsonAttributes.SCHEMA_VERSION, version);
+        if (StringUtils.isEmpty(transaction.getString(JsonAttributes.ID))) {
+            transaction.put(JsonAttributes.ID, UUID.randomUUID().toString());
+        }
+        context.log().debug("TWF Object type name: {}", objectTypeParse.getLeft());
+    }
+
+    /**
+     * Gets the object type from message type payload schema name.
+     *
+     * @param context DNP Context
+     * @param payloadSchemaName Name to derive from
+     * @return Pair of object type and the parts just in case
+     */
+    private static Pair<String, String[]> extractObjectTypeFromPayloadSchemaName(
+            DnpContextRx context, String payloadSchemaName) {
         context.log().debug("TWF Payload schema name: {}", payloadSchemaName);
         //Chop off the ':v1.json' in a safe way
         String[] objectTypeParts = payloadSchemaName.split(":");
         String objectType = objectTypeParts.length >= 2
                 ? String.join(":", objectTypeParts[0], objectTypeParts[1])
                 : payloadSchemaName;
-        transaction.put(JsonAttributes.SCHEMA_ID, objectType);
-        transaction.put(JsonAttributes.OBJECT_TYPE, objectType);
-        //the version is the number between the "v" and ".json" so chop off the last part and substring the v.
-        String[] versionParts = objectTypeParts.length >= 3
-                ? objectTypeParts[2].split("\\.")
-                : objectTypeParts;
-        int version = Integer.parseInt(StringUtils.substring(versionParts[0], 1));
-        transaction.put(JsonAttributes.SCHEMA_VERSION, version);
-        if (StringUtils.isEmpty(transaction.getString(JsonAttributes.ID))) {
-            transaction.put(JsonAttributes.ID, UUID.randomUUID().toString());
-        }
-        context.log().debug("TWF Object type name: {}", objectType);
+        return Pair.of(objectType, objectTypeParts);
     }
 
     /**
@@ -261,9 +276,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      *
      * @param message request message
      */
-    private void setTransactionIdIfObjectIsPrepopulated(SingleMessage<TLJsonObject> message) {
+    private void setTransactionIdIfObjectIsPrepopulated(DnpContextRx context, SingleMessage<TLJsonObject> message) {
         String guid = message.getPayload().getString(JsonAttributes.ID);
         String objectType = message.getPayload().getString(JsonAttributes.SCHEMA_ID);
+        if (StringUtils.isEmpty(objectType)) {
+            objectType = extractObjectTypeFromPayloadSchemaName(
+                    context, message.getPayloadWrapper().getPayloadSchemaName()).getLeft();
+        }
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                 && StringUtils.isNotEmpty(guid) && StringUtils.isNotEmpty(objectType)) {
             String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(guid, objectType);

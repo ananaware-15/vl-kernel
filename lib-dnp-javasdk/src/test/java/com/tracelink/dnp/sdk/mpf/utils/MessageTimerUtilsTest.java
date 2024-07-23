@@ -47,6 +47,7 @@ import java.util.concurrent.TimeUnit;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EVENT_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PROCESSING_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
@@ -104,7 +105,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         when(moduleContext.getModuleClassLoader()).thenReturn(getClass().getClassLoader());
         mpfIntermediateMessage = new MPFIntermediateMessageV2(MPFBaseUtil.createMockTimerMessage(contextLogger,
                 new HelloRequest()))
-                .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()));
+                .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2().withEventId(EVENT_ID)));
         mpfIntermediateMessage.setContextLogger(contextLogger);
     }
 
@@ -115,7 +116,8 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .test().assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
                 .assertValue(val -> TIMER_MESSAGE_TYPE_V4.equals(val.getMessageType()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v3.json".equals(val.getPayloadSchemaName()));
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v3.json".equals(val.getPayloadSchemaName()))
+                .assertValue(val -> EVENT_ID.equals(val.getParentProcessingId()));
     }
 
     @Test
@@ -127,6 +129,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
                 .assertValue(val -> TIMER_MESSAGE_TYPE_V5.equals(val.getMessageType()))
+                .assertValue(val -> EVENT_ID.equals(val.getParentProcessingId()))
                 .assertValue(val -> "message-service-manager:timerMessagePayload:v4.json".equals(val.getPayloadSchemaName()));
     }
 
@@ -159,7 +162,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
                             MessageServiceManagerTimerMessagePayloadV4.class).get();
                     return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey());
-                });
+                }).assertValue(val -> PARENT_PROCESSING_ID.equals(val.get(0).getParentProcessingId()));
     }
 
     @Test

@@ -353,7 +353,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(val -> mpfIntermediateMessage.getMessage().getMessageProcessingId()
+                        .equals(((Message) val.get(0)).getParentProcessingId()));
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
     }
 
@@ -540,7 +542,13 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(val -> mpfIntermediateMessage.getMessage().getMessageProcessingId().equals(((Message) val.get(0)).getParentProcessingId()))
+                .assertValue(val -> mpfIntermediateMessage.getMessage().getMessageProcessingId().equals(((Message) val.get(1)).getParentProcessingId()))
+                .assertValue(val -> mpfIntermediateMessage.getMessage().getMessageProcessingId().equals(((Message) val.get(2)).getParentProcessingId()))
+                .assertValue(val -> ((Message) val.get(2)).getPayload().contains(mpfIntermediateMessage.getMessage().getMessageProcessingId()))
+                .assertValue(val -> mpfIntermediateMessage.getMessage().getMessageProcessingId().equals(((Message) val.get(3)).getParentProcessingId()))
+                .assertValue(val -> ((Message) val.get(3)).getPayload().contains(mpfIntermediateMessage.getMessage().getMessageProcessingId()));
 
 
         verify(mpfS3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),

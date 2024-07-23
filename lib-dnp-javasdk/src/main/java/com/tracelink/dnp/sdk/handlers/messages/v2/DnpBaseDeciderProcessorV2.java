@@ -316,7 +316,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param mpfIntermediateMessage       -Int. message being processed.
      * @param deciderReturn                -Decider return object
      * @param shouldCoupledMessageBeSent   -True if the coupled request/response message should be published, else false
-     * @param messageProcessingId          -Message processing ID to use for a response message
+     * @param messageProcessingId          -Message processing ID to use for a response message or as parent processing
+     *                                      ID for a request message
      * @param messageProcessingStartedTime -Message processing started time to use for a response message
      * @param s3MessageKey                 -S3 message key to use for a response message
      * @param s3VersionId                  -For a response, the S3 version id of its corresponding request
@@ -361,7 +362,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
                                         tlRequestMessage,
                                         translateClient,
-                                        updatedStack))
+                                        updatedStack,
+                                        messageProcessingId))
                                 .flatMap(requestMessage -> RequestMessageUtils
                                         .validateRequestMessageStackOriginatingTLRegion(requestMessage)
                                         .toSingleDefault(requestMessage));
@@ -530,12 +532,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param tlRequestMessage       Request Message
      * @param translateClient        Translate client
      * @param stack                  Stack
+     * @param parentProcessingId     Parent processing ID
      * @return Single of Message
      */
     protected Single<Message> getOutgoingRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                      TLRequestMessageV2 tlRequestMessage,
-                                                      TranslateClient translateClient,
-                                                      List<MessageStackEntry> stack) {
+                                                        TLRequestMessageV2 tlRequestMessage,
+                                                        TranslateClient translateClient,
+                                                        List<MessageStackEntry> stack,
+                                                        String parentProcessingId) {
         int currentRetryCount = mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
                 ? mpfIntermediateMessage.getMessage().getCurrentRetryCount() : 0;
         return RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
@@ -549,7 +553,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         tlRequestMessage.getMessageOptions(),
                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                         tlRequestMessage.isSendNoResponse(),
-                        mpfIntermediateMessage.getMessage().getMessageProcessingId())
+                        parentProcessingId)
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
     }
 

@@ -937,6 +937,7 @@ public class MPFBaseUtil {
                 .withContext(new HeaderContextV2()
                         .withAppName(APP_NAME)
                         .withOwnerId(OWNER_ID)
+                        .withEventId(EVENT_ID)
                         .withAuthzToken("a".repeat(100)))
                 .withLicensePlate(LICENSE_PLATE)
                 .withLocalizationCode(LOCALIZATION_CODE)

@@ -653,7 +653,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private String determineMessageProcessingIdToUpdate() {
         return (RequestMessageUtils.isResponseOrErrorMessageClass(this.getMessageClass())
                 ? this.determineCallerProcessingId()
-                : ((Message) this.getMessage()).getMessageProcessingId());
+                : incomingMessage.getMessageProcessingId());
     }
 
     @Override

@@ -97,6 +97,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_P
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.STACK_ENTRY_MP_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
@@ -412,6 +413,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(savedMessage.getContextVariables().size(), 2);
         assertEquals(savedMessage.getContextVariables().get("TestKey1"), "TestValue1");
         assertEquals(savedMessage.getContextVariables().get("TestKey2"), "TestValue2");
+        assertEquals(STACK_ENTRY_MP_ID, savedMessage.getParentProcessingId());
     }
 
     @Test

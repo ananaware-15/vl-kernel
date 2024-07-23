@@ -236,9 +236,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey, s3VersionId,
                 numTimerRequests, mpfs3Helper);
 
-        Single<List<Message>> timersInternal = MessageTimerUtils
-                .validateAndCreateTimerMessages(translatedClient, timerMessages,
-                        mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger());
+        Single<List<Message>> timersInternal = MessageTimerUtils.validateAndCreateTimerMessages(translatedClient,
+                timerMessages, mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger(),
+                messageProcessingId);
 
         String finalS3MessageKey = s3MessageKey;
         return Single.zip(factList, requestMessages, timersInternal, (facts, requests, timers) -> {

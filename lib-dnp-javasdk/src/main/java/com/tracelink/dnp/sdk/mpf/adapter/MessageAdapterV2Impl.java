@@ -11,11 +11,12 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
-import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -38,7 +39,6 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -59,7 +59,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
@@ -70,6 +69,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_44514_MPFDLQ_MANAGER_SUPPORT;
 
 /**
  * Message adapter for version 2 of MPF.
@@ -77,6 +77,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
  */
 public class MessageAdapterV2Impl implements MessageAdapter {
     private final ModuleContext moduleContext;
+    private TLContext tlContext;
     private final MPFS3Helper mpfS3Helper;
     private Message incomingMessage;
     private DistributionSummary kafkaMetricThrottle;
@@ -154,7 +155,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             messageAdapter.messageLogger.addBusinessContext(CONSUMER_BATCH_ID_KEY, consumerBatchId);
             messageAdapter.consumerClientId = consumerClientId;
             messageAdapter.consumerBatchId = consumerBatchId;
-
+            messageAdapter.tlContext = pipelineManager.getTLContext();
             return messageAdapter;
         });
     }
@@ -204,7 +205,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     uploadMessage.increaseTotalMessageSize(encodedMsg.length());
                     return message;
                 })
-                .flatMap(updatedMsg -> mpfS3Helper.saveMPFMessageToS3(uploadMessage,
+                .flatMap(updatedMsg -> !FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT,
+                        false, (DnpContextRx) tlContext) && isErrorMessageForDLQ(uploadMessage)
+                        ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
+                        : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
                         MessageKeyUtils.determineS3MessageKey(uploadMessage)))
                 .map(id -> Pair.of(id, message));
     }
@@ -252,7 +256,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
             messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
                     + outgoingMessage.getTotalMessageSize());
-            if (messageSize < kafkaStoragePayloadSize) {
+            if (!FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, false,
+                    (DnpContextRx) tlContext) && isMessageForDLQ) {
+                messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
+                        + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");
+                outgoingMessage.setStack(null);
+                outgoingMessage.setRetrialConfiguration(null);
+                outgoingMessage.setS3Details(null);
+                outgoingMessage.setS3MessageFile(null);
+            } else if (messageSize < kafkaStoragePayloadSize) {
                 messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             } else {
@@ -515,14 +527,25 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error, MPFKafkaConfig config) {
-        return getTopicName(config, incomingMessage, true)
-                .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
-                        incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
-                .map(message -> {
-                    incomingMessage.setMessageType(MPFErrorHandlingUtil
-                            .getErrorMessageTypeFQN(moduleContext.getAppName()));
-                    return message;
-                });
+        if (FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT,
+                false, (DnpContextRx) tlContext)) {
+            return getTopicName(config, incomingMessage, true)
+                    .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
+                            incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
+                    .map(message -> {
+                        incomingMessage.setMessageType(MPFErrorHandlingUtil
+                                .getErrorMessageTypeFQN(moduleContext.getAppName()));
+                        return message;
+                    });
+        } else {
+            return MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
+                            mpfS3Helper, this.moduleContext)
+                    .map(message -> {
+                        incomingMessage.setMessageType(MPFErrorHandlingUtil
+                                .getErrorMessageTypeFQN(moduleContext.getAppName()));
+                        return message;
+                    });
+        }
     }
 
     @Override

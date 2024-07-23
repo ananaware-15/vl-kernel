@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
@@ -12,6 +13,7 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -26,6 +28,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerUtils;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
@@ -49,6 +52,8 @@ import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.ratelimit.RateLimitClient;
+import com.tracelink.ratelimit.RateLimitClientRegistry;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -109,6 +114,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final ErrorHandlingUtils exceptionUtils;
     private final String prefix;
     private final ModuleCircuitBreakerRegistry circuitBreakerRegistry;
+    private final RateLimitClient rateLimitClient;
     protected final MetricRegistry metricRegistry;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
@@ -148,6 +154,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withPrefixLookupManager(prefixLookupManagerVertex);
         this.eventUtils = new EventUtils(ctxBuilder);
 
+        this.rateLimitClient = RateLimitClientRegistry.getProvider().getClient();
         setAnnotationInformation(builder.getScanRecord());
     }
 
@@ -411,26 +418,46 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Completable processRequest(Message<String> request, String topic, String replyTopic) {
         TLCircuitBreaker circuitBreaker = circuitBreakerRegistry.getCircuitBreaker(topic);
-        return circuitBreaker.executeCompletable(() -> {
-            var timerStart = Timer.start();
-            return processEvent(request, eventTopic, replyTopic)
-                    .doOnEvent(ex -> timerStart.stop(processEventTimer));
-        }).onErrorResumeNext(ex -> {
-            Throwable replyEx;
-            if (ex instanceof CallNotPermittedException || ex instanceof RequestNotPermitted) {
-                ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
-                String msg = ex instanceof CallNotPermittedException
-                        ? res4jCallNotPermittedMessage(circuitBreaker)
-                        : res4jRequestNotPermittedMessage(circuitBreaker);
-                replyEx = errorHandlingUtils.createDnpError(
-                        new ServiceTemporaryUnavailableException(msg, ex),
-                        request,
-                        eventTopic);
-            } else {
-                replyEx = ex;
+        return eventUtils.getHeadersFromEB(request)
+                .flatMapCompletable(headers -> rateLimitRequest(headers, topic))
+                .andThen(Completable.defer(() -> circuitBreaker.executeCompletable(() -> {
+                    var timerStart = Timer.start();
+                    return processEvent(request, eventTopic, replyTopic)
+                            .doOnEvent(ex -> timerStart.stop(processEventTimer));
+                }).onErrorResumeNext(ex -> {
+                    Throwable replyEx;
+                    if (ex instanceof CallNotPermittedException || ex instanceof RequestNotPermitted) {
+                        ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
+                        String msg = ex instanceof CallNotPermittedException
+                                ? res4jCallNotPermittedMessage(circuitBreaker)
+                                : res4jRequestNotPermittedMessage(circuitBreaker);
+                        replyEx = errorHandlingUtils.createDnpError(
+                                new ServiceTemporaryUnavailableException(msg, ex),
+                                request,
+                                eventTopic);
+                    } else {
+                        replyEx = ex;
+                    }
+                    return replyOnFailure(request, defaultLogger, replyEx, topic, replyTopic);
+                })));
+    }
+
+    private Completable rateLimitRequest(HeadersInternalRequestHeaderV2 headers, String topic) {
+        String companyId = headers.getContextualOwner();
+        return buildContext(headers, topic).flatMapSingle(ctx -> {
+            if (ctx instanceof DnpContextJs) {
+                ctx = ((DnpContextJs) ctx).contextRx();
             }
-            return replyOnFailure(request, defaultLogger, replyEx, topic, replyTopic);
-        });
+            if (ctx instanceof DnpContextRx) {
+                DnpContextRx contextRx = (DnpContextRx) ctx;
+                return FeatureToggleClient.checkRx("TL_29013_EventRateLimiting", false, contextRx)
+                        .doOnSuccess(limit -> contextRx.log().info("Event rate limiting enabled? {}", limit));
+            } else {
+                return Single.just(false);
+            }
+        }).flatMapCompletable(limit -> limit
+                ? rateLimitClient.tryConsume(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
+                : Completable.complete());
     }
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
@@ -506,11 +533,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                HeadersInternalRequestHeaderV2 headers,
                                                                Message<String> event) {
         return Try.of(() -> DnpIntermediateRequest.<String>builder()
-                .withEvent(event)
-                .withHandlerContext(contextPayload.getLeft())
-                .withHeaders(headers)
-                .withPayload(contextPayload.getRight())
-                .build())
+                        .withEvent(event)
+                        .withHandlerContext(contextPayload.getLeft())
+                        .withHeaders(headers)
+                        .withPayload(contextPayload.getRight())
+                        .build())
                 .toMaybe();
     }
 
@@ -676,12 +703,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .map(TLHandler::disableTranslation).orElse(false) ? responsePair.getRight()
                 : eventUtils.translatePayload(responsePair.getRight(), originalResponse.context());
         return Single.just(
-                DnpIntermediateRequest.<String>builder()
-                        .withEvent(originalResponse.event())
-                        .withHandlerContext(originalResponse.context())
-                        .withHeaders(originalResponse.headers())
-                        .withPayload(translatedPayload)
-                        .build())
+                        DnpIntermediateRequest.<String>builder()
+                                .withEvent(originalResponse.event())
+                                .withHandlerContext(originalResponse.context())
+                                .withHeaders(originalResponse.headers())
+                                .withPayload(translatedPayload)
+                                .build())
 //                .flatMap(responseWithString -> validateJson(responseWithString, replyTopic))
                 .onErrorResumeNext(ex ->
                         Single.error(exceptionUtils.createDnpError(
@@ -711,7 +738,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
      */
     private Completable replyOnSuccess(Pair<DeliveryOptions, DnpIntermediateRequest<String>> resultPair) {
         return Completable.fromAction(() ->
-                resultPair.getRight().event().reply(resultPair.getRight().payload(), resultPair.getLeft()))
+                        resultPair.getRight().event().reply(resultPair.getRight().payload(), resultPair.getLeft()))
                 .doOnError(ex -> resultPair.getRight().context().log().error(
                         "Failed to reply for topic: " + resultPair.getRight().event().address(), ex))
                 .onErrorComplete();

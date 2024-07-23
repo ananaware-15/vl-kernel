@@ -968,7 +968,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
-        verify(adapterV2, times(4)).getMessage();
+        verify(adapterV2, times(3)).getMessage();
         verify(adapterV2).retrievePayload();
         verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
@@ -990,7 +990,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
-        verify(adapterV2, times(4)).getMessage();
+        verify(adapterV2, times(3)).getMessage();
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
@@ -1015,7 +1015,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
-        verify(adapterV2, times(5)).getMessage();
+        verify(adapterV2, times(4)).getMessage();
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));

@@ -499,6 +499,8 @@ public class ContextTestHelper {
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(FeatureToggleClient.initialize(any(DnpContextRxImpl.class)))
                 .thenReturn(Completable.complete());
+        PowerMockito.when(FeatureToggleClient.checkRx(anyString(), anyBoolean(), any()))
+                .thenReturn(Single.just(false));
     }
 
     public static void mockFeatureToggleClientCheck(String flag, boolean value) {

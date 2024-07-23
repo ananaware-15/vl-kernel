@@ -151,11 +151,11 @@ public class MPFConfigRetriever implements TLCache {
     }
 
     private boolean useMessageStateInRedis(DnpContextRx context) {
-        return FeatureToggleClient.check(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false, context);
+        return FeatureToggleClient.check(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, true, context);
     }
 
     private boolean useMessageStateInRedis(DnpContext context) {
-        return FeatureToggleClient.check(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false, context);
+        return FeatureToggleClient.check(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, true, context);
     }
 
     /**

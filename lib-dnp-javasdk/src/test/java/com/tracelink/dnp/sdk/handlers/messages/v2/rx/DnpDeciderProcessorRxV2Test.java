@@ -128,6 +128,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -604,7 +605,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestTotalMessageSize()
                         == message.getTotalMessageSize());
 
-        verify(adapter).setMessageState(eq(MPFMessageState.COMPLETED));
+        verify(adapter, atLeastOnce()).setMessageState(eq(MPFMessageState.COMPLETED));
     }
 
     @Test
@@ -1390,7 +1391,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageContext().getPublishingOwnerId()
                         .equals(parentDeciderMessage.getContext().getPublishingOwnerId()));
 
-        verify(adapter).setMessageState(eq(MPFMessageState.COMPLETED));
+        verify(adapter, atLeastOnce()).setMessageState(eq(MPFMessageState.COMPLETED));
     }
 
     @Test
@@ -1521,6 +1522,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("3"))
                 .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
+
+        verify(adapter).setMessageState(eq(MPFMessageState.COMPLETED));
     }
 
     @Test

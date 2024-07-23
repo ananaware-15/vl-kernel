@@ -171,7 +171,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return validateDeciderReturn(deciderReturn)
                 .andThen(Single.defer(() -> updateMessageHeaderInternalFromContext(mpfIntermediateMessage))
                         .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn,
-                                mpfs3Helper)));
+                                mpfs3Helper))
+                        .doOnSuccess(ign -> {
+                            // If the messageStateToUpdate wasn't set before means that the message is a response
+                            // for top level decider that is completed.
+                            if (Objects.isNull(mpfIntermediateMessage.getMessageAdapter().getMessageStateToUpdate())) {
+                                mpfIntermediateMessage.getMessageAdapter().setMessageState(MPFMessageState.COMPLETED);
+                            }
+                        }));
     }
 
     /**

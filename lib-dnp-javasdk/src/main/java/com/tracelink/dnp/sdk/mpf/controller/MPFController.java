@@ -667,7 +667,7 @@ public class MPFController {
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     protected Single<Pair<String, String>> includePrefixForFqnForTransactionWorkflow(MessageAdapter messageAdapter) {
-        String owner = messageAdapter.getDefaultMessageHandlerOwner();
+        String owner = messageAdapter.getContextualOwner();
         String messageType = messageAdapter.getMessageType();
         String messageService = messageAdapter.getMessageService();
         return PropertiesUtils.disableRouting()

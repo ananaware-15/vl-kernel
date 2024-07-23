@@ -540,6 +540,45 @@ public class TLDBClientJs {
     }
 
     /**
+     * Inserts many documents. Allows the bypass of workflow-based operations if they are not required.
+     *
+     * @param values  - The values.
+     * @param context - The write context.
+     * @param bypassWorkflow - Allows the bypass of workflow operations.
+     * @return - The write result.
+     */
+    @JsFunction(description = "Inserts many documents into TraceLink Database. Allows "
+            + "the bypass of workflow-based operations.",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            isArray = true,
+                            name = "values",
+                            description = "The documents to insert, in JSON string format."
+                    ),
+                    @JsParameter(
+                            type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "The TraceLink database write context."
+                    ),
+                    @JsParameter(
+                            type = Boolean.class,
+                            name = "bypassWorkflow",
+                            description = "Bypass workflow operations."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = Promise.class,
+                    genericType = WorldviewWriteResultImpl.class,
+                    description = "The TraceLink database write result."))
+    @HostAccess.Export
+    public Value insertMany(List<String> values, TLDBWriteContext context, boolean bypassWorkflow) {
+        var result = toInternalContextSafe(context)
+                .flatMap(ctx -> tldbClient.insertMany(values, ctx, bypassWorkflow));
+        return jsJava.toAsyncObject(result);
+    }
+
+    /**
      * Saves many documents.
      *
      * @param values  - The values.
@@ -631,6 +670,44 @@ public class TLDBClientJs {
     public Value batchWrite(TLDBWriteBatch batch, TLDBWriteContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.batchWrite(batch.getWriteBatch(), ctx));
+        return jsJava.toAsyncObject(result);
+    }
+
+    /**
+     * Batch write multiple documents. Allows the bypass of workflow-based operations if they are not required.
+     *
+     * @param batch   - The batch.
+     * @param context - The write context.
+     * @param bypassWorkflow - Allows the bypass of workflow operations.
+     * @return - The batch write result.
+     */
+    @JsFunction(description = "Batch write multiple documents into TraceLink Database. Allows the bypass of "
+            + "workflow-based operations.",
+            parameters = {
+                    @JsParameter(
+                            type = TLDBWriteBatch.class,
+                            name = "batch",
+                            description = "The batch."
+                    ),
+                    @JsParameter(
+                            type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "The TraceLink database write context."
+                    ),
+                    @JsParameter(
+                            type = Boolean.class,
+                            name = "bypassWorkflow",
+                            description = "Bypass workflow operations"
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = Promise.class,
+                    genericType = WorldviewWriteResultImpl.class,
+                    description = "The TraceLink database write result."))
+    @HostAccess.Export
+    public Value batchWrite(TLDBWriteBatch batch, TLDBWriteContext context, boolean bypassWorkflow) {
+        var result = toInternalContextSafe(context)
+                .flatMap(ctx -> tldbClient.batchWrite(batch.getWriteBatch(), ctx, bypassWorkflow));
         return jsJava.toAsyncObject(result);
     }
 

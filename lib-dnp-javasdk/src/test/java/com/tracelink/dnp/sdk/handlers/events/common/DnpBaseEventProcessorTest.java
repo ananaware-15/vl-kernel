@@ -30,7 +30,6 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -113,7 +112,6 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
 
         Whitebox.setInternalState(MPFConfigRetriever.getInstance(), "initialized", true);
-        Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
         mockTLDBClientRxInit();
         mockFeatureToggleClient();
     }

@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -196,11 +195,9 @@ public class TLEventBusClientTest {
 
         //Clearing the Static class INSTANCE's in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", new MPFConfigRetriever(), true));
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(ProducerRegistry.class, "INSTANCE", null, true));
         Try.run(() -> FieldUtils.writeDeclaredStaticField(SMClientRxFactory.class, "secretClientRx", secretClientRx, true));
 
         MPFConfigRetriever.getInstance().init(vertx);
-        ProducerRegistry.getInstance().init(vertx);
 
         prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.hasEventRoute(any(), any())).thenCallRealMethod();

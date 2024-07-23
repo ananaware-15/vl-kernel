@@ -100,7 +100,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static final String METRIC_EVENT_BUILD_CTX_PREFIX = "event.rx.buildContext.";
     private static final String METRIC_EVENT_HANDLE_PREFIX = "event.rx.handle.";
     private static final String METRIC_EVENT_RESPONSE_PREFIX = "event.rx.buildResponse.";
-    private static final boolean ENABLE_RATE_LIMITING = !EnvironmentUtils.getValue("DISABLE_RATE_LIMITING", false);
+    private static final boolean ENABLE_RATE_LIMITING = EnvironmentUtils.getValue("ENABLE_RATE_LIMITING", true);
 
     protected final Vertx vertx;
     protected TypeReferenceWrapper<T> requestClass;

@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
@@ -16,7 +17,6 @@ import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
 import com.tracelink.dnp.sdk.models.js.JsVoid;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.js.Promise;
-import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -56,8 +56,8 @@ public class MessageClientJs {
             },
             returnType = @JsReturnType(type = Promise.class, genericType = JsVoid.class))
     @HostAccess.Export
-    public Value publishFact(String messageType, JsonObject payload) {
-        var result = delegate.publishFact(messageType, new GenericTLObject(payload.getMap()));
+    public Value publishFact(String messageType, TLJsonObject payload) {
+        var result = delegate.publishFact(messageType, payload);
         return jsJava.toAsyncEmpty(result);
     }
 
@@ -85,9 +85,10 @@ public class MessageClientJs {
             },
             returnType = @JsReturnType(type = Promise.class, genericType = JsVoid.class))
     @HostAccess.Export
-    public Value publishFact(String messageType, JsonObject payload, JsonObject messageOptions) {
-        MessageOptions options = messageOptions.mapTo(MessageOptions.class);
-        var result = delegate.publishFact(messageType, new GenericTLObject(payload.getMap()), options);
+    public Value publishFact(String messageType, TLJsonObject payload, TLJsonObject messageOptions) {
+        var result = messageOptions.mapTo(MessageOptions.class)
+                .toSingle()
+                .flatMapCompletable(options -> delegate.publishFact(messageType, payload, options));
         return jsJava.toAsyncEmpty(result);
     }
 
@@ -115,9 +116,8 @@ public class MessageClientJs {
             },
             returnType = @JsReturnType(type = Promise.class, genericType = JsVoid.class))
     @HostAccess.Export
-    public Value startMessageProcessing(String messageType, JsonObject payload, String messageService) {
-        var result = delegate.startMessageProcessing(messageType,
-                new GenericTLObject(payload.getMap()), messageService);
+    public Value startMessageProcessing(String messageType, TLJsonObject payload, String messageService) {
+        var result = delegate.startMessageProcessing(messageType, payload, messageService);
         return jsJava.toAsyncEmpty(result);
     }
 
@@ -149,10 +149,14 @@ public class MessageClientJs {
             },
             returnType = @JsReturnType(type = Promise.class, genericType = JsVoid.class))
     @HostAccess.Export
-    public Value sendRequest(String messageType, String messageService, JsonObject payload, JsonObject messageOptions) {
-        MessageOptions options = messageOptions.mapTo(MessageOptions.class);
-        return jsJava.toAsyncEmpty(
-                delegate.sendRequest(messageType, messageService, new GenericTLObject(payload.getMap()), options));
+    public Value sendRequest(String messageType,
+                             String messageService,
+                             TLJsonObject payload,
+                             TLJsonObject messageOptions) {
+        var result = messageOptions.mapTo(MessageOptions.class)
+                .toSingle()
+                .flatMapCompletable(options -> delegate.sendRequest(messageType, messageService, payload, options));
+        return jsJava.toAsyncEmpty(result);
     }
 
     /**
@@ -179,9 +183,9 @@ public class MessageClientJs {
             },
             returnType = @JsReturnType(type = Promise.class, genericType = JsVoid.class))
     @HostAccess.Export
-    public Value sendRequest(String messageType, String messageService, JsonObject payload) {
+    public Value sendRequest(String messageType, String messageService, TLJsonObject payload) {
         return jsJava.toAsyncEmpty(
-                delegate.sendRequest(messageType, messageService, new GenericTLObject(payload.getMap())));
+                delegate.sendRequest(messageType, messageService, payload));
     }
 
     /**
@@ -212,9 +216,8 @@ public class MessageClientJs {
             },
             returnType = @JsReturnType(type = Promise.class, genericType = JsVoid.class))
     @HostAccess.Export
-    public Value submitMessageTimer(String timerName, String messageType, JsonObject payload, long msUntilExecute) {
-        var result = delegate.submitMessageTimer(timerName, messageType, new GenericTLObject(payload.getMap()),
-                msUntilExecute);
+    public Value submitMessageTimer(String timerName, String messageType, TLJsonObject payload, long msUntilExecute) {
+        var result = delegate.submitMessageTimer(timerName, messageType, payload, msUntilExecute);
         return jsJava.toAsyncEmpty(result);
     }
 
@@ -254,10 +257,10 @@ public class MessageClientJs {
             },
             returnType = @JsReturnType(type = Promise.class, genericType = JsVoid.class))
     @HostAccess.Export
-    public Value submitRecurringMessageTimer(String timerName, String messageType, JsonObject payload,
+    public Value submitRecurringMessageTimer(String timerName, String messageType, TLJsonObject payload,
                                              long msUntilExecute,
                                              int interval, String intervalType) {
-        var result = delegate.submitRecurringMessageTimer(timerName, messageType, new GenericTLObject(payload.getMap()),
+        var result = delegate.submitRecurringMessageTimer(timerName, messageType, payload,
                 msUntilExecute, interval, JsTimeUnit.convert(intervalType));
         return jsJava.toAsyncEmpty(result);
     }

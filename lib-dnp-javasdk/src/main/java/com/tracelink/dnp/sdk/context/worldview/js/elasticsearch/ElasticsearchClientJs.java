@@ -4,13 +4,13 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import io.reactivex.Single;
-import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -280,7 +280,7 @@ public class ElasticsearchClientJs {
                     genericType = JsSearchResponse.class,
                     description = "Search response for search action"))
     @HostAccess.Export
-    public Value search(String esIndexType, JsonObject queryObject) throws BadRequestException {
+    public Value search(String esIndexType, TLJsonObject queryObject) throws BadRequestException {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.search(indexType,
                 JsQueryObject.toQueryObject(queryObject))
@@ -324,7 +324,7 @@ public class ElasticsearchClientJs {
                     description = "Search response for search action"))
     @HostAccess.Export
     public Value searchWithinDateRange(String esIndexType,
-                                       JsonObject queryObject,
+                                       TLJsonObject queryObject,
                                        Long fromDocumentCreationUTCTimestampInMS,
                                        Long toDocumentCreationUTCTimestampInMS) {
 

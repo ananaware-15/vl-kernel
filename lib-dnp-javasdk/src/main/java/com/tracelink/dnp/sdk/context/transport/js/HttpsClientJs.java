@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.HttpResponse;
 import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -12,11 +14,11 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import io.reactivex.Single;
-import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
 import java.util.Map;
+import java.util.Optional;
 
 @JsClass(displayName = "HttpsClient")
 public class HttpsClientJs {
@@ -70,8 +72,8 @@ public class HttpsClientJs {
                     genericType = HttpResponseJs.class,
                     description = "Promise containing HTTPS Response"))
     @HostAccess.Export
-    public Value post(String host, String path, JsonObject data) {
-        return post(host, path, data, new JsonObject());
+    public Value post(String host, String path, TLJsonObject data) {
+        return post(host, path, data, null);
     }
 
     /**
@@ -102,17 +104,12 @@ public class HttpsClientJs {
                     genericType = HttpResponseJs.class,
                     description = "Promise containing HTTPS Response"))
     @HostAccess.Export
-    public Value post(String host, String path, JsonObject data, JsonObject headers) {
-        com.tracelink.dnp.utils.parser.JsonObject javaData =
-                com.tracelink.dnp.utils.parser.JsonObject.of(data.getMap());
-        Map<String, Object> javaHeaders = headers.getMap();
+    public Value post(String host, String path, TLJsonObject data, TLJsonObject headers) {
+        Map<String, Object> javaHeaders = Optional.ofNullable(headers)
+                .map(TLJsonObject::getMap)
+                .orElseGet(Maps::newHashMap);
 
-        Single<HttpResponse> javaResult;
-        if (javaHeaders == null) { // call POST API without custom headers
-            javaResult = delegate.post(host, path, javaData);
-        } else { // call POST API with custom headers
-            javaResult = delegate.post(host, path, javaData, javaHeaders);
-        }
+        Single<HttpResponse> javaResult = delegate.post(host, path, data, javaHeaders);
         return jsJava.toAsyncObject(javaResult.map(HttpResponseJs::fromJavaHttpResponse));
     }
 }

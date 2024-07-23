@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.TLContext;
@@ -99,6 +100,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static final String METRIC_EVENT_BUILD_CTX_PREFIX = "event.rx.buildContext.";
     private static final String METRIC_EVENT_HANDLE_PREFIX = "event.rx.handle.";
     private static final String METRIC_EVENT_RESPONSE_PREFIX = "event.rx.buildResponse.";
+    private static final boolean ENABLE_RATE_LIMITING = !EnvironmentUtils.getValue("DISABLE_RATE_LIMITING", false);
 
     protected final Vertx vertx;
     protected TypeReferenceWrapper<T> requestClass;
@@ -448,7 +450,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             if (ctx instanceof DnpContextJs) {
                 ctx = ((DnpContextJs) ctx).contextRx();
             }
-            if (ctx instanceof DnpContextRx) {
+            if (ENABLE_RATE_LIMITING && ctx instanceof DnpContextRx) {
                 DnpContextRx contextRx = (DnpContextRx) ctx;
                 return FeatureToggleClient.checkRx("TL_29013_EventRateLimiting", false, contextRx)
                         .doOnSuccess(limit -> contextRx.log().info("Event rate limiting enabled? {}", limit));

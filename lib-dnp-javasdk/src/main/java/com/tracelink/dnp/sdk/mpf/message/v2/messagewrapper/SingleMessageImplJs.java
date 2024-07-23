@@ -33,6 +33,7 @@ public class SingleMessageImplJs implements MPFMessageJs {
     private final Map<String, String> contextVariables;
     private final PayloadWrapperImplJs payloadWrapper;
     private final PolyglotInterop interop;
+    private final String parentProcessingId;;
 
     /**
      * Constructor
@@ -46,6 +47,7 @@ public class SingleMessageImplJs implements MPFMessageJs {
         payloadWrapper = new PayloadWrapperImplJs(intermediateMessageV2.getMessage(), payload, interop);
         messageProcessingId = intermediateMessageV2.getMessage().getMessageProcessingId();
         contextVariables = intermediateMessageV2.getMessage().getContextVariables();
+        parentProcessingId = intermediateMessageV2.getMessage().getParentProcessingId();
     }
 
     @JsFunction(description = "Get the message processing ID",
@@ -78,5 +80,13 @@ public class SingleMessageImplJs implements MPFMessageJs {
     @HostAccess.Export
     public PayloadWrapperImplJs getPayloadWrapper() {
         return payloadWrapper;
+    }
+
+    @JsFunction(description = "Get the parent processing ID for the message",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Parent Processing ID"))
+    @HostAccess.Export
+    public String getParentProcessingId() {
+        return parentProcessingId;
     }
 }

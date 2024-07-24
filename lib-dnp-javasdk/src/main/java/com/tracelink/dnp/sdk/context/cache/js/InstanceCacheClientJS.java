@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Map;
@@ -312,7 +313,10 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
         }
 
         CacheEntry<?> result;
-        if (value instanceof TLJsonObject) {
+        if (value instanceof JsonObject) {
+            TLJsonObject tlJsonObject = TLJsonObject.of(((JsonObject) value).getMap());
+            result = new JsonObjectCacheEntry(tlJsonObject, interop);
+        } else if (value instanceof TLJsonObject) {
             result = new JsonObjectCacheEntry((TLJsonObject) value, interop);
         } else if (value instanceof Map) {
             TLJsonObject obj = TLJsonObject.of((Map<String, Object>) value);

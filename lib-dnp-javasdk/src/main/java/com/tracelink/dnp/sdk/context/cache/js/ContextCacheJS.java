@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
@@ -100,7 +101,10 @@ public class ContextCacheJS<K> implements SdkContextCache<K, CacheEntry<?>> {
         Object valObj = Try.ofNullable(value)
                 .map(val -> val.as(Object.class))
                 .getOrElseGet(ex -> null);
-        if (valObj instanceof TLJsonObject) {
+        if (valObj instanceof JsonObject) {
+            TLJsonObject tlJsonObject = TLJsonObject.of(((JsonObject) valObj).getMap());
+            cache.put(key, new JsonObjectCacheEntry(tlJsonObject, interop));
+        } else if (valObj instanceof TLJsonObject) {
             cache.put(key, new JsonObjectCacheEntry((TLJsonObject) valObj, interop));
         } else if (valObj instanceof Map) {
             TLJsonObject obj = TLJsonObject.of((Map<String, Object>) valObj);

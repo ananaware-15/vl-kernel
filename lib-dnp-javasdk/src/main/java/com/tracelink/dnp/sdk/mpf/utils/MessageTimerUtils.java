@@ -65,7 +65,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
-    public static final String PARENT_PROCESSING_ID = "parentProcessingID";
+    public static final String PARENT_PROCESSING_ID = "parentProcessingId";
 
     /**
      * The method to create a Message instance for message timer

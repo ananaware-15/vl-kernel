@@ -126,7 +126,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-rate-limit</artifactId>
-            <version>1.0.0-integration-TL-35421-SNAPSHOT</version>
+            <version>1.0.0</version>
         </dependency>
         <dependency>
             <groupId>software.amazon.awssdk</groupId>

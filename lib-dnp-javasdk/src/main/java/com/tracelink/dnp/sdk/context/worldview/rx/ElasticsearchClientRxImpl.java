@@ -818,7 +818,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
-     * Generates an array of index names within fromDate - 2 days to toDate + 3 days,
+     * Generates an array of index names within {@code fromDate} - 2 days to {@code toDate} + 3 days,
      * plus the seed index (the oldest index pointed to by the write_once_read alias).
      *
      * @param fromDate The start date of the range (inclusive) in milliseconds since the epoch.

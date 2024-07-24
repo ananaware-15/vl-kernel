@@ -147,12 +147,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .thenReturn(Single.just(List.of(nextState)));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
                 .thenReturn(mockWorkflowBlob(false, false));
-        when(WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString(), anyString())).thenReturn(Single.just(true));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(Completable.complete());
         when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete());
         when(WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(any(), any())).thenReturn(TRANSACTION_ID);
         when(WorldviewWorkflowHelper.getElasticSearchJson(any(), any())).thenCallRealMethod();
+        when(WorldviewWorkflowHelper.getInvalidTransitionError(any(), any(), any() ,any(), any())).thenCallRealMethod();
 
         Message message = new Message()
                 .withMessageProcessingId("mockProcessingId")
@@ -402,7 +402,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         handler.processMessage(context, payload)
                 .test()
-                .assertError(err -> err.getMessage().equals(INVALID_TRANSITION));
+                .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
     }
 
     @Test
@@ -452,7 +452,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         handler.processMessage(context, payload)
                 .test()
-                .assertError(err -> err.getMessage().equals(INVALID_TRANSITION));
+                .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
     }
 
     @Test
@@ -477,7 +477,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         handler.processMessage(context, payload)
                 .test()
-                .assertError(err -> err.getMessage().equals(INVALID_TRANSITION));
+                .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
     }
 
     @Test
@@ -634,8 +634,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
-        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString(), anyString());
     }
 
     @Test
@@ -656,8 +654,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
-        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString(), anyString());
     }
 
     @Test

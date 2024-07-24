@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.api.exceptions.TooManyRequestsException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -432,13 +433,18 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         }))))
                 .onErrorResumeNext(ex -> {
                     Throwable replyEx;
+                    ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
                     if (ex instanceof CallNotPermittedException || ex instanceof RequestNotPermitted) {
-                        ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
                         String msg = ex instanceof CallNotPermittedException
                                 ? res4jCallNotPermittedMessage(circuitBreaker)
                                 : res4jRequestNotPermittedMessage(circuitBreaker);
                         replyEx = errorHandlingUtils.createDnpError(
                                 new ServiceTemporaryUnavailableException(msg, ex),
+                                request,
+                                eventTopic);
+                    } else if (ex instanceof TooManyRequestsException) {
+                        replyEx = errorHandlingUtils.createDnpError(
+                                (TooManyRequestsException) ex,
                                 request,
                                 eventTopic);
                     } else {

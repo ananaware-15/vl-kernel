@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -67,6 +69,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SU
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPFDLQ_MANAGER_SUPPORT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_44514_MPFDLQ_MANAGER_SUPPORT;
@@ -209,8 +212,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     uploadMessage.increaseTotalMessageSize(encodedMsg.length());
                     return message;
                 })
-                .flatMap(updatedMsg -> !FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT,
-                        false, (DnpContextRx) tlContext) && isErrorMessageForDLQ(uploadMessage)
+                .flatMap(updatedMsg -> !isDlqManagerSupported(tlContext) && isErrorMessageForDLQ(uploadMessage)
                         ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
                         : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
                         MessageKeyUtils.determineS3MessageKey(uploadMessage)))
@@ -260,8 +262,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
             messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
                     + outgoingMessage.getTotalMessageSize());
-            if (!FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, false,
-                    (DnpContextRx) tlContext) && isMessageForDLQ) {
+            if (!isDlqManagerSupported(tlContext) && isMessageForDLQ) {
                 messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
                         + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");
                 outgoingMessage.setStack(null);
@@ -531,8 +532,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error, MPFKafkaConfig config) {
-        if (FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT,
-                false, (DnpContextRx) tlContext)) {
+        if (isDlqManagerSupported(tlContext)) {
             return getTopicName(config, incomingMessage, true)
                     .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
                             incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
@@ -550,6 +550,28 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         return message;
                     });
         }
+    }
+
+    /**
+     * Return true if Dlq Manager is set to receive messages. False if dlq topic will only be used.
+     *
+     * @param tlContext the context used to consult the feature toggle client.  If null or not instanceof DnpContext
+     *                  or DnpContextRx, then false will be returned without calling the FT client.
+     * @return true if dlq manager support is active, false otherwise
+     */
+    private boolean isDlqManagerSupported(TLContext tlContext) {
+        if (tlContext instanceof DnpContext) {
+            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, false,
+                    (DnpContext) tlContext);
+        } else if (tlContext instanceof DnpContextRx) {
+            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, false,
+                    (DnpContextRx) tlContext);
+        } else if (tlContext instanceof DnpContextJs) {
+            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, false,
+                    ((DnpContextJs) tlContext).contextRx());
+        }
+
+        return DEFAULT_MPFDLQ_MANAGER_SUPPORT;
     }
 
     @Override

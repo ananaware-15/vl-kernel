@@ -429,7 +429,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                             var timerStart = Timer.start();
                             return processEvent(request, eventTopic, replyTopic)
                                     .doOnEvent(ex -> timerStart.stop(processEventTimer));
-                }))))
+                        }))))
                 .onErrorResumeNext(ex -> {
                     Throwable replyEx;
                     if (ex instanceof CallNotPermittedException || ex instanceof RequestNotPermitted) {

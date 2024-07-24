@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.handlers.events.common;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLHandler;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -100,6 +101,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static final String METRIC_EVENT_BUILD_CTX_PREFIX = "event.rx.buildContext.";
     private static final String METRIC_EVENT_HANDLE_PREFIX = "event.rx.handle.";
     private static final String METRIC_EVENT_RESPONSE_PREFIX = "event.rx.buildResponse.";
+    private static final String FF_RATE_LIMIT = "TL_29013_EventRateLimiting";
+    private static final boolean FF_RATE_LIMIT_DEFAULT = false;
     private static final boolean ENABLE_RATE_LIMITING = EnvironmentUtils.getValue("ENABLE_RATE_LIMITING", true);
 
     protected final Vertx vertx;
@@ -447,19 +450,34 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Completable rateLimitRequest(HeadersInternalRequestHeaderV2 headers, String topic) {
         String companyId = headers.getContextualOwner();
         return buildContext(headers, topic).flatMapSingle(ctx -> {
-            if (ctx instanceof DnpContextJs) {
-                ctx = ((DnpContextJs) ctx).contextRx();
-            }
-            if (ENABLE_RATE_LIMITING && ctx instanceof DnpContextRx) {
-                DnpContextRx contextRx = (DnpContextRx) ctx;
-                return FeatureToggleClient.checkRx("TL_29013_EventRateLimiting", false, contextRx)
-                        .doOnSuccess(limit -> contextRx.log().info("Event rate limiting enabled? {}", limit));
+            if (ENABLE_RATE_LIMITING) {
+                if (ctx instanceof DnpContextRx) {
+                    DnpContextRx contextRx = (DnpContextRx) ctx;
+                    return FeatureToggleClient.checkRx(FF_RATE_LIMIT, FF_RATE_LIMIT_DEFAULT, contextRx)
+                            .doOnSuccess(limit -> contextRx.log().debug("Event rate limiting enabled? {}", limit));
+                } else if (ctx instanceof DnpContextJs) {
+                    DnpContextRx contextRx = ((DnpContextJs) ctx).contextRx();
+                    return FeatureToggleClient.checkRx(FF_RATE_LIMIT, FF_RATE_LIMIT_DEFAULT, contextRx)
+                            .doOnSuccess(limit -> contextRx.log().debug("Event rate limiting enabled? {}", limit));
+                } else if (ctx instanceof DnpContext) {
+                    DnpContext context = (DnpContext) ctx;
+                    return Single.fromCallable(() ->
+                            FeatureToggleClient.check(FF_RATE_LIMIT, FF_RATE_LIMIT_DEFAULT, context))
+                            .doOnSuccess(limit -> context.log().debug("Event rate limiting enabled? {}", limit));
+                } else {
+                    return Single.just(false);
+                }
             } else {
                 return Single.just(false);
             }
         }).flatMapCompletable(limit -> limit
                 ? rateLimitClient.tryConsume(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
                 : Completable.complete());
+
+        // In https://tracelink.jira.com/browse/TL-45706 change this entire method to simply be
+        //return ENABLE_RATE_LIMITING
+        //        ? rateLimitClient.tryConsume(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
+        //        : Completable.complete());
     }
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {

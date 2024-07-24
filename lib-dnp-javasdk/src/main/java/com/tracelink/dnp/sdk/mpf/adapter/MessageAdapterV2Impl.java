@@ -116,13 +116,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext module context
      * @param contextReqs   contextReqs
      * @param messageLogger logger
+     * @param tlContext     TLContext for getting feature flag
      */
     private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
-                                 MPFContextReqsCarrier contextReqs, ContextLogger messageLogger) {
+                                 MPFContextReqsCarrier contextReqs, ContextLogger messageLogger, TLContext tlContext) {
         this.mpfS3Helper = mpfS3Helper;
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
         this.messageLogger = messageLogger;
+        this.tlContext = tlContext;
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
     }
@@ -168,13 +170,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext module context
      * @param contextReqs   contextReqs
      * @param messageLogger logger
+     * @param tlContext       TLContext for getting feature flag
      * @return this message adapter to allow processing to continue
      */
     public static Single<MessageAdapterV2Impl> createUploadMessageAdapter(MPFS3Helper s3Helper,
                                                                           ModuleContext moduleContext,
                                                                           MPFContextReqsCarrier contextReqs,
-                                                                          ContextLogger messageLogger) {
-        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs, messageLogger));
+                                                                          ContextLogger messageLogger,
+                                                                          TLContext tlContext) {
+        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs, messageLogger, tlContext));
     }
 
     /**

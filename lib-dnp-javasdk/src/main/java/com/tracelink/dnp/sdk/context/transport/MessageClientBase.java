@@ -855,7 +855,7 @@ public class MessageClientBase {
                                          EventClientHolder holder) {
         return (validatePayload ? validateMessagePayload(message) : Completable.complete())
                 .andThen(Single.defer(() -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
-                                contextReqs, logger))
+                                contextReqs, logger, context))
                         .flatMap(adapter -> (updatePayloadForPresignedUrls
                                 ? updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper, holder)
                                 : Single.just(message))

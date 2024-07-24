@@ -161,6 +161,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static MPFS3Helper mpfs3Helper;
     private static TestScheduler testScheduler;
+    private ArgumentCaptor<SingleMessage> singleMsgCaptor = ArgumentCaptor.forClass(SingleMessage.class);
 
     @Captor
     private ArgumentCaptor<List<MessageStackEntry>> messageStackCaptor;
@@ -331,7 +332,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), singleMsgCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -345,6 +346,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2);
         DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(deciderMessageHandlerRx.getClass(),
                 DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET, false, 1, moduleContext);
+        assertEquals(STACK_ENTRY_MP_ID, singleMsgCaptor.getValue().getParentProcessingId());
     }
 
     @Test

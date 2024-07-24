@@ -604,7 +604,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         == message.getTotalMessageSize());
 
         assertEquals(MPFMessageState.COMPLETED, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
-        assertEquals(mpfIntermediateMessage.getMessage().getMessageProcessingId(), mpfIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
     }
 
     @Test
@@ -1167,7 +1166,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         assertEquals(MPFMessageState.AWAITING_RESPONSE, responseMpfIntermediateMessage.getMessageStateHolder().getMessageState());
         assertEquals(childProcessingId.get(), responseMpfIntermediateMessage.getMessageStateHolder().getChildProcessingId());
-        assertEquals(parentDeciderMessage.getMessageProcessingId(), responseMpfIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
     }
 
     @Test
@@ -1387,7 +1385,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(parentDeciderMessage.getContext().getPublishingOwnerId()));
 
         assertEquals(MPFMessageState.COMPLETED, responseMpfIntermediateMessage.getMessageStateHolder().getMessageState());
-        assertEquals(parentDeciderMessage.getMessageProcessingId(), responseMpfIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
     }
 
     @Test
@@ -1520,7 +1517,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
 
         assertEquals(MPFMessageState.COMPLETED, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
-        assertEquals(mpfIntermediateMessage.getMessage().getMessageProcessingId(), mpfIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
     }
 
     @Test

@@ -117,7 +117,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
         this.redisClient = RedisClientHolder.getInstance(vertx);
-        this.messageStateToUpdate = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate());
+        this.messageStateToUpdate = new MPFMessageStateHolder();
     }
 
     /**
@@ -490,19 +490,18 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private Single<Boolean> isDuplicateMessage() {
         boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                 incomingMessage.getMessageClass());
-        String messageProcessingIdToCheck = isResponse ? determineCallerProcessingId()
-                : incomingMessage.getMessageProcessingId();
         return Single.just(isResponse)
                 .flatMapCompletable(isResponseMessage ->
                         isResponseMessage && CollectionUtils.isEmpty(incomingMessage.getStack())
                                 ? this.retrievePayload()
                                 : Completable.complete())
-                .andThen(Single.defer(() -> getMessageStateFromRedis(messageProcessingIdToCheck))
+                .andThen(Single.defer(() -> getMessageStateFromRedis(determineMessageProcessingIdToUpdate()))
                         .map(messageState -> {
                             if (messageState.isEmpty()) {
                                 return skipMessage;
                             }
                             String msgState = messageState.get();
+                            String messageProcessingIdToCheck = determineMessageProcessingIdToUpdate();
                             if (msgState.equals(MPFMessageState.COMPLETED.toString())) {
                                 messageLogger.info("Message with id {} has COMPLETED message state, skipping message.",
                                         messageProcessingIdToCheck);
@@ -655,7 +654,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     public String determineCallerProcessingId() {
         MessageStackEntry latestStackEntry = getLatestMessageStackEntry(incomingMessage);
         if (Objects.isNull(latestStackEntry)) {
-            return "unknown";
+            return "unknownCallerId";
         }
         return latestStackEntry.getMessageProcessingId();
     }
@@ -665,7 +664,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @return message processing id of the message to update its state
      */
-    private String determineMessageProcessingIdToUpdate() {
+    String determineMessageProcessingIdToUpdate() {
         return (RequestMessageUtils.isResponseOrErrorMessageClass(this.getMessageClass())
                 ? this.determineCallerProcessingId()
                 : incomingMessage.getMessageProcessingId());
@@ -696,6 +695,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return Completable.complete();
         }
         long messageStateExpiryInSec = EnvironmentUtils.getMessageStateCacheExpiryMinutes();
+        messageStateToUpdate.setMessageProcessingIdKey(determineMessageProcessingIdToUpdate());
         return redisClient.setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), messageStateExpiryInSec,
                         messageStateToUpdate.getMessageStateValueForRedis(), messageLogger)
                 .ignoreElement();

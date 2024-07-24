@@ -360,7 +360,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         assertEquals(MPFMessageState.COMPLETED, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
-        assertEquals(mpfIntermediateMessage.getMessage().getMessageProcessingId(), mpfIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
         assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, false);
     }
 
@@ -505,7 +504,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
                         .equals(legacyMessage.getContext()))
                 .assertValue(value -> ((Message) value.get(0)).getMessageState().equals(MPFMessageState.COMPLETED));
-        assertEquals(legacyIntermediateMessage.getMessage().getMessageProcessingId(), legacyIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
         assertEquals(MPFMessageState.COMPLETED, legacyIntermediateMessage.getMessageStateHolder().getMessageState());
     }
 

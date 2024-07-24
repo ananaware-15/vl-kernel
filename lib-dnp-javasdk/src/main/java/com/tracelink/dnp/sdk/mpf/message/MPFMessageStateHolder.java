@@ -19,9 +19,7 @@ public class MPFMessageStateHolder {
     private MPFMessageState messageState;
     private String childProcessingId;
 
-    public MPFMessageStateHolder(String messageProcessingIdKey) {
-        this.messageProcessingIdKey = messageProcessingIdKey;
-    }
+    public MPFMessageStateHolder() {}
 
     /**
      * Gets message processing id key.
@@ -30,6 +28,15 @@ public class MPFMessageStateHolder {
      */
     public String getMessageProcessingIdKey() {
         return messageProcessingIdKey;
+    }
+
+    /**
+     * Sets message processing id key.
+     *
+     * @param messageProcessingIdKey the message processing id key
+     */
+    public void setMessageProcessingIdKey(String messageProcessingIdKey) {
+        this.messageProcessingIdKey = messageProcessingIdKey;
     }
 
     /**

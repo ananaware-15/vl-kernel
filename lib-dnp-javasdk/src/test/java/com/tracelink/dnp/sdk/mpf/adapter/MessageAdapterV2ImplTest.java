@@ -772,9 +772,13 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testDetermineCallerProcessingId() {
+    public void testDetermineMessageIdToUpdate() {
+        incomingMessage.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
+        assertEquals(incomingMessage.getMessageProcessingId(), spiedMessageAdapter.determineMessageProcessingIdToUpdate());
+
+        incomingMessage.setMessageClass(MPFMessageClass.ACTIVITY_RESPONSE);
         assertEquals(1, incomingMessage.getStack().size());
-        assertEquals(incomingMessage.getStack().get(0).getMessageProcessingId(), spiedMessageAdapter.determineCallerProcessingId());
+        assertEquals(incomingMessage.getStack().get(0).getMessageProcessingId(), spiedMessageAdapter.determineMessageProcessingIdToUpdate());
     }
 
     private void assertMessageStateRequest() {

@@ -186,7 +186,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
      */
     public MPFIntermediateMessageV2(Message message) {
         this.message = message;
-        this.messageStateHolder = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate());
+        this.messageStateHolder = new MPFMessageStateHolder();
     }
 
     /**
@@ -198,7 +198,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     public MPFIntermediateMessageV2(Message message, MPFContextReqsCarrier contextReqs) {
         this.message = message;
         this.contextReqs = contextReqs;
-        this.messageStateHolder = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate());
+        this.messageStateHolder = new MPFMessageStateHolder();
     }
 
     public MPFPayloadBase withOwnerId(String ownerId) {
@@ -277,29 +277,5 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
      */
     public void setErrorMessageState() {
         this.messageStateHolder.setErrorMessageState();
-    }
-
-    /**
-     * determine the processing id of the calling message
-     *
-     * @return processing id of the caller
-     */
-    public String determineCallerProcessingId() {
-        MessageStackEntry latestStackEntry = getLatestMessageStackEntry(this.getMessage());
-        if (Objects.isNull(latestStackEntry)) {
-            return "unknown";
-        }
-        return latestStackEntry.getMessageProcessingId();
-    }
-
-    /**
-     * Determine where to use the incoming message or the caller processing id to set message state
-     *
-     * @return message processing id of the message to update its state
-     */
-    private String determineMessageProcessingIdToUpdate() {
-        return (RequestMessageUtils.isResponseOrErrorMessageClass(this.getMessage().getMessageClass())
-                ? this.determineCallerProcessingId()
-                : this.getMessage().getMessageProcessingId());
     }
 }

@@ -235,11 +235,11 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     }
 
     /**
-     * Sets message adapter.
+     * Sets message state holder
      *
      * @param messageStateHolder the message state holder from the adapter
      */
-    public void setMessageAdapter(MPFMessageStateHolder messageStateHolder) {
+    public void setMessageStateHolder(MPFMessageStateHolder messageStateHolder) {
         this.messageStateHolder = messageStateHolder;
     }
 

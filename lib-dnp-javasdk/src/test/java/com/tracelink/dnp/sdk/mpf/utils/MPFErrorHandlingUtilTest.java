@@ -295,7 +295,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
-        verify(adapter, atLeastOnce()).setErrorMessageState();
 
         assertEquals(intermediateMessageV2.getMessage().getMessageState(), MPFMessageState.ERROR);
     }
@@ -1106,8 +1105,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             && errorPayloadData.getInitiatingMessageType().equals(responseMessage.getMessageType())
                             && errorPayloadData.getMessageProcessingStartedTime().equals(responseMessage.getMessageProcessingStartedTime());
                 });
-        verify(adapter, atLeastOnce()).setErrorMessageState();
-
         assertEquals(responseIntermediateMessageV2.getMessage().getMessageState(), MPFMessageState.ERROR);
     }
 

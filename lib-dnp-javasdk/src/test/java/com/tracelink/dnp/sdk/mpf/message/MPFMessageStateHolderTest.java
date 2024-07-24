@@ -20,6 +20,7 @@ public class MPFMessageStateHolderTest {
         String childMessageProcessingId = "childMessageProcessingId";
 
         MPFMessageStateHolder stateHolder = new MPFMessageStateHolder();
+        stateHolder.setMessageProcessingIdKey(messageProcessingId);
 
         stateHolder.setMessageState(MPFMessageState.COMPLETED);
         assertEquals(stateHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + messageProcessingId);

@@ -424,12 +424,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Completable processRequest(Message<String> request, String topic, String replyTopic) {
         TLCircuitBreaker circuitBreaker = circuitBreakerRegistry.getCircuitBreaker(topic);
         return eventUtils.getHeadersFromEB(request)
-                .flatMapCompletable(headers -> rateLimitRequest(headers, topic))
-                .andThen(Completable.defer(() -> circuitBreaker.executeCompletable(() -> {
-                    var timerStart = Timer.start();
-                    return processEvent(request, eventTopic, replyTopic)
-                            .doOnEvent(ex -> timerStart.stop(processEventTimer));
-                }).onErrorResumeNext(ex -> {
+                .flatMapCompletable(headers -> rateLimitRequest(headers, topic)
+                        .andThen(Completable.defer(() -> circuitBreaker.executeCompletable(() -> {
+                            var timerStart = Timer.start();
+                            return processEvent(request, eventTopic, replyTopic)
+                                    .doOnEvent(ex -> timerStart.stop(processEventTimer));
+                }))))
+                .onErrorResumeNext(ex -> {
                     Throwable replyEx;
                     if (ex instanceof CallNotPermittedException || ex instanceof RequestNotPermitted) {
                         ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
@@ -444,7 +445,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         replyEx = ex;
                     }
                     return replyOnFailure(request, defaultLogger, replyEx, topic, replyTopic);
-                })));
+                });
     }
 
     private Completable rateLimitRequest(HeadersInternalRequestHeaderV2 headers, String topic) {

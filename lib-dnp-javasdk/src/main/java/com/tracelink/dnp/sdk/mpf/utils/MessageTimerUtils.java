@@ -165,10 +165,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                      TranslateClient translateClient, TLTimerMessageV2 timerMessage,
                                                      boolean disableTranslate, ContextLogger contextLogger,
                                                      String messageKey) {
-        if (Objects.isNull(mpfIntermediateMessage.getMessageAdapter().getMessageStateToUpdate())
+        if (Objects.isNull(mpfIntermediateMessage.getMessageStateHolder())
                 && !timerMessage.isSendNoResponse()) {
             String[] keySplit = messageKey.split("/");
-            mpfIntermediateMessage.getMessageAdapter().setMessageStateToAwaitResponse(keySplit[keySplit.length - 1]);
+            mpfIntermediateMessage.setMessageStateToAwaitResponse(keySplit[keySplit.length - 1]);
         }
         HeadersInternalRequestHeaderV2 header = Optional.ofNullable(mpfIntermediateMessage.getUpdatedHeader())
                 .orElse(mpfIntermediateMessage.getMessage().getContext().getHeaders());

@@ -255,7 +255,7 @@ public class MPFErrorHandlingUtil {
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
         messageV2.getMessage().setMessageState(MPFMessageState.ERROR);
-        messageV2.getMessageAdapter().setErrorMessageState();
+        messageV2.setErrorMessageState();
         if (isS3ThrottlingException(err)) {
             return Single.error(err);
         }

@@ -886,8 +886,7 @@ public class MPFBaseUtil {
         Message errorResponseMessage = createMockErrorMessage(logger).withPayload(payload);
         return MessageTimerUtils.createTimerMessageForReplay(new MPFIntermediateMessageV2(errorResponseMessage)
                         .withUpdatedHeader(errorResponseMessage.getContext().getHeaders())
-                        .withContextLogger(logger)
-                        .withMessageAdapter(mock(MessageAdapter.class)),1000, false, translateClient)
+                        .withContextLogger(logger),1000, false, translateClient)
                 .blockingGet();
     }
 

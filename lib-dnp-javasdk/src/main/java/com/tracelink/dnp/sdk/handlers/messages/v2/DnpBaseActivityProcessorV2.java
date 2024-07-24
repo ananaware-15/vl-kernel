@@ -122,7 +122,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .map(message -> List.of((MPFPayloadBase) message))
                 .switchIfEmpty(Single.just(List.of()))
                 .map(list -> {
-                    mpfIntermediateMessage.getMessageAdapter().setMessageState(MPFMessageState.COMPLETED);
+                    mpfIntermediateMessage.setMessageState(MPFMessageState.COMPLETED);
                     return list;
                 });
     }

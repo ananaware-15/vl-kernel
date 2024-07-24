@@ -209,8 +209,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         message.setMessageError(new MessageError().withErrorMessage(ERROR_MSG).withErrorCode(ERROR_CODE)
                 .withExceptionClass(EXCEPTION_CLASS).withErrorLocalizationKey(ERROR_LOCALIZATION_KEY));
         MessageAdapterV2Impl adapter = mock(MessageAdapterV2Impl.class);
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs)
-                .withMessageAdapter(adapter);
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         parentMessage = MPFBaseUtil.createMockParentDeciderResponseMessage(logger, message);
         parentMessage.setMessageError(new MessageError().withErrorMessage(ERROR_MSG).withErrorCode(ERROR_CODE)
@@ -609,8 +608,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void errorResponseSendRequestTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
-        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapterV2Impl.class));
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
         Message legacyParentMessage = MPFBaseUtil.createMockLegacyMessage(parentMessage);
         Message legacyGrandParentMessage = MPFBaseUtil.createMockLegacyMessage(grandParentMessage);
         when(mpfs3Helper.getAndDecodeS3File(eq(MessageKeyUtils.determineS3MessageKey(legacyMessage)), any(ContextLogger.class)))

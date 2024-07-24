@@ -175,8 +175,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .doOnSuccess(ign -> {
                             // If the messageStateToUpdate wasn't set before means that the message is a response
                             // for top level decider that is completed.
-                            if (Objects.isNull(mpfIntermediateMessage.getMessageAdapter().getMessageStateToUpdate())) {
-                                mpfIntermediateMessage.getMessageAdapter().setMessageState(MPFMessageState.COMPLETED);
+                            if (Objects.isNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState())) {
+                                mpfIntermediateMessage.setMessageState(MPFMessageState.COMPLETED);
                             }
                         }));
     }
@@ -346,8 +346,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         tlRequestMessage, messageProcessingId, messageProcessingStartedTime,
                                         s3MessageKey, s3VersionId, translateClient, mpfS3Helper)))
                                 .map(responseMessage -> {
-                                    mpfIntermediateMessage.getMessageAdapter()
-                                            .setMessageState(MPFMessageState.COMPLETED);
+                                    mpfIntermediateMessage.setMessageState(MPFMessageState.COMPLETED);
                                     return responseMessage;
                                 });
                     } else {
@@ -371,7 +370,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         .toSingleDefault(requestMessage))
                                 .map(message -> {
                                     if (!message.isSendNoResponse()) {
-                                        mpfIntermediateMessage.getMessageAdapter().setMessageStateToAwaitResponse(
+                                        mpfIntermediateMessage.setMessageStateToAwaitResponse(
                                                 message.getMessageProcessingId());
                                     }
                                     return message;

@@ -15,31 +15,58 @@ import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 public class MPFMessageStateHolder {
 
     public static final String MESSAGE_STATE_PREFIX = "MPFMessageState:";
-    private final String messageProcessingIdKey;
+    private String messageProcessingIdKey;
     private MPFMessageState messageState;
-    private String awaitingResponseMessageProcessingId;
+    private String childProcessingId;
+
+    public MPFMessageStateHolder(String messageProcessingIdKey) {
+        this.messageProcessingIdKey = messageProcessingIdKey;
+    }
+
+    /**
+     * Gets message processing id key.
+     *
+     * @return the message processing id key
+     */
+    public String getMessageProcessingIdKey() {
+        return messageProcessingIdKey;
+    }
+
+    /**
+     * Gets message state.
+     *
+     * @return the message state
+     */
+    public MPFMessageState getMessageState() {
+        return messageState;
+    }
+
+    /**
+     * Gets awaiting response message processing id.
+     *
+     * @return the awaiting response message processing id
+     */
+    public String getChildProcessingId() {
+        return childProcessingId;
+    }
 
     /**
      * Creating message state holder for all states besides AWAITING_RESPONSE
      *
-     * @param messageProcessingIdKey    messageProcessingId key to update message state
      * @param messageState              message state to set update to
      */
-    public MPFMessageStateHolder(String messageProcessingIdKey, MPFMessageState messageState) {
-        this.messageProcessingIdKey = messageProcessingIdKey;
+    public void setMessageState(MPFMessageState messageState) {
         this.messageState = messageState;
     }
 
     /**
      * Creating message state holder for AWAITING_RESPONSE state
      *
-     * @param messageProcessingIdKey    messageProcessingId key to update message state
      * @param childProcessingId         child processing id to set for AWAITING_RESPONSE state
      */
-    public MPFMessageStateHolder(String messageProcessingIdKey, String childProcessingId) {
-        this.messageProcessingIdKey = messageProcessingIdKey;
+    public void setMessageState(String childProcessingId) {
         this.messageState = MPFMessageState.AWAITING_RESPONSE;
-        this.awaitingResponseMessageProcessingId = childProcessingId;
+        this.childProcessingId = childProcessingId;
     }
 
     /**
@@ -58,7 +85,7 @@ public class MPFMessageStateHolder {
      */
     public String getMessageStateValueForRedis() {
         if (messageState.equals(MPFMessageState.AWAITING_RESPONSE)) {
-            return this.messageState + ":" + awaitingResponseMessageProcessingId;
+            return this.messageState + ":" + childProcessingId;
         } else {
             return messageState.name();
         }

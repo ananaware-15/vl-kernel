@@ -213,32 +213,11 @@ public interface MessageAdapter {
     MPFS3Helper getMpfS3Helper();
 
     /**
-     * Find the message processing ID of latest parent message of incoming message
+     * Get messageStateToUpdate
      *
-     * @return message processing ID of latest parent message
-     */
-    String determineCallerProcessingId();
-
-    /**
-     * Get the messageStateHolder object from the adapter
-     *
-     * @return get the messageStateHolder object from the adapter
+     * @return messageStateToUpdate
      */
     MPFMessageStateHolder getMessageStateToUpdate();
-
-    /**
-     * Set a messageStateToUpdate to AWAITING_RESPONSE with child processing id reference
-     *
-     * @param childProcessingId child processing id that message is awaiting response from
-     */
-    void setMessageStateToAwaitResponse(String childProcessingId);
-
-    /**
-     * Set a messageStateToUpdate to any message state besides AWAITING_RESPONSE
-     *
-     * @param state message state to update to in REDIS
-     */
-    void setMessageState(MPFMessageState state);
 
     /**
      * Setting message state of incoming message or its parent to Error

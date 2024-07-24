@@ -104,8 +104,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         when(moduleContext.getModuleClassLoader()).thenReturn(getClass().getClassLoader());
         mpfIntermediateMessage = new MPFIntermediateMessageV2(MPFBaseUtil.createMockTimerMessage(contextLogger,
                 new HelloRequest()))
-                .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()))
-                .withMessageAdapter(mock(MessageAdapter.class));
+                .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()));
         mpfIntermediateMessage.setContextLogger(contextLogger);
     }
 

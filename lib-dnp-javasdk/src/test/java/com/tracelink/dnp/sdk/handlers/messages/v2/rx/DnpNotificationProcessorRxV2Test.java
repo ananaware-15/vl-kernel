@@ -215,8 +215,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         s3StaticMessageCaptor = ArgumentCaptor.forClass(Message.class);
         s3TransferMessageCaptor = ArgumentCaptor.forClass(Message.class);
         message = MPFBaseUtil.createMockNotificationMessage(logger);
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 
         when(messageHeaders.messageType()).thenReturn(message.getMessageType());
 

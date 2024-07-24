@@ -221,12 +221,10 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         when(transportClient.events()).thenReturn(eventClient);
         when(context.transport()).thenReturn(transportClient);
         message = MPFBaseUtil.createMockDeciderMessage(logger);
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 
         responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
-        responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+        responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs);
         parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(context.log(), responseMessage, false);
 
         when(messageHeaders.messageType()).thenReturn(message.getMessageType());
@@ -500,8 +498,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
         legacyMessage.setS3MessageKey(message.getS3MessageKey());
         legacyMessage.getContext().setPublishingOwnerId(OWNER_ID);
-        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
@@ -1637,8 +1634,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message activityRequestMessage = MPFBaseUtil.createMockActivityMessage(logger);
         Message activityResponseMessage = MPFBaseUtil.createMockActivityResponseMessage(logger,
                 activityRequestMessage.getMessageProcessingId());
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(activityResponseMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(activityResponseMessage, contextReqs);
         Message parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, activityRequestMessage, false)
                 .withS3Details(new MessageS3Detail().withChildList(Collections.emptyList()));
 
@@ -1712,8 +1708,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message activityRequestMessage = MPFBaseUtil.createMockActivityMessage(logger);
         Message activityResponseMessage = MPFBaseUtil.createMockActivityResponseMessage(logger,
                 activityRequestMessage.getMessageProcessingId());
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(activityResponseMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(activityResponseMessage, contextReqs);
         Message parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, activityRequestMessage, false);
 
         ArgumentCaptor<String> ownerIds = ArgumentCaptor.forClass(String.class);
@@ -1758,8 +1753,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .createMockActivityMessage(logger));
         Message activityResponseMessage = MPFBaseUtil.createMockLegacyMessage(MPFBaseUtil
                 .createMockActivityResponseMessage(logger, activityRequestMessage.getMessageProcessingId()));
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(activityResponseMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(activityResponseMessage, contextReqs);
         Message parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, activityRequestMessage, false);
 
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(), anyString()))
@@ -1816,8 +1810,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .withMessageProcessingId("child-id");
         MessageKeyUtils.populateS3MessageKeyForSelf(deciderRequestMessage);
         Message deciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger, deciderRequestMessage);
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(deciderResponseMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(deciderResponseMessage, contextReqs);
         Message parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, deciderRequestMessage, false);
         parentDeciderMessage.getContextVariables().put("ParentKey", "ParentValue");
         TLDeciderReturnV2 returnSuccess = MPFBaseUtil.createMockReturnWithDeciderResponse();
@@ -1868,8 +1861,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .withMessageProcessingId("child-id");
         MessageKeyUtils.populateS3MessageKeyForSelf(deciderRequestMessage);
         Message deciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger, deciderRequestMessage);
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(deciderResponseMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(deciderResponseMessage, contextReqs);
         Map<String, String> contextVariables = new HashMap<>();
         contextVariables.put("Key1", "Value1");
         contextVariables.put("Key2", "Value2");

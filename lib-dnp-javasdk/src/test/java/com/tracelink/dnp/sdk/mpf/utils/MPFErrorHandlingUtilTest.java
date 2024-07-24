@@ -194,13 +194,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         adapter = mock(MessageAdapterV2Impl.class);
         intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs)
                 .withContextLogger(contextLogger)
-                .withUpdatedHeader(message.getContext().getHeaders())
-                .withMessageAdapter(adapter);
+                .withUpdatedHeader(message.getContext().getHeaders());
         responseMessage = createMockDeciderResponseMessage(contextLogger);
         responseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
                 .withContextLogger(contextLogger)
-                .withUpdatedHeader(responseMessage.getContext().getHeaders())
-                .withMessageAdapter(adapter);
+                .withUpdatedHeader(responseMessage.getContext().getHeaders());
         parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(contextLogger, responseMessage, false);
         initTLBuilderMock(context, intermediateMessageV2);
         initTLBuilderMock(context, responseIntermediateMessageV2);

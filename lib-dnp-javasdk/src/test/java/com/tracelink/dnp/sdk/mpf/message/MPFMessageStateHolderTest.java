@@ -17,19 +17,20 @@ public class MPFMessageStateHolderTest {
     @Test
     public void messageStateHolderTests() {
         String messageProcessingId = "msgProcessingId";
-        String parentMessageProcessingId = "parentMessageProcessingId";
         String childMessageProcessingId = "childMessageProcessingId";
 
-        MPFMessageStateHolder completedHolder = new MPFMessageStateHolder(messageProcessingId, MPFMessageState.COMPLETED);
-        assertEquals(completedHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + messageProcessingId);
-        assertEquals(completedHolder.getMessageStateValueForRedis(), MPFMessageState.COMPLETED.toString());
+        MPFMessageStateHolder stateHolder = new MPFMessageStateHolder(messageProcessingId);
 
-        completedHolder.setErrorMessageState();
-        assertEquals(completedHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + messageProcessingId);
-        assertEquals(completedHolder.getMessageStateValueForRedis(), MPFMessageState.ERROR.toString());
+        stateHolder.setMessageState(MPFMessageState.COMPLETED);
+        assertEquals(stateHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + messageProcessingId);
+        assertEquals(stateHolder.getMessageStateValueForRedis(), MPFMessageState.COMPLETED.toString());
 
-        MPFMessageStateHolder awaitingResponseHolder = new MPFMessageStateHolder(parentMessageProcessingId, childMessageProcessingId);
-        assertEquals(awaitingResponseHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + parentMessageProcessingId);
-        assertEquals(awaitingResponseHolder.getMessageStateValueForRedis(), MPFMessageState.AWAITING_RESPONSE + ":" + childMessageProcessingId);
+        stateHolder.setErrorMessageState();
+        assertEquals(stateHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + messageProcessingId);
+        assertEquals(stateHolder.getMessageStateValueForRedis(), MPFMessageState.ERROR.toString());
+
+        stateHolder.setMessageState(childMessageProcessingId);
+        assertEquals(stateHolder.getMessageStateKeyForRedis(), MESSAGE_STATE_PREFIX + messageProcessingId);
+        assertEquals(stateHolder.getMessageStateValueForRedis(), MPFMessageState.AWAITING_RESPONSE + ":" + childMessageProcessingId);
     }
 }

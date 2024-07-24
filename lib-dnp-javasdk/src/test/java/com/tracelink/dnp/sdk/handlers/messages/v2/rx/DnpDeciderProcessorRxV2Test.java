@@ -45,7 +45,6 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
-import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -216,8 +215,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(context.transport()).thenReturn(transportClient);
         message = MPFBaseUtil.createMockDeciderMessage(logger);
         adapter = mock(MessageAdapterV2Impl.class);
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs)
-                .withMessageAdapter(adapter);
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         mpfIntermediateMessage.setContextLogger(logger);
         when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         messageStackCaptor = ArgumentCaptor.forClass(List.class);
@@ -232,8 +230,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         });
 
         responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
-        responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs)
-                .withMessageAdapter(adapter);
+        responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs);
         responseMpfIntermediateMessage.setContextLogger(logger);
         parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(context.log(), responseMessage, false);
 
@@ -357,7 +354,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(deciderMessageHandlerRx.getClass(),
                 DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET, false, 1, moduleContext);
 
-        verify(adapter).setMessageStateToAwaitResponse(eq(childProcessingId.get()));
+        assertEquals(MPFMessageState.AWAITING_RESPONSE, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertEquals(childProcessingId.get(), mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId());
     }
 
     @Test
@@ -494,7 +492,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Message messageWithUpdatedOwner = message.clone();
         messageWithUpdatedOwner.getContext().withPublishingOwnerId(OWNER_ID_2);
         MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(messageWithUpdatedOwner,
-                contextReqs).withMessageAdapter(mock(MessageAdapter.class));
+                contextReqs);
 
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()
@@ -605,7 +603,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestTotalMessageSize()
                         == message.getTotalMessageSize());
 
-        verify(adapter, atLeastOnce()).setMessageState(eq(MPFMessageState.COMPLETED));
+        assertEquals(MPFMessageState.COMPLETED, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertEquals(mpfIntermediateMessage.getMessage().getMessageProcessingId(), mpfIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
     }
 
     @Test
@@ -633,8 +632,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderResponseTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
         legacyMessage.setS3MessageKey(MessageKeyUtils.determineS3MessageKey(legacyMessage));
-        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs)
-                .withMessageAdapter(mock(MessageAdapter.class));
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
         when(mpfs3Helper.getAndDecodeS3File(eq(MessageKeyUtils.determineS3MessageKey(legacyMessage)),
                 any(ContextLogger.class))).thenReturn(Single.just(legacyMessage));
 
@@ -1149,8 +1147,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
-        String parentId = "parent-id";
-        when(adapter.determineCallerProcessingId()).thenReturn(parentId);
 
         AtomicReference<String> childProcessingId = new AtomicReference<>();
 
@@ -1169,7 +1165,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                     return true;
                 });
 
-        verify(adapter).setMessageStateToAwaitResponse(childProcessingId.get());
+        assertEquals(MPFMessageState.AWAITING_RESPONSE, responseMpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertEquals(childProcessingId.get(), responseMpfIntermediateMessage.getMessageStateHolder().getChildProcessingId());
+        assertEquals(parentDeciderMessage.getMessageProcessingId(), responseMpfIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
     }
 
     @Test
@@ -1217,7 +1215,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         Message legacyResponseMessage = MPFBaseUtil.createMockLegacyMessage(responseMessage);
         MPFIntermediateMessageV2 legacyResponseIntermediateMessage = new MPFIntermediateMessageV2(legacyResponseMessage,
-                contextReqs).withMessageAdapter(mock(MessageAdapter.class));
+                contextReqs);
 
         Message parentDeciderMessage = MPFBaseUtil.createMockLegacyMessage(MPFBaseUtil
                 .createMockParentDeciderMessage(context.log(), legacyResponseMessage, false));
@@ -1347,9 +1345,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        String parentId = "parent-id";
-        when(adapter.determineCallerProcessingId()).thenReturn(parentId);
-
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -1391,7 +1386,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageContext().getPublishingOwnerId()
                         .equals(parentDeciderMessage.getContext().getPublishingOwnerId()));
 
-        verify(adapter, atLeastOnce()).setMessageState(eq(MPFMessageState.COMPLETED));
+        assertEquals(MPFMessageState.COMPLETED, responseMpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertEquals(parentDeciderMessage.getMessageProcessingId(), responseMpfIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
     }
 
     @Test
@@ -1523,7 +1519,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
 
-        verify(adapter).setMessageState(eq(MPFMessageState.COMPLETED));
+        assertEquals(MPFMessageState.COMPLETED, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertEquals(mpfIntermediateMessage.getMessage().getMessageProcessingId(), mpfIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
     }
 
     @Test

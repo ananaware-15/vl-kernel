@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -15,10 +17,15 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import org.apache.commons.lang3.StringUtils;
+
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 
 /**
  * The intermediate class that contains required information and clients that can be used to execute message handlers
@@ -34,7 +41,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     private ContextLogger contextLogger;
     private String consumerClientId;
     private String consumerBatchId;
-    private MessageAdapter messageAdapter;
+    private MPFMessageStateHolder messageStateHolder;
 
     /**
      * Getter for message.
@@ -179,6 +186,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
      */
     public MPFIntermediateMessageV2(Message message) {
         this.message = message;
+        this.messageStateHolder = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate());
     }
 
     /**
@@ -190,6 +198,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     public MPFIntermediateMessageV2(Message message, MPFContextReqsCarrier contextReqs) {
         this.message = message;
         this.contextReqs = contextReqs;
+        this.messageStateHolder = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate());
     }
 
     public MPFPayloadBase withOwnerId(String ownerId) {
@@ -217,31 +226,80 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     }
 
     /**
-     * Gets message adapter.
+     * Gets the message state holder.
      *
-     * @return the message adapter
+     * @return the message state holder
      */
-    public MessageAdapter getMessageAdapter() {
-        return messageAdapter;
+    public MPFMessageStateHolder getMessageStateHolder() {
+        return messageStateHolder;
     }
 
     /**
      * Sets message adapter.
      *
-     * @param messageAdapter the message adapter
+     * @param messageStateHolder the message state holder from the adapter
      */
-    public void setMessageAdapter(MessageAdapter messageAdapter) {
-        this.messageAdapter = messageAdapter;
+    public void setMessageAdapter(MPFMessageStateHolder messageStateHolder) {
+        this.messageStateHolder = messageStateHolder;
     }
 
     /**
-     * Set the message adapter and return this message object
+     * Set the message state holder and return this message object
      *
-     * @param messageAdapter the message adapter
+     * @param messageStateHolder the message state holder from the adapter
      * @return this message object
      */
-    public MPFIntermediateMessageV2 withMessageAdapter(MessageAdapter messageAdapter) {
-        this.messageAdapter = messageAdapter;
+    public MPFIntermediateMessageV2 withMessageStateHolder(MPFMessageStateHolder messageStateHolder) {
+        this.messageStateHolder = messageStateHolder;
         return this;
+    }
+
+    /**
+     * Set message state on the state holder
+     *
+     * @param state message state to set to
+     */
+    public void setMessageState(MPFMessageState state) {
+        this.messageStateHolder.setMessageState(state);
+    }
+
+    /**
+     * Set message state to AWAITING_RESPONSE with child processing id
+     *
+     * @param childProcessingId child processing id
+     */
+    public void setMessageStateToAwaitResponse(String childProcessingId) {
+        this.messageStateHolder.setMessageState(childProcessingId);
+    }
+
+    /**
+     * Update the messageStateHolder to have error state
+     */
+    public void setErrorMessageState() {
+        this.messageStateHolder.setErrorMessageState();
+    }
+
+    /**
+     * determine the processing id of the calling message
+     *
+     * @return processing id of the caller
+     */
+    public String determineCallerProcessingId() {
+        MessageStackEntry latestStackEntry = getLatestMessageStackEntry(this.getMessage());
+        if (Objects.isNull(latestStackEntry)) {
+            return "unknown";
+        }
+        return latestStackEntry.getMessageProcessingId();
+    }
+
+    /**
+     * Determine where to use the incoming message or the caller processing id to set message state
+     *
+     * @return message processing id of the message to update its state
+     */
+    private String determineMessageProcessingIdToUpdate() {
+        return (RequestMessageUtils.isResponseOrErrorMessageClass(this.getMessage().getMessageClass())
+                ? this.determineCallerProcessingId()
+                : this.getMessage().getMessageProcessingId());
     }
 }

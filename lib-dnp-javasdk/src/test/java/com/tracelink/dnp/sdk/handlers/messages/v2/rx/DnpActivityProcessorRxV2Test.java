@@ -46,6 +46,7 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -224,11 +225,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         s3TransferMessageCaptor = ArgumentCaptor.forClass(Message.class);
         message = MPFBaseUtil.createMockActivityMessage(logger);
         adapter = mock(MessageAdapterV2Impl.class);
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs)
-                .withMessageAdapter(adapter);
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         multiRegionMessage = MPFBaseUtil.createMockActivityMultiRegionMessage(logger);
-        multiRegionMpfIntermediateMessage = new MPFIntermediateMessageV2(multiRegionMessage, contextReqs)
-                .withMessageAdapter(adapter);
+        multiRegionMpfIntermediateMessage = new MPFIntermediateMessageV2(multiRegionMessage, contextReqs);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.spy(MPFErrorHandlingUtil.class);
         mockStatic(MPFErrorHandlingUtil.class, invocationOnMock -> {
@@ -360,7 +359,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
-        verify(adapter).setMessageState(eq(MPFMessageState.COMPLETED));
+        assertEquals(MPFMessageState.COMPLETED, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertEquals(mpfIntermediateMessage.getMessage().getMessageProcessingId(), mpfIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
         assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, false);
     }
 
@@ -475,8 +475,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void activityPositiveTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
-        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs)
-                .withMessageAdapter(adapter);
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
 
@@ -506,7 +505,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
                         .equals(legacyMessage.getContext()))
                 .assertValue(value -> ((Message) value.get(0)).getMessageState().equals(MPFMessageState.COMPLETED));
-        verify(adapter).setMessageState(eq(MPFMessageState.COMPLETED));
+        assertEquals(legacyIntermediateMessage.getMessage().getMessageProcessingId(), legacyIntermediateMessage.getMessageStateHolder().getMessageProcessingIdKey());
+        assertEquals(MPFMessageState.COMPLETED, legacyIntermediateMessage.getMessageStateHolder().getMessageState());
     }
 
     @Test
@@ -524,8 +524,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Message outboundMessage = MPFBaseUtil.createMockActivityOutboundMessage(
                 message, forwardingMessagePayload, logger);
         MPFIntermediateMessageV2 outboundIntermediateMessage =
-                new MPFIntermediateMessageV2(outboundMessage, contextReqs)
-                        .withMessageAdapter(mock(MessageAdapter.class));
+                new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE);
@@ -566,8 +565,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Message outboundMessage = MPFBaseUtil.createMockActivityOutboundMessage(
                         message, forwardingMessagePayload, logger);
         MPFIntermediateMessageV2 outboundIntermediateMessage =
-                new MPFIntermediateMessageV2(outboundMessage, contextReqs)
-                        .withMessageAdapter(mock(MessageAdapter.class));
+                new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE);
@@ -605,8 +603,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
                 .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
         MPFIntermediateMessageV2 outboundIntermediateMessage =
-                new MPFIntermediateMessageV2(outboundMessage, contextReqs)
-                        .withMessageAdapter(mock(MessageAdapter.class));
+                new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
 
@@ -907,8 +904,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Message incomingMessage = message.clone().withStack(List.of());
 
         dnpActivityProcessorRx
-                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs)
-                        .withMessageAdapter(mock(MessageAdapter.class)), mpfS3Helper)
+                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs), mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.size() == 0);
@@ -927,8 +923,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Message incomingMessage = message.clone().withStack(List.of());
 
         dnpActivityProcessorRx
-                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs)
-                        .withMessageAdapter(mock(MessageAdapter.class)), mpfS3Helper)
+                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs), mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.size() == 0);

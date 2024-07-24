@@ -370,7 +370,7 @@ public class MPFController {
         Message message = (Message) messageAdapter.getMessage();
         MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2(message)
                 .withContextLogger(messageAdapter.getMessageLogger())
-                .withMessageAdapter(messageAdapter);
+                .withMessageStateHolder(messageAdapter.getMessageStateToUpdate());
 
         return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
                 messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper());

@@ -117,6 +117,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
         this.redisClient = RedisClientHolder.getInstance(vertx);
+        this.messageStateToUpdate = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate());
     }
 
     /**
@@ -624,7 +625,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs)
                                         .withConsumerClientId(consumerClientId)
                                         .withConsumerBatchId(consumerBatchId)
-                                        .withMessageAdapter(this), mpfS3Helper)
+                                        .withMessageStateHolder(this.messageStateToUpdate), mpfS3Helper)
                                 .doOnSuccess(ign -> sample.stop(processor.getProcessMessageTimer((Message) payload,
                                         PROCESS_MESSAGE_SUCCESS_TIMER)))
                                 .doOnError(err -> sample.stop(processor.getProcessMessageTimer((Message) payload,
@@ -642,6 +643,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     @Override
+    public MPFMessageStateHolder getMessageStateToUpdate() {
+        return this.messageStateToUpdate;
+    }
+
+    /**
+     * determine the processing id of the calling message
+     *
+     * @return processing id of the caller
+     */
     public String determineCallerProcessingId() {
         MessageStackEntry latestStackEntry = getLatestMessageStackEntry(incomingMessage);
         if (Objects.isNull(latestStackEntry)) {
@@ -650,6 +660,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return latestStackEntry.getMessageProcessingId();
     }
 
+    /**
+     * Determine where to use the incoming message or the caller processing id to set message state
+     *
+     * @return message processing id of the message to update its state
+     */
     private String determineMessageProcessingIdToUpdate() {
         return (RequestMessageUtils.isResponseOrErrorMessageClass(this.getMessageClass())
                 ? this.determineCallerProcessingId()
@@ -657,31 +672,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     @Override
-    public MPFMessageStateHolder getMessageStateToUpdate() {
-        return this.messageStateToUpdate;
-    }
-
-    @Override
-    public void setMessageState(MPFMessageState state) {
-        this.messageStateToUpdate = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate(), state);
-    }
-
-    @Override
-    public void setMessageStateToAwaitResponse(String childProcessingId) {
-        this.messageStateToUpdate = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate(),
-                childProcessingId);
-    }
-
-    @Override
     public void setErrorMessageState() {
-        if (Objects.nonNull(this.messageStateToUpdate)) {
-            this.messageStateToUpdate.setErrorMessageState();
-        } else {
-            this.messageStateToUpdate = new MPFMessageStateHolder(determineMessageProcessingIdToUpdate(),
-                    MPFMessageState.ERROR);
-        }
+        this.messageStateToUpdate.setMessageState(MPFMessageState.ERROR);
     }
 
+    /**
+     * Retrieve the message state from REDIS
+     *
+     * @param messageProcessingId message processing id to get message state
+     * @return Single of optional string state if present
+     */
     private Single<Optional<String>> getMessageStateFromRedis(String messageProcessingId) {
         return redisClient.rxGetKey(MESSAGE_STATE_PREFIX + messageProcessingId, messageLogger)
                 .map(Optional::ofNullable)
@@ -690,7 +690,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Completable setMessageStateInRedis() {
-        if (Objects.isNull(messageStateToUpdate)
+        if (Objects.isNull(messageStateToUpdate) || Objects.isNull(messageStateToUpdate.getMessageState())
                 || incomingMessage.getMessageClass().equals(MPFMessageClass.FACT)
                 || !MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
             return Completable.complete();

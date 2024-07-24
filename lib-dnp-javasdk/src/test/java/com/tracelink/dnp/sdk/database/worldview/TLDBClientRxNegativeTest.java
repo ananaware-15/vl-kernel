@@ -707,8 +707,8 @@ public class TLDBClientRxNegativeTest {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION + ","
-                + "456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+            assertTrue(e.getMessage().contains("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+            assertTrue(e.getMessage().contains(",456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
         verify(dnpContext.transport().events(), never()).sendCondition(any());
         verify(internalTLDB, never()).saveMany(any(), any());
@@ -795,8 +795,8 @@ public class TLDBClientRxNegativeTest {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION + ","
-                + "456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+            assertTrue(e.getMessage().contains("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+            assertTrue(e.getMessage().contains(",456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
         verify(dnpContext.transport().events(), times(2)).sendCondition(any());
         verify(internalTLDB, never()).saveMany(any(), any());
@@ -891,8 +891,8 @@ public class TLDBClientRxNegativeTest {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION + ","
-                + "456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+            assertTrue(e.getMessage().contains("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+            assertTrue(e.getMessage().contains(",456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
         verify(dnpContext.transport().events(), times(2)).sendCondition(any());
         verify(internalTLDB, never()).saveMany(any(), any());

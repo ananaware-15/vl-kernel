@@ -45,7 +45,6 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
-import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -160,7 +159,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static MPFS3Helper mpfs3Helper;
     private static TestScheduler testScheduler;
-    private MessageAdapterV2Impl adapter;
 
     @Captor
     private ArgumentCaptor<List<MessageStackEntry>> messageStackCaptor;
@@ -214,7 +212,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(transportClient.events()).thenReturn(eventClient);
         when(context.transport()).thenReturn(transportClient);
         message = MPFBaseUtil.createMockDeciderMessage(logger);
-        adapter = mock(MessageAdapterV2Impl.class);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         mpfIntermediateMessage.setContextLogger(logger);
         when(messageHeaders.messageType()).thenReturn(message.getMessageType());

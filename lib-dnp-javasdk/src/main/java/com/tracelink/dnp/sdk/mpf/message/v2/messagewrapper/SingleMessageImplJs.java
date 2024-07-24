@@ -33,7 +33,7 @@ public class SingleMessageImplJs implements MPFMessageJs {
     private final Map<String, String> contextVariables;
     private final PayloadWrapperImplJs payloadWrapper;
     private final PolyglotInterop interop;
-    private final String parentProcessingId;;
+    private final String parentProcessingId;
 
     /**
      * Constructor

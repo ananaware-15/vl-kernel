@@ -36,7 +36,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
-
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;

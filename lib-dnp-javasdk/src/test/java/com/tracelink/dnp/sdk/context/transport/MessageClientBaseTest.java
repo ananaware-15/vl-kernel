@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -98,6 +99,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockErrorMessage
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockMultiRegionResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockParentDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
@@ -196,6 +198,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
                 any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
+        Message parentMessage = createMockParentDeciderMessage(contextLogger, createMockActivityMessage(contextLogger), false);
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class)))
+                .thenReturn(Single.just(parentMessage));
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
@@ -394,6 +399,56 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+
+        verify(mpfs3Helper).saveMPFMessageToS3(any(), anyString());
+    }
+
+    @Test
+    public void timerPublishRequestInvalidTopicTest() {
+        MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
+        String stackJson = Json.encode(List.of(messageStackEntry));
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(stackJson)
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
+
+        when(adapter.createKafkaMessage(anyString(), any(), isNull()))
+                .thenReturn(Single.error(new KeyNotFoundException("MESSAGE_TOPICS_TABLE", "PRODUCT_INFORMATION_MANAGER:pimTopic")));
+
+        spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(KeyNotFoundException.class, "Key not found [ MESSAGE_TOPICS_TABLE:"
+                        + "PRODUCT_INFORMATION_MANAGER:pimTopic ]");
+
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        Message capturedMessage = s3MessageCaptor.getValue();
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+
+        verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
+                isNull());
+        capturedMessage = kafkaMessageCaptor.getValue();
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+
+        verify(mpfs3Helper, never()).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class));
+        verify(mpfs3Helper, never()).saveMPFMessageToS3(any(), anyString());
     }
 
     @Test

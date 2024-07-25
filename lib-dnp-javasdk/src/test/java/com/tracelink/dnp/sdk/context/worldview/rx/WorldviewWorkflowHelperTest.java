@@ -722,6 +722,31 @@ public class WorldviewWorkflowHelperTest {
     }
 
     @Test
+    public void testSuccess_validateTransactionWorkflow_notTWR_updatePausedWithErrorProcessStatus() {
+        JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value());
+        JsonObject jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
+
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+        JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+
+        transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void testSuccess_validateTransactionWorkflow_notTWR_removeBTPA() {
         JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());

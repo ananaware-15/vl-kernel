@@ -81,8 +81,6 @@ public class WorldviewWorkflowHelper {
     private static final String SCHEMA_CONNECTOR = "#";
     public static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
     public static final String TRANSITION_MESSAGE_V2 = "workflow-manager:workflow-transition:v2";
-    private static final String WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE =
-            "environment-manager:rebuildWorkflowVersionCacheMessage:v1";
     private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE =
             "environment-manager:rebuildWorkflowRoutesCacheMessage:v1";
     private static final String WORKFLOW_DATA_CACHE_REBUILD_MESSAGE =
@@ -95,13 +93,10 @@ public class WorldviewWorkflowHelper {
             "workflow-manager:rebuildWorkflowDataCacheMessage:v2";
     public static final String BEGIN_STATE = "Begin";
     public static final String END_STATE = "End";
-    public static final String END_OF_WORKFLOW = "Workflow Processing: End of Workflow (no next state)";
     private static final String WORKFLOW_MANAGER_APP_NAME = "workflow-manager";
-    private static final String GET_NEXT_STATE = "workflow-manager:get-next-workflow-state-transitions:v2";
-    private static final String NO_WORKFLOW_VERSION_FOUND_IN_CACHE = "No Workflow Version found in cache";
     private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v2";
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
-    public static final String INVALID_TRANSITION = "Invalid transition";
+    public static final String INVALID_TRANSITION = "Invalid transition ";
     private static final int GUID_SIZE = 36;
     public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
     public static final String WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTING_TABLE:";
@@ -586,7 +581,12 @@ public class WorldviewWorkflowHelper {
                     if (matchingTransition.isPresent()) {
                         return Completable.complete();
                     } else {
-                        return Completable.error(new ValidationException(INVALID_TRANSITION));
+                        return Completable.error(new ValidationException(getInvalidTransitionError(
+                                existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                                newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                                getObjectTypeFromJson(dnpContextRx, existingObject))));
                     }
                 });
     }
@@ -642,7 +642,12 @@ public class WorldviewWorkflowHelper {
         }
         return result.flatMapCompletable(res ->
                 res.booleanValue() ? Completable.complete() :
-                        Completable.error(new ValidationException(INVALID_TRANSITION))
+                        Completable.error(new ValidationException(getInvalidTransitionError(
+                                condition.getData().getFromState().getBaseState(),
+                                condition.getData().getFromState().getSubState(),
+                                condition.getData().getToState().getBaseState(),
+                                condition.getData().getToState().getSubState(),
+                                condition.getData().getObjectType())))
         );
     }
 
@@ -784,33 +789,6 @@ public class WorldviewWorkflowHelper {
                     .map(deleteKey -> StringUtils.split(deleteKey, "#")[1])
                     .collect(Collectors.toList());
         }
-    }
-
-    /**
-     * Publishes the transition message and then invokes the transition handler
-     *
-     * @param condition              Condition request to be populated
-     * @param context                write context
-     * @param redisClient            redis client
-     * @param subWorkflowObjectType  Base object type if there is no sub object type
-     * @param workflowProcessingType workflow processing type (Interactive or message flow)
-     * @return Status of the transition and write result
-     */
-    public static Single<Boolean> startTransition(
-            CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType,
-            String workflowProcessingType) {
-        Timer.Sample timerMeasure = Timer.start();
-        return invokeTransitionMessage(condition, context)
-                .andThen(executeTransitionActionJavaScript(condition, context, subWorkflowObjectType,
-                        new WorkflowData()))
-                .andThen(invokeTransitionHandler(condition, context, redisClient))
-                .doOnEvent((response, potentialError) -> {
-                    incrementWorkflowProcessCounter(context, condition.getData().getObjectType(),
-                            Objects.isNull(potentialError), potentialError, workflowProcessingType);
-                    Timer workflowProcessTimer = context.metric().timer(
-                            WorldviewWorkflowHelper.class, "workflowTransitionTimer");
-                    timerMeasure.stop(workflowProcessTimer);
-                });
     }
 
     /**
@@ -1281,7 +1259,11 @@ public class WorldviewWorkflowHelper {
             populateConditionAndObject(newObject, condition, startingState);
             return Single.just(newObject.encode().get());
         } else {
-            return Single.error(new ValidationException(INVALID_TRANSITION));
+            return Single.error(new ValidationException(getInvalidTransitionError(
+                    BEGIN_STATE, null,
+                    newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                    newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                    newObject.getString(JsonAttributes.OBJECT_TYPE))));
         }
     }
 
@@ -1331,7 +1313,11 @@ public class WorldviewWorkflowHelper {
             populateConditionAndObject(newObject, condition, startingState.get());
             return Single.just(newObject.encode().get());
         } else {
-            return Single.error(new ValidationException(INVALID_TRANSITION));
+            return Single.error(new ValidationException(getInvalidTransitionError(
+                    BEGIN_STATE, null,
+                    newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                    newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                    newObject.getString(JsonAttributes.OBJECT_TYPE))));
         }
     }
 
@@ -1724,7 +1710,12 @@ public class WorldviewWorkflowHelper {
                             context, condition)
                     .flatMapCompletable(result -> Boolean.parseBoolean(result)
                             ? Completable.complete()
-                            : Completable.error(new ValidationException(INVALID_TRANSITION)));
+                            : Completable.error(new ValidationException(getInvalidTransitionError(
+                                    condition.getData().getFromState().getBaseState(),
+                                    condition.getData().getFromState().getSubState(),
+                                    condition.getData().getToState().getBaseState(),
+                                    condition.getData().getToState().getSubState(),
+                                    condition.getData().getObjectType()))));
         } else {
             return Completable.complete();
         }
@@ -1746,7 +1737,12 @@ public class WorldviewWorkflowHelper {
                             context, condition)
                     .flatMapCompletable(result -> Boolean.parseBoolean(result)
                             ? Completable.complete()
-                            : Completable.error(new ValidationException(INVALID_TRANSITION)));
+                            : Completable.error(new ValidationException(getInvalidTransitionError(
+                                    condition.getData().getFromState().getBaseState(),
+                                    condition.getData().getFromState().getSubState(),
+                                    condition.getData().getToState().getBaseState(),
+                                    condition.getData().getToState().getSubState(),
+                                    condition.getData().getObjectType()))));
         } else {
             return Completable.complete();
         }
@@ -2022,7 +2018,7 @@ public class WorldviewWorkflowHelper {
      * @return Type of error that occurred.
      */
     public static String getErrorType(Throwable error) {
-        if (error.getMessage().equals(INVALID_TRANSITION)) {
+        if (error.getMessage().contains(INVALID_TRANSITION)) {
             return "INVALID_TRANSITION";
         } else if (error.getMessage().startsWith("The event saved changes to")) {
             return "TRANSITION_HANDLER_ERROR";
@@ -2591,5 +2587,26 @@ public class WorldviewWorkflowHelper {
     public static boolean isStatusPaused(TransactionProcessStatus status) {
         return TransactionProcessStatus.PAUSED.equals(status)
                 || TransactionProcessStatus.PAUSED_WTH_ERROR.equals(status);
+    }
+
+    /**
+     * Formats an invalid transition error.
+     *
+     * @param fromBase from base state
+     * @param fromSub from sub state (can be null)
+     * @param toBase to base state
+     * @param toSub to Sub state (can be null)
+     * @param objectType object undergoing transition
+     * @return String for an error regarding an invalid transition
+     */
+    public static String getInvalidTransitionError(
+            String fromBase, String fromSub, String toBase, String toSub, String objectType) {
+        if (StringUtils.isNotEmpty(fromSub)) {
+            fromBase += "," + fromSub;
+        }
+        if (StringUtils.isNotEmpty(toSub)) {
+            toBase += "," + toSub;
+        }
+        return INVALID_TRANSITION + "from [" + fromBase + "] to [" + toBase + "] for object: " + objectType;
     }
 }

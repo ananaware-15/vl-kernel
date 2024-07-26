@@ -18,7 +18,6 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -946,12 +945,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                              String keyRelative,
                                                              AtomicReference<String> cacheKeyForOptimisticLocking) {
         if (s3Options.getEnableOptimisticLocking()) {
-            return Single.just(S3_OPTIMISTIC_LOCK_PREFIX
+            return Single.just(OPTIMISTIC_LOCK_PREFIX
                             + generateKey(s3TypeEnum, keyRelative))
                     .flatMap(cacheKey -> MemCacheKey
                             .genHashKeyStringSHA512(cacheKey, contextLogger))
                     .flatMap(conditionallyHashedKey -> lockCacheKey(conditionallyHashedKey,
-                            S3_OPTIMISTIC_LOCKING_EXPIRY_TIMEOUT)
+                            OPTIMISTIC_LOCKING_EXPIRY_TIMEOUT)
                             .doOnSuccess(result -> {
                                 Throwable throwable = result.getThrowable();
                                 if (Objects.nonNull(throwable)) {

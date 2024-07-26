@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -53,6 +54,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V4;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V5;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -158,6 +161,10 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> {
                     MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
                             MessageServiceManagerTimerMessagePayloadV4.class).get();
+                    String[] keySplit = timerMsg.getData().getMessageKey().split("/");
+                    String childId = keySplit[keySplit.length - 1];
+                    assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+                    assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), childId);
                     return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey());
                 });
     }
@@ -180,6 +187,8 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> {
                     MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
                             MessageServiceManagerTimerMessagePayloadV4.class).get();
+                    assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+                    assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), mpfIntermediateMessage.getMessage().getMessageProcessingId());
                    return mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey())
                            && StringUtils.isBlank(timerMsg.getData().getTransactionObjectS3FilePath());
                 });
@@ -203,6 +212,10 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> {
                     MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
                             MessageServiceManagerTimerMessagePayloadV4.class).get();
+                    String[] keySplit = timerMsg.getData().getMessageKey().split("/");
+                    String childId = keySplit[keySplit.length - 1];
+                    assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+                    assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), childId);
                     return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey())
                             && StringUtils.isBlank(timerMsg.getData().getTransactionObjectS3FilePath());
                 });

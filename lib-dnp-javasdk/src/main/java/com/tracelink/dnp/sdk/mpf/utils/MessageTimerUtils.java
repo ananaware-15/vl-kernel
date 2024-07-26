@@ -135,17 +135,13 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 && timerMessage.getMessageOptions().useOriginalMessageProcessingId())
                 .flatMap(includeMessageKey -> RequestMessageUtils
                         .getUpdatedStackForRequestMessage(mpfIntermediateMessage)
-                        .flatMap(updatedStack -> createTimerMessage(mpfIntermediateMessage, updatedStack,
-                                translateClient, timerMessage, disableTranslate, logger, includeMessageKey
-                                        ? mpfIntermediateMessage.getMessage().getS3MessageKey()
-                                        : MPFS3Helper.generateStaticS3KeyForV2Message(
-                                        String.format("%s-%s-%s", timerMessage.getMessageService(), "PROCESS",
-                                                Guid.type1()),
-                                        mpfIntermediateMessage.getMessage().getContext()
-                                                .getHeaders().getContext().getOwnerId(),
-                                        System.currentTimeMillis() + timerMessage.getMsUntilExecute(),
-                                        mpfIntermediateMessage.getMessage().getContext().getHeaders().getDataspace()
-                                ))));
+                        .flatMap(updatedStack -> {
+                            String messageKey = determineMessageKey(includeMessageKey, mpfIntermediateMessage,
+                                    timerMessage);
+
+                            return createTimerMessage(mpfIntermediateMessage, updatedStack,
+                                    translateClient, timerMessage, disableTranslate, logger, messageKey);
+                        }));
     }
 
     /**
@@ -165,11 +161,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                      TranslateClient translateClient, TLTimerMessageV2 timerMessage,
                                                      boolean disableTranslate, ContextLogger contextLogger,
                                                      String messageKey) {
-        if (Objects.isNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState())
-                && !timerMessage.isSendNoResponse()) {
-            String[] keySplit = messageKey.split("/");
-            mpfIntermediateMessage.setMessageStateToAwaitResponse(keySplit[keySplit.length - 1]);
-        }
         HeadersInternalRequestHeaderV2 header = Optional.ofNullable(mpfIntermediateMessage.getUpdatedHeader())
                 .orElse(mpfIntermediateMessage.getMessage().getContext().getHeaders());
         Message message = mpfIntermediateMessage.getMessage();
@@ -239,6 +230,40 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 .flatMap(timerMessage -> createTimerMessage(intermediateMessage,
                         intermediateMessage.getMessage().getStack(), translateClient, timerMessage, disableTranslate,
                         intermediateMessage.getContextLogger(), intermediateMessage.getMessage().getS3MessageKey()));
+    }
+
+    /**
+     * Determine whether to use the existing message key or create a new one of requests,
+     * or make new on consuming side for facts
+     *
+     * @param includeMessageKey         whether to include the existing message key
+     * @param mpfIntermediateMessage    intermediate message
+     * @param timerMessage              timer message to create
+     * @return message key for new timer message
+     */
+    private static String determineMessageKey(boolean includeMessageKey,
+                                              MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                              TLTimerMessageV2 timerMessage) {
+        if (includeMessageKey) {
+            return mpfIntermediateMessage.getMessage().getS3MessageKey();
+        } else {
+            if (Objects.isNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState())
+                    && !timerMessage.isSendNoResponse()
+                    && Objects.nonNull(timerMessage.getMessageService())) {
+                String messageKey = MPFS3Helper.generateStaticS3KeyForV2Message(
+                        String.format("%s-%s-%s", timerMessage.getMessageService(), "PROCESS",
+                                Guid.type1()), mpfIntermediateMessage.getMessage().getContext()
+                                .getHeaders().getContext().getOwnerId(),
+                        System.currentTimeMillis() + timerMessage.getMsUntilExecute(),
+                        mpfIntermediateMessage.getMessage().getContext().getHeaders()
+                                .getDataspace());
+                String[] keySplit = messageKey.split("/");
+                mpfIntermediateMessage.setMessageStateToAwaitResponse(keySplit[keySplit.length - 1]);
+                return messageKey;
+            } else {
+                return null;
+            }
+        }
     }
 
     /**

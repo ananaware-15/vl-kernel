@@ -213,7 +213,11 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         }
 
         if (startingState.isEmpty()) {
-            return Single.error(new ValidationException(INVALID_TRANSITION));
+            return Single.error(new ValidationException(WorldviewWorkflowHelper.getInvalidTransitionError(
+                    BEGIN_STATE, null,
+                    transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                    transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                    WorldviewWorkflowHelper.getObjectTypeFromJson(context, transaction))));
         }
         CommonConditionV1 condition = new CommonConditionV1().withData(new Data()
                         .withToState(new WorkflowState()
@@ -337,7 +341,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                             List.of(Pair.of("workflowType", GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
                                     Pair.of("workflowObjectType", transaction.getString(JsonAttributes.OBJECT_TYPE)),
                                     Pair.of("error", WorldviewWorkflowHelper.getErrorType(error)))).increment();
-                    return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
+                    return StringUtils.contains(INVALID_TRANSITION, error.getMessage())
                             ? Single.just(false) : Single.error(error);
                 });
     }
@@ -675,7 +679,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                                     transaction.getString(JsonAttributes.OBJECT_TYPE)),
                                             Pair.of("error", WorldviewWorkflowHelper.getErrorType(error))))
                                     .increment();
-                            return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
+                            return StringUtils.contains(INVALID_TRANSITION, error.getMessage())
                                     ? Single.just(false) : Single.error(error);
                         }));
     }

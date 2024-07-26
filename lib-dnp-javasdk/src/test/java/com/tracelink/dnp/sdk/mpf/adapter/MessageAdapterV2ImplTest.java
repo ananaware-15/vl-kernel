@@ -96,6 +96,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMa
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -496,6 +497,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(wrapper -> wrapper.getTopicName().equals(DEAD_LETTER_QUEUE))
                 .assertValue(wrapper -> wrapper.getMessageType().equals(outgoingMessage.getMessageType()))
                 .assertValue(wrapper -> wrapper.getKafkaMessageJson().equals(expectedKafkaMessageJson));
+    }
+
+    @Test
+    public void testDLQFeatureFlagCheckContextNull() {
+        assertFalse(spiedMessageAdapter.isDlqManagerSupported(null));
     }
 
     @Test

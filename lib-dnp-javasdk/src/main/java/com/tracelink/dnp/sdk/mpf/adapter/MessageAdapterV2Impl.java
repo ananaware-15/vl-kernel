@@ -559,15 +559,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *                  or DnpContextRx, then false will be returned without calling the FT client.
      * @return true if dlq manager support is active, false otherwise
      */
-    private boolean isDlqManagerSupported(TLContext tlContext) {
+    protected boolean isDlqManagerSupported(TLContext tlContext) {
         if (tlContext instanceof DnpContext) {
-            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, false,
+            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, DEFAULT_MPFDLQ_MANAGER_SUPPORT,
                     (DnpContext) tlContext);
         } else if (tlContext instanceof DnpContextRx) {
-            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, false,
+            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, DEFAULT_MPFDLQ_MANAGER_SUPPORT,
                     (DnpContextRx) tlContext);
         } else if (tlContext instanceof DnpContextJs) {
-            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, false,
+            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, DEFAULT_MPFDLQ_MANAGER_SUPPORT,
                     ((DnpContextJs) tlContext).contextRx());
         }
 

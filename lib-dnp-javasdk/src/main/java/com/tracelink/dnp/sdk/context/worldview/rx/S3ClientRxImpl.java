@@ -1743,6 +1743,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
+        var workflowDataBlob = new WorkflowData();
         return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(this.dnpContextRx,
                         originalJsonObject, this.redisClient, bypassWorkflow)
                 .flatMap(subWorkflowVersionOwner -> {
@@ -1779,16 +1780,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         if (update) {
                             return WorldviewWorkflowHelper.processWorkflow(originalJsonObject,
                                     this.dnpContextRx, bypassWorkflow, condition, workflowS3Adapter,
-                                    this.redisClient, keyRelative, subWorkflowAndVersion, new WorkflowData())
+                                    this.redisClient, keyRelative, subWorkflowAndVersion, workflowDataBlob)
                                     .toSingleDefault(originalJsonObject);
                         } else {
                             return WorldviewWorkflowHelper.beginTransition(originalJsonObject.encode().get(),
                                     this.dnpContextRx, bypassWorkflow, condition, this.redisClient,
-                                            subWorkflowAndVersion, new WorkflowData())
+                                            subWorkflowAndVersion, workflowDataBlob)
                                     .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
                         }
                     } else {
-                        contextLogger.debug("TRANSACTION WORKFLOW: After ownerCheck, condition: " + condition);
+                        contextLogger.debug("S3 WORKFLOW: After ownerCheck, with: " + condition);
                         return Single.just(originalJsonObject);
                     }
                 })
@@ -2051,15 +2052,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 .flatMap(result -> {
                     if (isWorkflowObject.get()) {
-                        contextLogger.debug("TRANSACTION WORKFLOW: pre-transition processing with condition: "
-                                + condition);
+                        contextLogger.debug("S3 WORKFLOW: post-transition processing with: " + condition);
                         return getModeledObjectInternal(s3TypeEnum, keyRelative)
                                 .flatMap(writtenJsonObject -> {
                                     workflowS3Adapter.setData(writtenJsonObject);
                                     return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
                                             dnpContextRx, workflowS3Adapter, redisClient,
-                                                    writtenJsonObject.getString(JsonAttributes.OBJECT_TYPE),
-                                                    new WorkflowData())
+                                                    WorldviewWorkflowHelper.getObjectTypeFromJson(
+                                                            dnpContextRx, writtenJsonObject),
+                                                    workflowDataBlob)
                                             .map(bool -> result);
                                 });
                     } else {

@@ -266,7 +266,7 @@ public class MessageClientBase {
                                 new IllegalArgumentException(String.format(MESSAGE_CLASS_MISSING, messageType)));
                     } else {
                         return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
-                                header, Optional.empty(), messageOptions);
+                                header, Optional.empty(), messageOptions, header.getContext().getEventId());
                     }
                 });
     }
@@ -347,7 +347,7 @@ public class MessageClientBase {
                         ? Completable.error(new IllegalArgumentException("MessageClass is missing for messageType "
                         + redisMessageType.getMessageTypeFqn()))
                         : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
-                                Optional.empty(), messageOptions)
+                                Optional.empty(), messageOptions, header.getContext().getEventId())
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
                                 holder))));
     }
@@ -454,7 +454,7 @@ public class MessageClientBase {
                                         ))
                                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                                 .withPartitionGroupName(factHolder.getPartitionGroup())
-                                        ))
+                                        ), factHolder.getParentProcessingId())
                         // Set the retry count on the message
                         .map(message -> message.withCurrentRetryCount(
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
@@ -998,7 +998,7 @@ public class MessageClientBase {
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
                                 message.getContext().getHeaders(), logger, Optional.empty(),
-                                message.getRetrialConfiguration())
+                                message.getRetrialConfiguration(), message.getParentProcessingId())
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
                                 outboundMessagePayload, logger, Optional.empty()))
                         : Single.just(message));

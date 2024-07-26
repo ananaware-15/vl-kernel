@@ -109,6 +109,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.SERVICE_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.STACK_ENTRY_MP_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
@@ -353,7 +354,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(message.getContext()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestTotalMessageSize()
                         == (message.getTotalMessageSize()))
-                .assertValue(value -> ((Message) value.get(0)).getMessageState().equals(MPFMessageState.COMPLETED));
+                .assertValue(value -> ((Message) value.get(0)).getMessageState().equals(MPFMessageState.COMPLETED))
+                .assertValue(value -> STACK_ENTRY_MP_ID.equals(((Message) value.get(0)).getParentProcessingId()));
         verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));

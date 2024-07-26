@@ -422,7 +422,8 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), new MessageOptions(), null, false);
+                translateClient, new ArrayList<>(), new MessageOptions(), null, false,
+                header.getContext().getEventId());
     }
 
 
@@ -443,7 +444,8 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        MessageOptions messageOptions) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), messageOptions, null, false);
+                translateClient, new ArrayList<>(), messageOptions, null, false,
+                header.getContext().getEventId());
     }
 
     /**
@@ -459,6 +461,7 @@ public class RequestMessageUtils {
      * @param messageOptions      - Message config options
      * @param transactionObjectId - Transaction object S3 keyRelative
      * @param isSendNoResponse    - true if the request is decoupled and will not send a response. False otherwise.
+     * @param parentProcessingId  - the parent processing ID
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
@@ -466,7 +469,7 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
                                                        MessageOptions messageOptions, String transactionObjectId,
-                                                       boolean isSendNoResponse) {
+                                                       boolean isSendNoResponse, String parentProcessingId) {
         return validateMessageOptionsAndGetRegion(logger, header, messageOptions)
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
@@ -476,7 +479,7 @@ public class RequestMessageUtils {
                                 String messageProcessingId = generateRequestId(messageService, guid);
                                 return createRequestMessage(logger, messageType, messageService, payload, header,
                                         translateClient, stack, messageOptions, transactionObjectId, redisMessageType,
-                                        messageProcessingId, currentRegion, isSendNoResponse);
+                                        messageProcessingId, currentRegion, isSendNoResponse, parentProcessingId);
                             });
                 });
     }
@@ -494,6 +497,7 @@ public class RequestMessageUtils {
      * @param messageProcessingId - message processing ID to create request with
      * @param currentRegion       - current region
      * @param isSendNoResponse    - true if the request is decoupled and will not send a response. False otherwise.
+     * @param parentProcessingId  - the parent processing ID
      * @return Request Message
      */
     private static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
@@ -503,7 +507,7 @@ public class RequestMessageUtils {
                                                         String transactionObjectId,
                                                         ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
                                                         String messageProcessingId, String currentRegion,
-                                                        boolean isSendNoResponse) {
+                                                        boolean isSendNoResponse, String parentProcessingId) {
 
         MPFMessageClass messageClass = null != redisMessageType.getMessageClass()
                 ? MPFMessageClass.valueOf(redisMessageType.getMessageClass().name())
@@ -515,7 +519,7 @@ public class RequestMessageUtils {
                                     MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                             .orElse(currentRegion), currentRegion,
                                     messageOptions.getPartitionGroupConfiguration(), translateClient, stack,
-                                    transactionObjectId)
+                                    transactionObjectId, parentProcessingId)
                             .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
                             .withSendNoResponse(isSendNoResponse);
                     if (isSendNoResponse) {
@@ -570,6 +574,7 @@ public class RequestMessageUtils {
      * @param stack               - message stack to persist
      * @param transactionObjectId - transaction info
      * @param messageProcessingId - mpf id
+     * @param parentProcessingId  - parentProcessingId
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessageWithId(ContextLogger logger, TLRequestMessageV2 requestMessage,
@@ -577,7 +582,8 @@ public class RequestMessageUtils {
                                                              Optional<TranslateClient> translateClient,
                                                              List<MessageStackEntry> stack,
                                                              String transactionObjectId,
-                                                             String messageProcessingId) {
+                                                             String messageProcessingId,
+                                                             String parentProcessingId) {
         return validateMessageOptionsAndGetRegion(logger, header, requestMessage.getMessageOptions())
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
@@ -586,7 +592,7 @@ public class RequestMessageUtils {
                                     requestMessage.getMessageService(), requestMessage.getPayload(),
                                     header, translateClient, stack, requestMessage.getMessageOptions(),
                                     transactionObjectId, redisMessageType, messageProcessingId, currentRegion,
-                                    requestMessage.isSendNoResponse()));
+                                    requestMessage.isSendNoResponse(), parentProcessingId));
                 });
     }
 
@@ -631,7 +637,7 @@ public class RequestMessageUtils {
                 message.getStack(),
                 new MessageOptions()
                         .withRetrialConfiguration(message.getRetrialConfiguration()),
-                message.getTransactionObjectId(), message.isSendNoResponse());
+                message.getTransactionObjectId(), message.isSendNoResponse(), message.getParentProcessingId());
     }
 
     /**
@@ -694,6 +700,7 @@ public class RequestMessageUtils {
      * @param requestS3MessageKey          - s3MessageKey of request message where response will be stored
      * @param transactionObjectId          - Workflow states for message
      * @param retryConfig                  - retry configuration on the message
+     * @param parentProcessingId           - parent processing ID
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -705,7 +712,8 @@ public class RequestMessageUtils {
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
                                                         String requestS3MessageKey, String transactionObjectId,
-                                                        MessageRetrialConfiguration retryConfig) {
+                                                        MessageRetrialConfiguration retryConfig,
+                                                        String parentProcessingId) {
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(messageType)
                         .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
@@ -713,7 +721,8 @@ public class RequestMessageUtils {
                                 requestS3MessageKey,
                                 getOriginatingTLRegionFromStack(stack).orElse(currentTLRegion.orElse(null)),
                                 currentTLRegion.orElse(null), partitionGroupConfiguration,
-                                translateClient, stack, messageRequestDetail, transactionObjectId, retryConfig)));
+                                translateClient, stack, messageRequestDetail, transactionObjectId, retryConfig,
+                                parentProcessingId)));
     }
 
     /**
@@ -769,7 +778,8 @@ public class RequestMessageUtils {
                         timerHolder.getMessageKey(),
                         //TODO TL-31138 add transaction id for timers
                         "",
-                        retrialConfig)
+                        retrialConfig,
+                        timerHolder.getParentProcessingId())
                             // Preserve the origin of the original message in case failure happened within destination.
                             .map(message -> message.withOriginatingTLRegion(
                                     originalMessage.getMessageClass().isRequest

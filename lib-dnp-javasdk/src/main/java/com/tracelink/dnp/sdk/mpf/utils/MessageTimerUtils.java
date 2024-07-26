@@ -66,6 +66,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
+    public static final String PARENT_PROCESSING_ID = "parentProcessingId";
 
     /**
      * The method to create a Message instance for message timer
@@ -111,7 +112,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         Collections.emptyList(),
                         null,
                         getDestinationTLRegion(messageOptions).orElse(null),
-                                null))));
+                                null, header.getContext().getEventId()))));
     }
 
 
@@ -123,12 +124,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param translateClient           -translateClient
      * @param timerMessage              -Timer object to build message from
      * @param disableTranslate          -boolean for disabling translate
+     * @param parentProcessingID        -the parent processing ID
      * @return  New submit timer message
      */
     private static Single<Message> createTimerMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                       TranslateClient translateClient,
                                                       TLTimerMessageV2 timerMessage,
-                                                      boolean disableTranslate, ContextLogger logger) {
+                                                      boolean disableTranslate, ContextLogger logger,
+                                                      String parentProcessingID) {
         return Single.fromCallable(() -> mpfIntermediateMessage.getMessage().getMessageType()
                 .startsWith(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 && Objects.nonNull(timerMessage.getMessageOptions())
@@ -140,7 +143,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                     timerMessage);
 
                             return createTimerMessage(mpfIntermediateMessage, updatedStack,
-                                    translateClient, timerMessage, disableTranslate, logger, messageKey);
+                                    translateClient, timerMessage, disableTranslate, logger, messageKey,
+                                    parentProcessingID);
                         }));
     }
 
@@ -154,13 +158,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param disableTranslate          -boolean for disabling translate
      * @param contextLogger             -logger to use
      * @param messageKey                - s3 message key
+     * @param parentProcessingId        - parent processing ID
      * @return  New submit timer message
      */
     public static Single<Message> createTimerMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                      List<MessageStackEntry> updatedMessageStack,
                                                      TranslateClient translateClient, TLTimerMessageV2 timerMessage,
                                                      boolean disableTranslate, ContextLogger contextLogger,
-                                                     String messageKey) {
+                                                     String messageKey, String parentProcessingId) {
         HeadersInternalRequestHeaderV2 header = Optional.ofNullable(mpfIntermediateMessage.getUpdatedHeader())
                 .orElse(mpfIntermediateMessage.getMessage().getContext().getHeaders());
         Message message = mpfIntermediateMessage.getMessage();
@@ -195,7 +200,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         updatedMessageStack,
                                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                         destinationRegion.orElse(null),
-                                        messageKey)
+                                        messageKey, parentProcessingId)
                                 )));
     }
 
@@ -229,7 +234,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 }))
                 .flatMap(timerMessage -> createTimerMessage(intermediateMessage,
                         intermediateMessage.getMessage().getStack(), translateClient, timerMessage, disableTranslate,
-                        intermediateMessage.getContextLogger(), intermediateMessage.getMessage().getS3MessageKey()));
+                        intermediateMessage.getContextLogger(), intermediateMessage.getMessage().getS3MessageKey(),
+                        intermediateMessage.getMessage().getParentProcessingId()));
     }
 
     /**
@@ -287,7 +293,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             TranslateClient translateClient, boolean disableTranslate, ContextLogger contextLogger,
             String finalProcessNetworkId, Integer maxRetryCount, Long parkBackOffInSeconds,
             List<MessageStackEntry> updatedMessageStack, String transactionObjectId,
-            String destinationRegion, String messageKey) {
+            String destinationRegion, String messageKey, String parentProcessingID) {
 
         String lp = header.getLicensePlate();
         Map<String, Object> headerStack = header.getStack();
@@ -337,11 +343,12 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                         .getPartitionGroupConfiguration().getPartitionGroupName()
                                                         : null)
                                         .withMessageFlowStatus(new MessageFlowStatusTypeDefinition())
+                                        .withAdditionalProperty(PARENT_PROCESSING_ID, parentProcessingID)
                                 ),
                         header,
                         disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),
                         new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
-                                .withParkBackOffInSeconds(parkBackOffInSeconds)));
+                                .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID));
 
     }
 
@@ -366,13 +373,15 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param mpfIntermediateMessage - MPF intermediate message
      * @param disableTranslate       - whether tran
      * @param defaultLogger          - whether the translated client in null
+     * @param parentProcessingId     - parent processing ID
      * @return                       - Single list of timer messages
      */
     public static Single<List<Message>> validateAndCreateTimerMessages(Single<TranslateClient> translatedClient,
                                                                        List<TLTimerMessageV2> timerMessages,
                                                                        MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                                        boolean disableTranslate,
-                                                                       ContextLogger defaultLogger) {
+                                                                       ContextLogger defaultLogger,
+                                                                       String parentProcessingId) {
         Set<String> duplicateName = new HashSet<>();
         return translatedClient
                 .flatMap(translateClient -> Single.just(timerMessages)
@@ -383,8 +392,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         timerMessage.getRecurIntervalType() != null,
                                         timerMessage.getTimerName(), defaultLogger, duplicateName
                                 ).andThen(Single.defer(() ->
-                                        MessageTimerUtils.createTimerMessage(mpfIntermediateMessage,
-                                                translateClient, timerMessage, disableTranslate, defaultLogger)))
+                                        MessageTimerUtils.createTimerMessage(mpfIntermediateMessage, translateClient,
+                                                timerMessage, disableTranslate, defaultLogger, parentProcessingId)))
                         ).doOnComplete(() -> MessageTimerUtils.cleanSet(duplicateName))
                         .toList());
     }

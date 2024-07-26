@@ -907,7 +907,8 @@ public class MPFErrorHandlingUtil {
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
                                             originalRequestMessage.getTransactionObjectId(),
-                                            originalRequestMessage.getRetrialConfiguration())
+                                            originalRequestMessage.getRetrialConfiguration(),
+                                            originalRequestMessage.getParentProcessingId())
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
                                     .withMessageError(messageError);

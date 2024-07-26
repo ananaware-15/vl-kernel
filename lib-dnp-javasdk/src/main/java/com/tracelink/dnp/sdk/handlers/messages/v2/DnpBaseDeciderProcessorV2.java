@@ -154,6 +154,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                     getLatestMessageStackEntry(mpfIntermediateMessage.getMessage());
                             return mpfS3Helper.getAndDecodeS3File(parentMessageStackEntry, true,
                                             mpfIntermediateMessage.getContextLogger())
+                                    .doOnSuccess(latestParentS3 -> mpfIntermediateMessage.getMessage()
+                                            .withParentProcessingId(latestParentS3.getParentProcessingId()))
                                     .flatMap(latestParentS3 -> updateContextVariablesAndProcessNetworkId(
                                             mpfIntermediateMessage, latestParentS3, parentMessageStackEntry,
                                             mpfS3Helper)
@@ -225,7 +227,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);
 
         Single<List<Message>> factList = getFactListMessages(translatedClient, mpfIntermediateMessage,
-                deciderReturn);
+                deciderReturn, messageProcessingId);
 
         List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
         long numTimerRequests = timerMessages.stream().filter(tlTimerMessageV2 ->
@@ -236,9 +238,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey, s3VersionId,
                 numTimerRequests, mpfs3Helper);
 
-        Single<List<Message>> timersInternal = MessageTimerUtils
-                .validateAndCreateTimerMessages(translatedClient, timerMessages,
-                        mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger());
+        Single<List<Message>> timersInternal = MessageTimerUtils.validateAndCreateTimerMessages(translatedClient,
+                timerMessages, mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger(),
+                messageProcessingId);
 
         String finalS3MessageKey = s3MessageKey;
         return Single.zip(factList, requestMessages, timersInternal, (facts, requests, timers) -> {
@@ -266,7 +268,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
                                                       MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                      TLDeciderReturnV2 deciderReturn) {
+                                                      TLDeciderReturnV2 deciderReturn, String parentProcessingId) {
         return translatedClient
                 .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
                         .flatMapObservable(Observable::fromIterable)
@@ -279,7 +281,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         tlFactMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                        tlFactMessage.getMessageOptions()
+                                        tlFactMessage.getMessageOptions(),
+                                        parentProcessingId
                                 ))).toList());
     }
 
@@ -315,7 +318,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param mpfIntermediateMessage       -Int. message being processed.
      * @param deciderReturn                -Decider return object
      * @param shouldCoupledMessageBeSent   -True if the coupled request/response message should be published, else false
-     * @param messageProcessingId          -Message processing ID to use for a response message
+     * @param messageProcessingId          -Message processing ID to use for a response message or as parent processing
+     *                                      ID for a request message
      * @param messageProcessingStartedTime -Message processing started time to use for a response message
      * @param s3MessageKey                 -S3 message key to use for a response message
      * @param s3VersionId                  -For a response, the S3 version id of its corresponding request
@@ -364,7 +368,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
                                         tlRequestMessage,
                                         translateClient,
-                                        updatedStack))
+                                        updatedStack,
+                                        messageProcessingId))
                                 .flatMap(requestMessage -> RequestMessageUtils
                                         .validateRequestMessageStackOriginatingTLRegion(requestMessage)
                                         .toSingleDefault(requestMessage))
@@ -518,7 +523,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 stack,
                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
                 s3MessageKey, mpfIntermediateMessage.getMessage().getTransactionObjectId(),
-                        populateRetrialDefaultsIfNeeded(tlRequestMessage.getMessageOptions()).getRetrialConfiguration())
+                        populateRetrialDefaultsIfNeeded(tlRequestMessage.getMessageOptions()).getRetrialConfiguration(),
+                        mpfIntermediateMessage.getMessage().getParentProcessingId())
                 .doOnSuccess(responseMessage -> {
                     String givenDestinationRegion = getDestinationTLRegion(tlRequestMessage.getMessageOptions())
                             .orElse(null);
@@ -539,12 +545,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param tlRequestMessage       Request Message
      * @param translateClient        Translate client
      * @param stack                  Stack
+     * @param parentProcessingId     Parent processing ID
      * @return Single of Message
      */
     protected Single<Message> getOutgoingRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                      TLRequestMessageV2 tlRequestMessage,
-                                                      TranslateClient translateClient,
-                                                      List<MessageStackEntry> stack) {
+                                                        TLRequestMessageV2 tlRequestMessage,
+                                                        TranslateClient translateClient,
+                                                        List<MessageStackEntry> stack,
+                                                        String parentProcessingId) {
         int currentRetryCount = mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
                 ? mpfIntermediateMessage.getMessage().getCurrentRetryCount() : 0;
         return RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
@@ -557,7 +565,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         stack,
                         tlRequestMessage.getMessageOptions(),
                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
-                        tlRequestMessage.isSendNoResponse())
+                        tlRequestMessage.isSendNoResponse(),
+                        parentProcessingId)
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
     }
 

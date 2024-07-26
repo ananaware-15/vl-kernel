@@ -11,6 +11,7 @@ import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
@@ -537,7 +538,8 @@ public class MessageUtils {
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
                 .withTotalMessageSize(0L)
-                .withRetrialConfiguration(retryConfig);
+                .withRetrialConfiguration(retryConfig)
+                .withMessageState(MPFMessageState.COMPLETED);
     }
 
     /**
@@ -554,10 +556,13 @@ public class MessageUtils {
      * Gets the latest stack entry from stack
      *
      * @param message Message with stack to get latest entry from
-     * @return message stack entry from top of stack
+     * @return null if empty else message stack entry from top of stack
      */
     public static MessageStackEntry getLatestMessageStackEntry(Message message) {
         List<MessageStackEntry> stack = message.getStack();
+        if (CollectionUtils.isEmpty(stack)) {
+            return null;
+        }
         return stack.get(stack.size() - 1);
     }
 

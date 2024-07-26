@@ -155,7 +155,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 MessageKeyUtils.determineS3MessageKey(mpfIntermediateMessage.getMessage()),
                                 mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                 populateRetrialDefaultsIfNeeded(activityReturn.getMessageOptions())
-                                        .getRetrialConfiguration()
+                                        .getRetrialConfiguration(),
+                                mpfIntermediateMessage.getMessage().getParentProcessingId()
                         ))))
                 .map(message -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(message,
                         mpfIntermediateMessage.getMessage().getDestinationTLRegion()))

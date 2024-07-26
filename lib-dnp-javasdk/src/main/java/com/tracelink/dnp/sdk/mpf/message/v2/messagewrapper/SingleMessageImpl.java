@@ -18,6 +18,7 @@ import java.util.Map;
  */
 public class SingleMessageImpl<T extends TLObject> implements SingleMessage<T> {
     String messageProcessingId;
+    String parentProcessingId;
     Map<String, String> contextVariables;
     PayloadWrapper<T> payloadWrapper;
 
@@ -30,12 +31,18 @@ public class SingleMessageImpl<T extends TLObject> implements SingleMessage<T> {
     public SingleMessageImpl(MPFIntermediateMessageV2 intermediateMessageV2, T payload) {
         payloadWrapper = new PayloadWrapperImpl<>(intermediateMessageV2.getMessage(), payload);
         messageProcessingId = intermediateMessageV2.getMessage().getMessageProcessingId();
+        parentProcessingId = intermediateMessageV2.getMessage().getParentProcessingId();
         contextVariables = intermediateMessageV2.getMessage().getContextVariables();
     }
 
     @Override
     public String getMessageProcessingId() {
         return messageProcessingId;
+    }
+
+    @Override
+    public String getParentProcessingId() {
+        return parentProcessingId;
     }
 
     @Override

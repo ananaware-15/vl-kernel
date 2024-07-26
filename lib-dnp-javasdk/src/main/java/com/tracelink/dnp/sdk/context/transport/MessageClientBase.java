@@ -502,13 +502,17 @@ public class MessageClientBase {
     }
 
     private Completable updateChildList(Message message, Message outboundMessage) {
-        return RequestMessageUtils.updateChildListForRequestMessage(logger, message, mpfs3Helper, outboundMessage)
-                .ignoreElement()
-                .onErrorComplete(err -> {
-                    logger.warn("Failed to update child list for parent of message with id "
-                            + message.getMessageProcessingId(), err);
-                    return true;
-                });
+        return Single.fromCallable(() -> isForwardingOutboundMessage(message))
+                .flatMapCompletable(isFwdOutboundMsg -> isFwdOutboundMsg
+                        ? Completable.complete()
+                        : RequestMessageUtils
+                        .updateChildListForRequestMessage(logger, message, mpfs3Helper, outboundMessage)
+                        .ignoreElement()
+                        .onErrorComplete(err -> {
+                            logger.warn("Failed to update child list for parent of message with id "
+                                    + message.getMessageProcessingId(), err);
+                            return true;
+                        }));
     }
 
     /**

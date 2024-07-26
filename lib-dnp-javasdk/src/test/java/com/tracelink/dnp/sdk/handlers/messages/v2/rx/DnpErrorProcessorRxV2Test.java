@@ -376,7 +376,6 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
         requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
-
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
         returnSuccess.withContextVariable("TestKey1", "TestValue1");

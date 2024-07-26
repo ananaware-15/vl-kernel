@@ -316,8 +316,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, message.getPayloadWrapper().getMessageType())
                 ||  (requestStatus.equals(TransactionProcessStatus.DONE) && !existingStatus.equals(
                         TransactionProcessStatus.DONE))) {
+            context.log().debug("Transaction marked as 'DONE'. Transition to implicit 'Done' state...");
             return processEndTransactionWorkflow(transaction, context, response, deciderMessage, message);
         } else {
+            context.log().debug("Returning from 'End' handler defined for transaction, sending response...");
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             String objectId = message.getPayloadWrapper().getTransactionObjectId();
             JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);

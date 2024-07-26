@@ -135,10 +135,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         Single<List<Message>> factsInternal = getFactListMessages(translatedClient,
                 mpfIntermediateMessage, factMessages);
 
-        Single<List<Message>> timersInternal = MessageTimerUtils
-                .validateAndCreateTimerMessages(translatedClient, timerMessages,
-                mpfIntermediateMessage, disableTranslate,
-                mpfIntermediateMessage.getContextLogger());
+        Single<List<Message>> timersInternal = MessageTimerUtils.validateAndCreateTimerMessages(translatedClient,
+                timerMessages, mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger(),
+                mpfIntermediateMessage.getMessage().getMessageProcessingId());
 
         return Single.zip(factsInternal, startsInternal, timersInternal,  (starts, facts, timers) -> {
             List<Message> messageInternals = new ArrayList<>();
@@ -170,7 +169,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         new ArrayList<>(),
                                         tlRequestMessage.getMessageOptions(),
                                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
-                                        false))))
+                                        false,
+                                        mpfIntermediateMessage.getMessage().getMessageProcessingId()))))
                         .toList());
     }
 
@@ -189,7 +189,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         tlFactMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                        tlFactMessage.getMessageOptions())))
+                                        tlFactMessage.getMessageOptions(),
+                                        mpfIntermediateMessage.getMessage().getMessageProcessingId())))
                         .toList());
     }
 

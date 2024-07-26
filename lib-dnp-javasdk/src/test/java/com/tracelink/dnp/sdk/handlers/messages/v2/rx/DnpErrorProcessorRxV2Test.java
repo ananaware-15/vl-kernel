@@ -97,6 +97,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_P
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.STACK_ENTRY_MP_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
@@ -391,6 +392,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), ACTIVITY_MESSAGE_SERVICE))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), DECIDER_MESSAGE_SERVICE))
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
+                .assertValue(value -> mpfIntermediateMessage.getMessage().getStack()
+                        .get(mpfIntermediateMessage.getMessage().getStack().size() - 1).getMessageProcessingId()
+                        .equals(((Message) value.get(0)).getParentProcessingId()))
                 .assertValue(value -> {
                     EnvironmentManagerMpfErrorPayloadV2 errorPayload = com.tracelink.dnp.utils.parser.Json
                             .convertValue(mpfIntermediateMessage.getDecodedPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get();
@@ -412,6 +416,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(savedMessage.getContextVariables().size(), 2);
         assertEquals(savedMessage.getContextVariables().get("TestKey1"), "TestValue1");
         assertEquals(savedMessage.getContextVariables().get("TestKey2"), "TestValue2");
+        assertEquals(STACK_ENTRY_MP_ID, savedMessage.getParentProcessingId());
     }
 
     @Test
@@ -471,6 +476,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), ACTIVITY_MESSAGE_SERVICE))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), DECIDER_MESSAGE_SERVICE))
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
+                .assertValue(value -> mpfIntermediateMessage.getMessage().getStack()
+                        .get(mpfIntermediateMessage.getMessage().getStack().size() - 1).getMessageProcessingId()
+                        .equals(((Message) value.get(0)).getParentProcessingId()))
                 .assertValue(value -> {
                     EnvironmentManagerMpfErrorPayloadV2 errorPayload = com.tracelink.dnp.utils.parser.Json
                             .convertValue(mpfIntermediateMessage.getDecodedPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get();
@@ -761,6 +769,10 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
+        String parentMessageProcessingId = mpfIntermediateMessage.getMessage()
+                .getStack()
+                .get(mpfIntermediateMessage.getMessage().getStack().size() - 1).getMessageProcessingId();
+
         dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -769,7 +781,10 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> (value.size() == 2))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getPayload(), "hello apt"))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getMessageType(),
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE));
+                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                .assertValue(value -> parentMessageProcessingId.equals(((Message) value.get(0)).getParentProcessingId()))
+                .assertValue(value -> parentMessageProcessingId.equals(((Message) value.get(1)).getParentProcessingId()))
+                .assertValue(value -> ((Message) value.get(1)).getPayload().contains(parentMessageProcessingId));
     }
 
     @Test

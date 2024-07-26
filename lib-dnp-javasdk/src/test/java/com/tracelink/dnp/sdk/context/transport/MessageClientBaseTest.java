@@ -87,9 +87,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EVENT_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PROCESSING_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TWR_TEST_JSON;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityResponseMessage;
@@ -299,6 +301,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+        assertEquals(EVENT_ID, s3MessageCaptor.getValue().getParentProcessingId());
     }
 
     @Test
@@ -315,6 +318,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+        assertEquals(EVENT_ID, s3MessageCaptor.getValue().getParentProcessingId());
     }
 
 
@@ -382,6 +386,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setStack(stackJson)
                 .setHeaderStack("headerStack")
                 .setDestinationRegion(CURRENT_TL_REGION)
+                .setParentProcessingId(PARENT_PROCESSING_ID)
                 .build();
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
@@ -393,12 +398,14 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         Message capturedMessage = s3MessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
                 isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
 
         verify(mpfs3Helper).saveMPFMessageToS3(any(), anyString());
     }
@@ -475,6 +482,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setHeaderStack("headerStack")
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .setTransactionObjectId(transactionObjectId)
+                .setParentProcessingId(PARENT_PROCESSING_ID)
                 .build();
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
@@ -485,6 +493,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message capturedMessage = s3MessageCaptor.getValue();
         assertEquals(transactionObjectId, capturedMessage.getTransactionObjectId());
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
     }
 
     @Test
@@ -511,6 +520,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setHeaderStack("headerStack")
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .setMessageKey(messageKey)
+                .setParentProcessingId(PARENT_PROCESSING_ID)
                 .build();
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
@@ -525,12 +535,14 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(messageKey, capturedMessage.getS3MessageKey());
         String[] keySplit = messageKey.split("/");
         assertEquals(keySplit[keySplit.length - 1], capturedMessage.getMessageProcessingId());
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
                 isNull());
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
     }
 
     @Test
@@ -559,6 +571,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setStack(stackJson)
                 .setHeaderStack("headerStack")
                 .setDestinationRegion(OTHER_REGION)
+                .setParentProcessingId(PARENT_PROCESSING_ID)
                 .build();
 
         Message parent = MPFBaseUtil.createMockDeciderMessage(contextLogger);
@@ -574,6 +587,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         Message capturedMessage = s3MessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
                 isNull());
@@ -581,6 +595,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
         incrementMultiRegionMessageCountAndValidateMetric();
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
     }
 
     @Test
@@ -673,6 +688,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_RESPONSE)
                 .withDestinationTLRegion(CURRENT_TL_REGION)
                 .withOriginatingTLRegion(OTHER_REGION)
+                .withParentProcessingId(PARENT_PROCESSING_ID)
                 .withS3Details(new MessageS3Detail().withRequestDetails(new MessageRequestDetail()
                         .withRequestMessageClass(ACTIVITY_REQUEST)
                         .withRequestMessageType("requestMessageType")
@@ -690,6 +706,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message capturedMessage = s3MessageCaptor.getValue();
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
 
         // Verify captured message basic fields are copied over from the timer holder
         assertEquals(timerRequestHolder.getMessageType(), capturedMessage.getMessageType());
@@ -823,7 +840,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setStack(Json.encode(List.of(new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE))))
                 .setHeaderStack("headerStack")
                 .setDestinationRegion(CURRENT_TL_REGION)
-                .setMessageKey("messageKey");
+                .setMessageKey("messageKey")
+                .setParentProcessingId(PARENT_PROCESSING_ID);
     }
 
     /**
@@ -866,6 +884,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                                                                   Message savedOutboundMessage) {
         assertEquals(FACT_MESSAGE_TYPE, savedInnerMessage.getMessageType());
         assertEquals(OTHER_REGION, savedInnerMessage.getDestinationTLRegion());
+        assertEquals(EVENT_ID, savedInnerMessage.getParentProcessingId());
 
         assertEquals(FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
 
@@ -873,6 +892,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(OTHER_REGION,
                 decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getDestinationTLRegion());
         assertEquals(savedOutboundMessage.getMessageProcessingId(), capturedKafkaMessage.getMessageProcessingId());
+        assertEquals(EVENT_ID, savedOutboundMessage.getParentProcessingId());
     }
 
     /**

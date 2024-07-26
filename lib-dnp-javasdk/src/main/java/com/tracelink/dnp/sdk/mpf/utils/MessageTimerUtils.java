@@ -245,21 +245,20 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                               MPFIntermediateMessageV2 mpfIntermediateMessage,
                                               TLTimerMessageV2 timerMessage) {
         if (includeMessageKey) {
+            mpfIntermediateMessage.setMessageStateToAwaitResponse(mpfIntermediateMessage.getMessage()
+                    .getMessageProcessingId());
             return mpfIntermediateMessage.getMessage().getS3MessageKey();
         } else {
             if (Objects.isNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState())
                     && !timerMessage.isSendNoResponse()
                     && Objects.nonNull(timerMessage.getMessageService())) {
-                String messageKey = MPFS3Helper.generateStaticS3KeyForV2Message(
-                        String.format("%s-%s-%s", timerMessage.getMessageService(), "PROCESS",
-                                Guid.type1()), mpfIntermediateMessage.getMessage().getContext()
-                                .getHeaders().getContext().getOwnerId(),
+                String messageProcessingId = String.format("%s-%s-%s", timerMessage.getMessageService(), "PROCESS",
+                        Guid.type1());
+                mpfIntermediateMessage.setMessageStateToAwaitResponse(messageProcessingId);
+                return MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId,
+                        mpfIntermediateMessage.getMessage().getContext().getHeaders().getContext().getOwnerId(),
                         System.currentTimeMillis() + timerMessage.getMsUntilExecute(),
-                        mpfIntermediateMessage.getMessage().getContext().getHeaders()
-                                .getDataspace());
-                String[] keySplit = messageKey.split("/");
-                mpfIntermediateMessage.setMessageStateToAwaitResponse(keySplit[keySplit.length - 1]);
-                return messageKey;
+                        mpfIntermediateMessage.getMessage().getContext().getHeaders().getDataspace());
             } else {
                 return null;
             }

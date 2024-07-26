@@ -475,11 +475,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             return Single.just(skipMessage);
         }
 
-        if (MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
-            return isDuplicateMessage();
-        } else {
-            return Single.just(skipMessage);
-        }
+        return shouldSkipMessageOnDuplicate();
     }
 
     /**
@@ -487,7 +483,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @return whether the incomingMessage should be skipped because it is a duplicate
      */
-    private Single<Boolean> isDuplicateMessage() {
+    private Single<Boolean> shouldSkipMessageOnDuplicate() {
+        if (!MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
+            return Single.just(skipMessage);
+        }
         boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
                 incomingMessage.getMessageClass());
         return Single.just(isResponse)

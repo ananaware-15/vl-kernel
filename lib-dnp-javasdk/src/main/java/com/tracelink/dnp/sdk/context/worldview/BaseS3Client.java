@@ -138,7 +138,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     public static final String PARTITION_BY_OWNER_ID = "ownerid=";
     public static final int S3_OPTIMISTIC_LOCKING_EXPIRY_TIMEOUT = 60;
     //This prefix is to add a differentiation to the cache key for
-    //s3 optimistic locking, than the one introduced in TL-34163
+    //s3 optimistic locking, than the one introduced in TLNK-34163
     public static final String S3_OPTIMISTIC_LOCK_PREFIX = "S3_OPTIMISTIC_LOCK-";
     public static final String OWNER_ID_IN_PRESIGNEDURL = "ownerid%3D";
     public static final String TRANSITION_TO_OLD_PATH_TOKEN = "NTNv7j0TuYARvmNMmWXo6fKvM4o6nv/aUi9ryX38ZH+L1bkrnD1"

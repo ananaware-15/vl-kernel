@@ -944,108 +944,91 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private Completable conditionallyLockForOptimisticUpdate(S3Options s3Options,
                                                              S3TypeEnum s3TypeEnum,
                                                              String keyRelative,
-                                                             AtomicReference<String> s3AbsolutePath,
                                                              AtomicReference<String> cacheKeyForOptimisticLocking) {
-        return Completable.fromAction(() -> {
-            if (s3Options.getEnableOptimisticLocking()) {
-                s3AbsolutePath
-                        .set(getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID));
-                MemCacheKey
-                        .genHashKeyStringSHA512(S3_OPTIMISTIC_LOCK_PREFIX
-                                + s3AbsolutePath, contextLogger)
-                        .map(cacheKey -> {
-                            cacheKeyForOptimisticLocking.set(cacheKey);
-                            return lockCacheKey(cacheKey, S3_OPTIMISTIC_LOCKING_EXPIRY_TIMEOUT)
-                                    .doOnSuccess(result -> {
-                                        Throwable throwable = result.getThrowable();
-                                        if (Objects.nonNull(throwable)) {
-                                            List<CacheException.Code> errCodes = List.of(
-                                                    CacheException.Code.SERVER_UNREACHABLE,
-                                                    CacheException.Code.SERVER_BUSY,
-                                                    CacheException.Code.SERVER_OTHERS,
-                                                    CacheException.Code.UNKNOWN);
-                                            if (throwable instanceof CacheException
-                                                    && errCodes.contains(((CacheException) throwable)
-                                                    .getCode())) {
-                                                throwGenericMemcacheException(s3AbsolutePath.get(),
-                                                        cacheKey, throwable);
-                                            }
-                                            throwOLEOnFailToAcquireMemcacheLock(s3AbsolutePath.get(),
-                                                    cacheKey, throwable);
-                                        }
-                                    })
-                                    .doOnError(th ->
-                                            throwGenericMemcacheException(s3AbsolutePath.get(), cacheKey, th));
-                        });
-            } else {
-                contextLogger.debug("S3_OPTIMISTIC_LOCKING: disabled");
-            }
-        });
+        if (s3Options.getEnableOptimisticLocking()) {
+            return Single.just(S3_OPTIMISTIC_LOCK_PREFIX
+                            + generateKey(s3TypeEnum, keyRelative))
+                    .flatMap(cacheKey -> MemCacheKey
+                            .genHashKeyStringSHA512(cacheKey, contextLogger))
+                    .flatMap(conditionallyHashedKey -> lockCacheKey(conditionallyHashedKey,
+                            S3_OPTIMISTIC_LOCKING_EXPIRY_TIMEOUT)
+                            .doOnSuccess(result -> {
+                                Throwable throwable = result.getThrowable();
+                                if (Objects.nonNull(throwable)) {
+                                    //This conditioning needs to be enhanced to not throw OLE
+                                    //in case granting of lock fails due to memcache instability.
+                                    throwOLEOnFailToAcquireMemcacheLock(keyRelative,
+                                            conditionallyHashedKey, throwable);
+                                }
+                                cacheKeyForOptimisticLocking.set(conditionallyHashedKey);
+                            })).ignoreElement();
+        } else {
+            contextLogger.debug("S3_OPTIMISTIC_LOCKING: disabled");
+            return Completable.complete();
+        }
     }
 
-    private void throwGenericMemcacheException(String s3AbsolutePath,
-                                               String cacheKey,
-                                               Throwable th) throws InternalServerErrorException {
+    private void throwOLEOnDataVersionMismatch(String keyRelative,
+                                               Integer existingDataVersion,
+                                               Integer newDataVersion) throws OptimisticLockingException {
+        String errMsg = String.format("The S3 Object %s being written with dataVersion %d"
+                        + " has already been updated by another transaction to dataVersion %d."
+                        + " Please re-read the object, and persist it with the correct data.",
+                keyRelative, newDataVersion, existingDataVersion);
+        contextLogger.error("S3_OPTIMISTIC_LOCKING: " + errMsg);
+        throw new OptimisticLockingException(errMsg);
+    }
+
+    private void throwOLEOnFailToAcquireMemcacheLock(String keyRelative,
+                                                     String cacheKey,
+                                                     Throwable th) throws OptimisticLockingException {
         contextLogger.error(String.format("S3_OPTIMISTIC_LOCKING: "
                         + "Unable to acquire memcache lock "
-                        + "on S3 Absolute Path {}, cacheKey {} "
-                        + "with error reason {}",
-                s3AbsolutePath, cacheKey,
-                th.getMessage()), th);
-        throw new InternalServerErrorException(String.format(
-                "Unable to acquire memcache lock on S3 Object {}. "
-                        + "Please retry this transaction after sometime.",
-                s3AbsolutePath), th);
-    }
-
-    private void throwOLEOnDataVersionMismatch(String s3AbsolutePath,
-                                                   Integer existingDataVersion,
-                                                   Integer newDataVersion) throws OptimisticLockingException {
-        String errMsg = "The S3 Object {} you're attempting to update with dataVersion {}"
-                + " has already been updated by another transaction to dataVersion {} since you last read it."
-                + " Please re-read the object, and persist it with the correct data.";
-        contextLogger.error("S3_OPTIMISTIC_LOCKING: " + errMsg, s3AbsolutePath,
-                newDataVersion, existingDataVersion);
-        throw new OptimisticLockingException(String.format(errMsg, s3AbsolutePath,
-                newDataVersion, existingDataVersion));
-    }
-
-    private void throwOLEOnFailToAcquireMemcacheLock(String s3AbsolutePath,
-                                                         String cacheKey,
-                                                         Throwable th) throws OptimisticLockingException {
-        contextLogger.error(String.format("S3_OPTIMISTIC_LOCKING: "
-                        + "Unable to acquire memcache lock "
-                        + "on S3 Absolute Path {} with cacheKey {}",
-                s3AbsolutePath, cacheKey), th);
+                        + "for cacheKey: %s",
+                cacheKey), th);
         throw new OptimisticLockingException(String.format(
-                "The S3 Object {} you are attempting to update is currently locked, "
+                "The S3 Object %s you are attempting to update is currently locked, "
                         + "and being updated by another transaction. "
                         + "Please re-read this object and "
-                        + "retry this transaction after sometime.",
-                s3AbsolutePath), th);
+                        + "retry this transaction after some time.", keyRelative), th);
     }
 
-    private Single<JsonObject> performOptLockVersionCalcAndUpdateObject(AtomicReference<String> s3AbsolutePath,
-                                                                        JsonObject jsonObjectToBePersisted,
-                                                                        Map<String, String> metadataOfExistingObject)
+    private Map<String, String> performOptLockVersionCalcAndUpdateObject(String keyRelative,
+                                                                         JsonObject jsonObjectToBePersisted,
+                                                                         Map<String, String> metadataOfExistingObject,
+                                                                         String cacheKeyForOptimisticLocking)
             throws OptimisticLockingException {
-        Integer newDataVersion = getDataVersionFromNewJsonObject(jsonObjectToBePersisted) + 1;
-        Integer existingDataVersion = getDataVersionFromExistingObjMetadata(metadataOfExistingObject);
+        try {
+            Integer newDataVersion = getDataVersionFromNewJsonObject(jsonObjectToBePersisted) + 1;
+            Integer existingDataVersion = getDataVersionFromExistingObjMetadata(metadataOfExistingObject);
 
-        if (newDataVersion <= existingDataVersion) {
-            throwOLEOnDataVersionMismatch(s3AbsolutePath.get(), existingDataVersion, newDataVersion);
+            if (newDataVersion <= existingDataVersion) {
+                throwOLEOnDataVersionMismatch(keyRelative, existingDataVersion, newDataVersion);
+            }
+            contextLogger.debug("S3_OPTIMISTIC_LOCKING: S3 Key Relative: {}, "
+                            + "New Data Version: {}, "
+                            + "Existing Data Version: {}", keyRelative,
+                    newDataVersion, existingDataVersion);
+            jsonObjectToBePersisted.put(DATA_VERSION, newDataVersion);
+            return metadataOfExistingObject;
+        } catch (Throwable th) {
+            if (StringUtils.isNotEmpty(cacheKeyForOptimisticLocking)) {
+                invalidateCacheKey(cacheKeyForOptimisticLocking)
+                        .subscribeOn(Schedulers.io())
+                        .subscribe();
+            }
+            throw th;
         }
-        contextLogger.debug("S3_OPTIMISTIC_LOCKING: S3 Absolute Path: {}, New Data Version: {}, "
-                        + "Existing Data Version: {}", s3AbsolutePath.get(),
-                newDataVersion, existingDataVersion);
-        jsonObjectToBePersisted.put(DATA_VERSION, newDataVersion);
-        return Single.just(jsonObjectToBePersisted);
     }
 
     private Integer getDataVersionFromNewJsonObject(JsonObject jsonObject) {
         try {
             Integer dataVersionFromNewObject = jsonObject.getInteger(DATA_VERSION);
-            return dataVersionFromNewObject == null ? 0 : dataVersionFromNewObject;
+            if (dataVersionFromNewObject == null || dataVersionFromNewObject < 0) {
+                return 0;
+            } else {
+                return dataVersionFromNewObject;
+            }
         } catch (ClassCastException ex) {
             /***
              * This value is set by the application, if its being set incorrectly,
@@ -1060,7 +1043,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private Integer getDataVersionFromExistingObjMetadata(Map<String, String> metadata) {
         try {
             Integer dataVersionFromMetadata = Integer.valueOf(metadata.get(DATA_VERSION));
-            return dataVersionFromMetadata == null ? 0 : dataVersionFromMetadata;
+            if (dataVersionFromMetadata == null || dataVersionFromMetadata < 0) {
+                return 0;
+            } else {
+                return dataVersionFromMetadata;
+            }
         } catch (Exception ex) {
             /***
              * For any dirty value for dataVersion existing on historically stored s3 objects,
@@ -1084,7 +1071,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private Single<PutObjectResponse> updateModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                 JsonObject jsonObject, S3Options s3Options) {
 
-        AtomicReference<String> s3AbsolutePath = new AtomicReference<>("");
         AtomicReference<String> cacheKeyForOptimisticLocking = new AtomicReference<>("");
         /***
          * For S3_OPTIMISTIC_LOCKING:
@@ -1094,7 +1080,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return conditionallyLockForOptimisticUpdate(s3Options,
                 s3TypeEnum,
                 keyRelative,
-                s3AbsolutePath,
                 cacheKeyForOptimisticLocking)
                 .andThen(getObjectMetadata(s3TypeEnum, keyRelative))
                 .map(metadata -> {
@@ -1106,7 +1091,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
                     isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
                     if (s3Options.getEnableOptimisticLocking()) {
-                        performOptLockVersionCalcAndUpdateObject(s3AbsolutePath, jsonObject, metadata);
+                        return performOptLockVersionCalcAndUpdateObject(keyRelative, jsonObject,
+                                metadata, cacheKeyForOptimisticLocking.get());
                     }
                     return metadata;
                 })
@@ -2057,10 +2043,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 .doFinally(() -> {
                     //Release the optimistic locking lock once the persist is complete(success/fail).
-                    if (s3Options.getEnableOptimisticLocking()
-                            && update
-                            && StringUtils.isNotEmpty(cacheKeyForOptimisticLocking)) {
-                        invalidateCacheKey(cacheKeyForOptimisticLocking);
+                    if (StringUtils.isNotEmpty(cacheKeyForOptimisticLocking)) {
+                        invalidateCacheKey(cacheKeyForOptimisticLocking)
+                                .subscribeOn(Schedulers.io())
+                                .subscribe();
                     }
                 })
                 .flatMap(result -> {

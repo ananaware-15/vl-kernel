@@ -80,7 +80,7 @@ public class CacheInvalidator {
      */
     public Single<Result> lockKey(MemcachedClientRx memcachedClientRx, String key, int expiryTime) {
         if (StringUtils.isEmpty(key) || key.length() > MAX_KEY_STRING_LEN) {
-            logger.warn("Key {} is greater than Max Key Length: {}", key, MAX_KEY_STRING_LEN);
+            logger.warn("Key {} is empty or greater than Max Key Length: {}", key, MAX_KEY_STRING_LEN);
             return Single.just(Result.EMPTY);
         }
 

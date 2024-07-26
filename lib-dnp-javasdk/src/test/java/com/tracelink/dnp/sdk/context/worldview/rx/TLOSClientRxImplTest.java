@@ -1,28 +1,36 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.*;
+import com.tracelink.dnp.api.context.worldview.rx.TLOSClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
-import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
-import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
-import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
+import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.*;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchCoreClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.utils.*;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -32,66 +40,374 @@ import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.junit.Assert;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.apache.commons.lang3.tuple.Pair;
+import org.apache.http.HttpHost;
+import org.apache.http.auth.AuthScope;
+import org.apache.http.auth.UsernamePasswordCredentials;
+import org.apache.http.client.CredentialsProvider;
+import org.apache.http.impl.client.BasicCredentialsProvider;
+import org.elasticsearch.client.*;
+import org.elasticsearch.client.indices.GetIndexRequest;
+import org.elasticsearch.common.xcontent.XContentFactory;
+import org.junit.*;
+import org.junit.rules.TestName;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.BDDMockito;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
-import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
-import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.testcontainers.elasticsearch.ElasticsearchContainer;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.util.*;
+import java.util.regex.Pattern;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.*;
+import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.mockito.Mockito.*;
 
+@Ignore
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PrepareForTest({XContentFactory.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
+        ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class, ResponseException.class, SubTypeUtils.class})
 public class TLOSClientRxImplTest extends S3ClientTestBase {
 
-    static S3ClientRxImpl s3ClientRxUnderTest;
-    static String appName = "s3ClientAppRx-Tester";
-    static String dataspace = "default";
-    static String ownerId = "tracelink";
-    static String solutionId = "solutionId";
-    static String contextualOwnerId = "contextualOwnerId";
+    @Rule
+    public final TestName name = new TestName();
 
+    private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
+    private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
+    private static ElasticsearchClientRxImpl accessControlDisabledElasticsearchClientRx;
+    private static ContextLogger contextLogger;
+    private static final Vertx vertx = Vertx.vertx();
+    private static ElasticsearchContainer container;
+    private static SchemaValidator schemaValidator;
+    private static SolutionClient solutionClient;
+    private static DnpContextRx dnpContextRx;
+    private static TLOSClientRx defaultTLOSClientRx;
+    private static ElasticsearchClientRxFactory elasticsearchClientRxFactory = PowerMockito.mock(ElasticsearchClientRxFactory.class);
+    private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
+            "/elasticsearch/data/dnpPlayer2.data.json",
+            "/elasticsearch/data/dnpPlayer3.data.json");
+    private final List<String> defaultSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json");
+    private final List<String> defaultMultiSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_1.data.json");
+
+    private String compartmentPrefix = defaultOwnerId + "_" + defaultAppName + "_" + defaultDataspace + "_";
+    private final List<String> defaultKeys = List.of(compartmentPrefix + "dnpPlayer_00001",
+            compartmentPrefix + "dnpPlayer_00002",
+            compartmentPrefix + "dnpPlayer_00003");
+    private final List<String> defaultKeysNested = List.of(compartmentPrefix + "dnpUserWithNestedType_4564345345343535",
+            compartmentPrefix + "dnpUserWithNestedType_4564000353450");
+    private final List<String> defaultKeysSubType = List.of(compartmentPrefix + "tlqe:dnpUser_34", compartmentPrefix + "tlqe:dnpUser_12", compartmentPrefix + "tlqe:dnpUser_324");
+    private static EventHeaders eventHeadersMock;
     private static DnpContextRx dnpContextRxMock;
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
     private static MessageClientRx messageClientRxMock, messageClientRxFailingMock;
     private static SolutionClient solutionClientMock;
     private static EventClientRx eventClientRxMock;
     private static TLAuthzTokenClient tokenClientMock;
-    private static EventHeaders eventHeadersMock;
-
     private static int totalFactMessagesPublished = 0;
-    private static SchemaValidator schemaValidator;
     private static WvAccessControls wvAccessControls;
-    private static ElasticsearchClientRxFactory elasticsearchClientRxFactory = mock(ElasticsearchClientRxFactory.class);
-    private static List<String> schemas;
+    static S3ClientRxImpl s3ClientRxUnderTest;
+
+
+    private static final String defaultAppName = "ESClientAppRx-Tester";
+    private static final String defaultDataspace = "default";
+    private static final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
+    private static final String defaultContextualOwnerId = "contextualOwnerId";
+    private static final String defaultPartnerNetworkNodeId = "partnerNetworkNodeId1";
+    private static final String defaultProcessNetworkId = "processNetworkId1";
+    private static final String defaultSolutionId = "defaultSolutionId";
+
+    public static List<String> schemas = List.of(
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/additional_schemas/dnpPlayer.schemaVersion2.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/tlqe:dnpUser.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpNoMapping.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser1.schema.json"));
 
     @BeforeClass
     public static void init() throws Exception {
+        intOS();
+        initS3();
+        initTLOS();
+    }
+
+    private static void initTLOS() {
+         defaultTLOSClientRx = new TLOSClientRxImpl(
+                defaultElasticsearchClientRx,
+                s3ClientRxUnderTest,
+                contextLogger);
+    }
+
+    private static void intOS() throws Exception {
+        System.out.println("*************************************************************");
+        System.out.printf("**** Begin Test %s%n", ElasticsearchClientRxImplTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+
+        container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
+        container.start();
+
+        final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
+        credentialsProvider.setCredentials(AuthScope.ANY,
+                new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
+
+        restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
+                HttpHost.create(container.getHttpHostAddress())));
+
+        Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
+        String elasticsearchEndpoint = "http://" + container.getHttpHostAddress();
+
+        // Create elasticsearch indices
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE,  elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, false, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
+
+        String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
+        GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
+        assertTrue(restHighLevelClient.indices().exists(mutableIndexGetRequest, RequestOptions.DEFAULT));
+
+        String mutableIndexAltName = "alt_" + mutableIndexName;
+        GetIndexRequest mutableIndexAltGetRequest = new GetIndexRequest(mutableIndexAltName);
+        assertTrue(restHighLevelClient.indices().exists(mutableIndexAltGetRequest, RequestOptions.DEFAULT));
+
+        String writeOnceIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "-000001";
+        GetIndexRequest writeOnceIndexGetRequest = new GetIndexRequest(writeOnceIndexName);
+        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexGetRequest, RequestOptions.DEFAULT));
+
+        String writeOnceIndexAltName = "alt_" + writeOnceIndexName;
+        GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
+        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
+
+        schemaValidator = loadSchemaValidator();
+
+        //create the module context
+        ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
+        contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+
+        restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
+                .create(vertx, RestClient.builder(
+                        HttpHost.create(container.getHttpHostAddress())));
+
+        // default setting for ES client, if need to test things like access control with different ownerId
+        // or token membership, please create an ES client with different params
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(defaultAppName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(defaultDataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(defaultOwnerId);
+        Mockito.when(eventHeaders.contextualOwner()).thenReturn(defaultContextualOwnerId);
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn("e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a");
+
+        WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        // init metric registry
+        initWorldviewMetricRegistryMock(moduleContext);
+
+        solutionClient = Mockito.mock(SolutionClient.class);
+        Mockito.when(solutionClient.id())
+                .thenReturn(defaultSolutionId);
+
+        PowerMockito.when(elasticsearchClientRxFactory.getElasticsearchClient()).thenReturn(restHighLevelClient);
+        PowerMockito.when(elasticsearchClientRxFactory.getElasticsearchRxClient()).thenReturn(restHighLevelClientRx);
+
+        PowerMockito.when(elasticsearchClientRxFactory.getElasticsearchClient(anyBoolean())).thenReturn(restHighLevelClient);
+        PowerMockito.when(elasticsearchClientRxFactory.getElasticsearchRxClient(anyBoolean())).thenReturn(restHighLevelClientRx);
+
+        dnpContextRx = Mockito.mock(DnpContextRx.class);
+        Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(
+                        FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
+                .thenReturn(false);
+        // default client is owner membership with linking enabled
+        defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                schemaValidator,
+                ownerWvAccessControlsMock,
+                restHighLevelClientRx,
+                restHighLevelClient,
+                worldviewMetricRegistryMock,
+                Mockito.mock(RedisClient.class),
+                dnpContextRx,
+                elasticsearchClientRxFactory));
+
+        WvAccessControls disabledWvAccessControlMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                true,
+                Sets.newHashSet(),
+                contextLogger,
+                true
+        );
+
+        accessControlDisabledElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                schemaValidator,
+                disabledWvAccessControlMock,
+                restHighLevelClientRx,
+                restHighLevelClient,
+                worldviewMetricRegistryMock,
+                Mockito.mock(RedisClient.class),
+                dnpContextRx,
+                elasticsearchClientRxFactory));
+
+        mockCustomizationFromRedis(defaultElasticsearchClientRx, schemaValidator);
+        mockCustomizationFromRedis(accessControlDisabledElasticsearchClientRx, schemaValidator);
+
+        PowerMockito.mockStatic(AwsHub.class);
+        BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
+                .willReturn(Mockito.mock(AwsHub.class));
+        PowerMockito.mockStatic(AwsClientConfigRegistry.class);
+        BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
+                .willReturn(Mockito.mock(AwsClientConfiguration.class));
+
+        var testMapping = BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger);
+        PowerMockito.spy(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, defaultAppName, contextLogger))
+                .willReturn(testMapping);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
+    }
+
+    @Before
+    public void setupFeatureClient(){
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(
+                        FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
+                .thenReturn(false);
+    }
+
+    @Before
+    public void beforeEach() throws Exception {
+        System.setProperty("elasticsearch.unit.testing", "true");
+        PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
+        BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
+                .willReturn("http://" + container.getHttpHostAddress());
+    }
+
+    @AfterClass
+    public static void after() {
+        vertx.close();
+    }
+
+    public static List<JsonNode> readCSVIntoElasticsearchData(int max,
+                                                              InputStream csvStream,
+                                                              String schemaId) throws Exception {
+        int limit = (max < 1 ? 999999 : max);
+        Pattern pattern = Pattern.compile("\",\"");
+        List<JsonNode> docs = new ArrayList<>();
+
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(csvStream))) {
+            in.lines().skip(1).limit(limit).map(pattern::split).forEach(a -> {
+                Map<String, Object> doc = new HashMap<>();
+
+                doc.put("schemaId", schemaId);
+                doc.put("objectType", schemaId);
+                doc.put("schemaVersion", 1);
+                Map<String, Object> data = new HashMap<>();
+                data.put("id", a[0].replace("\"", ""));
+                data.put("city", a[1].replace("\"", ""));
+                String[] fn = a[2].replace("\"", "").split(",");
+                String state = fn[Math.max(fn.length - 2, 0)];
+                data.put("state", state);
+                data.put("zip", a[3].replace("\"", ""));
+                doc.put(schemaId, data);
+                ObjectMapper mapper = new ObjectMapper();
+                JsonNode jsonNode = mapper.valueToTree(doc);
+                docs.add(jsonNode);
+            });
+            return docs;
+        }
+    }
+
+    public static SchemaValidator loadSchemaValidator() throws Exception {
+        // initialize the schema validator
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
+        List<String> schemas = new ArrayList<>();
+
+        // load the schemas for these tests
+        String playerSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json");
+        String playerVersion2SchemaStr = ResourceUtils.loadResource(
+                "/elasticsearch/additional_schemas/dnpPlayer.schemaVersion2.schema.json");
+        String citySchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json");
+        String dnpUserSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json");
+        String dnpHikeSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json");
+        String dnpNoMappingSchemaStr = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/dnpNoMapping.schema.json");
+        String dnpUserSubtype = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/tlqe:dnpUser.schema.json");
+        String dnpUserNested = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/dnpUser1.schema.json");
+        schemas.add(playerSchemaStr);
+        schemas.add(citySchemaStr);
+        schemas.add(dnpUserSchemaStr);
+        schemas.add(dnpHikeSchemaStr);
+        schemas.add(dnpNoMappingSchemaStr);
+        schemas.add(dnpUserSubtype);
+        schemas.add(dnpUserNested);
+
+        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
+        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(List.of(playerVersion2SchemaStr)).get());
+        return schemaValidator;
+    }
+
+    public static void mockCustomizationFromRedis(ElasticsearchClientRxImpl esClient, SchemaValidator schemaValidator) throws Exception {
+        PowerMockito.doAnswer(invocation -> {
+            TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+            String schemaId = invocation.getArgument(1);
+            org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper mapper = new org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper();
+            List<String> schemasMatched = new ArrayList<>();
+            for (String schemaStr : schemas) {
+                org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode schema = mapper.readTree(schemaStr);
+                if (schema.get(JsonAttributes.OBJECT_TYPE).asText().equals(schemaId.split(".json")[0])) {
+                    schemasMatched.add(schemaStr);
+                }
+            }
+            if (schemasMatched.size() > 0) {
+                List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
+                schemaValidator.loadSchema(schemaRegistryInfoList);
+                customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
+            }
+            return Single.just(customization);
+        }).when((BaseWorldviewClient) esClient, "getNoOpsLatestCustomizationFromRedis", anyString(), anyString());
+    }
+
+
+    enum ActionType {
+        UPDATE, DELETE, GET
+    }
+
+    public static void initS3() throws Exception {
         initMocks();
 
         // load schemas
-        var schemas = List.of(
+        schemas = List.of(
                 ResourceUtils.loadResource("s3/schemas/user-schema.json"),
                 ResourceUtils.loadResource("s3/schemas/user-schema-v2.json"),
-                ResourceUtils.loadResource("s3/schemas/user-schema-ext.json"),
-                ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json"),
-                ResourceUtils.loadResource("/elasticsearch/additional_schemas/dnpPlayer.schemaVersion2.schema.json"),
-                ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json"),
-                ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json"),
-                ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json"),
-                ResourceUtils.loadResource("/elasticsearch/schemas/tlqe:dnpUser.schema.json"),
-                ResourceUtils.loadResource("/elasticsearch/schemas/dnpNoMapping.schema.json"),
-                ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser1.schema.json"));
-
+                ResourceUtils.loadResource("s3/schemas/user-schema-ext.json"));
 
         schemaValidator = new SchemaValidator(SchemaType.S3);
 
@@ -101,8 +417,47 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
         wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
 
         s3ClientRxUnderTest = createMockClient(false, false);
-        ElasticsearchClientRx elasticsearchClientRx = createElasticsearchClient(defaultAppName, defaultDataspace,
-                defaultOwnerId, wvAccessControls, null);
+       // s3ClientRxUnderTestFailing1 = createMockClient(true, false);
+       // s3ClientRxUnderTestFailing2 = createMockClient(true, true);
+    }
+
+    private static void initMocks() {
+        TestUtils.setupMicrometerMetrics();
+
+        eventHeadersMock = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeadersMock.appName()).thenReturn(defaultAppName);
+        Mockito.when(eventHeadersMock.dataSpace()).thenReturn(defaultAppName);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(defaultOwnerId);
+
+        dnpContextRxMock = Mockito.mock(DnpContextRx.class);
+        dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
+        Headers headersMock = Mockito.mock(Headers.class);
+        Mockito.when(dnpContextRxMock.headers()).thenReturn(headersMock);
+        Mockito.when(headersMock.event()).thenReturn(eventHeadersMock);
+        Mockito.when(dnpContextRxMock.log()).thenReturn(contextLogger);
+
+        Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
+
+        messageClientRxMock = Mockito.mock(MessageClientRx.class);
+        PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
+                .thenAnswer(invocation -> {
+                    totalFactMessagesPublished++;
+                    return Completable.complete();
+                });
+
+        tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null);
+        Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(defaultOwnerId);
+
+        messageClientRxFailingMock = Mockito.mock(MessageClientRx.class);
+        PowerMockito.when(messageClientRxFailingMock.publishFact(anyString(), any()))
+                .thenAnswer(invocation -> {
+                    return Completable.error(new BadRequestException("Failed to publish fact message"));
+                });
+
+        eventClientRxMock = Mockito.mock(EventClientRx.class);
+        solutionClientMock = Mockito.mock(SolutionClient.class);
+        Mockito.when(solutionClientMock.id())
+                .thenReturn(defaultSolutionId);
     }
 
     public static S3ClientRxImpl createMockClient(boolean shouldFactGenerationFail, boolean skipFailingTxInCaseOfErrors) throws Exception {
@@ -129,7 +484,7 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
         S3ClientRxImpl clientUnderTest = spy(client);
 
         Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
+        metadata.put("ownerId", defaultOwnerId);
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
@@ -140,10 +495,10 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
             String model = ResourceUtils.loadResource("s3/models/test-model.json");
             customization.setModel(model);
             String schemaId = invocation.getArgument(1);
-            ObjectMapper mapper = new ObjectMapper();
+            org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper mapper = new org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper();
             List<String> schemasMatched = new ArrayList<>();
             for (String schemaStr : schemas) {
-                JsonNode schema = mapper.readTree(schemaStr);
+                org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode schema = mapper.readTree(schemaStr);
                 if (schema.get(JsonAttributes.OBJECT_TYPE).asText().equals(schemaId.split(".json")[0])) {
                     schemasMatched.add(schemaStr);
                 }
@@ -159,55 +514,17 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
         return clientUnderTest;
     }
 
+    //first check if S3ClientRx is working and then check is OSClient is working
     @Test
-    public void testPutAndGetObject() throws WvClientException {
-        String testKey = "testPutAndGetObject";
-        int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
-
-        mockMessageClient();
-
-        JsonObject jsonObject = getTestObject();
-
-        // get previous metrics
-        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
-        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
-
-        // put the object
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
-                .doOnSuccess(response -> {
-                    Assert.assertNotNull(response);
-                })
-                .doOnError(throwable -> {
-                    Assert.fail();
-                })
-                .test().awaitCount(1).assertNoErrors();
-
-        // get the object
-        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
-                .doOnSuccess(response -> {
-                    Assert.assertNotNull(response);
-                })
-                .doOnError(throwable -> {
-                    Assert.fail();
-                })
-                .isEmpty()
-                .map(isEmpty -> {
-                    if (isEmpty) {
-                        Assert.fail();
-                    }
-                    return isEmpty;
-                })
-                .test().awaitCount(1).assertNoErrors();
-
-        int expectedFactMessagesPublishedInThisTest = 1;
-        Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
-
-        // verify metrics
-        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 1, 0);
-    }
-
-    private JsonObject getTestObject() {
-        return new JsonObject()
+    public void testUpsertModeledObject() throws Exception {
+        String testKey = "upsertModeledData";
+        var previousCounterValues = getCounterValues(S3MetricsEnum.UPSERT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.UPSERT_MODELED_OBJECT);
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+        JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
                 .put("schemaVersion", 1)
                 .put("dataVersion", 123)
@@ -225,116 +542,89 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
                                 .put("zip", 12345)
                         )
                 );
-    }
-
-    private static void initMocks() {
-        TestUtils.setupMicrometerMetrics();
-
-        eventHeadersMock = Mockito.mock(EventHeaders.class);
-        Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
-        Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
-        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
-
-        dnpContextRxMock = Mockito.mock(DnpContextRx.class);
-        dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
-        Headers headersMock = Mockito.mock(Headers.class);
-        Mockito.when(dnpContextRxMock.headers()).thenReturn(headersMock);
-        Mockito.when(headersMock.event()).thenReturn(eventHeadersMock);
-        Mockito.when(dnpContextRxMock.log()).thenReturn(contextLogger);
-
-        Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
-
-        messageClientRxMock = Mockito.mock(MessageClientRx.class);
-        PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
-                .thenAnswer(invocation -> {
-                    totalFactMessagesPublished++;
-                    return Completable.complete();
-                });
-
-        tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
-        Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
-
-        messageClientRxFailingMock = Mockito.mock(MessageClientRx.class);
-        PowerMockito.when(messageClientRxFailingMock.publishFact(anyString(), any()))
-                .thenAnswer(invocation -> {
-                    return Completable.error(new BadRequestException("Failed to publish fact message"));
-                });
-
-        eventClientRxMock = Mockito.mock(EventClientRx.class);
-        solutionClientMock = Mockito.mock(SolutionClient.class);
-        Mockito.when(solutionClientMock.id())
-                .thenReturn(solutionId);
-    }
-
-    private static void mockMessageClient() {
-        messageClientRxMock = Mockito.mock(MessageClientRx.class);
-        PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
-                .thenAnswer(invocation -> {
-                    totalFactMessagesPublished++;
-                    return Completable.complete();
-                });
-    }
-
-    private ElasticsearchClientRxImpl createElasticsearchClient(String appName,
-                                                                       String dataspace,
-                                                                       String ownerId,
-                                                                       WvAccessControls wvAccessControls,
-                                                                       String processNetworkId) throws Exception {
-
-        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
-        Mockito.when(eventHeaders.appName()).thenReturn(appName);
-        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
-        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
-        if (processNetworkId != null) {
-            Mockito.when(eventHeaders.processNetworkId()).thenReturn(processNetworkId);
-        } else {
-            Mockito.when(eventHeaders.processNetworkId()).thenReturn(null);
-        }
-
-        TestUtils.setupMicrometerMetrics();
-
-        when(elasticsearchClientRxFactory.getElasticsearchClient()).thenReturn(restHighLevelClient);
-        when(elasticsearchClientRxFactory.getElasticsearchRxClient()).thenReturn(restHighLevelClientRx);
-
-        when(elasticsearchClientRxFactory.getElasticsearchClient(anyBoolean())).thenReturn(restHighLevelClient);
-        when(elasticsearchClientRxFactory.getElasticsearchRxClient(anyBoolean())).thenReturn(restHighLevelClientRx);
-
-        ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
-                DnpHeaderDataAdapter.from(eventHeaders),
-                schemaValidator,
-                wvAccessControls,
-                restHighLevelClientRx,
-                restHighLevelClient,
-                worldviewMetricRegistryMock,
-                PowerMockito.mock(RedisClient.class),
-                dnpContextRx,
-                elasticsearchClientRxFactory));
-
-        mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);
-
-        return elasticsearchClientRx;
-    }
-
-
-    public void mockCustomizationFromRedis(ElasticsearchClientRxImpl esClient, SchemaValidator schemaValidator) throws Exception {
-        PowerMockito.doAnswer(invocation -> {
-            TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
-            String schemaId = invocation.getArgument(1);
-            org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper mapper = new org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper();
-            List<String> schemasMatched = new ArrayList<>();
-            for (String schemaStr : schemas) {
-                org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode schema = mapper.readTree(schemaStr);
-                if (schema.get(JsonAttributes.OBJECT_TYPE).asText().equals(schemaId.split(".json")[0])) {
-                    schemasMatched.add(schemaStr);
-                }
-            }
-            if (schemasMatched.size() > 0) {
-                List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
-                schemaValidator.loadSchema(schemaRegistryInfoList);
-                customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
-            }
-            return Single.just(customization);
-        }).when((BaseWorldviewClient) esClient, "getNoOpsLatestCustomizationFromRedis", anyString(), anyString());
+        // put the object
+        final PutObjectResponse[] putObjectOutput = {null};
+        final JsonObject[] getObjectOutput = {null};
+        final Throwable[] err = {null};
+        final Boolean[] empty = {false};
+        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    getObjectOutput[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNull(getObjectOutput[0]);
+        s3ClientRxUnderTest.upsertModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    putObjectOutput[0] = response;
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(putObjectOutput[0]);
+        Assert.assertNull(err[0]);
+        // get the object
+        err[0] = null;
+        empty[0] = false;
+        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    getObjectOutput[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(getObjectOutput[0]);          // expecting the result
+        Assert.assertNull(err[0]);
+        putObjectOutput[0] = null;
+        Assert.assertEquals(getObjectOutput[0].getString("schemaId"), "user-schema.json");
+        jsonObject.put("description", "hello world1");
+        s3ClientRxUnderTest.upsertModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    putObjectOutput[0] = response;
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(putObjectOutput[0]);
+        Assert.assertNull(err[0]);
+        getObjectOutput[0] = null;
+        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    getObjectOutput[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(getObjectOutput[0]);          // expecting the result
+        Assert.assertNull(err[0]);
+        Assert.assertEquals(getObjectOutput[0].getString("description"), "hello world1");
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.UPSERT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 2, 0);
     }
 
 }

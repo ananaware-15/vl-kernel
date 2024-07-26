@@ -42,6 +42,7 @@ import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
 
 /**
  * Class to retrieve MPF metadata info from Redis
@@ -128,6 +129,33 @@ public class MPFConfigRetriever implements TLCache {
 
     private boolean getUseNewPrefixValueFromSystem() {
         return Boolean.parseBoolean(System.getProperty(TL_13854_NEW_MPF_S3_PREFIX));
+    }
+
+    /**
+     * Check the FeatureToggleClient to determine whether to use the message state in REDIS
+     *
+     * @return True if message state in REDIS should be used, false otherwise
+     */
+    public boolean useMessageStateInRedis() {
+        if (Objects.isNull(tlContext)) {
+            throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "
+                    + "flag check");
+        }
+        if (tlContext instanceof DnpContextRx) {
+            return useMessageStateInRedis((DnpContextRx) tlContext);
+        } else if (tlContext instanceof DnpContextJs) {
+            return useMessageStateInRedis(((DnpContextJs) tlContext).contextRx());
+        } else {
+            return useMessageStateInRedis((DnpContext) tlContext);
+        }
+    }
+
+    private boolean useMessageStateInRedis(DnpContextRx context) {
+        return FeatureToggleClient.check(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false, context);
+    }
+
+    private boolean useMessageStateInRedis(DnpContext context) {
+        return FeatureToggleClient.check(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false, context);
     }
 
     /**

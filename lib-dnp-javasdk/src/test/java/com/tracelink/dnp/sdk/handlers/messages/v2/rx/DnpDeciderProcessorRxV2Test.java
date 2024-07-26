@@ -334,7 +334,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), singleMsgCaptor.capture()))
+        when(deciderMessageHandlerRx.processMessage(any(), singleMsgCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 
         AtomicReference<String> childProcessingId = new AtomicReference<>();

@@ -556,7 +556,7 @@ public class MessageUtils {
      * Gets the latest stack entry from stack
      *
      * @param message Message with stack to get latest entry from
-     * @return message stack entry from top of stack
+     * @return null if empty else message stack entry from top of stack
      */
     public static MessageStackEntry getLatestMessageStackEntry(Message message) {
         List<MessageStackEntry> stack = message.getStack();

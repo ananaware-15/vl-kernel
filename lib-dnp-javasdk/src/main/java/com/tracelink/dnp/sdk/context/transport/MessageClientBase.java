@@ -544,7 +544,7 @@ public class MessageClientBase {
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
                                 message.getContext().getHeaders(), logger, Optional.empty(),
-                                message.getRetrialConfiguration())
+                                message.getRetrialConfiguration(), message.getParentProcessingId())
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
                                 outboundMessagePayload, logger, Optional.empty()))
                         : Single.just(message));
@@ -1031,28 +1031,6 @@ public class MessageClientBase {
                 .flatMap(updatedInnerPayload ->
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload))
                 .map(message::withPayload);
-    }
-
-    /**
-     * Create outbound message if the outgoing message should be sent cross region.
-     *
-     * @param message       Outgoing message
-     * @param currentRegion The current or originating message region
-     * @return Single of outbound message wrapping given message if multi-region. Otherwise, single of given message.
-     */
-    private Single<Message> createOutboundMessageIfNeeded(Message message,
-                                                          String currentRegion) {
-        return Single.fromCallable(() -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message, currentRegion))
-                .flatMap(isMultiRegionMessage -> isMultiRegionMessage
-                        ? saveMultiRegionMessageToS3(message)
-                        .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message)))
-                        .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
-                                ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                                message.getContext().getHeaders(), logger, Optional.empty(),
-                                message.getRetrialConfiguration(), message.getParentProcessingId())
-                                : RequestMessageUtils.createOutboundMpfRequestMessage(message,
-                                outboundMessagePayload, logger, Optional.empty()))
-                        : Single.just(message));
     }
 
 

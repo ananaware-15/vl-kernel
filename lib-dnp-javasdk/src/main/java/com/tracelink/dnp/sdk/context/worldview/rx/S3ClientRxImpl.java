@@ -1723,7 +1723,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
     }
 
-    private void initializeDataVersionForCreate(JsonObject jsonObject) throws BadRequestException {
+    private void initializeDataVersionForCreate(JsonObject jsonObject) {
         jsonObject.put(DATA_VERSION, 1);
     }
 

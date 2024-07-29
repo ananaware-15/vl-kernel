@@ -6,15 +6,14 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInteropBuilder;
 import com.tracelink.dnp.sdk.polyglot.TLProxyArray;
-import com.tracelink.dnp.sdk.polyglot.TLProxyObject;
 import com.tracelink.dnp.sdk.utils.CachedSupplier;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.ObjectUtils;
 import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyObject;
 
 import java.nio.ByteBuffer;
 import java.util.AbstractMap;
@@ -226,7 +225,7 @@ public class JavaScriptInterop implements PolyglotInterop {
     }
 
     private Value toProxy(Map<String, Object> map) {
-        return Value.asValue(TLProxyObject.fromMap(map));
+        return Value.asValue(ProxyObject.fromMap(map));
     }
 
     private Value toProxy(List<Object> list) {

@@ -1,14 +1,18 @@
 package com.tracelink.dnp.sdk.polyglot;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.google.common.base.Stopwatch;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.product_track.canonicalsomshipmentv2.PRODUCTTRACKCanonicalSomShipmentV2;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
+import org.apache.commons.lang3.SerializationUtils;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 import org.apache.commons.lang3.tuple.Pair;
@@ -20,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import java.io.IOException;
+import java.io.Serializable;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -33,7 +38,9 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
@@ -44,6 +51,43 @@ public class PolyglotInteropTest extends PolyglotTestBase {
 
     public PolyglotInteropTest() {
         super(BASE_ROOT_DIRECTORY.resolve("polyglot/interop"));
+    }
+
+    @Test
+    public void testListAccess() throws IOException {
+        String func = "testListAccess";
+        List<TestJavaScriptNativeEventDataDoc> list = IntStream.range(0, 6)
+                .mapToObj(i -> new TestJavaScriptNativeEventDataDoc(i, "list" + i))
+                .collect(Collectors.toList());
+
+        runTest(func,
+                ctx -> Pair.of(new TestListContext(ctx, logger, list), new TestEvent()),
+                json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
+                        .map(resp -> {
+                            String ids = (String) resp.get("ids");
+                            int commaCount = ids.split(",").length;
+                            assertThat(commaCount, is(list.size()));
+
+                            String indexes = (String) resp.get("indexes");
+                            commaCount = indexes.split(",").length;
+                            assertThat(commaCount, is(list.size()));
+
+                            String names = (String) resp.get("names");
+                            commaCount = names.split(",").length;
+                            assertThat(commaCount, is(list.size()));
+
+                            String idsFromObject = (String) resp.get("idsFromObject");
+                            commaCount = idsFromObject.split(",").length;
+                            assertThat(commaCount, is(list.size()));
+
+                            list.forEach(doc -> {
+                                assertThat(ids, containsString(doc.id));
+                                assertThat(idsFromObject, containsString(doc.id));
+                                assertThat(indexes, containsString(String.valueOf(doc.idx)));
+                                assertThat(names, containsString(doc.name));
+                            });
+                            return resp;
+                        }));
     }
 
     @Test
@@ -134,6 +178,7 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         int docCount = 5;
         int valCount = 10;
         TestJavaScriptNativeEventData eventData = new TestJavaScriptNativeEventData(docCount, valCount, "native-");
+        TestJavaScriptNativeEventData origEventData = SerializationUtils.clone(eventData);
 
         runTest(func,
                 ctx -> Pair.of(new TestContext(ctx, logger), new TestJavaScriptNativeEvent(eventData)),
@@ -160,7 +205,7 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         List<String> docLogs = allLogs.stream().filter(str -> str.startsWith("doc")).collect(Collectors.toList());
         assertThat(docLogs.size(), is(docCount));
         for (int i = 0; i < docCount; i++) {
-            var doc = eventData.getDocuments().get(i);
+            var doc = origEventData.getDocuments().get(i);
             assertThat(docLogs.get(i),
                     is(String.format("doc = %d | %s | %s", doc.getIdx(), doc.getName(), doc.getId())));
         }
@@ -188,9 +233,9 @@ public class PolyglotInteropTest extends PolyglotTestBase {
                 ctx -> Pair.of(new TestContext(ctx, logger), new TestJsonStringifyEvent(eventData.getMap())),
                 json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
                         .map(resp -> {
-                            assertTrue(resp.containsKey("stringify"));
+                            assertTrue(resp.containsKey("begin"));
 
-                            JsonObject jsObj = new JsonObject(resp.get("stringify").toString());
+                            JsonObject jsObj = new JsonObject(resp.get("begin").toString());
                             assertThat(jsObj.getInteger("schemaVersion"), is(1));
                             assertThat(jsObj.getString("id"), is("u653c0ba-b0c0-4831-bdb0-97025d7d0fc8"));
 
@@ -198,33 +243,93 @@ public class PolyglotInteropTest extends PolyglotTestBase {
                             assertThat(data, is(notNullValue()));
                             assertThat(data.getLong("firstTriggerTimestamp"), is(1716273873214L));
 
-                            assertTrue(resp.containsKey("stringify2"));
-                            var statusResponses = new JsonObject(resp.get("stringify2").toString())
+                            assertTrue(resp.containsKey("end"));
+                            assertThat(resp.get("begin"), is(not(resp.get("end"))));
+
+                            var complianceReportRecord = new JsonObject(resp.get("end").toString())
                                     .getJsonObject("data")
-                                    .getJsonObject("complianceReportRecord")
+                                    .getJsonObject("complianceReportRecord");
+                            var queryStatusResponses = complianceReportRecord
                                     .getJsonArray("complianceReportsQueryStatusRequestResponse");
-                            assertThat(statusResponses, is(notNullValue()));
-                            assertThat(statusResponses.size(), is(1));
+                            assertThat(queryStatusResponses, is(notNullValue()));
+                            assertThat(queryStatusResponses.size(), is(1));
+
+                            var statusResponse = queryStatusResponses.getJsonObject(0);
+                            assertThat(statusResponse.getString("reportResponseStatus"), is("ACCEPTED"));
+
+                            assertTrue(resp.containsKey("requestResponseBefore"));
+                            var requestResponseBefore = new JsonObject(resp.get("requestResponseBefore").toString());
+                            var requestResponseAfter = complianceReportRecord
+                                    .getJsonArray("complianceReportsRequestResponse")
+                                    .getJsonObject(0);
+                            // Verify existing fields are copied over
+                            requestResponseBefore.iterator().forEachRemaining(entry ->
+                                    assertThat(requestResponseAfter.getValue(entry.getKey()), is(entry.getValue())));
+                            // Verify new fields were added
+                            assertThat(requestResponseAfter.getBoolean("processingCompleted"), is(true));
+                            assertThat(requestResponseAfter.getString("reportResponseStatus"), is("SUCCESS"));
                             return resp;
                         }));
     }
 
     @Test
+    public void testUseJavaObject() throws IOException {
+        String data = ResourceUtils.loadResource("/data/productTrack/data.json", getClass());
+
+        long time = testUseJavaObjectRunner(data);
+        System.out.println("**** testUseJavaObject: " + time + " ms");
+    }
+
+    private long testUseJavaObjectRunner(String data) throws IOException {
+        String func = "testUseJavaObject";
+        PRODUCTTRACKCanonicalSomShipmentV2 shipment =
+                Json.decodeValue(data, PRODUCTTRACKCanonicalSomShipmentV2.class).get();
+
+        long startTime = System.currentTimeMillis();
+        runTest(func,
+                ctx -> Pair.of(new TestContext(ctx, logger), new TestJsonStringifyEvent(shipment)),
+                json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
+                        .map(resp -> {
+                            assertThat(resp.get("commissionEventCount"), is(100));
+                            assertThat(resp.get("aggregationEventCount"), is(1));
+                            assertThat(resp.get("childQuantity"), is(200));
+                            assertThat(resp.get("serialNumberListCount"), is(7));
+                            assertThat(resp.get("transactionStatementType"), is("MEETSALLAPPLICABLETSREQTS"));
+                            assertThat(resp.get("controlFileHeader").toString(), containsString("\"foo\":\"bar\""));
+                            assertThat(resp.get("controlFileHeader").toString(), not(containsString("\"isRemoved\"")));
+                            assertFalse(resp.containsKey("isUndefined"));
+
+                            String transactionStatementsJson = (String) resp.get("transactionStatementsJson");
+                            assertThat(transactionStatementsJson,
+                                    containsString("\"transactionStatementAvailableIndicator\":true"));
+                            assertThat(transactionStatementsJson,
+                                    containsString("\"transactionStatementType\":\"MEETSALLAPPLICABLETSREQTS\""));
+                            assertThat(transactionStatementsJson,
+                                    containsString("\"transactionStatementText\":\"Seller has complied with each applicable subsection of FDCA Sec. 581(27)(A)-(G).\""));
+                            return resp;
+                        }));
+        return System.currentTimeMillis() - startTime;
+    }
+
+    @Test
     public void testPerformance() {
-        System.out.println("***** Running performance comparison...");
+        System.out.println("***** Running performance test...");
+        String json = ResourceUtils.loadResource("/data/productTrack/data.json", getClass());
+        PRODUCTTRACKCanonicalSomShipmentV2 shipment =
+                Json.decodeValue(json, PRODUCTTRACKCanonicalSomShipmentV2.class).get();
 
         // Run each language once to prime GraalVM
         Arrays.stream(Language.values())
                 .filter(Language::isExecutable)
-                .forEach(this::testPerformance);
+                .forEach(lang -> testPerformance(lang, shipment));
 
         // Run tests again and display results
-        System.out.printf(">> %20s : %s\n", Language.JavaScript, testPerformance(Language.JavaScript));
+        Arrays.stream(Language.values())
+                .filter(Language::isExecutable)
+                .forEach(lang -> System.out.printf(">> %20s : %s\n", lang, testPerformance(lang, shipment)));
     }
 
-    private Map<String, Stopwatch> testPerformance(Language language) {
-        String json = ResourceUtils.loadResource("/data/tldb/response/dataModel.json", getClass());
-
+    private Map<String, Stopwatch> testPerformance(Language language, Object data) {
         PolyglotEngine engine = PolyglotEngine.builder()
                 .withLanguage(language)
                 .withFileSystem(fileSystem)
@@ -246,7 +351,7 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         Stopwatch createInteropStopwatch = Stopwatch.createUnstarted();
         Stopwatch toGuestObjectStopwatch = Stopwatch.createUnstarted();
         Stopwatch runStopwatch = Stopwatch.createStarted();
-        for (int i = 0; i < 1000; i++) {
+        for (int i = 0; i < 2; i++) {
             createContextStopwatch.start();
             PolyglotContext context = engine.newContext();
             createContextStopwatch.stop();
@@ -259,9 +364,9 @@ public class PolyglotInteropTest extends PolyglotTestBase {
                         .build();
                 createInteropStopwatch.stop();
 
-                for (int j = 0; j < 10; j++) {
+                for (int j = 0; j < 5; j++) {
                     toGuestObjectStopwatch.start();
-                    Value value = interop.toGuestObject(json);
+                    Value value = interop.toGuestObject(data);
                     toGuestObjectStopwatch.stop();
                     assertThat(value, is(notNullValue()));
                 }
@@ -291,8 +396,11 @@ public class PolyglotInteropTest extends PolyglotTestBase {
                 executor.execute(context, source, logger, timeout, functionName, params.getLeft(), params.getRight())
                         .flatMap(chain::apply)
                         .test()
-                        .awaitCount(1)
+                        //.awaitCount(1)
+                        .await()
                         .assertNoErrors();
+            } catch (InterruptedException ex) {
+                throw new RuntimeException(ex);
             }
         }
     }
@@ -314,6 +422,53 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         @HostAccess.Export
         public void log(String message) {
             logger.info(message);
+        }
+    }
+
+    @PolyglotHostObject
+    public static class TestListContext extends TestContext {
+        private final List<TestJavaScriptNativeEventDataDoc> list;
+
+        private TestListContext(PolyglotContext context,
+                                ContextLogger logger,
+                                List<TestJavaScriptNativeEventDataDoc> list) {
+            super(context, logger);
+            this.list = list;
+        }
+
+        @HostAccess.Export
+        public Value getList() {
+            return interop.toGuestObject(list);
+        }
+
+        @HostAccess.Export
+        public Value getIntList() {
+            var intList = list.stream().map(TestJavaScriptNativeEventDataDoc::getIdx).collect(Collectors.toList());
+            return interop.toGuestObject(intList);
+        }
+
+        @HostAccess.Export
+        public Value getStringList() {
+            var strList = list.stream().map(TestJavaScriptNativeEventDataDoc::getName).collect(Collectors.toList());
+            return interop.toGuestObject(strList);
+        }
+
+        @HostAccess.Export
+        public Value getObjectWithStringList() {
+            var strList = list.stream().map(TestJavaScriptNativeEventDataDoc::getId).collect(Collectors.toList());
+            return interop.toGuestObject(new ObjectWithList(strList));
+        }
+
+        public static class ObjectWithList {
+            private final List<String> list;
+
+            public ObjectWithList(List<String> list) {
+                this.list = list;
+            }
+
+            public List<String> getList() {
+                return list;
+            }
         }
     }
 
@@ -380,8 +535,15 @@ public class PolyglotInteropTest extends PolyglotTestBase {
             this.payload = payload;
         }
 
-        public Map<String, Object> getPayload() {
+        public Object getPayload() {
             return payload;
+        }
+
+        @Override
+        public String toString() {
+            return "TestObjectAssignEvent{" +
+                    "payload=" + payload +
+                    '}';
         }
     }
 
@@ -398,7 +560,7 @@ public class PolyglotInteropTest extends PolyglotTestBase {
     }
 
     @SuppressWarnings("unused")
-    public static class TestJavaScriptNativeEventData {
+    public static class TestJavaScriptNativeEventData implements Serializable {
         private final String id = uuid();
         private final List<TestJavaScriptNativeEventDataDoc> documents;
         private final List<Integer> values;
@@ -432,7 +594,7 @@ public class PolyglotInteropTest extends PolyglotTestBase {
     }
 
     @SuppressWarnings("unused")
-    public static class TestJavaScriptNativeEventDataDoc {
+    public static class TestJavaScriptNativeEventDataDoc implements Serializable {
         private final String id = uuid();
         private final int idx;
         private final String name;
@@ -486,7 +648,8 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         }
     }
 
-    public static class TestJsonStringifyEvent extends TestEvent {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class TestJsonStringifyEvent extends TestEvent implements TLObject {
         private final Object payload;
 
         public TestJsonStringifyEvent(Object payload) {

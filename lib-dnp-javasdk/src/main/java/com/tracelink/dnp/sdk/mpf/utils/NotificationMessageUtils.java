@@ -66,37 +66,40 @@ public class NotificationMessageUtils {
     /**
      * The method to create a Message instance for publish fact message
      *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param payload         - payload
-     * @param header          - Headers for the message being created
-     * @param translateClient - translateClient
-     * @param retrialConfig   - retry config on the message
+     * @param logger                - contextLogger to log errors
+     * @param messageType           - message type
+     * @param payload               - payload
+     * @param header                - Headers for the message being created
+     * @param translateClient       - translateClient
+     * @param retrialConfig         - retry config on the message
+     * @param parentProcessingID    - the parent processing ID
      * @return Message object for sending a fact
      */
     public static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                                     HeadersInternalRequestHeaderV2 header,
                                                     Optional<TranslateClient> translateClient,
-                                                    MessageRetrialConfiguration retrialConfig) {
+                                                    MessageRetrialConfiguration retrialConfig,
+                                                    String parentProcessingID) {
         return createFactMessage(logger, messageType, payload, header, translateClient,
-                new MessageOptions().withRetrialConfiguration(retrialConfig));
+                new MessageOptions().withRetrialConfiguration(retrialConfig), parentProcessingID);
     }
 
     /**
      * The method to create a Message instance for publish fact message
      *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param payload         - payload
-     * @param header          - Headers for the message being created
-     * @param translateClient - translateClient
-     * @param messageOptions  - MessageOptions object
+     * @param logger                - contextLogger to log errors
+     * @param messageType           - message type
+     * @param payload               - payload
+     * @param header                - Headers for the message being created
+     * @param translateClient       - translateClient
+     * @param messageOptions        - MessageOptions object
+     * @param parentProcessingId    - parent processing id
      * @return Message object for sending a fact
      */
     public static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                                     HeadersInternalRequestHeaderV2 header,
                                                     Optional<TranslateClient> translateClient,
-                                                    MessageOptions messageOptions) {
+                                                    MessageOptions messageOptions, String parentProcessingId) {
         return MultiRegionMessageUtils.getAvailableTLRegions(logger)
                 .onErrorReturn(err -> List.of())
                 .flatMapCompletable(availableTLRegions ->
@@ -109,26 +112,28 @@ public class NotificationMessageUtils {
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return createFactMessage(logger, messageType, payload, header, translateClient,
-                            currentRegion, messageOptions);
+                            currentRegion, messageOptions, parentProcessingId);
                 });
     }
 
     /**
      * The method to create a Message instance for publish fact message
      *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param payload         - payload
-     * @param header          - Headers for the message being created
-     * @param translateClient - translateClient
-     * @param currentRegion   - current region where fact will be sent from
-     * @param messageOptions  - message options to use to send fact
+     * @param logger                - contextLogger to log errors
+     * @param messageType           - message type
+     * @param payload               - payload
+     * @param header                - Headers for the message being created
+     * @param translateClient       - translateClient
+     * @param currentRegion         - current region where fact will be sent from
+     * @param messageOptions        - message options to use to send fact
+     * @param parentProcessingId    - the parent processingId
      * @return Message object for sending a fact
      */
     private static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                                      HeadersInternalRequestHeaderV2 header,
                                                      Optional<TranslateClient> translateClient,
-                                                     String currentRegion, MessageOptions messageOptions) {
+                                                     String currentRegion, MessageOptions messageOptions,
+                                                     String parentProcessingId) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
@@ -138,7 +143,7 @@ public class NotificationMessageUtils {
                                             MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                                     .orElse(currentRegion), currentRegion,
                                             messageOptions.getPartitionGroupConfiguration(), translateClient,
-                                            new ArrayList<>(), null)
+                                            new ArrayList<>(), null, parentProcessingId)
                                     .withRetrialConfiguration(
                                             messageOptions.getRetrialConfiguration());
                         }
@@ -153,14 +158,16 @@ public class NotificationMessageUtils {
      * @param logger                 - contextLogger to log errors
      * @param translateClient        - translateClient
      * @param retrialConfig          - retrial config on the message
+     * @param parentProcessingId     - the parent processing ID
      * @return Outbound message object for sending a multi-region fact
      */
     public static Single<Message> createOutboundMpfFactMessage(ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                                HeadersInternalRequestHeaderV2 messageHeaders,
                                                                ContextLogger logger,
                                                                Optional<TranslateClient> translateClient,
-                                                               MessageRetrialConfiguration retrialConfig) {
+                                                               MessageRetrialConfiguration retrialConfig,
+                                                               String parentProcessingId) {
         return createFactMessage(logger, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE, outboundMessagePayload,
-                messageHeaders, translateClient, retrialConfig);
+                messageHeaders, translateClient, retrialConfig, parentProcessingId);
     }
 }

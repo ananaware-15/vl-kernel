@@ -11,6 +11,7 @@ import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
@@ -343,13 +344,15 @@ public class MessageUtils {
      * @param stack  Stack for the new message
      * @param header Headers for the message being created
      * @param logger Context logger
+     * @param parentProcessingId Parent processing ID
      * @return The new Message
      */
     public static Message createNewMessage(List<MessageStackEntry> stack, HeadersInternalRequestHeaderV2 header,
-                                           ContextLogger logger) {
+                                           ContextLogger logger, String parentProcessingId) {
         return new Message()
                 .withSchemaVersion("2")
                 .withStack(stack)
+                .withParentProcessingId(parentProcessingId)
                 .withContext(new MessageContext()
                         .withHeaders(EventUtils.createHeaderV2(header, null, null, logger))
                         .withPublishingOwnerId(header.getContext().getOwnerId()))
@@ -376,6 +379,7 @@ public class MessageUtils {
      * @param translateClient             - translateClient
      * @param stack                       - message stack to persist
      * @param transactionObjectId         - transactionObjectId information
+     * @param parentProcessingID          - the parent processingId
      * @return Message object for sending an MPF request
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
@@ -385,12 +389,13 @@ public class MessageUtils {
                                         String destinationTLRegion, String originatingTLRegion,
                                         PartitionGroupConfiguration partitionGroupConfiguration,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
-                                        String transactionObjectId) {
+                                        String transactionObjectId,
+                                        String parentProcessingID) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        Message message = MessageUtils.createNewMessage(stack, header, logger)
+        Message message = MessageUtils.createNewMessage(stack, header, logger, parentProcessingID)
                 .withS3MessageFile(messageProcessingId)
                 .withPartitionGroupConfiguration(partitionGroupConfiguration)
                 //All BaseMessageDetail setters below this line
@@ -469,6 +474,7 @@ public class MessageUtils {
                                 .withPartitionGroupName(timerHolder.getPartitionGroup()))
                         .withTransactionObjectId(timerHolder.getTransactionObjectId()))
                         .withSendNoResponse(finalStack.isEmpty())
+                        .withParentProcessingId(timerHolder.getParentProcessingId())
                 );
     }
 
@@ -492,6 +498,7 @@ public class MessageUtils {
      * @param messageRequestDetail         - message request details to preserve
      * @param transactionObjectId          - Workflow object id
      * @param retryConfig                  - retry config on message
+     * @param parentProcessingId           - parent processing ID
      * @return Message object for sending an MPF response
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -505,12 +512,12 @@ public class MessageUtils {
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
                                                 String transactionObjectId,
-                                                MessageRetrialConfiguration retryConfig) {
+                                                MessageRetrialConfiguration retryConfig, String parentProcessingId) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        Message newMessage = MessageUtils.createNewMessage(stack, header, logger);
+        Message newMessage = MessageUtils.createNewMessage(stack, header, logger, parentProcessingId);
         return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)
@@ -531,7 +538,8 @@ public class MessageUtils {
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
                 .withTotalMessageSize(0L)
-                .withRetrialConfiguration(retryConfig);
+                .withRetrialConfiguration(retryConfig)
+                .withMessageState(MPFMessageState.COMPLETED);
     }
 
     /**
@@ -548,10 +556,13 @@ public class MessageUtils {
      * Gets the latest stack entry from stack
      *
      * @param message Message with stack to get latest entry from
-     * @return message stack entry from top of stack
+     * @return null if empty else message stack entry from top of stack
      */
     public static MessageStackEntry getLatestMessageStackEntry(Message message) {
         List<MessageStackEntry> stack = message.getStack();
+        if (CollectionUtils.isEmpty(stack)) {
+            return null;
+        }
         return stack.get(stack.size() - 1);
     }
 

@@ -341,7 +341,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                             List.of(Pair.of("workflowType", GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
                                     Pair.of("workflowObjectType", transaction.getString(JsonAttributes.OBJECT_TYPE)),
                                     Pair.of("error", WorldviewWorkflowHelper.getErrorType(error)))).increment();
-                    return StringUtils.contains(INVALID_TRANSITION, error.getMessage())
+                    return StringUtils.contains(error.getMessage(), INVALID_TRANSITION)
                             ? Single.just(false) : Single.error(error);
                 });
     }
@@ -681,7 +681,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                                     transaction.getString(JsonAttributes.OBJECT_TYPE)),
                                             Pair.of("error", WorldviewWorkflowHelper.getErrorType(error))))
                                     .increment();
-                            return StringUtils.contains(INVALID_TRANSITION, error.getMessage())
+                            return StringUtils.contains(error.getMessage(), INVALID_TRANSITION)
                                     ? Single.just(false) : Single.error(error);
                         }));
     }

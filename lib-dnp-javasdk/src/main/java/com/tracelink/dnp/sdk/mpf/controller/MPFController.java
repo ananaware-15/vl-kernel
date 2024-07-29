@@ -143,44 +143,52 @@ public class MPFController {
                 .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
-        .andThen(Completable.defer(() -> {
-            if (messageAdapter.shouldMessageBeSkipped()) {
-                // skip the record
-                Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
-                        .ifPresent(Counter::increment);
-                messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
-                        + messageAdapter.getS3ObjectId());
+        .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
+                .flatMapCompletable(shouldBeSkipped -> {
+                    if (shouldBeSkipped) {
+                        // skip the record
+                        Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
+                                .ifPresent(Counter::increment);
+                        messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
+                                + messageAdapter.getS3ObjectId());
 
-                return Completable.fromAction(() -> messageAdapter.getMessageLogger().info("Skipping message. "
-                                + "Successfully committed message to kafka with s3 object id: {}",
-                        messageAdapter.getS3ObjectId()));
-            } else {
-                return messageAdapter.retrievePayload()
-                        .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord, null)
-                        .doOnComplete(() -> messageAdapter.getMessageLogger()
-                                .info("Successfully processed and committed message to kafka "
-                                        + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
-                        .onErrorResumeNext(err -> {
-                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                                return Completable.error(err);
-                            }
-                            messageAdapter.getMessageLogger().error("Failed to process message."
-                                    + " Something went wrong, committing the message with exception", err);
-                            // TODO For notification handlers, only retry those failed ones
-                            return Completable.complete();
-                        })));
-            }
-        }))
+                        return Completable.fromAction(() ->
+                                messageAdapter.getMessageLogger().info("Skipping message. Successfully committed"
+                                                + " message to kafka with s3 object id: {}",
+                                        messageAdapter.getS3ObjectId()));
+                    } else {
+                        return messageAdapter.retrievePayload()
+                                .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord, null)
+                                        .andThen(Completable.defer(messageAdapter::setMessageStateInRedis))
+                                        .doOnComplete(() ->  messageAdapter.getMessageLogger()
+                                                .info("Successfully processed and committed message to kafka "
+                                                        + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
+                                        .onErrorResumeNext(err -> {
+                                            messageAdapter.setErrorMessageState();
+                                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                                                return messageAdapter.setMessageStateInRedis()
+                                                        .andThen(Completable.defer(() -> Completable.error(err)));
+                                            }
+                                            messageAdapter.getMessageLogger().error("Failed to process message."
+                                                    + " Something went wrong, committing the message with exception",
+                                                    err);
+                                            // TODO For notification handlers, only retry those failed ones
+                                            return messageAdapter.setMessageStateInRedis();
+                                        })));
+                    }
+                }))
         .onErrorResumeNext(err -> {
+            messageAdapter.setErrorMessageState();
             if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                 messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
                                 + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
                         err);
-                return Completable.error(err);
+                return messageAdapter.setMessageStateInRedis()
+                        .andThen(Completable.defer(() -> Completable.error(err)));
             }
             messageAdapter.getMessageLogger().error("Error occurred while processing message before reaching Adapter. "
                     + "Committing message with exception.", err);
-            return Completable.complete();
+            return messageAdapter.setMessageStateInRedis();
         })
         .observeOn(Schedulers.io());
     }
@@ -214,40 +222,42 @@ public class MPFController {
                 .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
-        .andThen(Completable.defer(() -> {
-            sample.set(Timer.start());
-            if (messageAdapter.shouldMessageBeSkipped()) {
-                // skip the record
-                Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
-                        .ifPresent(Counter::increment);
-                messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
-                        + messageAdapter.getS3ObjectId());
-                return offsetTracker.setHandlers(consumerRecord, Map.of())
-                        .flatMapCompletable(procAndPayload -> wrapInMetricsCompletable(offsetTracker
-                                        .postMessageProcessing(consumerRecord, true),
-                                "message.post.process"))
-                        .doOnComplete(() ->
-                                messageAdapter.getMessageLogger().debug("Skipping message. Successfully "
-                                                + "committed message to kafka with s3 object id: {}",
-                                        messageAdapter.getS3ObjectId()));
-            } else {
-                return messageAdapter.retrievePayload()
-                        .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord, offsetTracker)
-                        .doOnComplete(() -> messageAdapter.getMessageLogger()
-                                .info("Successfully processed and committed message to kafka "
-                                        + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
-                        .onErrorResumeNext(err -> {
-                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                                return Completable.error(err);
-                            }
-                            messageAdapter.getMessageLogger().error("Failed to process message."
-                                    + " Something went wrong, committing the message with exception", err);
-                            // TODO For notification handlers, only retry those failed ones
-                            return Completable.complete();
-                        }).andThen(Completable.defer(() -> wrapInMetricsCompletable(offsetTracker
-                                .postMessageProcessing(consumerRecord), "message.post.process")))));
-            }
-        }))
+        .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
+                .flatMapCompletable(shouldBeSkipped -> {
+                    sample.set(Timer.start());
+                    if (shouldBeSkipped) {
+                        // skip the record
+                        Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
+                                .ifPresent(Counter::increment);
+                        messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
+                                + messageAdapter.getS3ObjectId());
+                        return offsetTracker.setHandlers(consumerRecord, Map.of())
+                                .flatMapCompletable(procAndPayload -> wrapInMetricsCompletable(offsetTracker
+                                                .postMessageProcessing(consumerRecord, true),
+                                        "message.post.process"))
+                                .doOnComplete(() ->
+                                        messageAdapter.getMessageLogger().debug("Skipping message. Successfully "
+                                                        + "committed message to kafka with s3 object id: {}",
+                                                messageAdapter.getS3ObjectId()));
+                    } else {
+                        return messageAdapter.retrievePayload()
+                                .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord,
+                                        offsetTracker)
+                                .doOnComplete(() -> messageAdapter.getMessageLogger()
+                                        .info("Successfully processed and committed message to kafka "
+                                                + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
+                                .onErrorResumeNext(err -> {
+                                    if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                                        return Completable.error(err);
+                                    }
+                                    messageAdapter.getMessageLogger().error("Failed to process message."
+                                            + " Something went wrong, committing the message with exception", err);
+                                    // TODO For notification handlers, only retry those failed ones
+                                    return Completable.complete();
+                                }).andThen(Completable.defer(() -> wrapInMetricsCompletable(offsetTracker
+                                        .postMessageProcessing(consumerRecord), "message.post.process")))));
+                    }
+                }))
         .onErrorResumeNext(err -> {
             if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                 messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
@@ -359,7 +369,8 @@ public class MPFController {
         messageAdapter.getMessageLogger().error("Error encountered prior to message processing", error);
         Message message = (Message) messageAdapter.getMessage();
         MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2(message)
-                .withContextLogger(messageAdapter.getMessageLogger());
+                .withContextLogger(messageAdapter.getMessageLogger())
+                .withMessageStateHolder(messageAdapter.getMessageStateToUpdate());
 
         return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
                 messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper());
@@ -453,9 +464,9 @@ public class MPFController {
     /**
      * Fetches the message handler FQN's.
      *
-     * @param messageAdapter message adapter
-     * @param boolean        true if route lookup should use legacy table only.
-     *                       false if new table is checked and then legacy if error occurs.
+     * @param messageAdapter    message adapter
+     * @param useLegacyRoutes   true if route lookup should use legacy table only.
+     *                          false if new table is checked and then legacy if error occurs.
      * @return map of messageHandlerFQN and ownerId
      */
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter, boolean useLegacyRoutes) {
@@ -498,10 +509,10 @@ public class MPFController {
      * Collects the message processors. Creates a list of message payload and message processor pairs.
      * The payload will be paired with its corresponding processor.
      *
-     * @param messageAdapter message adapter
-     * @param mpfPayload     incoming message payload
-     * @param boolean        true if route lookup should use legacy table only.
-     *                       false if new table is checked and then legacy if error occurs.
+     * @param messageAdapter    message adapter
+     * @param mpfPayload        incoming message payload
+     * @param useLegacyRouting  true if route lookup should use legacy table only.
+     *                          false if new table is checked and then legacy if error occurs.
      * @return list of pairs of message payload and message processor
      */
     private Single<Map<TLMessageProcessor, MPFPayloadBase>> getMessageProcessors(
@@ -626,8 +637,8 @@ public class MPFController {
      *
      * @param messageAdapter     message adapter
      * @param messageServiceName message service name
-     * @param boolean        true if route lookup should use legacy table only.
-     *                       false if new table is checked and then legacy if error occurs.
+     * @param useLegacyRoutes    true if route lookup should use legacy table only.
+     *                           false if new table is checked and then legacy if error occurs.
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     private Single<Pair<String, String>> includePrefixForFQN(MessageAdapter messageAdapter,
@@ -668,9 +679,9 @@ public class MPFController {
     /**
      * Creates the FQN with the prefix.
      *
-     * @param messageAdapter message adapter
-     * @param boolean        true if route lookup should use legacy table only.
-     *                       false if new table is checked and then legacy if error occurs.
+     * @param messageAdapter    message adapter
+     * @param useLegacyRoutes   true if route lookup should use legacy table only.
+     *                          false if new table is checked and then legacy if error occurs.
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter,

@@ -40,6 +40,7 @@ public class GlobalConstants {
     public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TL_2564_REDIS_SOLUTION_ID";
     public static final String TL_13854_NEW_MPF_S3_PREFIX = "TL_13854_NewMpfS3Prefix";
     public static final boolean DEFAULT_MPFDLQ_MANAGER_SUPPORT = false;
+    public static final String TL_28356_REDIS_READ_WRITE_MESSAGE_STATE = "TL_28356_RedisReadWriteMessageState";
     public static final String MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY = "messageType or payload is empty";
     public static final String MESSAGE_CLASS_MISSING = "messageType %s is missing messageClass";
     public static final String INVALID_DESTINATION_REGION = "destinationRegion [%s] is not a valid TL region";

@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -255,6 +256,8 @@ public class MPFErrorHandlingUtil {
                                                                   ModuleContext moduleContext,
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
+        messageV2.getMessage().setMessageState(MPFMessageState.ERROR);
+        messageV2.setErrorMessageState();
         if (isS3ThrottlingException(err)) {
             return Single.error(err);
         }
@@ -941,7 +944,8 @@ public class MPFErrorHandlingUtil {
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
                                             originalRequestMessage.getTransactionObjectId(),
-                                            originalRequestMessage.getRetrialConfiguration())
+                                            originalRequestMessage.getRetrialConfiguration(),
+                                            originalRequestMessage.getParentProcessingId())
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
                                     .withMessageError(messageError);

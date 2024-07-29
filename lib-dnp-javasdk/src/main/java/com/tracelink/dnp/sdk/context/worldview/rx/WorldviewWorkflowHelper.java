@@ -707,7 +707,8 @@ public class WorldviewWorkflowHelper {
                             ? TransactionProcessStatus.fromValue(newDetails.getString(JsonAttributes.PROCESS_STATUS))
                             : null;
                     Completable unpause = Completable.complete();
-                    if (isStatusPaused(originalStatus) && newStatus.equals(TransactionProcessStatus.SUBMITTED)) {
+                    if (isStatusPaused(originalStatus) && (newStatus.equals(TransactionProcessStatus.SUBMITTED)
+                            || newStatus.equals(TransactionProcessStatus.DONE))) {
                         String messageProcessingId = newDetails.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
                         TLJsonObject payload = TLJsonObject.of(jsonPayload.getMap());
                         String owner = payload.getString(JsonAttributes.CONTEXTUAL_OWNER_ID);

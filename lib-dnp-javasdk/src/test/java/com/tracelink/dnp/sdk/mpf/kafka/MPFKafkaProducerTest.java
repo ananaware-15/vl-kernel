@@ -334,7 +334,7 @@ public class MPFKafkaProducerTest {
     private List<KafkaOutboundMessageWrapper> getOutgoingMessagesWithCallingAppName(String callingAppName) {
         List<KafkaOutboundMessageWrapper> retVal = new ArrayList<>();
         retVal.add(new KafkaOutboundMessageWrapper(TOPIC,
-                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))), "", 0,
+                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null)), "", 0,
                 new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), callingAppName));
         return retVal;
     }
@@ -342,7 +342,7 @@ public class MPFKafkaProducerTest {
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
-                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))));
+                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null)));
         List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
         Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();

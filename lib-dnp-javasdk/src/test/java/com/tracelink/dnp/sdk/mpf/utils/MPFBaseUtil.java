@@ -531,7 +531,8 @@ public class MPFBaseUtil {
                 "Decider createStartMessageInternal",
                 Optional.empty()));
         s3Detail.withChildListEntry(childListEntry)
-                .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
+                .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME))
+                .withHistory(new ArrayList<>());
         message.withS3MessageFile(Guid.type1())
                 .withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)

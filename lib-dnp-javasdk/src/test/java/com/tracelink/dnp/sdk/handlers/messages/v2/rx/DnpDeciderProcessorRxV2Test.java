@@ -8,7 +8,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
@@ -67,7 +67,6 @@ import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.AfterClass;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
@@ -75,8 +74,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.Mockito;
-import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -91,6 +88,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
@@ -119,6 +117,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMess
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_NON_RETRYABLE_EXCEPTIONS;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
@@ -166,6 +165,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Captor
     private ArgumentCaptor<List<MessageStackEntry>> messageStackCaptor;
+    private List<MessageStackEntry> capturedStack = null;
 
     @BeforeClass
     public static void before() {
@@ -201,14 +201,14 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         deciderMessageHandlerRx = PowerMockito.mock(Decider.class);
         context = mock(DnpContextRx.class);
         logger = mock(ContextLogger.class);
-        Mockito.when(context.log()).thenReturn(logger);
+        when(context.log()).thenReturn(logger);
         Headers headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);
         MessageHeaders messageHeaders = mock(MessageHeaders.class);
-        Mockito.when(context.headers()).thenReturn(headers);
-        Mockito.when(context.headers().event()).thenReturn(eventHeaders);
-        Mockito.when(context.headers().message()).thenReturn(messageHeaders);
-        Mockito.when(context.headers().event().ownerId()).thenReturn(OWNER_ID);
+        when(context.headers()).thenReturn(headers);
+        when(context.headers().event()).thenReturn(eventHeaders);
+        when(context.headers().message()).thenReturn(messageHeaders);
+        when(context.headers().event().ownerId()).thenReturn(OWNER_ID);
         TransportClientRx transportClient = mock(TransportClientRx.class);
         EventClientRx eventClient = mock(EventClientRx.class);
         initGetModelObjectTreeMock("src/test/resources/data/mpf/getModeledObjectTree.json", eventClient);
@@ -217,16 +217,17 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         message = MPFBaseUtil.createMockDeciderMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         mpfIntermediateMessage.setContextLogger(logger);
-        Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
+        when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         messageStackCaptor = ArgumentCaptor.forClass(List.class);
         PowerMockito.spy(MPFErrorHandlingUtil.class);
-        PowerMockito.when(MPFErrorHandlingUtil.handleMessageError(any(MPFIntermediateMessageV2.class),
-                        messageStackCaptor.capture(), any(ModuleContext.class), anyBoolean(), any(Throwable.class),
-                        any(MPFS3Helper.class)))
-                .thenAnswer((Answer<Single<List<MPFPayloadBase>>>) invocationOnMock -> {
-                    Object[] args = invocationOnMock.getArguments();
-                    return Single.error((Throwable) args[4]);
-                });
+        mockStatic(MPFErrorHandlingUtil.class, invocationOnMock -> {
+            if (invocationOnMock.getMethod().getName().equals("handleMessageError")) {
+                Object[] args = invocationOnMock.getArguments();
+                capturedStack = (List<MessageStackEntry>) args[1];
+                return Single.error((Throwable) args[4]);
+            }
+            return invocationOnMock.callRealMethod();
+        });
 
         responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs);
@@ -237,7 +238,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         try {
             whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
         } catch (Exception e) {
-            Assert.fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
+            fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
         }
 
 
@@ -258,7 +259,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 any(ContextLogger.class))).thenReturn(Completable.complete());
         when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                         anyString(), anyBoolean()))
-                .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
+                .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
@@ -295,7 +296,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         disableTranslateDnpDeciderProcessorRx = new DnpDeciderProcessorRxV2(disableTranslateProcessorBuilder);
         disableTranslateDnpDeciderProcessorRx = PowerMockito.spy(disableTranslateDnpDeciderProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
-        PowerMockito.mockStatic(JsonSchemaManager.class);
+        mockStatic(JsonSchemaManager.class);
         when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());
@@ -306,14 +307,14 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                     .when(dnpDeciderProcessorRx, "getMessageWithUpdatedHistory",
                     any(MPFIntermediateMessageV2.class), any(Message.class), any(Message.class), any(MPFS3Helper.class));
         } catch (Exception e) {
-            Assert.fail("Failed to mock getMessageWithUpdatedHistory. Error: " + e);
+            fail("Failed to mock getMessageWithUpdatedHistory. Error: " + e);
         }
         try {
             doReturn(Completable.complete()).when(dnpDeciderProcessorRx, "updateS3FileForOutgoingRequests",
                     anyString(), any(MPFIntermediateMessageV2.class), anyList(), any(), anyBoolean(),
                     any(MPFS3Helper.class));
         } catch (Exception e) {
-            Assert.fail("Failed to mock updateChildListInS3. Error: " + e);
+            fail("Failed to mock updateChildListInS3. Error: " + e);
         }
 
     }
@@ -327,14 +328,16 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderPositiveTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), singleMsgCaptor.capture()))
+        when(deciderMessageHandlerRx.processMessage(any(), singleMsgCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
+
+        AtomicReference<String> childProcessingId = new AtomicReference<>();
 
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
@@ -344,10 +347,17 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), "app-name:decider-service-one:v1"))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), "app-name:decider-service:v1"))
                 .assertValue(value -> mpfIntermediateMessage.getMessage().getMessageProcessingId().equals(((Message) value.get(0)).getParentProcessingId()))
-                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2);
+                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
+                .assertValue(value -> {
+                    childProcessingId.set(((Message) value.get(0)).getMessageProcessingId());
+                    return true;
+                });
         DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(deciderMessageHandlerRx.getClass(),
                 DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET, false, 1, moduleContext);
         assertEquals(STACK_ENTRY_MP_ID, singleMsgCaptor.getValue().getParentProcessingId());
+
+        assertEquals(MPFMessageState.AWAITING_RESPONSE, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertEquals(childProcessingId.get(), mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId());
     }
 
     @Test
@@ -355,12 +365,12 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE_NO_MESSAGE_CLASS);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -385,7 +395,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withSendNoResponse(true))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(deciderReturn));
 
         dnpDeciderProcessorRx
@@ -406,7 +416,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withPayload(new MessagePayload())
                         .withSendNoResponse(true));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -443,7 +453,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withPayload(new MessagePayload())
                         .withSendNoResponse(false));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -459,13 +469,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                         .thenAnswer(inv -> Completable.fromAction(() -> testScheduler.advanceTimeBy(2, TimeUnit.MINUTES))
                                 .andThen(Single.fromCallable(() -> returnSuccess)));
 
@@ -492,7 +502,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload()))
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -540,7 +550,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                 anyString(), anyBoolean())).thenReturn(Single.just(Json.encode(presignedUrlPayload)));
         ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
+        when(deciderMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
@@ -563,13 +573,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderResponseTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE);
+        requestMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
+        requestMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -595,6 +605,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestTotalMessageSize()
                         == message.getTotalMessageSize())
                 .assertValue(value -> STACK_ENTRY_MP_ID.equals(((Message) value.get(0)).getParentProcessingId()));
+
+        assertEquals(MPFMessageState.COMPLETED, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
     }
 
     @Test
@@ -602,12 +614,12 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS);
-        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE);
+        requestMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -621,19 +633,20 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void deciderResponseTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
+        legacyMessage.setS3MessageKey(MessageKeyUtils.determineS3MessageKey(legacyMessage));
         MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
         when(mpfs3Helper.getAndDecodeS3File(eq(MessageKeyUtils.determineS3MessageKey(legacyMessage)),
                 any(ContextLogger.class))).thenReturn(Single.just(legacyMessage));
 
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE);
+        requestMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
+        requestMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -655,16 +668,16 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderResponseUpdateContextTest() {
-        Mockito.when(eventHeaders.ownerId()).thenReturn(OWNER_ID_2);
-        Mockito.when(eventHeaders.contextualOwner()).thenReturn(OWNER_ID_2);
-        Mockito.when(((CoreHeadersImpl) eventHeaders).getAuthZToken()).thenReturn(AUTHZ_TOKEN_2);
+        when(eventHeaders.ownerId()).thenReturn(OWNER_ID_2);
+        when(eventHeaders.contextualOwner()).thenReturn(OWNER_ID_2);
+        when(((CoreHeadersImpl) eventHeaders).getAuthZToken()).thenReturn(AUTHZ_TOKEN_2);
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()
                         .withPayload(new MessagePayload())
                         .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
                         .withMessageService(DECIDER_MESSAGE_SERVICE_ONE))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -688,13 +701,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderResponseDifferentMsgSrvTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
+        requestMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
         requestMessage.setMessageService("unknown");
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -718,7 +731,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withMessageOptions(new AdminMessageOptions().withDestinationRegion("unknown")))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -741,8 +754,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
 
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE);
+        requestMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
+        requestMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
         MessagePayload ml = new MessagePayload();
         requestMessage.setPayload(ml);
 
@@ -758,7 +771,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setRequestList(List.of(requestMessage));
         returnSuccess.setTimerList(timerList);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -787,7 +800,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
                 .withTimer(timerMessage);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -796,7 +809,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 1))
                 .assertValue(value -> ((Message) value.get(0)).getMessageType()
-                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE))
                 .assertValue(value -> mpfIntermediateMessage.getMessage().getMessageProcessingId()
                         .equals(((Message) value.get(0)).getParentProcessingId()));;
     }
@@ -819,7 +832,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setTimerList(timerList);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -828,7 +841,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 1))
                 .assertValue(value -> ((Message) value.get(0)).getMessageType()
-                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()))
                 .assertValue(value -> OTHER_REGION.equals(
@@ -852,7 +865,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setTimerList(timerList);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         mpfIntermediateMessage.getMessage().setMessageFlow(new TLMessageFlowState().withCurrentBaseState("baseState"));
         dnpDeciderProcessorRx
@@ -861,7 +874,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 1))
                 .assertValue(value -> ((Message) value.get(0)).getMessageType()
-                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()));
     }
@@ -872,8 +885,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
 
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE);
+        requestMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
+        requestMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
         MessagePayload ml = new MessagePayload();
         requestMessage.setPayload(ml);
 
@@ -890,7 +903,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.setRequestList(List.of(requestMessage));
         returnSuccess.setTimerList(timerList);
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenAnswer(invocation -> {
                     updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
                     return Single.just(returnSuccess);
@@ -929,7 +942,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
                 .withTimer(timerMessage);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -961,7 +974,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withRequest(requestMessage)
                 .withTimerList(timerList);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -975,12 +988,12 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE);
+        requestMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         mpfIntermediateMessage.getMessage().getStack().clear();
@@ -1006,13 +1019,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderActivityRequest_OutOfBoundTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         mpfIntermediateMessage.getMessage().getStack().clear();
@@ -1094,7 +1107,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         String expectedRequestVersionId = "requestVersionId";
         requestMessageStackEntry.setS3VersionId(expectedRequestVersionId);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         // Test that a response message will use s3Details from the latest message, try to use request details from
@@ -1137,17 +1150,19 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderResponseSendRequestTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), singleMsgCaptor.capture()))
+        when(deciderMessageHandlerRx.processMessage(any(), singleMsgCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage.withParentProcessingId(PARENT_PROCESSING_ID)));
+
+        AtomicReference<String> childProcessingId = new AtomicReference<>();
 
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
@@ -1158,7 +1173,16 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), "app-name:decider-service-one:v1"))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), "app-name:decider-service:v1"))
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE));
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
+ .assertValue(value -> {
+                    childProcessingId.set(((Message) value.get(0)).getMessageProcessingId());
+                    return true;
+                });
+
+        assertEquals(MPFMessageState.AWAITING_RESPONSE, responseMpfIntermediateMessage.getMessageStateHolder().getMessageState());
+        assertEquals(childProcessingId.get(), responseMpfIntermediateMessage.getMessageStateHolder().getChildProcessingId());
+
         assertEquals(PARENT_PROCESSING_ID, singleMsgCaptor.getValue().getParentProcessingId());
     }
 
@@ -1179,7 +1203,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getMessageProcessingId()), eq(expectedRequestVersionId), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage.withContextVariables(testContextVars)));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
+        when(deciderMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1199,8 +1223,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderResponseSendRequestTest_legacyMessage() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
@@ -1215,7 +1239,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getMPFMessageFromS3(eq(MessageKeyUtils.determineS3MessageKey(parentDeciderMessage)), any(ContextLogger.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1232,9 +1256,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderResponseSendRequestUpdateContextTest() {
-        Mockito.when(eventHeaders.ownerId()).thenReturn(OWNER_ID_2);
-        Mockito.when(eventHeaders.contextualOwner()).thenReturn(OWNER_ID_2);
-        Mockito.when(((CoreHeadersImpl) eventHeaders).getAuthZToken()).thenReturn(AUTHZ_TOKEN_2);
+        when(eventHeaders.ownerId()).thenReturn(OWNER_ID_2);
+        when(eventHeaders.contextualOwner()).thenReturn(OWNER_ID_2);
+        when(((CoreHeadersImpl) eventHeaders).getAuthZToken()).thenReturn(AUTHZ_TOKEN_2);
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
@@ -1242,7 +1266,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withPayload(new MessagePayload()))
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1291,7 +1315,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                                         .withPartitionKey(PARTITION_KEY))))
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1334,7 +1358,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                                         .withPartitionKey(PARTITION_KEY))))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1377,6 +1401,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .getRequestPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageContext().getPublishingOwnerId()
                         .equals(parentDeciderMessage.getContext().getPublishingOwnerId()));
+
+        assertEquals(MPFMessageState.COMPLETED, responseMpfIntermediateMessage.getMessageStateHolder().getMessageState());
     }
 
     @Test
@@ -1389,7 +1415,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withPayload(new MessagePayload())
                         .withMessageOptions(messageOptions))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1408,7 +1434,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.withRequest(new TLRequestMessageV2());
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1425,7 +1451,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.withRequest(new TLRequestMessageV2().withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1444,7 +1470,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.withRequest(new TLRequestMessageV2().withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1453,7 +1479,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertError(IllegalArgumentException.class)
                 .assertError(err -> err.getMessage().equals("payload on outgoing response is empty"));
-        List<MessageStackEntry> capturedStack = messageStackCaptor.getValue();
         assertEquals(expectedStackSize, capturedStack.size());
         assertEquals(expectedLastMessageService, capturedStack.get(capturedStack.size() - 1).getMessageService());
     }
@@ -1464,7 +1489,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.withRequest(new TLRequestMessageV2());
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         mpfIntermediateMessage.getMessage().setStack(Collections.emptyList());
@@ -1485,7 +1510,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageType(DECIDER_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenAnswer(invocation -> {
                     updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
                     return Single.just(returnSuccess);
@@ -1508,6 +1533,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsKey("3"))
                 .assertValue(val -> !((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry7"))
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
+
+        assertEquals(MPFMessageState.COMPLETED, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
     }
 
     @Test
@@ -1524,7 +1551,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withMessageService(DECIDER_MESSAGE_SERVICE)
                         .withMessageType(DECIDER_MESSAGE_TYPE));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenAnswer(invocation -> {
                     updateIntermediateMessageHeadersForDecoupled(mpfIntermediateMessage);
                     return Single.just(returnSuccess);
@@ -1561,7 +1588,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
@@ -1585,7 +1612,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.withRequest(new TLRequestMessageV2());
         returnSuccess.withContextVariable("Key", "Value");
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1608,7 +1635,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withTimerName("recurringTimerRequest")
                 .withMsUntilExecute(1000));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1622,13 +1649,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderResponseLoopPreventionTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
+        requestMessage.setMessageType(DECIDER_MESSAGE_TYPE);
+        requestMessage.setMessageService(DECIDER_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1643,8 +1670,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderTranslatePositiveTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId(k1);
@@ -1653,7 +1680,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
@@ -1668,8 +1695,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void disableTranslateFlagTest() throws Exception {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId(k1);
@@ -1678,9 +1705,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
-        Mockito.when(disableTranslateDeciderMessageHandlerRx.processMessage(any(), any()))
+        when(disableTranslateDeciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
-        PowerMockito.doReturn(Completable.complete()).when(disableTranslateDnpDeciderProcessorRx,
+        doReturn(Completable.complete()).when(disableTranslateDnpDeciderProcessorRx,
                 "updateS3FileForOutgoingRequests", anyString(), any(MPFIntermediateMessageV2.class), anyList(),
                 any(), anyBoolean(), any(MPFS3Helper.class));
         disableTranslateDnpDeciderProcessorRx
@@ -1694,7 +1721,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void noDecisionMessageFailureTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage, mpfs3Helper)
@@ -1716,7 +1743,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withMessageType(FACT_MESSAGE_TYPE)
                         .withPayload(originalPayload));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
@@ -1819,7 +1846,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertError(RetryableException.class);
         verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
-        List<MessageStackEntry> capturedStack = messageStackCaptor.getValue();
         assertEquals(expectedStackSize, capturedStack.size());
         assertEquals(expectedLastMessageService, capturedStack.get(capturedStack.size() - 1).getMessageService());
     }
@@ -1857,7 +1883,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void permanentExceptionFailureTest() {
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MPFBadRequestException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
 
         dnpDeciderProcessorRx
@@ -1868,13 +1894,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertErrorMessage("PERMANENT_ERROR_MESSAGE");
 
 
-        Mockito.verify(deciderMessageHandlerRx, times(1))
+        verify(deciderMessageHandlerRx, times(1))
                 .processMessage(any(), any());
     }
 
     @Test
     public void handlerThrowExceptionFailureTest() {
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenThrow(new IllegalStateException("Illegal State"));
 
         dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage,  mpfs3Helper)
@@ -1883,7 +1909,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertError(IllegalStateException.class)
                 .assertErrorMessage("Illegal State");
 
-        Mockito.verify(deciderMessageHandlerRx, times(1))
+        verify(deciderMessageHandlerRx, times(1))
                 .processMessage(any(), any());
     }
 

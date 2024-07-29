@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
@@ -95,7 +96,7 @@ import static org.mockito.Mockito.when;
         NotificationMessageUtils.class, RequestMessageUtils.class, ModuleCollection.class})
 public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
-    private final Message message = new Message();
+    private final Message message = new Message().withMessageClass(MPFMessageClass.DECIDER_REQUEST);
     private final MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs);
     private ModuleContext moduleContext;
     private TLMessagePipelineManager pipelineManager;

@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -238,7 +239,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
         mockStatic(MessageAdapterV2Impl.class);
         when(MessageAdapterV2Impl.createUploadMessageAdapter(any(MPFS3Helper.class), any(ModuleContext.class),
-                any(MPFContextReqsCarrier.class), any(ContextLogger.class))).thenReturn(Single.just(adapter));
+                any(MPFContextReqsCarrier.class), any(ContextLogger.class), any(TLContext.class))).thenReturn(Single.just(adapter));
 
         TransportClientRx clients = mock(TransportClientRx.class);
         eventClient = mock(EventClientRx.class);

@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
@@ -119,7 +120,11 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                         ? createOutboundActivityResponse(mpfIntermediateMessage, message, mpfS3Helper)
                         : Single.just(message))
                 .map(message -> List.of((MPFPayloadBase) message))
-                .switchIfEmpty(Single.just(List.of()));
+                .switchIfEmpty(Single.just(List.of()))
+                .map(list -> {
+                    mpfIntermediateMessage.setMessageState(MPFMessageState.COMPLETED);
+                    return list;
+                });
     }
 
     protected Maybe<Message> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -155,7 +160,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 MessageKeyUtils.determineS3MessageKey(mpfIntermediateMessage.getMessage()),
                                 mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                 populateRetrialDefaultsIfNeeded(activityReturn.getMessageOptions())
-                                        .getRetrialConfiguration()
+                                        .getRetrialConfiguration(),
+                                mpfIntermediateMessage.getMessage().getParentProcessingId()
                         ))))
                 .map(message -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(message,
                         mpfIntermediateMessage.getMessage().getDestinationTLRegion()))

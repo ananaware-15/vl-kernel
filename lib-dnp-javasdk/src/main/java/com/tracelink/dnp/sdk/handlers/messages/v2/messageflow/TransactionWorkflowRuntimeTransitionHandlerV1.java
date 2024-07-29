@@ -419,7 +419,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> findSubStateTransition(
             CommonConditionV1 condition, WorkflowData workflow, TLJsonObject transaction,
             WorkflowData.Transition baseStateTransition) {
-        if (Objects.nonNull(workflow.getSubWorkflow()) || Objects.isNull(baseStateTransition)) {
+        if ((Objects.nonNull(workflow.getSubWorkflow())
+                && Objects.nonNull(workflow.getSubWorkflow().getCustomTransitions()))
+                || Objects.isNull(baseStateTransition)) {
             return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
                             .filter(substateTransition ->
                                     StringUtils.equals(condition.getData().getFromState().getBaseState(),

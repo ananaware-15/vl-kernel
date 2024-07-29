@@ -243,6 +243,8 @@ public class MPFController {
                         return messageAdapter.retrievePayload()
                                 .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord,
                                         offsetTracker)
+                                        .doOnComplete(() ->
+                                                offsetTracker.setMessageStateToUpdate(consumerRecord, messageAdapter))
                                 .doOnComplete(() -> messageAdapter.getMessageLogger()
                                         .info("Successfully processed and committed message to kafka "
                                                 + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
@@ -250,6 +252,8 @@ public class MPFController {
                                     if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                                         return Completable.error(err);
                                     }
+                                    messageAdapter.setErrorMessageState();
+                                    offsetTracker.setMessageStateToUpdate(consumerRecord, messageAdapter);
                                     messageAdapter.getMessageLogger().error("Failed to process message."
                                             + " Something went wrong, committing the message with exception", err);
                                     // TODO For notification handlers, only retry those failed ones
@@ -265,6 +269,8 @@ public class MPFController {
                         err);
                 return Completable.error(err);
             }
+            messageAdapter.setErrorMessageState();
+            offsetTracker.setMessageStateToUpdate(consumerRecord, messageAdapter);
             messageAdapter.getMessageLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
             mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",

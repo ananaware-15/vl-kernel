@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -76,6 +77,8 @@ public class MPFErrorHandlingUtil {
     private static final Logger LOGGER = LoggerFactory.getLogger(TLWatcher.class);
     public static final String ERROR_MESSAGE_TYPE_LOGICAL_NAME = "ERROR-MESSAGE-TYPE";
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
+    public static final String MPF_FACT_ERROR_MESSAGE_TYPE = "environment-manager:mpf-notification-error-message:v1";
+
     public static final String IS_RETRYABLE_BY_DEFAULT = "isRetryableByDefault";
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
     public static final String INDEX_DLQ_MESSAGE_TYPE_V_1 = "mpf-dlq-manager:index-dlq-message:v1";
@@ -253,6 +256,8 @@ public class MPFErrorHandlingUtil {
                                                                   ModuleContext moduleContext,
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
+        messageV2.getMessage().setMessageState(MPFMessageState.ERROR);
+        messageV2.setErrorMessageState();
         if (isS3ThrottlingException(err)) {
             return Single.error(err);
         }
@@ -838,7 +843,42 @@ public class MPFErrorHandlingUtil {
         return unwrapMessageIfOutbound(messageInError, mpfs3Helper, logger)
                 .flatMap(unwrappedMessage -> createMpfDlqErrorMessage(unwrappedMessage, error, moduleContext,
                         mpfs3Helper, dlqTopicName, logger)
-                        .map(dlqMessage -> updateRegionsForDLQErrorResponse(unwrappedMessage, dlqMessage)));
+                .map(dlqMessage -> updateRegionsForDLQErrorResponse(unwrappedMessage, dlqMessage)));
+    }
+
+    /**
+     * Creates the error message to be published back to the configured dead letter queue (DLQ).
+     * As messages being sent to the DLQ will not be uploaded to S3, the initiatingPayload field of the error payload
+     * will be removed to reduce the size of the kafka message.
+     *
+     * @param logger         ContextLogger
+     * @param messageInError Message that errored
+     * @param error          Throwable error encountered
+     * @param mpfs3Helper    MPF S3 helper
+     * @param moduleContext  Module Context to retrieve app config
+     * @return Single Message
+     */
+    public static Single<Message> createMpfErrorMessageForDLQLegacy(ContextLogger logger,
+                                                              Message messageInError,
+                                                              Throwable error,
+                                                              MPFS3Helper mpfs3Helper,
+                                                              ModuleContext moduleContext) {
+        return unwrapMessageIfOutbound(messageInError, mpfs3Helper, logger)
+                .flatMap(unwrappedMessage -> {
+                    Single<Message> errorMessage;
+                    if (unwrappedMessage.getMessageClass() == MPFMessageClass.FACT) {
+                        errorMessage = createMpfErrorFactMessage(logger, unwrappedMessage,
+                                Optional.empty(), error, moduleContext);
+                    } else {
+                        // DLQ message will only be saved to kafka and will null out the initiating payload and s3
+                        // details to meet kafka record size limit
+                        errorMessage = createMpfErrorResponseMessage(logger, unwrappedMessage.getMessageService(),
+                                null, unwrappedMessage, unwrappedMessage, unwrappedMessage,
+                                Optional.empty(), 0, error, moduleContext)
+                                .map(message -> updateRegionsForDLQErrorResponse(unwrappedMessage, message));
+                    }
+                    return errorMessage;
+                });
     }
 
     /**
@@ -914,6 +954,35 @@ public class MPFErrorHandlingUtil {
                                     .withStepName(originalRequestMessage.getStepName());
                             return message;
                         }));
+    }
+
+    /**
+     * Creates the fact error message to be published to the DLQ for a failed fact message
+     *
+     * @param logger          ContextLogger
+     * @param messageInError  Message that errored
+     * @param translateClient Translate Client
+     * @param error           Throwable error encountered
+     * @return Single of a fact error Message
+     */
+    private static Single<Message> createMpfErrorFactMessage(ContextLogger logger, Message messageInError,
+                                                             Optional<TranslateClient> translateClient,
+                                                             Throwable error, ModuleContext moduleContext) {
+        MessageError messageError = getMessageError(error, false, moduleContext);
+        EnvironmentManagerMpfErrorPayloadV2 errorPayload =
+                getMPFErrorPayload(messageInError, messageError, 0);
+        errorPayload.getData().setInitiatingPayload(null);
+        return MessageUtils.getMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
+                .map(redisMessageType -> messageInError.clone()
+                        .withMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
+                        .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
+                        .withMessageClass(redisMessageType.getMessageClass())
+                        .withMessageError(messageError)
+                        .withMessagePublishedTime(MessageUtils.getTimeNow())
+                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration())
+                        .withPayload(MessageUtils.getPayload(logger, errorPayload, "createMpfErrorFactMessage",
+                                translateClient))
+                        .withTotalMessageSize(0L));
     }
 
     /**

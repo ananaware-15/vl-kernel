@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
@@ -54,6 +55,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -103,6 +105,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionWorkflow
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.INDEX_DLQ_MESSAGE_TYPE_V_1;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.TRANSACTION_DETAILS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.PROCESS_STATUS;
@@ -237,6 +240,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(payloadScanner.getPreSignedUrlFields(any(), any())).thenReturn(Single.just(Collections.emptyList()));
         when(MPFPayloadScanner.getInstance()).thenReturn(payloadScanner);
         VertxUtils.getInstance().init(VERTX);
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(true);
     }
 
     @Test
@@ -1619,8 +1623,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             MpfDlqManagerIndexDlqMessageTypeDefV1.class).get();
                     assertEquals(failedMessage.getS3MessageKey(), payload.getData().getMessageFilePreSignedUrl());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getMessageFailedAtApplication());
-                    assertTrue(payload.getData().getDlqMessage().getMessageFailedAtTimestamp() < getTimeNow()
-                            && payload.getData().getDlqMessage().getMessageFailedAtTimestamp() > testStartTime);
+                    assertTrue(payload.getData().getDlqMessage().getMessageFailedAtTimestamp() <= getTimeNow()
+                            && payload.getData().getDlqMessage().getMessageFailedAtTimestamp() >= testStartTime);
                     assertEquals(RetryableException.class.getCanonicalName(), payload.getData().getDlqMessage().getExceptionClass());
                     assertEquals("Expected", payload.getData().getDlqMessage().getErrorMessage());
                     assertEquals(DEAD_LETTER_QUEUE, payload.getData().getDlqMessage().getDlqTopicName());
@@ -1643,6 +1647,34 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> Objects.isNull(message.getMessageError()))
                 .assertValue(message -> !message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
+                .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime())
+                .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
+                .assertValue(message -> StringUtils.isEmpty(message.getPartitionGroupConfiguration().getPartitionGroupName()));
+    }
+
+    @Test
+    public void testCreateErrorMessageForDLQLegacyFact() {
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        Message failedMessage = createMockNotificationMessage(context.log())
+                .withOriginatingTLRegion(OTHER_REGION)
+                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                        .withPartitionGroupName(PARTITION_GROUP_NAME))
+                .withMessagePublishedTime(0)
+                .withMessageProcessingStartedTime(0);
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(context.log(), failedMessage,
+                        new RetryableException("Expected"), mpfS3Helper, moduleContext)
+                .test()
+                .assertNoErrors()
+                .assertValue(message -> message.getMessageType().equals(MPF_FACT_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> OTHER_REGION.equals(message.getOriginatingTLRegion()))
+                .assertValue(message -> CURRENT_TL_REGION.equals(message.getDestinationTLRegion()))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
+                .assertValue(message -> message.getMessageError().isRetryableError())
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
+                .assertValue(message -> message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
+                .assertValue(message -> message.getS3MessageFile().equals(failedMessage.getS3MessageFile()))
+                .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
                 .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime())
                 .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
                 .assertValue(message -> StringUtils.isEmpty(message.getPartitionGroupConfiguration().getPartitionGroupName()));
@@ -1687,6 +1719,35 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCreateErrorMessageForDLQLegacyOutboundFact() {
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        Message multiRegionFactMessage =  createMockNotificationMessage(context.log())
+                .withDestinationTLRegion(OTHER_REGION)
+                .withMessageProcessingStartedTime(0)
+                .withMessagePublishedTime(0);
+        Message failedMessage = MPFBaseUtil.createMockNotificationMultiRegionMessage(context.log(),
+                multiRegionFactMessage, createMockOutboundAppS3MessagePayload(multiRegionFactMessage));
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(context.log(), failedMessage,
+                        new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper, moduleContext)
+                .test()
+                .assertNoErrors()
+                .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
+                .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
+                .assertValue(message -> message.getMessageType().equals(MPF_FACT_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
+                .assertValue(message -> message.getMessageError().isRetryableError())
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
+                .assertValue(message -> FACT_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingMessageType()))
+                .assertValue(message -> message.getS3MessageKey().equals(multiRegionFactMessage.getS3MessageKey()))
+                .assertValue(message -> message.getS3MessageFile().equals(multiRegionFactMessage.getS3MessageFile()))
+                .assertValue(message -> message.getMessageProcessingId().equals(multiRegionFactMessage.getMessageProcessingId()))
+                .assertValue(message -> message.getMessagePublishedTime() > multiRegionFactMessage.getMessagePublishedTime())
+                .assertValue(message -> message.getMessageProcessingStartedTime() == multiRegionFactMessage.getMessageProcessingStartedTime());
+    }
+
+    @Test
     public void testCreateErrorMessageForDLQRequestWithNoCaller() {
         Message failedMessage = createMockDeciderMessage(context.log())
                 .withOriginatingTLRegion(OTHER_REGION)
@@ -1719,6 +1780,31 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> Objects.isNull(message.getMessageError()))
                 .assertValue(message -> !message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
                 .assertValue(message -> !message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
+                .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
+                .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime());
+    }
+
+    @Test
+    public void testCreateErrorMessageForDLQLegacyRequestWithNoCaller() {
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        Message failedMessage = createMockDeciderMessage(context.log())
+                .withOriginatingTLRegion(OTHER_REGION)
+                .withDestinationTLRegion(CURRENT_TL_REGION)
+                .withMessageProcessingStartedTime(0)
+                .withMessagePublishedTime(0);
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(context.log(), failedMessage,
+                        new MPFException("Expected", Map.of()), mpfS3Helper, moduleContext)
+                .test()
+                .assertNoErrors()
+                .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
+                .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
+                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
+                .assertValue(message -> message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
+                .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
                 .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
                 .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime());
     }
@@ -1761,6 +1847,35 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCreateErrorMessageForDLQLegacyOutboundRequestWithNoCaller() {
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        Message multiRegionMessage = MPFBaseUtil.createMockActivityMultiRegionMessage(context.log())
+                .withOriginatingTLRegion(CURRENT_TL_REGION)
+                .withDestinationTLRegion(OTHER_REGION)
+                .withMessageProcessingStartedTime(0)
+                .withMessagePublishedTime(0);
+        multiRegionMessage.getStack().clear();
+        Message failedMessage = createMockActivityOutboundMessage(multiRegionMessage,
+                createMockOutboundPresignedFilePayload(multiRegionMessage, mpfS3Helper), context.log());
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(context.log(), failedMessage,
+                        new MPFException(EXPECTED_ERROR_MESSAGE, Map.of()), mpfS3Helper, moduleContext)
+                .test()
+                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> CURRENT_TL_REGION.equals(message.getDestinationTLRegion()))
+                .assertValue(message -> OTHER_REGION.equals(message.getOriginatingTLRegion()))
+                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
+                .assertValue(message -> ACTIVITY_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingMessageType()))
+                .assertValue(message -> message.getS3MessageKey().equals(multiRegionMessage.getS3MessageKey()))
+                .assertValue(message -> message.getMessageProcessingId().equals(multiRegionMessage.getMessageProcessingId()))
+                .assertValue(message -> message.getMessagePublishedTime() > multiRegionMessage.getMessagePublishedTime())
+                .assertValue(message -> message.getMessageProcessingStartedTime() == multiRegionMessage.getMessageProcessingStartedTime());
+    }
+
+    @Test
     public void testCreateErrorMessageForDLQErrorResponse() {
         Message failedMessage = MPFBaseUtil.createMockErrorMessage(context.log())
                 .withMessageProcessingStartedTime(0)
@@ -1789,6 +1904,33 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageType().equals(INDEX_DLQ_MESSAGE_TYPE_V_1))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> Objects.isNull(message.getMessageError()));
+    }
+
+    @Test
+    public void testCreateErrorMessageForDLQLegacyErrorResponse() {
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        Message failedMessage = MPFBaseUtil.createMockErrorMessage(context.log())
+                .withMessageProcessingStartedTime(0)
+                .withMessagePublishedTime(1);
+
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(context.log(), failedMessage,
+                        new RetryableException("Expected"), mpfS3Helper, moduleContext)
+                .test()
+                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> {
+                    Data errorPayloadData = Json.decodeValue(message.getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
+                    return errorPayloadData.getInitiatingMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE)
+                            && errorPayloadData.getExceptionClass().equals(RetryableException.class.getCanonicalName());
+                })
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
+                .assertValue(message -> message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
+                .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
+                .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
+                .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime());
     }
 
     @Test
@@ -1826,6 +1968,40 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
                 .assertValue(message -> Objects.isNull(message.getMessageError()));
+    }
+
+    @Test
+    public void testCreateErrorMessageForDLQLegacyOutboundErrorResponse() {
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        Message multiRegionMessage = MPFBaseUtil.createMockErrorMessage(context.log())
+                .withDestinationTLRegion(OTHER_REGION)
+                .withOriginatingTLRegion(CURRENT_TL_REGION)
+                .withMessageProcessingStartedTime(0)
+                .withMessagePublishedTime(1);
+        Message failedMessage = createMockActivityOutboundMessage(multiRegionMessage,
+                createMockOutboundAppS3MessagePayload(multiRegionMessage), context.log());
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(context.log(), failedMessage,
+                        new RetryableException("Expected"), mpfS3Helper, moduleContext)
+                .test()
+                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
+                .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
+                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> {
+                    Data errorPayloadData = Json.decodeValue(message.getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
+                    return errorPayloadData.getInitiatingMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE)
+                            && errorPayloadData.getExceptionClass().equals(RetryableException.class.getCanonicalName());
+                })
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
+                .assertValue(message -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingMessageType()))
+                .assertValue(message -> message.getS3MessageKey().equals(multiRegionMessage.getS3MessageKey()))
+                .assertValue(message -> message.getMessageProcessingId().equals(multiRegionMessage.getMessageProcessingId()))
+                .assertValue(message -> message.getMessagePublishedTime() > multiRegionMessage.getMessagePublishedTime())
+                .assertValue(message -> message.getMessageProcessingStartedTime() == multiRegionMessage.getMessageProcessingStartedTime());
     }
 
     @Test

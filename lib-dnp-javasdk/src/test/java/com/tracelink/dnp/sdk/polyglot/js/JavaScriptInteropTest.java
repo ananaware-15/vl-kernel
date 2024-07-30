@@ -5,14 +5,14 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.PolyglotTestBase;
-import com.tracelink.dnp.sdk.polyglot.TLProxyObject;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.RandomUtils;
 import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyArray;
+import org.graalvm.polyglot.proxy.ProxyObject;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -20,6 +20,7 @@ import org.junit.Test;
 import java.nio.ByteBuffer;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
@@ -113,8 +114,23 @@ public class JavaScriptInteropTest extends PolyglotTestBase {
         assertFalse(value.isNull());
         assertTrue(value.isProxyObject());
 
-        JsonObject valueJsonObject = ((TLProxyObject) value.asProxyObject()).asJsonObject();
-        assertThat(valueJsonObject, is(result.asJsonObject()));
+        ProxyObject proxyObject = value.asProxyObject();
+        ProxyArray keys = (ProxyArray) proxyObject.getMemberKeys();
+        assertThat(keys.getSize(), is(2L));
+        assertThat(keys.get(0), anyOf(is("id"), is("name")));
+        assertThat(keys.get(1), anyOf(is("id"), is("name")));
+
+        Object id = proxyObject.getMember("id");
+        if (id instanceof Value) {
+            id = ((Value) id).asInt();
+        }
+        assertThat(id, is(result.id));
+
+        Object name = proxyObject.getMember("name");
+        if (name instanceof Value) {
+            name = ((Value) name).asString();
+        }
+        assertThat(name, is(result.name));
     }
 
     @Test
@@ -125,8 +141,23 @@ public class JavaScriptInteropTest extends PolyglotTestBase {
         assertFalse(value.isNull());
         assertTrue(value.isProxyObject());
 
-        JsonObject valueJsonObject = ((TLProxyObject) value.asProxyObject()).asJsonObject();
-        assertThat(valueJsonObject, is(result.asJsonObject()));
+        ProxyObject proxyObject = value.asProxyObject();
+        ProxyArray keys = (ProxyArray) proxyObject.getMemberKeys();
+        assertThat(keys.getSize(), is(2L));
+        assertThat(keys.get(0), anyOf(is("id"), is("name")));
+        assertThat(keys.get(1), anyOf(is("id"), is("name")));
+
+        Object id = proxyObject.getMember("id");
+        if (id instanceof Value) {
+            id = ((Value) id).asInt();
+        }
+        assertThat(id, is(result.id));
+
+        Object name = proxyObject.getMember("name");
+        if (name instanceof Value) {
+            name = ((Value) name).asString();
+        }
+        assertThat(name, is(result.name));
     }
 
     @Test
@@ -166,10 +197,6 @@ public class JavaScriptInteropTest extends PolyglotTestBase {
         @Override
         public String toString() {
             return Json.encode(this).orElseThrow(RuntimeException::new);
-        }
-
-        public JsonObject asJsonObject() {
-            return JsonObject.mapFrom(this).get();
         }
     }
 }

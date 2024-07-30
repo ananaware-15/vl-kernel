@@ -40,6 +40,7 @@ public class TLOSClientRxImpl implements TLOSClientRx {
                                              JsonObject jsonObject,
                                              S3Options s3Options) {
         //elasticsearchClientRx.index(esIndexTypeEnum, List.of(jsonObject.toString()), ESApiVersionEnum.V1);
+        System.out.println(" jsonObject: " + jsonObject.toString());
         return s3ClientRx.upsertModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options)
                 .map(putObjectResponse -> TLOSUpsertResponse
                         .builder()

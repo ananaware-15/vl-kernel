@@ -456,15 +456,7 @@ public class WorldviewWorkflowHelper {
                         Timer workflowProcessTimer = context.metric().timer(
                                 WorldviewWorkflowHelper.class, "workflowProcessingUpdateTimer");
                         timerMeasure.stop(workflowProcessTimer);
-                    })
-                    //If this is a transaction object that isn't PENDING_START or being SUBMITTED for the first time,
-                    //Update the BTPA/CTPA fields as well as tpaStatus for the next time the transaction gets submitted.
-                    .andThen(Completable.defer(() -> isTransactionWorkflow(newObject)
-                            && !isUnsubmittedTransactionWorkflow((JsonObject) condition.getAdditionalProperties()
-                            .get(JsonAttributes.TRANSACTION_DETAILS))
-                            ? findPerformedTransition(context, condition, workflowData, newObject)
-                            .flatMapCompletable(ign -> Completable.complete())
-                            : Completable.complete()));
+                    });
         } else {
             return getWorkflowNotFoundError(context.headers().event().contextualOwner(),
                     newObject.getString(JsonAttributes.OBJECT_TYPE));
@@ -486,52 +478,75 @@ public class WorldviewWorkflowHelper {
     /**
      * Checks if the transition for an object is valid.
      *
-     * @param dnpContextRx write context
-     * @param newObject    json representation of the object.
-     * @param condition    Condition request to be populated
-     * @param wvClient     Worldview client for existing object read
-     * @param redisClient  redis client
-     * @param subWorkflowId  subWorkflowId
-     * @param workflowVersionId  workflow version guid
-     * @param objectIdentifier ID for the object e.g. primary key for TLDB, key relative for s3
-     * @param workflowData workflow data blob
+     * @param context           write context
+     * @param newObject         json representation of the object.
+     * @param condition         Condition request to be populated
+     * @param wvClient          Worldview client for existing object read
+     * @param redisClient       redis client
+     * @param subWorkflowId     subWorkflowId
+     * @param workflowVersionId workflow version guid
+     * @param objectIdentifier  ID for the object e.g. primary key for TLDB, key relative for s3
+     * @param workflowData      workflow data blob
      * @return Completable indicating if the transition is valid
      */
-    protected static Completable isValidTransition(DnpContextRx dnpContextRx, JsonObject newObject,
-                                                   CommonConditionV1 condition, WorkflowWorldviewAdapter wvClient,
-                                                   RedisClient redisClient, String subWorkflowId,
-                                                   String workflowVersionId, String objectIdentifier,
-                                                   WorkflowData workflowData) {
-
+    protected static Completable isValidTransition(
+            DnpContextRx context, JsonObject newObject, CommonConditionV1 condition, WorkflowWorldviewAdapter wvClient,
+            RedisClient redisClient, String subWorkflowId, String workflowVersionId, String objectIdentifier,
+            WorkflowData workflowData) {
         return wvClient.readWorkflowObject(objectIdentifier)
-                .flatMap(jsonString -> {
-                    return JsonObject.fromJson(jsonString).toSingle();
-                })
+                .flatMap(jsonString -> JsonObject.fromJson(jsonString).toSingle())
                 .flatMapCompletable(existingObject -> {
                     Completable result = Completable.complete();
                     if (isWorkflowStateChanged(newObject, existingObject)) {
-
                         WorkflowState nextState = new WorkflowState()
                                 .withBaseState(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                 .withSubState(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
-
                         WorkflowState currentState = new WorkflowState()
                                 .withBaseState(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                 .withSubState(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
 
-                        result = validateTransition(dnpContextRx, newObject, existingObject, redisClient,
-                                subWorkflowId, workflowVersionId, workflowData)
-                                .andThen(Completable.defer(() ->
-                                        invokeConditionHandler(dnpContextRx, newObject, existingObject, condition,
-                                                redisClient)
-                                                .andThen(executeConditionJavaScript(WorldviewWorkflowHelper
-                                                                .getObjectTypeFromJson(dnpContextRx, newObject),
-                                                        nextState, currentState, condition, dnpContextRx,
-                                                        workflowData))));
+                        result = validateWorkflowTransition(context, newObject, condition, redisClient, subWorkflowId,
+                                workflowVersionId, workflowData, existingObject, nextState, currentState);
                     }
-
                     return result;
                 });
+    }
+
+    /**
+     * Checks that a workflow transition is valid because: There is a workflow transition from the current state
+     * to the next state, and the base state condition event handler succeeds, and all custom transition condition
+     * snippets succeed.
+     *
+     * @param context           write context
+     * @param newObject         json representation of the object.
+     * @param condition         Condition request to be populated
+     * @param redisClient       redis client
+     * @param subWorkflowId     subWorkflowId
+     * @param workflowVersionId workflow version guid
+     * @param workflowData      workflow data blob
+     * @param nextState         Workflow state being transitioned to
+     * @param currentState      Workflow state being transitioned from
+     * @return Completable if valid; otherwise "invalid transition" error
+     */
+    private static Completable validateWorkflowTransition(
+            DnpContextRx context, JsonObject newObject, CommonConditionV1 condition, RedisClient redisClient,
+            String subWorkflowId, String workflowVersionId, WorkflowData workflowData, JsonObject existingObject,
+            WorkflowState nextState, WorkflowState currentState) {
+        return validateTransition(
+                context, newObject, existingObject, redisClient, subWorkflowId, workflowVersionId, workflowData)
+                .andThen(Completable.defer(() -> invokeConditionHandler(
+                        context, newObject, existingObject, condition, redisClient)
+                        .andThen(executeConditionJavaScript(
+                                WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject), nextState,
+                                currentState, condition, context, workflowData))))
+                //If this is a transaction object that isn't PENDING_START or being SUBMITTED for the first time,
+                //Update the BTPA/CTPA fields as well as tpaStatus for the next time the transaction gets submitted.
+                .andThen(Completable.defer(() -> isTransactionWorkflow(newObject)
+                        && !isUnsubmittedTransactionWorkflow((JsonObject) condition.getAdditionalProperties()
+                        .get(JsonAttributes.TRANSACTION_DETAILS))
+                        ? findPerformedTransition(context, condition, workflowData, newObject)
+                        .flatMapCompletable(ign -> Completable.complete())
+                        : Completable.complete()));
     }
 
     /**
@@ -740,12 +755,16 @@ public class WorldviewWorkflowHelper {
                     TLJsonObject payload = TLJsonObject.of(jsonPayload.getMap());
                     if (isStatusPaused(originalStatus) && (newStatus.equals(TransactionProcessStatus.SUBMITTED)
                             || newStatus.equals(TransactionProcessStatus.DONE))) {
+                        context.log().debug("Resubmitting paused transaction: {}",
+                                payload.getString(JsonAttributes.ID));
                         String messageProcessingId = newDetails.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
                         String owner = payload.getString(JsonAttributes.CONTEXTUAL_OWNER_ID);
                         unpause = ((MessageClientRxImpl) context.transport().messages())
                                 .unpauseTransactionWorkflowInternal(payload, messageProcessingId, owner);
                     } else if (isStatusCompleted(originalStatus)
                             && (newStatus.equals(TransactionProcessStatus.SUBMITTED))) {
+                        context.log().debug("Resubmitting finished transaction: {}",
+                                payload.getString(JsonAttributes.ID));
                         unpause = context.transport().messages().sendRequest(
                                 MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE,
                                 originalDetails.getString(JsonAttributes.MESSAGE_SERVICE), payload);

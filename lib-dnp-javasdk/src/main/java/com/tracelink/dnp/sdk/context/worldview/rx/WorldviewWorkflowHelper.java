@@ -74,6 +74,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_RESUBMIT_REQUEST_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 
@@ -764,7 +765,7 @@ public class WorldviewWorkflowHelper {
                         context.log().debug("Resubmitting finished transaction: {}",
                                 payload.getString(JsonAttributes.ID));
                         unpause = context.transport().messages().sendRequest(
-                                MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE,
+                                MPF_TRANSACTION_WORKFLOW_RESUBMIT_REQUEST_TYPE,
                                 originalDetails.getString(JsonAttributes.MESSAGE_SERVICE), payload);
                     }
                     return unpause;

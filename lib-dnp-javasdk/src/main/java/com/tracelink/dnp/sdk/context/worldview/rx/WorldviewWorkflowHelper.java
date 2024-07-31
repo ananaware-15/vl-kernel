@@ -14,7 +14,6 @@ import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
@@ -22,7 +21,6 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.MPFVersion;
-import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
@@ -118,7 +116,7 @@ public class WorldviewWorkflowHelper {
     public static final String NO_DEFAULT_TRANSITIONS_NONE_PROVIDED = "There are no default states to transition "
             + "to and no state was specified.";
     public static final String TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED = "Workflow States are only mutable "
-            + "when process status is PENDING_START.";
+            + "when process status is PENDING_START, DONE, ERROR.";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL = "Cannot update when process status is ACTIVE";
     public static final String TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL = "Cannot update when process status "
             + "is SUBMITTED";
@@ -2496,7 +2494,8 @@ public class WorldviewWorkflowHelper {
                 && (processStatus != TransactionProcessStatus.PENDING_START
                 && processStatus != TransactionProcessStatus.SUBMITTED)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_PENDING_START_STATE_FAILED));
-        } else if ((processStatusFromStore != TransactionProcessStatus.PENDING_START)
+        } else if ((isStatusPaused(processStatusFromStore))
+                //TODO: TL-37216 Remove this validation, paused will allow state changes in this story.
                 && isWorkflowStateChanged(transactionWorkflowJson, jsonFromStore)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED));
         } else if (processStatusFromStore == TransactionProcessStatus.ACTIVE) {
@@ -2511,11 +2510,7 @@ public class WorldviewWorkflowHelper {
         } else if (processStatusFromStore == TransactionProcessStatus.ERROR
                 && isTransactionWorkflowHeaderChangeInvalid(transactionWorkflowJson, jsonFromStore)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL));
-        } else if ((processStatusFromStore == TransactionProcessStatus.PAUSED
-                        || processStatusFromStore == TransactionProcessStatus.PAUSED_WTH_ERROR)
-                && (processStatus != TransactionProcessStatus.DONE
-                && processStatus != TransactionProcessStatus.SUBMITTED
-                && processStatus != TransactionProcessStatus.PAUSED)) {
+        } else if (checkPausedStatusChangeInvalid(processStatusFromStore, processStatus)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED));
         } else if (StringUtils.isNotBlank(jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))
@@ -2537,6 +2532,25 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Makes sure a paused transaction has a valid status change if applicable.
+     *
+     * @param processStatusFromStore Original process status
+     * @param processStatus change to process status
+     * @return true if invalid; false if valid
+     */
+    private static boolean checkPausedStatusChangeInvalid(
+            TransactionProcessStatus processStatusFromStore, TransactionProcessStatus processStatus) {
+        return (processStatusFromStore == TransactionProcessStatus.PAUSED
+                && (processStatus != TransactionProcessStatus.DONE
+                && processStatus != TransactionProcessStatus.SUBMITTED
+                && processStatus != TransactionProcessStatus.PAUSED))
+                || (processStatusFromStore == TransactionProcessStatus.PAUSED_WTH_ERROR
+                && (processStatus != TransactionProcessStatus.DONE
+                && processStatus != TransactionProcessStatus.SUBMITTED
+                && processStatus != TransactionProcessStatus.PAUSED_WTH_ERROR));
+    }
+
+    /**
      * Checks if the headers from the json are different from the json in the database.
      *
      * @param transactionWorkflowJson - workflow json object
@@ -2547,7 +2561,21 @@ public class WorldviewWorkflowHelper {
             JsonObject transactionWorkflowJson, JsonObject jsonFromStore) {
         JsonObject transactionDetails = transactionWorkflowJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
         JsonObject detailsFromStore = jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
-        if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.ID),
+        if (StringUtils.equals(detailsFromStore.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.DONE.value())
+                && !(StringUtils.equals(transactionDetails.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.DONE.value())
+                || StringUtils.equals(transactionDetails.getString(JsonAttributes.PROCESS_STATUS),
+                        TransactionProcessStatus.SUBMITTED.value()))) {
+            return true;
+        } else if (StringUtils.equals(detailsFromStore.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.ERROR.value())
+                && !(StringUtils.equals(transactionDetails.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.ERROR.value())
+                || StringUtils.equals(transactionDetails.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.SUBMITTED.value()))) {
+            return true;
+        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.ID),
                 transactionWorkflowJson.getString(JsonAttributes.ID))) {
             return true;
         } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.SCHEMA_ID),

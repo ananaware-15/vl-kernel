@@ -21,8 +21,8 @@ import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.schema.Schema;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
@@ -83,7 +83,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * @param clientConfig           {@link AwsClientConfiguration}
      * @param s3Client               Aws S3 client
      * @param s3AsyncClient          Aws S3 async client
-     * @param schemaValidator        SchemaValidator instance to validate modeled objects against the provided schema
+     * @param clientSchemaManager        ClientSchemaManager instance to validate modeled objects against the
+     *                                   provided schema
      * @param policyClient           The PolicyClient to use for checking authz
      * @param solutionClient         The solutionClient to get the solutionId
      * @param eventClient            The eventClient to fetch schemas, models and business rules from MDM
@@ -98,7 +99,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             software.amazon.awssdk.services.s3.S3Client s3Client,
             S3AsyncClient s3AsyncClient,
             WorldviewMetricRegistry worldviewMetricRegistry,
-            SchemaValidator schemaValidator,
+            ClientSchemaManager clientSchemaManager,
             PolicyClient policyClient,
             SolutionClient solutionClient,
             EventClient eventClient,
@@ -108,7 +109,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
-        super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+        super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
                 worldviewMetricRegistry, messageClient, redisClient, solutionClient, wvFactGenerationConfig,
                 wvAccessControls, moduleContext);
         this.policyClient = policyClient;
@@ -142,7 +143,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 builder.getS3Client(),
                 builder.getS3AsyncClient(),
                 builder.getWorldviewMetricRegistry(),
-                builder.getSchemaValidator(),
+                builder.getClientSchemaManager(),
                 builder.getPolicyClient(),
                 builder.getSolutionClient(),
                 builder.getEventClient(),
@@ -171,7 +172,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 builder.getS3Client(),
                 builder.getS3AsyncClient(),
                 builder.getWorldviewMetricRegistry(),
-                builder.getSchemaValidator(),
+                builder.getClientSchemaManager(),
                 builder.getPolicyClient(),
                 builder.getSolutionClient(),
                 builder.getEventClient(),
@@ -449,11 +450,13 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     try {
                         schemaId = getSchemaIdFromJsonObject(jsonObject);
                         schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-                        Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+                        Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
+                                ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
                         if (schema == null) {
                             throw (schemaNotFoundException(schemaId, schemaVersion));
                         }
-                        schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString())).get();
+                        clientSchemaManager.validateData(schema, JsonUtils.fromString(jsonObject.toString()),
+                                false).get();
 
                     } catch (Exception e) {
                         contextLogger.error(String.format("Schema validation failed for key:%s", keyRelative), e);
@@ -582,11 +585,13 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                         // check if this is a valid schemaId and schemaVersion to update
                         isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadataFromS3);
 
-                        Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+                        Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
+                                ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
                         if (schema == null) {
                             throw (schemaNotFoundException(schemaId, schemaVersion));
                         }
-                        schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString())).get();
+                        clientSchemaManager.validateData(schema, JsonUtils.fromString(jsonObject.toString()),
+                                false).get();
 
                     } catch (Exception e) {
                         contextLogger.error(String.format("Schema validation failed for key:%s", keyRelative), e);

@@ -6,9 +6,7 @@
 
 package com.tracelink.dnp.sdk.context.transport;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.reflect.TypeToken;
 import com.google.gson.Gson;
 import com.tracelink.dnp.adminutils.FactGeneratorUtils;
@@ -75,7 +73,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -269,7 +266,7 @@ public class MessageClientBase {
                                 new IllegalArgumentException(String.format(MESSAGE_CLASS_MISSING, messageType)));
                     } else {
                         return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
-                                header, Optional.empty(), messageOptions);
+                                header, Optional.empty(), messageOptions, header.getContext().getEventId());
                     }
                 });
     }
@@ -350,7 +347,7 @@ public class MessageClientBase {
                         ? Completable.error(new IllegalArgumentException("MessageClass is missing for messageType "
                         + redisMessageType.getMessageTypeFqn()))
                         : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
-                                Optional.empty(), messageOptions)
+                                Optional.empty(), messageOptions, header.getContext().getEventId())
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
                                 holder))));
     }
@@ -457,7 +454,7 @@ public class MessageClientBase {
                                         ))
                                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                                 .withPartitionGroupName(factHolder.getPartitionGroup())
-                                        ))
+                                        ), factHolder.getParentProcessingId())
                         // Set the retry count on the message
                         .map(message -> message.withCurrentRetryCount(
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
@@ -858,7 +855,7 @@ public class MessageClientBase {
                                          EventClientHolder holder) {
         return (validatePayload ? validateMessagePayload(message) : Completable.complete())
                 .andThen(Single.defer(() -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
-                                contextReqs, logger))
+                                contextReqs, logger, context))
                         .flatMap(adapter -> (updatePayloadForPresignedUrls
                                 ? updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper, holder)
                                 : Single.just(message))
@@ -874,9 +871,8 @@ public class MessageClientBase {
                         uploadPair.getValue().getKey(),
                         uploadPair.getValue().getValue(),
                         null))
-                .flatMap(record -> MPFKafkaProducer.getInstance().publishKafkaMessageNonTransactional(record))
-                .observeOn(Schedulers.io())
-                .ignoreElement();
+                .flatMapCompletable(record -> MPFKafkaProducer.getInstance().publishKafkaMessage(record))
+                .observeOn(Schedulers.io());
     }
 
     /**
@@ -1002,7 +998,7 @@ public class MessageClientBase {
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
                                 message.getContext().getHeaders(), logger, Optional.empty(),
-                                message.getRetrialConfiguration())
+                                message.getRetrialConfiguration(), message.getParentProcessingId())
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
                                 outboundMessagePayload, logger, Optional.empty()))
                         : Single.just(message));

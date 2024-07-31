@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -26,6 +27,8 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
+import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.DlqMessage;
+import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.MpfDlqManagerIndexDlqMessageTypeDefV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -36,6 +39,7 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
@@ -52,6 +56,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 import javax.annotation.Nonnull;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,13 +78,18 @@ public class MPFErrorHandlingUtil {
     public static final String ERROR_MESSAGE_TYPE_LOGICAL_NAME = "ERROR-MESSAGE-TYPE";
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
     public static final String MPF_FACT_ERROR_MESSAGE_TYPE = "environment-manager:mpf-notification-error-message:v1";
+
     public static final String IS_RETRYABLE_BY_DEFAULT = "isRetryableByDefault";
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
+    public static final String INDEX_DLQ_MESSAGE_TYPE_V_1 = "mpf-dlq-manager:index-dlq-message:v1";
+    public static final String INDEX_DLQ_MESSAGE_SCHEMA_V_1 = "mpf-dlq-manager:indexDlqMessageTypeDef:v1";
+    private static final String DLQ_FACT = "DLQ-FACT";
+    private static final String UNKNOWN_MSG_SERVICE = "unknown";
+    private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
+    private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
-    private static final String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     public static final String TRANSACTION_DETAILS = "transactionDetails";
     public static final String PROCESS_STATUS = "processStatus";
-    private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
@@ -246,6 +256,8 @@ public class MPFErrorHandlingUtil {
                                                                   ModuleContext moduleContext,
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
+        messageV2.getMessage().setMessageState(MPFMessageState.ERROR);
+        messageV2.setErrorMessageState();
         if (isS3ThrottlingException(err)) {
             return Single.error(err);
         }
@@ -818,10 +830,35 @@ public class MPFErrorHandlingUtil {
      * @param messageInError Message that errored
      * @param error          Throwable error encountered
      * @param mpfs3Helper    MPF S3 helper
-     * @param moduleContext          Module Context to retrieve app config
+     * @param moduleContext  Module Context to retrieve app config
+     * @param dlqTopicName   Name of DLQ topic configured for app
      * @return Single Message
      */
     public static Single<Message> createMpfErrorMessageForDLQ(ContextLogger logger,
+                                                              Message messageInError,
+                                                              Throwable error,
+                                                              MPFS3Helper mpfs3Helper,
+                                                              ModuleContext moduleContext,
+                                                              String dlqTopicName) {
+        return unwrapMessageIfOutbound(messageInError, mpfs3Helper, logger)
+                .flatMap(unwrappedMessage -> createMpfDlqErrorMessage(unwrappedMessage, error, moduleContext,
+                        mpfs3Helper, dlqTopicName, logger)
+                .map(dlqMessage -> updateRegionsForDLQErrorResponse(unwrappedMessage, dlqMessage)));
+    }
+
+    /**
+     * Creates the error message to be published back to the configured dead letter queue (DLQ).
+     * As messages being sent to the DLQ will not be uploaded to S3, the initiatingPayload field of the error payload
+     * will be removed to reduce the size of the kafka message.
+     *
+     * @param logger         ContextLogger
+     * @param messageInError Message that errored
+     * @param error          Throwable error encountered
+     * @param mpfs3Helper    MPF S3 helper
+     * @param moduleContext  Module Context to retrieve app config
+     * @return Single Message
+     */
+    public static Single<Message> createMpfErrorMessageForDLQLegacy(ContextLogger logger,
                                                               Message messageInError,
                                                               Throwable error,
                                                               MPFS3Helper mpfs3Helper,
@@ -830,14 +867,14 @@ public class MPFErrorHandlingUtil {
                 .flatMap(unwrappedMessage -> {
                     Single<Message> errorMessage;
                     if (unwrappedMessage.getMessageClass() == MPFMessageClass.FACT) {
-                        errorMessage = createMpfErrorFactMessage(logger, unwrappedMessage, Optional.empty(),
-                                error, moduleContext);
+                        errorMessage = createMpfErrorFactMessage(logger, unwrappedMessage,
+                                Optional.empty(), error, moduleContext);
                     } else {
                         // DLQ message will only be saved to kafka and will null out the initiating payload and s3
                         // details to meet kafka record size limit
-                        errorMessage = createMpfErrorResponseMessage(logger, unwrappedMessage.getMessageService(), null,
-                                unwrappedMessage, unwrappedMessage, unwrappedMessage, Optional.empty(), 0,
-                                error, moduleContext)
+                        errorMessage = createMpfErrorResponseMessage(logger, unwrappedMessage.getMessageService(),
+                                null, unwrappedMessage, unwrappedMessage, unwrappedMessage,
+                                Optional.empty(), 0, error, moduleContext)
                                 .map(message -> updateRegionsForDLQErrorResponse(unwrappedMessage, message));
                     }
                     return errorMessage;
@@ -907,7 +944,8 @@ public class MPFErrorHandlingUtil {
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
                                             originalRequestMessage.getTransactionObjectId(),
-                                            originalRequestMessage.getRetrialConfiguration())
+                                            originalRequestMessage.getRetrialConfiguration(),
+                                            originalRequestMessage.getParentProcessingId())
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
                                     .withMessageError(messageError);
@@ -945,6 +983,75 @@ public class MPFErrorHandlingUtil {
                         .withPayload(MessageUtils.getPayload(logger, errorPayload, "createMpfErrorFactMessage",
                                 translateClient))
                         .withTotalMessageSize(0L));
+    }
+
+    /**
+     * Create the index DLQ message that will be published to the appropriate DLQ.
+     *
+     * @param message           Message in error
+     * @param error             Encountered Error
+     * @param moduleContext     ModuleContext
+     * @param mpfs3Helper       MPF S3 Helper
+     * @param dlqTopicName      Name of DLQ topic
+     * @param logger            Context Logger
+     * @return  Single Message
+     */
+    private static Single<Message> createMpfDlqErrorMessage(Message message, Throwable error,
+                                                            ModuleContext moduleContext, MPFS3Helper mpfs3Helper,
+                                                            String dlqTopicName,
+                                                            ContextLogger logger) {
+        return MessageUtils.getMessageType(INDEX_DLQ_MESSAGE_TYPE_V_1).map(redisMsgType -> {
+            MpfDlqManagerIndexDlqMessageTypeDefV1 payload =
+                    getDlqMMessagePayload(message, error, moduleContext, dlqTopicName);
+            String messageProcessingId = String.format("%s-%s-%s", message.getMessageType(), DLQ_FACT, Guid.type1());
+            return message.clone()
+                    .withS3MessageFile(messageProcessingId)
+                    .withMessageProcessingId(messageProcessingId)
+                    .withMessageType(INDEX_DLQ_MESSAGE_TYPE_V_1)
+                    .withMessageService(null)
+                    .withPayloadSchemaName(INDEX_DLQ_MESSAGE_SCHEMA_V_1)
+                    .withMessageClass(redisMsgType.getMessageClass())
+                    .withMessagePublishedTime(MessageUtils.getTimeNow())
+                    .withPartitionGroupConfiguration(new PartitionGroupConfiguration())
+                    .withPayload(MessageUtils.getPayload(logger, payload, "createMpfDlqErrorPayload",
+                            Optional.empty()))
+                    .withStack(Collections.emptyList())
+                    .withTotalMessageSize(0L);
+        }).map(MessageKeyUtils::populateS3MessageKeyForSelf);
+    }
+
+    /**
+     * Get the payload object for the index DLQ message.
+     *
+     * @param message               Message in error
+     * @param error                 Encountered error
+     * @param moduleContext         ModuleContext
+     * @param dlqTopicName          Name of DLQ
+     * @return  populated MpfDlqManagerIndexDlqMessageTypeDefV1
+     */
+    private static MpfDlqManagerIndexDlqMessageTypeDefV1 getDlqMMessagePayload(Message message,
+                                                                               Throwable error,
+                                                                               ModuleContext moduleContext,
+                                                                               String dlqTopicName) {
+        return new MpfDlqManagerIndexDlqMessageTypeDefV1().withData(new com.tracelink.dnp.pojos.mpfdlqmanager
+                        .indexdlqmessagetypedefv1.Data().withMessageFilePreSignedUrl(message.getS3MessageKey())
+                        .withDlqMessage(new DlqMessage().withMessageFailedAtApplication(moduleContext.getAppName())
+                                .withMessageFailedAtTimestamp(MessageUtils.getTimeNow())
+                                .withExceptionClass(error.getClass().getCanonicalName())
+                                .withErrorMessage(error.getMessage())
+                                .withDlqTopicName(dlqTopicName)
+                                .withMessageType(message.getMessageType())
+                                .withMessageService(StringUtils.isNotBlank(message.getMessageService())
+                                        ? message.getMessageService()
+                                        : UNKNOWN_MSG_SERVICE)
+                                .withMessageClass(DlqMessage.MessageClass
+                                        .fromValue(message.getMessageClass().toString()))
+                                .withMessageProcessingIdentifier(message.getMessageProcessingId())
+                                .withMpfS3MessageKey(message.getS3MessageKey())
+                                .withPublishingApplication(message.getContext().getHeaders().getContext().getAppName())
+                                .withMessagePublishedTimestamp(message.getMessagePublishedTime())))
+                .withOwnerId(message.getContext().getPublishingOwnerId())
+                .withContextualOwnerId(message.getContext().getHeaders().getContextualOwner());
     }
 
     /**

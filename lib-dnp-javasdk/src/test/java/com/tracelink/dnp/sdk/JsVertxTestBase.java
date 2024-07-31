@@ -24,18 +24,14 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
-import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -48,9 +44,6 @@ import org.powermock.reflect.Whitebox;
 import java.util.Collections;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.ERROR_MESSAGE_TYPE_VERSION;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -63,7 +56,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @SuppressWarnings("NewClassNamingConvention")
 @PrepareForTest({EnvironmentUtils.class, TLDBDelegatorsCache.class,
-        MPFConfigRetriever.class, KafkaProducer.class, ProducerRegistry.class, MPFPayloadScanner.class})
+        MPFConfigRetriever.class, KafkaProducer.class, MPFPayloadScanner.class})
 public class JsVertxTestBase extends JsTestBase {
 
     private final String appName;
@@ -103,12 +96,6 @@ public class JsVertxTestBase extends JsTestBase {
         KafkaProducer<Object, Object> kafkaProducer = mock(KafkaProducer.class);
         mockStatic(KafkaProducer.class);
         when(KafkaProducer.create(any(io.vertx.reactivex.core.Vertx.class), anyMap())).thenReturn(kafkaProducer);
-
-        KafkaProducer<Object, String> kafkaProducer2 = mock(KafkaProducer.class);
-        ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer2));
-        mockStatic(ProducerRegistry.class);
-        when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
         parentVerticle = createTLApplicationVerticle();
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx.getDelegate());

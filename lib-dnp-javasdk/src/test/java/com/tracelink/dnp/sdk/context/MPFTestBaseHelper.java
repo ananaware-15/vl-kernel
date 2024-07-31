@@ -60,7 +60,6 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
@@ -85,11 +84,9 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
-import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -136,7 +133,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @SuppressWarnings("rawtypes")
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({
-        BackendRegistries.class, MPFConfigRetriever.class, RedisClientHolder.class, ProducerRegistry.class,
+        BackendRegistries.class, MPFConfigRetriever.class, RedisClientHolder.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
         DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class,
         TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class,
@@ -327,6 +324,8 @@ public class MPFTestBaseHelper {
 
         Mockito.doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        Mockito.doReturn(Single.just("nil")).when(redisClient).rxGetKey(anyString(), any(ContextLogger.class));
+        Mockito.doReturn(Single.just("OK")).when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any(ContextLogger.class));
 
         headers.setLocalizationCode("en-US");
         if (context instanceof DnpContextRx) {
@@ -365,7 +364,7 @@ public class MPFTestBaseHelper {
     public static void initMocks(boolean useProducerMock) throws Exception {
         initRegionUtilsMock();
         mpfConfigRetriever = mock(MPFConfigRetriever.class);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
                 .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
@@ -441,6 +440,9 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()))
                 .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.INDEX_DLQ_MESSAGE_TYPE_V_1))
+                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
         when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
 
@@ -450,6 +452,7 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageType()));
         when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(true);
+        when(mpfConfigRetriever.useMessageStateInRedis()).thenReturn(true);
 
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V4))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV4()));
@@ -467,11 +470,6 @@ public class MPFTestBaseHelper {
         KafkaProducer kafkaProducer = mock(KafkaProducer.class);
         mockStatic(KafkaProducer.class);
         when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn(kafkaProducer);
-
-        ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
-        mockStatic(ProducerRegistry.class);
-        when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
-        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
 
         TLMessagePipelineManager messagePipelineManager = mock(TLMessagePipelineManager.class);
         when(messagePipelineManager.start(any(MPFContextReqsCarrier.class), anyString())).thenReturn(Completable.complete());
@@ -512,18 +510,15 @@ public class MPFTestBaseHelper {
             mpfKafkaProducer = mock(MPFKafkaProducer.class);
 
             Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
-            Mockito.when(mpfKafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
-            Mockito.when(mpfKafkaProducer.publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class)))
-                    .thenReturn(Single.just(new RecordMetadata()));
-            Mockito.when(mpfKafkaProducer.publishRecord(any(KafkaOutboundMessageWrapper.class), any(DistributionSummary.class), any(Timer.class)))
-                    .thenCallRealMethod();
-            PowerMockito.when(mpfKafkaProducer, "publishRecord", any(KafkaProducer.class), any(KafkaProducerRecord.class), any(DistributionSummary.class), any(Timer.class))
+            Mockito.when(mpfKafkaProducer.createKafkaProducer()).thenReturn(Completable.complete());
+            Mockito.when(mpfKafkaProducer.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class)))
+                    .thenReturn(Completable.complete());
+            PowerMockito.when(mpfKafkaProducer, "publishKafkaMessage", any(KafkaOutboundMessageWrapper.class))
                     .thenCallRealMethod();
             PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
         }
 
         Whitebox.setInternalState(mpfConfigRetriever, "initialized", true);
-        Whitebox.setInternalState(producerRegistry, "initialized", true);
         Whitebox.setInternalState(messagePipelineManager, "started", true);
 
         mockStatic(FeatureToggleClient.class);

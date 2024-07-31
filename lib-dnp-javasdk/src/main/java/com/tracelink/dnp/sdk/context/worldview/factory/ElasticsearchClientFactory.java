@@ -9,7 +9,8 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.vertx.reactivex.core.Vertx;
 import org.elasticsearch.client.RestHighLevelClient;
 

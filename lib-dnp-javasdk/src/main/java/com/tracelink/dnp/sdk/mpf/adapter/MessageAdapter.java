@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -83,7 +84,7 @@ public interface MessageAdapter {
      *
      * @return value stored for determining if the message should be skipped.
      */
-    boolean shouldMessageBeSkipped();
+    Single<Boolean> shouldMessageBeSkipped();
 
     /**
      * Sets the value stored for determining if the message should be skipped.
@@ -159,10 +160,11 @@ public interface MessageAdapter {
      * Return the message that should be sent to the DLQ when the incoming message fails.
      * Update the incoming message to indicate that it failed.
      *
-     * @param error Error that cause the incoming message to fail.
+     * @param error     Error that cause the incoming message to fail.
+     * @param config    MPFKafkaConfig for pipeline
      * @return the message that should be sent to the DLQ when the incoming message fails.
      */
-    Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error);
+    Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error, MPFKafkaConfig config);
 
     /**
      * Checks if the message has a transaction attached.
@@ -208,4 +210,23 @@ public interface MessageAdapter {
      * @return MPFS3Helper
      */
     MPFS3Helper getMpfS3Helper();
+
+    /**
+     * Get messageStateToUpdate
+     *
+     * @return messageStateToUpdate
+     */
+    MPFMessageStateHolder getMessageStateToUpdate();
+
+    /**
+     * Setting message state of incoming message or its parent to Error
+     */
+    void setErrorMessageState();
+
+    /**
+     * Set the message state based on the state value in the adapter in REDIS
+     *
+     * @return Completable
+     */
+    Completable setMessageStateInRedis();
 }

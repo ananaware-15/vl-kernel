@@ -39,14 +39,14 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
-import com.tracelink.wv.utils.common.schema.SchemaManager;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
-import com.tracelink.wv.utils.schema.Schema;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.Timer;
@@ -130,7 +130,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private final EventClientRx eventClientRx;
     private final DnpContextRx dnpContextRx;
     private final S3ClientRxCacheAdapter cacheAdapter;
-    private static SchemaManager schemaManager;
+    private static ServerSchemaManager serverSchemaManager;
     private S3ClientOwner s3ClientOwner;
 
     /**
@@ -142,7 +142,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param s3Client                Aws S3 client
      * @param s3AsyncClient           Aws S3 async client
      * @param worldviewMetricRegistry S3 Metric Registry
-     * @param schemaValidator         SchemaValidator instance to validate modeled objects against the provided schema
+     * @param clientSchemaManager         ClientSchemaManager instance to validate modeled objects against
+     *                                   the provided schema
      * @param policyClientRx          The policyClient to use when checking authz policies
      * @param solutionClient          The solutionClientRx to get the solutionId
      * @param redisClient             The redisClient to fetch the schemas, modes and business rules from Redis
@@ -158,7 +159,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Client s3Client,
             S3AsyncClient s3AsyncClient,
             WorldviewMetricRegistry worldviewMetricRegistry,
-            SchemaValidator schemaValidator,
+            ClientSchemaManager clientSchemaManager,
             PolicyClientRx policyClientRx,
             SolutionClient solutionClient,
             RedisClient redisClient,
@@ -172,7 +173,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             DnpContextRx dnpContextRx,
             S3ClientOwner s3ClientOwner) {
         this(vertx,headers,clientConfig,s3Client,s3AsyncClient,worldviewMetricRegistry,
-                schemaValidator,policyClientRx,solutionClient,redisClient,
+                clientSchemaManager,policyClientRx,solutionClient,redisClient,
                  eventClientRx,messageClientRx,wvFactGenerationConfig,
                 wvAccessControls,contextLogger,moduleContext,cacheAdapter,dnpContextRx);
         this.s3ClientOwner = s3ClientOwner;
@@ -185,7 +186,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Client s3Client,
             S3AsyncClient s3AsyncClient,
             WorldviewMetricRegistry worldviewMetricRegistry,
-            SchemaValidator schemaValidator,
+            ClientSchemaManager clientSchemaManager,
             PolicyClientRx policyClientRx,
             SolutionClient solutionClient,
             RedisClient redisClient,
@@ -197,7 +198,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             ModuleContext moduleContext,
             S3ClientRxCacheAdapter cacheAdapter,
             DnpContextRx dnpContextRx) {
-        super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+        super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, clientSchemaManager,
                 worldviewMetricRegistry, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
                 wvAccessControls, moduleContext, eventClientRx);
         this.policyClientRx = policyClientRx;
@@ -234,7 +235,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getS3Client(),
                 builder.getS3AsyncClient(),
                 builder.getWorldviewMetricRegistry(),
-                builder.getSchemaValidator(),
+                builder.getClientSchemaManager(),
                 builder.getPolicyClientRx(),
                 builder.getSolutionClient(),
                 builder.getRedisClient(),
@@ -266,7 +267,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getS3Client(),
                 builder.getS3AsyncClient(),
                 builder.getWorldviewMetricRegistry(),
-                builder.getSchemaValidator(),
+                builder.getClientSchemaManager(),
                 builder.getPolicyClientRx(),
                 builder.getSolutionClient(),
                 builder.getRedisClient(),
@@ -1603,6 +1604,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
+        var workflowDataBlob = new WorkflowData();
         return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(this.dnpContextRx,
                         originalJsonObject, this.redisClient, bypassWorkflow)
                 .flatMap(subWorkflowVersionOwner -> {
@@ -1639,16 +1641,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         if (update) {
                             return WorldviewWorkflowHelper.processWorkflow(originalJsonObject,
                                     this.dnpContextRx, bypassWorkflow, condition, workflowS3Adapter,
-                                    this.redisClient, keyRelative, subWorkflowAndVersion, new WorkflowData())
+                                    this.redisClient, keyRelative, subWorkflowAndVersion, workflowDataBlob)
                                     .toSingleDefault(originalJsonObject);
                         } else {
                             return WorldviewWorkflowHelper.beginTransition(originalJsonObject.encode().get(),
                                     this.dnpContextRx, bypassWorkflow, condition, this.redisClient,
-                                            subWorkflowAndVersion, new WorkflowData())
+                                            subWorkflowAndVersion, workflowDataBlob)
                                     .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
                         }
                     } else {
-                        contextLogger.debug("TRANSACTION WORKFLOW: After ownerCheck, condition: " + condition);
+                        contextLogger.debug("S3 WORKFLOW: After ownerCheck, with: " + condition);
                         return Single.just(originalJsonObject);
                     }
                 })
@@ -1683,7 +1685,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         return prc;
                                     })
                                     .flatMap(pipelineRequestContext1 -> validateSubTypeField(pipelineRequestContext1,
-                                            contextLogger, schemaValidator))
+                                            contextLogger, clientSchemaManager))
                                     .flatMap(prc -> getLatestCustomizationFromRedis(getSolutionId(),
                                             schemaId, this.eventClientRx, subType))
                                     .map(customizationFromRedis -> {
@@ -1712,7 +1714,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             })
                             .map(c -> {
                                 // check if schema has the processNetworkId
-                                Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+                                Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
+                                        ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
                                 contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
                                         schemaVersion);
                                 if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
@@ -1727,7 +1730,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     contextLogger.debug("currentState field is found in schema");
                                     currentStateExistsInSchema.set(true);
                                 }
-                                return validateJsonObject(jsonObject).get();
+                                return validateJsonObject(jsonObject,
+                                        customization.get() != null
+                                                && customization.get().isPrimaryObjectType(),
+                                        getSolutionId(), subType).get();
                             }).map(isValid -> S3Utils.extractMetadataFromJsonObject(jsonObject))
                                     .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
                                             processNetworkIdExistsInSchema, currentStateExistsInSchema,
@@ -1898,15 +1904,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 .flatMap(result -> {
                     if (isWorkflowObject.get()) {
-                        contextLogger.debug("TRANSACTION WORKFLOW: pre-transition processing with condition: "
-                                + condition);
+                        contextLogger.debug("S3 WORKFLOW: post-transition processing with: " + condition);
                         return getModeledObjectInternal(s3TypeEnum, keyRelative)
                                 .flatMap(writtenJsonObject -> {
                                     workflowS3Adapter.setData(writtenJsonObject);
                                     return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
                                             dnpContextRx, workflowS3Adapter, redisClient,
-                                                    writtenJsonObject.getString(JsonAttributes.OBJECT_TYPE),
-                                                    new WorkflowData())
+                                                    WorldviewWorkflowHelper.getObjectTypeFromJson(
+                                                            dnpContextRx, writtenJsonObject),
+                                                    workflowDataBlob)
                                             .map(bool -> result);
                                 });
                     } else {

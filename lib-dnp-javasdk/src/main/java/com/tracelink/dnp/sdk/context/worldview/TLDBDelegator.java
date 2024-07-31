@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -58,10 +59,11 @@ import com.tracelink.wv.client.schemaSource.GlobalSchemaManager;
 import com.tracelink.wv.utils.common.exception.LuceneInternalIndexNameMissingException;
 import com.tracelink.wv.utils.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.utils.common.internal.communication.DataWrapper;
+import com.tracelink.wv.utils.common.model.exception.ErrorInfo;
 import com.tracelink.wv.utils.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.utils.common.model.query.QueryWithScope;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
-import com.tracelink.wv.utils.common.schema.SchemaManager;
+import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.common.util.DbUtils;
 import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
@@ -163,7 +165,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     protected TLDBMetricRegistry tldbMetricRegistry;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
     private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
-    private static SchemaManager schemaManager = GlobalSchemaManager.getInstance();
+    private static ServerSchemaManager serverSchemaManager = GlobalSchemaManager.getInstance();
 
     // when cache is enabled and memcached client fails with any of these errors, fallback to TLDB for read operations
     private static final List<CacheException.Code> CACHE_FALLBACK_ERRORS = List.of(CacheException.Code.SERVER_BUSY,
@@ -1028,7 +1030,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 dnpException = new NotUniqueException(code.name(), ex);
                 break;
             case SCHEMA_VALIDATION_ERROR:
-                dnpException = new SchemaValidationException(code.name(), ex);
+                try {
+                    ObjectMapper mapper = com.tracelink.dnp.utils.parser.Json.IMPL.getMapper();
+                    JsonNode readTreeNode = mapper.readTree(ex.getMessage());
+                    String errMsg = mapper.writeValueAsString(readTreeNode.get("errorInfo").get("errMsg"));
+                    String unescapedJson = mapper.readValue(errMsg, String.class);
+                    dnpException = new SchemaValidationException(unescapedJson, ex);
+                } catch (Exception e) {
+                    dnpException = new SchemaValidationException(ex.getMessage(), ex);
+                }
                 break;
             case LOWER_SCHEMA_VERSION_ERROR:
                 dnpException = new LowerSchemaVersionException(code.name(), ex);
@@ -1170,7 +1180,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Observable.fromIterable(contextMap.entrySet())
                 .flatMap(entry ->
                         Observable.fromCallable(() -> SubTypeUtils.validateSubTypeFieldAgainstSchema(entry.getValue(),
-                                        contextLogger, null, schemaManager))
+                                        contextLogger, serverSchemaManager))
                                 .subscribeOn(Schedulers.computation())
                 )
                 .concatMapCompletable(completable -> completable)

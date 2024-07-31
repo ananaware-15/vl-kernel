@@ -21,8 +21,8 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
@@ -67,11 +67,11 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
         schemas.add(userSchemaStr);
 
-        schemaValidator = new SchemaValidator(SchemaType.S3);
+        clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         Try.run(() -> {
             // init schema validator
-            schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
+            clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(schemas).get());
         });
 
         // mock event headers
@@ -117,7 +117,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 awsS3Client,
                 awsAsyncS3Client,
                 worldviewMetricRegistry,
-                schemaValidator,
+                clientSchemaManager,
                 dnpPolicyClientImplMock,
                 solutionClientRxMock,
                 eventClientRxMock,

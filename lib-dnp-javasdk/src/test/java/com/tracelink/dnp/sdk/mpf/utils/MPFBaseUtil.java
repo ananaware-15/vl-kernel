@@ -202,6 +202,8 @@ public class MPFBaseUtil {
     public static final String ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD = "environment-manager:mpfErrorPayload:v1";
     public static final String PUBLISH_DATE = "20220324";
     public static String messageProcessingId = "123456789";
+    public static final String PARENT_PROCESSING_ID = "parentProcessingId-" + Guid.type1();
+    public static final String STACK_ENTRY_MP_ID = "stackEntryId-" + Guid.type1();
 
     public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
     public static final String EXPECTED_ERROR_MESSAGE = "expected error";
@@ -529,7 +531,8 @@ public class MPFBaseUtil {
                 "Decider createStartMessageInternal",
                 Optional.empty()));
         s3Detail.withChildListEntry(childListEntry)
-                .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
+                .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME))
+                .withHistory(new ArrayList<>());
         message.withS3MessageFile(Guid.type1())
                 .withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
@@ -557,11 +560,12 @@ public class MPFBaseUtil {
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID_2)
                 .withS3VersionId(VERSION_ID).withMessageProcessingStartedTime(MessageUtils.getTimeNow()));
-        stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
+        stack.add(new MessageStackEntry().withMessageProcessingId(STACK_ENTRY_MP_ID)
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID_2)
                 .withS3VersionId(VERSION_ID).withMessageProcessingStartedTime(MessageUtils.getTimeNow()));
         message.setStack(stack);
+        message.setParentProcessingId(message.getStack().get(message.getStack().size() - 1).getMessageProcessingId());
         message.setTotalMessageSize(Json.encode(message).orElse("").length());
         return message;
     }
@@ -705,7 +709,7 @@ public class MPFBaseUtil {
         contextVariables.put("MockKey1", "MockValue1");
         contextVariables.put("MockKey2", "MockValue2");
         List<MessageStackEntry> stack = new ArrayList<>();
-        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
+        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId(STACK_ENTRY_MP_ID)
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
                 .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION);
@@ -713,7 +717,8 @@ public class MPFBaseUtil {
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         new MessageOptions().withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)), null, false).blockingGet()
+                                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)), null, false,
+                        entry.getMessageProcessingId()).blockingGet()
                 .withContextVariables(contextVariables)
                 .withS3VersionId(VERSION_ID)
                 .withPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
@@ -741,7 +746,7 @@ public class MPFBaseUtil {
                 .withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID).withDataspace(DATASPACE)
                 .withS3VersionId(VERSION_ID).withMessageProcessingStartedTime(MessageUtils.getTimeNow());
         stack.add(entry);
-        stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
+        stack.add(new MessageStackEntry().withMessageProcessingId(STACK_ENTRY_MP_ID)
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID).withDataspace(DATASPACE)
                 .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION)
@@ -753,7 +758,8 @@ public class MPFBaseUtil {
                         createMockHeadersInternalRequestHeader(), new PartitionGroupConfiguration(), Optional.empty(),
                         stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
-                                DATASPACE), null, new MessageRetrialConfiguration())
+                                DATASPACE), null, new MessageRetrialConfiguration(),
+                        stack.get(stack.size() - 1).getMessageProcessingId())
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
                         .withOriginatingTLRegion(CURRENT_TL_REGION))
                 .blockingGet();
@@ -775,7 +781,8 @@ public class MPFBaseUtil {
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(),
                         new PartitionGroupConfiguration(), Optional.empty(), stack,
                         requestMessage.createMessageRequestDetailForSelf(),
-                        requestMessage.getS3MessageKey(), null, new MessageRetrialConfiguration())
+                        requestMessage.getS3MessageKey(), null, new MessageRetrialConfiguration(),
+                        stack.get(stack.size() - 1).getMessageProcessingId())
                 .blockingGet();
     }
 
@@ -785,7 +792,7 @@ public class MPFBaseUtil {
 
     public static Message createMockActivityMessage(ContextLogger logger, MessagePayload messagePayload) {
         List<MessageStackEntry> stack = new ArrayList<>();
-        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
+        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId(STACK_ENTRY_MP_ID)
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID).withDataspace(DATASPACE)
                 .withS3VersionId(VERSION_ID).withMessageProcessingStartedTime(MessageUtils.getTimeNow());
@@ -796,7 +803,8 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
-                new MessageOptions(), null, false).blockingGet();
+                new MessageOptions(), null, false,
+                stack.get(stack.size() - 1).getMessageProcessingId()).blockingGet();
     }
 
     public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
@@ -842,7 +850,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         Message activityResponse = RequestMessageUtils.createRequestMessage(logger, ACTIVITY_RESPONSE_MESSAGE_TYPE,
                         DECIDER_MESSAGE_SERVICE, messagePayload, headers, Optional.empty(), stack, new MessageOptions(),
-                        null, false)
+                        null, false, stack.get(stack.size() - 1).getMessageProcessingId())
                 .blockingGet();
         activityResponse.setMessageProcessingId(messageProcessingId);
         return activityResponse;
@@ -864,7 +872,8 @@ public class MPFBaseUtil {
             ContextLogger logger, Message factMessage, ForwardingOutboundMpfMessageV1 payload) {
         return NotificationMessageUtils.createOutboundMpfFactMessage(
                 payload, factMessage.getContext().getHeaders(), logger, Optional.empty(),
-                new MessageRetrialConfiguration().withParkBackOffInSeconds(11).withMaxRetryCount(2)).blockingGet();
+                new MessageRetrialConfiguration().withParkBackOffInSeconds(11).withMaxRetryCount(2),
+                factMessage.getParentProcessingId()).blockingGet();
     }
 
     public static Message createMockMultiRegionResponseMessage(Message responseMessage) {
@@ -929,6 +938,7 @@ public class MPFBaseUtil {
                 .withContext(new HeaderContextV2()
                         .withAppName(APP_NAME)
                         .withOwnerId(OWNER_ID)
+                        .withEventId(EVENT_ID)
                         .withAuthzToken("a".repeat(100)))
                 .withLicensePlate(LICENSE_PLATE)
                 .withLocalizationCode(LOCALIZATION_CODE)

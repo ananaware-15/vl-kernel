@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -91,6 +92,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EVENT_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
@@ -237,7 +239,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
         mockStatic(MessageAdapterV2Impl.class);
         when(MessageAdapterV2Impl.createUploadMessageAdapter(any(MPFS3Helper.class), any(ModuleContext.class),
-                any(MPFContextReqsCarrier.class), any(ContextLogger.class))).thenReturn(Single.just(adapter));
+                any(MPFContextReqsCarrier.class), any(ContextLogger.class), any(TLContext.class))).thenReturn(Single.just(adapter));
 
         TransportClientRx clients = mock(TransportClientRx.class);
         eventClient = mock(EventClientRx.class);
@@ -276,7 +278,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
-        verify(adapter, times(1)).uploadMessageToS3(any(MPFPayloadBase.class));
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        assertEquals(EVENT_ID, s3MessageCaptor.getValue().getParentProcessingId());
         verify(mpfKafkaProducer, times(1)).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
     }
 
@@ -332,6 +335,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .assertResult();
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        assertEquals(EVENT_ID, s3MessageCaptor.getValue().getParentProcessingId());
         verify(mpfKafkaProducer, times(1)).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
@@ -468,6 +472,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         assertEquals(FACT_MESSAGE_TYPE, outgoingMessage.getMessageType());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
+        assertEquals(EVENT_ID, outgoingMessage.getParentProcessingId());
         assertFalse(outgoingMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
         assertNull(outgoingMessage.getPartitionGroupConfiguration().getPartitionKey());
         assertEquals(PARTITION_GROUP_NAME, outgoingMessage.getPartitionGroupConfiguration().getPartitionGroupName());
@@ -507,7 +512,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
-        verify(adapter, times(1)).uploadMessageToS3(any(MPFPayloadBase.class));
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        assertEquals(EVENT_ID, s3MessageCaptor.getValue().getParentProcessingId());
         verify(mpfKafkaProducer, times(1)).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
     }
 
@@ -527,6 +533,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .assertResult();
 
         verify(adapter, times(1)).uploadMessageToS3(messageCaptor.capture());
+        assertEquals(EVENT_ID, messageCaptor.getValue().getParentProcessingId());
         verify(mpfKafkaProducer, times(1)).publishKafkaMessage(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class),

@@ -216,7 +216,7 @@ public class MultiRegionMessageUtils {
                 .flatMap(outboundMessagePayload -> multiRegionMessage.getMessageClass() == MPFMessageClass.FACT
                         ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
                         multiRegionMessage.getContext().getHeaders(), logger, translateClient,
-                        multiRegionMessage.getRetrialConfiguration())
+                        multiRegionMessage.getRetrialConfiguration(), multiRegionMessage.getParentProcessingId())
                         : RequestMessageUtils.createOutboundMpfRequestMessage(multiRegionMessage,
                         outboundMessagePayload, logger, translateClient))
                 .map(outboundMessage ->

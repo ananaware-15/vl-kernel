@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -675,8 +676,9 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         List<MessageStackEntry> stackEntries = List.of();
         HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
         header.setStack(new HashMap<>());
-        Message messageOne = MessageUtils.createNewMessage(stackEntries, header, contextLogger);
-        Message messageTwo = MessageUtils.createNewMessage(stackEntries, header, contextLogger);
+        String parentProcessingId = Guid.type1();
+        Message messageOne = MessageUtils.createNewMessage(stackEntries, header, contextLogger, parentProcessingId);
+        Message messageTwo = MessageUtils.createNewMessage(stackEntries, header, contextLogger, parentProcessingId);
         messageOne.getContext().getHeaders().getContext().setAuthzToken(null);
         messageOne.getContext().getHeaders().setLicensePlate(null);
         messageOne.getContext().getHeaders().setStack(null);
@@ -684,5 +686,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         assertNotEquals(messageOne.getContext().getHeaders().getContext().getAuthzToken(), messageTwo.getContext().getHeaders().getContext().getAuthzToken());
         assertNotEquals(messageOne.getContext().getHeaders().getLicensePlate(), messageTwo.getContext().getHeaders().getLicensePlate());
         assertNotEquals(messageOne.getContext().getHeaders().getStack(), messageTwo.getContext().getHeaders().getStack());
+        assertEquals(parentProcessingId, messageOne.getParentProcessingId());
+        assertEquals(parentProcessingId, messageTwo.getParentProcessingId());
     }
 }

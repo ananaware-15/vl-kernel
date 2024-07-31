@@ -93,13 +93,14 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
      * @param tlRequestMessage       Request Message
      * @param translateClient        Translate client
      * @param stack                  Stack
+     * @param parentProcessingId     Parent Processing ID
      * @return Single of Message
      */
     @Override
     protected Single<Message> getOutgoingRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                       TLRequestMessageV2 tlRequestMessage,
                                                       TranslateClient translateClient,
-                                                      List<MessageStackEntry> stack) {
+                                                      List<MessageStackEntry> stack, String parentProcessingId) {
         return Single.fromCallable(() -> Objects.nonNull(tlRequestMessage.getMessageOptions())
                         && tlRequestMessage.getMessageOptions().useOriginalMessageProcessingId())
                 .flatMap(useOriginalMpId -> {
@@ -116,12 +117,13 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                                                         : Optional.of(translateClient),
                                                 stack,
                                                 mpfIntermediateMessage.getMessage().getTransactionObjectId(),
-                                                errorPayload.getData().getMessageProcessingId()))
+                                                errorPayload.getData().getMessageProcessingId(),
+                                                mpfIntermediateMessage.getMessage().getParentProcessingId()))
                                 .map(message -> message.withCurrentRetryCount(mpfIntermediateMessage.getMessage()
                                         .getCurrentRetryCount()));
                     } else {
                         return super.getOutgoingRequestMessage(mpfIntermediateMessage, tlRequestMessage,
-                                translateClient, stack);
+                                translateClient, stack, parentProcessingId);
                     }
                 });
     }

@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.redis;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -88,24 +89,26 @@ public class RedisClient {
      * Set key to hold the string value. If key already holds a value,
      * it is overwritten, regardless of its type.
      *
-     * @param key   the key against which the value has to be set
-     * @param value the value to be set against the key
+     * @param key       the key against which the value has to be set
+     * @param value     the value to be set against the key
+     * @param logger    context logger
      * @return OK if successful
      */
-    public Single<String> rxSetKey(String key, String value) {
+    public Single<String> rxSetKey(String key, String value, ContextLogger logger) {
         return init()
-                .flatMap(client -> client.rxSetKey(key, value));
+                .flatMap(client -> client.rxSetKey(key, value, logger));
     }
 
     /**
      * Get the value of key. If the key does not exist the special value 'nil' is returned.
      *
-     * @param key key to fetch from redis
+     * @param key       key to fetch from redis
+     * @param logger    context logger
      * @return String value stored at the key else return 'nil'
      */
-    public Single<String> rxGetKey(String key) {
+    public Single<String> rxGetKey(String key, ContextLogger logger) {
         return init()
-                .flatMap(client -> client.rxGetKey(key));
+                .flatMap(client -> client.rxGetKey(key, logger));
     }
 
     /**
@@ -302,14 +305,15 @@ public class RedisClient {
     }
 
     /**
-     * @param key   key to be set
-     * @param secs  time in seconds to be set for expiration
-     * @param value the value to be set for the key
+     * @param key       key to be set
+     * @param secs      time in seconds to be set for expiration
+     * @param value     the value to be set for the key
+     * @param logger     context logger
      * @return OK for success
      */
-    public Single<String> setKeyWithExpiry(String key, long secs, String value) {
+    public Single<String> setKeyWithExpiry(String key, long secs, String value, ContextLogger logger) {
         return init()
-                .flatMap(client -> client.setKeyWithExpiry(key, secs, value));
+                .flatMap(client -> client.setKeyWithExpiry(key, secs, value, logger));
     }
 
     /**

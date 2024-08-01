@@ -250,7 +250,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         int version = Integer.parseInt(StringUtils.substring(versionParts[0], 1));
         transaction.put(JsonAttributes.SCHEMA_VERSION, version);
         if (StringUtils.isEmpty(transaction.getString(JsonAttributes.ID))) {
-            //TODO Marlin
             String id = WorldviewWorkflowHelper.generateTransactionS3Id(objectTypeParse.getLeft());
             transaction.put(JsonAttributes.ID, id);
         }
@@ -288,7 +287,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             objectType = extractObjectTypeFromPayloadSchemaName(
                     context, message.getPayloadWrapper().getPayloadSchemaName()).getLeft();
         }
-        String id = message.getPayload().getString(JsonAttributes.ID); //TODO marlin
+        String id = message.getPayload().getString(JsonAttributes.ID);
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                 && StringUtils.isNotEmpty(id)
                 && StringUtils.isNotEmpty(objectType)) {

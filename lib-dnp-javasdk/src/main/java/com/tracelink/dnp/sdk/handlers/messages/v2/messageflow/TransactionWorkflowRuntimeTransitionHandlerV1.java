@@ -559,12 +559,13 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             DnpContextRx context, TLJsonObject transaction, CommonConditionV1 condition, boolean isBeginTransition) {
         transaction.put(JsonAttributes.WORKFLOW_BASE_STATE, condition.getData().getToState().getBaseState());
         transaction.put(JsonAttributes.WORKFLOW_SUB_STATE, condition.getData().getToState().getSubState());
-        //TODO marlin
         if (StringUtils.isEmpty(transaction.getString(JsonAttributes.ID))) {
-            String id = WorldviewWorkflowHelper.generateTransactionS3Id(transaction.getString(JsonAttributes.SCHEMA_ID));
+            String id = WorldviewWorkflowHelper
+                    .generateTransactionS3Id(transaction.getString(JsonAttributes.SCHEMA_ID));
             transaction.put(JsonAttributes.ID, id);
         }
-        String keyRelative = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));
+        String keyRelative = WorldviewWorkflowHelper
+                .getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));
         removeTransactionNullOrEmptyFields(transaction);
         return Single.just(isBeginTransition)
                 .flatMap(isBegin -> {
@@ -715,9 +716,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             TLJsonObject transaction) {
         return Single.just(new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE))
                 .flatMap(response -> {
-                    //TODO marlin
                     if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
-                        String id = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));
+                        String id = WorldviewWorkflowHelper
+                                .getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));
                         ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(id);
                         context.log().debug("Adding Transaction reference {} to new transaction.", id);
                     }

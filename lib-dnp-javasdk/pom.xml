@@ -26,8 +26,6 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <skipTests>true</skipTests>
-        <tracelink.coverage>0</tracelink.coverage>
     </properties>
 
     <reporting>
@@ -150,7 +148,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.118.0-integration-TL-37215-resubmit-transaction-SNAPSHOT</version>
+            <version>1.118.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

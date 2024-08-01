@@ -59,7 +59,7 @@
                 <version>${vertx.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
-                <exclusions>
+<!--                <exclusions>-->
 <!--                    <exclusion>-->
 <!--                        <groupId>org.apache.logging.log4j</groupId>-->
 <!--                        <artifactId>log4j-core</artifactId>-->
@@ -68,7 +68,7 @@
 <!--                        <groupId>org.yaml</groupId>-->
 <!--                        <artifactId>snakeyaml</artifactId>-->
 <!--                    </exclusion>-->
-                </exclusions>
+<!--                </exclusions>-->
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -109,12 +109,12 @@
             <groupId>com.fasterxml.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-yaml</artifactId>
             <version>${fasterxml.jackson.version}</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.yaml</groupId>
-                    <artifactId>snakeyaml</artifactId>
-                </exclusion>
-            </exclusions>
+<!--            <exclusions>-->
+<!--                <exclusion>-->
+<!--                    <groupId>org.yaml</groupId>-->
+<!--                    <artifactId>snakeyaml</artifactId>-->
+<!--                </exclusion>-->
+<!--            </exclusions>-->
         </dependency>
 
         <dependency>
@@ -126,7 +126,8 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.27.0-integration-TL-2189-local-tracing-SNAPSHOT</version>
+<!--            <version>1.27.0-integration-TL-2189-local-tracing-SNAPSHOT</version>-->
+            <version>1.26.0</version>
         </dependency>
 
         <dependency>

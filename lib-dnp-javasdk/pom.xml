@@ -148,7 +148,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.117.0</version>
+            <version>1.118.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -773,6 +773,7 @@
                         <param>schemas/events/workflow-manager:get-transition-conditions-response:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
+                        <param>schemas/types/workflow-manager:transactionWorkflowWrapper:v1</param>
                         <param>schemas/types/workflow-manager:pausedMessageFlow:v2</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>

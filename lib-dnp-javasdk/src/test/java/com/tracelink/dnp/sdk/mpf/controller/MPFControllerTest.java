@@ -933,7 +933,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
-        verify(offsetTracker, never()).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+        verify(adapterV2, times(2)).setErrorMessageState();
+        verify(offsetTracker, times(2)).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verify(offsetTracker, never()).postMessageProcessing(any(KafkaConsumerRecord.class), anyBoolean());
@@ -953,7 +954,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
-        verify(offsetTracker, never()).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+        verify(adapterV2).setErrorMessageState();
+        verify(offsetTracker).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verify(offsetTracker, never()).postMessageProcessing(any(KafkaConsumerRecord.class), anyBoolean());

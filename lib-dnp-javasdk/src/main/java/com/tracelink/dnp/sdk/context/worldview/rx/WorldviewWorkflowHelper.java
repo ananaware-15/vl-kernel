@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
@@ -68,6 +69,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -2609,5 +2611,28 @@ public class WorldviewWorkflowHelper {
             toBase += "," + toSub;
         }
         return INVALID_TRANSITION + "from [" + fromBase + "] to [" + toBase + "] for object: " + objectType;
+    }
+
+    /**
+     * Generates a guid and creates the identifier for the transaction.
+     *
+     * @param objectType - object type
+     * @return transaction identifier for s3
+     */
+    public static String generateTransactionS3Id(String objectType) {
+        String guid = UUID.randomUUID().toString();
+        String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(guid, objectType);
+        return StringUtils.join(new String[]{S3TypeEnum.STATIC.toString(), keyRelative}, SCHEMA_CONNECTOR);
+    }
+
+    /**
+     * Gets the key relative from the transaction identifier.
+     *
+     * @param transactionId - transaction identifier
+     * @return key relative
+     */
+    public static String getKeyRelativeFromTransaction(String transactionId) {
+        String[] array = StringUtils.split(transactionId, SCHEMA_CONNECTOR);
+        return array[1];
     }
 }

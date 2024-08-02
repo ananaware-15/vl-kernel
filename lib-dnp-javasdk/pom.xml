@@ -168,7 +168,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sdk-common</artifactId>
-            <version>1.0.0-integration-TL-46052-SNAPSHOT</version>
+            <version>1.0.0-integration-TL-46050-sdk-common-pt2-SNAPSHOT</version>
         </dependency>
 
         <dependency>

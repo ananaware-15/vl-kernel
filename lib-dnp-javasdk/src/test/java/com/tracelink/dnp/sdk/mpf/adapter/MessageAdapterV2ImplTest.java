@@ -841,6 +841,17 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         assertEquals(incomingMessage.getStack().get(0).getMessageProcessingId(), spiedMessageAdapter.determineMessageProcessingIdToUpdate());
     }
 
+    @Test
+    public void testMessageStateExpiryValue() {
+        spiedMessageAdapter.setErrorMessageState();
+        spiedMessageAdapter.setMessageStateInRedis()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(redisClient).setKeyWithExpiry(anyString(), eq(720L * 60L), anyString(), any(ContextLogger.class));
+    }
+
     private void assertMessageStateRequest() {
         spiedMessageAdapter.setSkipMessage(false);
         when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))

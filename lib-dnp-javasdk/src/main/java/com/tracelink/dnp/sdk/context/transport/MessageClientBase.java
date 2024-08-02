@@ -501,6 +501,13 @@ public class MessageClientBase {
                 .andThen(Completable.defer(() -> updateChildList(message, outboundMessage)));
     }
 
+    /**
+     * Adds the given message to the parent's child list if it is not a forwarding outbound message.'
+     *
+     * @param message         The request message to add to child list.
+     * @param outboundMessage The outbound message if the request message is multi-region, else same as message..
+     * @return A Completable that completes when the child list is updated successfully or fails with an error.
+     */
     private Completable updateChildList(Message message, Message outboundMessage) {
         return Single.fromCallable(() -> isForwardingOutboundMessage(message))
                 .flatMapCompletable(isFwdOutboundMsg -> isFwdOutboundMsg

@@ -80,6 +80,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
     public Single<TLDeciderReturnV2> processMessage(
             DnpContextRx context, SingleMessage<TLJsonObject> message) {
         context.log().debug("TRANSACTION WORKFLOW RUNTIME transition handler this time");
+        context.log().info("Marlin TRANSACTION WORKFLOW RUNTIME transition handler this time");
         return Single.just(message.getPayload())
                 .flatMap(transaction -> {
                     transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
@@ -113,6 +114,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         removeTransactionNullOrEmptyFields(transaction);
                         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
                                 transaction);
+                        context.log().info("Marlin finishedTransactionWorkflow id"
+                                + message.getPayloadWrapper().getTransactionObjectId());
                         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                                         message.getPayloadWrapper().getTransactionObjectId(), transaction)
                                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
@@ -380,7 +383,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ERROR.value());
         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
-        
+        context.log().info("Marlin failTransactionWorkflow id: " + transactionObjectId);
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                         List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
@@ -441,6 +444,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         return Single.just(isBeginTransition)
                 .flatMap(isBegin -> {
                     context.log().debug("Writing transaction workflow to " + keyRelative);
+                    context.log().info("Marlin performTransition, Writing transaction workflow to " + keyRelative);
                     return isBegin
                             ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction)
                             : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction);

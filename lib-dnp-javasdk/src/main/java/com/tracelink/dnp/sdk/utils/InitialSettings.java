@@ -71,7 +71,7 @@ public class InitialSettings {
                         DEFAULT_OPA_CLIENT_PORT).toString())).orElse(8181);
 
         String appName = Try.ofNullable(moduleContext)
-                .map(ModuleContext::getAppName)
+                .map(ModuleContext::getApplicationName)
                 .orElse("");
         internalHeader = buildInitialInternalHeader(appName);
     }

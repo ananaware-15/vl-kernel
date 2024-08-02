@@ -138,7 +138,7 @@ public class MPFMessagePipelineManagerRegistryTest {
         }
 
         ModuleContext moduleContext = mock(ModuleContext.class);
-        when(moduleContext.getAppName()).thenReturn(appName);
+        when(moduleContext.getApplicationName()).thenReturn(appName);
         MPFMessagePipelineManagerRegistry.getInstance().addPipelineManagerForApp(moduleContext,
                 mock(ContextLogger.class), mock(Vertx.class), mock(TLMessageHandlerRegistry.class));
 
@@ -239,14 +239,14 @@ public class MPFMessagePipelineManagerRegistryTest {
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
         ModuleContext originalModuleContext = mock(ModuleContext.class);
         String manifestId = Guid.type1();
-        when(originalModuleContext.getAppName()).thenReturn(appName);
+        when(originalModuleContext.getApplicationName()).thenReturn(appName);
         when(originalModuleContext.getManifestId()).thenReturn(manifestId);
 
         registry.addPipelineManagerForApp(originalModuleContext, mock(ContextLogger.class), mock(Vertx.class),
                 mock(TLMessageHandlerRegistry.class));
 
         ModuleContext newModuleContext = mock(ModuleContext.class);
-        when(newModuleContext.getAppName()).thenReturn(appName);
+        when(newModuleContext.getApplicationName()).thenReturn(appName);
         String newManifestId = Guid.type1();
         when(newModuleContext.getManifestId()).thenReturn(newManifestId);
 
@@ -262,14 +262,14 @@ public class MPFMessagePipelineManagerRegistryTest {
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
         ModuleContext originalModuleContext = mock(ModuleContext.class);
         String manifestId = Guid.type1();
-        when(originalModuleContext.getAppName()).thenReturn(appName);
+        when(originalModuleContext.getApplicationName()).thenReturn(appName);
         when(originalModuleContext.getManifestId()).thenReturn(manifestId);
 
         registry.addPipelineManagerForApp(originalModuleContext, mock(ContextLogger.class), mock(Vertx.class),
                 mock(TLMessageHandlerRegistry.class));
 
         ModuleContext newModuleContext = mock(ModuleContext.class);
-        when(newModuleContext.getAppName()).thenReturn(appName);
+        when(newModuleContext.getApplicationName()).thenReturn(appName);
         String newManifestId = Guid.type1();
         when(newModuleContext.getManifestId()).thenReturn(newManifestId);
 
@@ -285,14 +285,14 @@ public class MPFMessagePipelineManagerRegistryTest {
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
         ModuleContext originalModuleContext = mock(ModuleContext.class);
         String manifestId = Guid.type1();
-        when(originalModuleContext.getAppName()).thenReturn(appName);
+        when(originalModuleContext.getApplicationName()).thenReturn(appName);
         when(originalModuleContext.getManifestId()).thenReturn(manifestId);
 
         registry.addPipelineManagerForApp(originalModuleContext, mock(ContextLogger.class), mock(Vertx.class),
                 mock(TLMessageHandlerRegistry.class));
 
         ModuleContext newModuleContext = mock(ModuleContext.class);
-        when(newModuleContext.getAppName()).thenReturn(APP_NAME);
+        when(newModuleContext.getApplicationName()).thenReturn(APP_NAME);
         String newManifestId = Guid.type1();
         when(newModuleContext.getManifestId()).thenReturn(newManifestId);
 

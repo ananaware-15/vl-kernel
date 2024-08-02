@@ -10,7 +10,6 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
-import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -29,7 +28,6 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Factory class to create rx Elasticsearch client
@@ -208,7 +206,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 try {
                     String domainName = getDomainName(restHighLevelClient);
                     boolean isUltrawarmAvailable = false;
-                    String appName = moduleContext.getAppName();
+                    String appName = moduleContext.getApplicationName();
                     // ISM Policy should be pushed by OSM application only to get rid of rate limit issue
                     // from AWS OS. (TL-20497)
                     boolean isISMPolicyToBePushed = StringUtils.equalsIgnoreCase("opensearch-manager", appName);

@@ -100,7 +100,7 @@ public class VerticleDeployer {
      * @return DeploymentData and ISO group
      */
     public Single<Pair<DeploymentData, String>> deploy() {
-        return new EmMpfMetadataInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
+        return new EmMpfMetadataInitializer(vertx, moduleContext.getApplicationName(), moduleContext.getModuleName(), logger)
                 .createEMStartupMPFMetadataIfNotExists()
                 .onErrorComplete()
                 .andThen(Single.defer(() -> invokeDeploy(deploymentData)
@@ -163,7 +163,7 @@ public class VerticleDeployer {
                 .put("moduleType", moduleContext.getModuleType().name())
                 .put("provider", moduleContext.getProvider())
                 .put("buildName", moduleContext.getBuildName())
-                .put("appName", moduleContext.getAppName())
+                .put("appName", moduleContext.getApplicationName())
                 .put("applicationId", moduleContext.getApplicationId())
                 .put("manifestId", moduleContext.getManifestId())
                 .put("projectId", moduleContext.getProjectId())
@@ -216,9 +216,9 @@ public class VerticleDeployer {
      */
     protected synchronized TLMessageHandlerRegistry getTlMessageHandlerRegistry(
             Map<String, TLMessageHandlerRegistry> msgHandlerRegistries, ContextLogger contextLogger) {
-        return msgHandlerRegistries.computeIfAbsent(moduleContext.getAppName(), name -> {
+        return msgHandlerRegistries.computeIfAbsent(moduleContext.getApplicationName(), name -> {
             contextLogger.info("Message Handler Registry is null for app {}. Creating a new one",
-                    moduleContext.getAppName());
+                    moduleContext.getApplicationName());
             return new TLMessageHandlerRegistry();
         });
     }

@@ -120,13 +120,13 @@ public class MPFMessagePipelineManagerRegistry {
     public void updateModuleContexts(List<ModuleContext> currentDeployment) {
         tlMessagePipelineManagers.forEach((appName, manager) -> {
             String manifestId = manager.getModuleContext().getManifestId();
-            if (currentDeployment.stream().anyMatch(moduleContext -> appName.equals(moduleContext.getAppName())
+            if (currentDeployment.stream().anyMatch(moduleContext -> appName.equals(moduleContext.getApplicationName())
                     && manifestId.equals(moduleContext.getManifestId()))) {
                 manager.getContextLogger().info("Manifest {}, which is associated with the TLMessagePipelineManager "
                         + "for app {}, is still active", manifestId, appName);
             } else {
                 Optional<ModuleContext> newModuleContext = currentDeployment.stream()
-                        .filter(mc -> appName.equals(mc.getAppName())).findFirst();
+                        .filter(mc -> appName.equals(mc.getApplicationName())).findFirst();
                 if (newModuleContext.isPresent()) {
                     manager.getContextLogger().info("Manifest {}, which is associated with the "
                             + "TLMessagePipelineManager for app {}, is no longer active. The moduleContext will be "
@@ -152,8 +152,8 @@ public class MPFMessagePipelineManagerRegistry {
      */
     public synchronized void addPipelineManagerForApp(ModuleContext moduleContext, ContextLogger contextLogger,
                                                       Vertx vertx, TLMessageHandlerRegistry messageHandlerRegistry) {
-        tlMessagePipelineManagers.computeIfAbsent(moduleContext.getAppName(), name -> {
-            contextLogger.info("Creating TLMessagePipelineManager for app [{}]", moduleContext.getAppName());
+        tlMessagePipelineManagers.computeIfAbsent(moduleContext.getApplicationName(), name -> {
+            contextLogger.info("Creating TLMessagePipelineManager for app [{}]", moduleContext.getApplicationName());
             return new TLMessagePipelineManager(moduleContext, vertx, messageHandlerRegistry);
         });
         contextLogger.info("MPFMessagePipelineManagerRegistry's tlMessagePipelineManagers map is now size {}",

@@ -405,8 +405,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     private boolean isErrorMessageForDLQ(Message outgoingMessage) {
         return MPFErrorHandlingUtil.isErrorMessageType(outgoingMessage.getMessageType(),
-                moduleContext.getAppName()) || (incomingMessage != null
-                && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(), moduleContext.getAppName()));
+                moduleContext.getApplicationName()) || (incomingMessage != null
+                && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(), moduleContext.getApplicationName()));
     }
 
     /**
@@ -576,7 +576,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }
         incomingMessage.getS3Details().getSubscribingApps()
                 .add(new MessageSubscribingAppEntry()
-                        .withAppName(moduleContext.getAppName())
+                        .withAppName(moduleContext.getApplicationName())
                         .withConsumedTime(getTimeNow()));
     }
 
@@ -599,7 +599,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
                     .map(message -> {
                         incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                .getErrorMessageTypeFQN(moduleContext.getAppName()));
+                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
                         return message;
                     });
         } else {
@@ -607,7 +607,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             mpfS3Helper, this.moduleContext)
                     .map(message -> {
                         incomingMessage.setMessageType(MPFErrorHandlingUtil
-                                .getErrorMessageTypeFQN(moduleContext.getAppName()));
+                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
                         return message;
                     });
         }

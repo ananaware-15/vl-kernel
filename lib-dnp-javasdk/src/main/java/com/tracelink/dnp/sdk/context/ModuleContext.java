@@ -168,7 +168,7 @@ public class ModuleContext {
         return buildName;
     }
 
-    public String getAppName() {
+    public String getApplicationName() {
         return appName;
     }
 

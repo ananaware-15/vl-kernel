@@ -556,7 +556,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     private HeadersInternalRequestHeaderV2 createStartupHeaders(JsonObject configMapAsJsonObject) {
         String ownerId = configMapAsJsonObject.getString("initialOwner");
         var headerContext = new HeaderContextV2()
-                .withAppName(moduleContext.getAppName())
+                .withAppName(moduleContext.getApplicationName())
                 .withOwnerId(ownerId)
                 .withAuthzToken("");
         return new HeadersInternalRequestHeaderV2()

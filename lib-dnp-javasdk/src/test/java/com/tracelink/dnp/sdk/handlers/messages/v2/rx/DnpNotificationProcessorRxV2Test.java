@@ -182,7 +182,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
-        logger = UnitTestUtils.createUnitTestLogger(getClass());
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
         var verticleMessenger = new VerticleMessenger(VERTX, moduleContext, logger);
@@ -197,6 +196,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         super.init();
         notificationMessageHandlerRx = mock(Notification.class);
         DnpContextRx context = mock(DnpContextRx.class);
+        logger = UnitTestUtils.createUnitTestLogger(getClass());
         when(context.log()).thenReturn(logger);
         Headers headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);

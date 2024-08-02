@@ -191,7 +191,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         when(classLoader.loadClass(anyString())).thenReturn(clazz);
-        logger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
@@ -207,6 +206,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         super.init();
         activityMessageHandlerRx = mock(Activity.class);
         DnpContextRx context = mock(DnpContextRx.class);
+        logger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
         Mockito.when(context.log()).thenReturn(logger);
         Headers headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);

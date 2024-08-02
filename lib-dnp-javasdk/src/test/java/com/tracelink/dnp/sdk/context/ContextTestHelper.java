@@ -242,7 +242,8 @@ public class ContextTestHelper {
         MPFTestBaseHelper.initMocks();
 
         verticleMessengerCountDown.reset();
-        var verticleMessenger = new VerticleMessenger(vertx, moduleContext, contextLogger, verticleMessengerCountDown::countDown);
+        var messengerLogger = UnitTestUtils.createUnitTestLogger(getClass());
+        var verticleMessenger = new VerticleMessenger(vertx, moduleContext, messengerLogger, verticleMessengerCountDown::countDown);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,

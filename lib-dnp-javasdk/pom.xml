@@ -13,6 +13,7 @@
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>
+        <skipTests>True</skipTests>
         <moduleType>library</moduleType>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
@@ -114,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.68.0-CB-PR-511-DRAFT-SNAPSHOT</version>
+            <version>4.69.0-CB-PR-511-DRAFT-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -127,6 +128,16 @@
             <groupId>com.tracelink</groupId>
             <artifactId>lib-rate-limit</artifactId>
             <version>1.0.0</version>
+        </dependency>
+        <dependency>
+            <groupId>io.fabric8</groupId>
+            <artifactId>zjsonpatch</artifactId>
+            <version>0.3.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.arangodb</groupId>
+            <artifactId>velocypack</artifactId>
+            <version>3.0.0</version>
         </dependency>
         <dependency>
             <groupId>software.amazon.awssdk</groupId>

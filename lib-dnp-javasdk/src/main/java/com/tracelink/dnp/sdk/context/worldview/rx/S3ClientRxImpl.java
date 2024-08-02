@@ -716,7 +716,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                     //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
                     s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                    generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
+                    S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
                     return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                             WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
                             .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative,
@@ -799,7 +799,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
         }
-        generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
+        S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options);
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_MODELED_OBJECT);
@@ -1578,12 +1578,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         return getModeledObjectInternal(s3TypeEnum, keyRelative, null);
-    }
-
-    private void generateDefaultIdIfIdNotPresent(JsonObject jsonObject, S3TypeEnum s3TypeEnum, String keyRelative) {
-        if (!jsonObject.containsKey(ID) || isEmpty(jsonObject.getString(ID))) {
-            jsonObject.put(ID, s3TypeEnum + "#" + keyRelative);
-        }
     }
 
     /**
@@ -2553,7 +2547,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         String versionId = getVersionId(s3TypeEnum, s3Options);
-        generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
+        S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options)
                 .onErrorResumeNext(ex ->  {
                     if (ex instanceof NotFoundException) {

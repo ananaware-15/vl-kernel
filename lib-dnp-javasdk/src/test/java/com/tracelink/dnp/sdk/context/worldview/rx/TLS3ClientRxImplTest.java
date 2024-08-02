@@ -11,7 +11,7 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.*;
-import com.tracelink.dnp.api.context.worldview.rx.TLOSClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -33,12 +33,11 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Completable;
@@ -68,7 +67,6 @@ import org.testcontainers.elasticsearch.ElasticsearchContainer;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.io.BufferedReader;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.*;
@@ -86,7 +84,7 @@ import static org.mockito.Mockito.*;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({XContentFactory.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
         ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class, ResponseException.class, SubTypeUtils.class})
-public class TLOSClientRxImplTest extends S3ClientTestBase {
+public class TLS3ClientRxImplTest extends S3ClientTestBase {
 
     @Rule
     public final TestName name = new TestName();
@@ -98,10 +96,10 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
     private static ElasticsearchContainer container;
-    private static SchemaValidator schemaValidator;
+    private static ClientSchemaManager clientSchemaManager;
     private static SolutionClient solutionClient;
     private static DnpContextRx dnpContextRx;
-    private static TLOSClientRx defaultTLOSClientRx;
+    private static TLS3ClientRx defaultTLS3ClientRx;
     private static ElasticsearchClientRxFactory elasticsearchClientRxFactory = PowerMockito.mock(ElasticsearchClientRxFactory.class);
     private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
@@ -150,11 +148,11 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
     public static void init() throws Exception {
         intOS();
         initS3();
-        initTLOS();
+        initTLS3();
     }
 
-    private static void initTLOS() {
-         defaultTLOSClientRx = new TLOSClientRxImpl(
+    private static void initTLS3() {
+         defaultTLS3ClientRx = new TLS3ClientRxImpl(
                 defaultElasticsearchClientRx,
                 s3ClientRxUnderTest,
                 contextLogger);
@@ -199,7 +197,7 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
         GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
         assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
 
-        schemaValidator = loadSchemaValidator();
+        clientSchemaManager = loadSchemaValidator();
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -247,7 +245,7 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
         // default client is owner membership with linking enabled
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
-                schemaValidator,
+                clientSchemaManager,
                 ownerWvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
@@ -266,7 +264,7 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
 
         accessControlDisabledElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
-                schemaValidator,
+                clientSchemaManager,
                 disabledWvAccessControlMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
@@ -275,8 +273,8 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
                 dnpContextRx,
                 elasticsearchClientRxFactory));
 
-        mockCustomizationFromRedis(defaultElasticsearchClientRx, schemaValidator);
-        mockCustomizationFromRedis(accessControlDisabledElasticsearchClientRx, schemaValidator);
+        mockCustomizationFromRedis(defaultElasticsearchClientRx, clientSchemaManager);
+        mockCustomizationFromRedis(accessControlDisabledElasticsearchClientRx, clientSchemaManager);
 
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
@@ -343,9 +341,9 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
         }
     }
 
-    public static SchemaValidator loadSchemaValidator() throws Exception {
+    public static ClientSchemaManager loadSchemaValidator() throws Exception {
         // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
         List<String> schemas = new ArrayList<>();
 
         // load the schemas for these tests
@@ -369,12 +367,12 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
         schemas.add(dnpUserSubtype);
         schemas.add(dnpUserNested);
 
-        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
-        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(List.of(playerVersion2SchemaStr)).get());
-        return schemaValidator;
+        clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(schemas).get());
+        clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(List.of(playerVersion2SchemaStr)).get());
+        return clientSchemaManager;
     }
 
-    public static void mockCustomizationFromRedis(ElasticsearchClientRxImpl esClient, SchemaValidator schemaValidator) throws Exception {
+    public static void mockCustomizationFromRedis(ElasticsearchClientRxImpl esClient, ClientSchemaManager clientSchemaManager) throws Exception {
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
             String schemaId = invocation.getArgument(1);
@@ -387,8 +385,8 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
                 }
             }
             if (schemasMatched.size() > 0) {
-                List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
-                schemaValidator.loadSchema(schemaRegistryInfoList);
+                List<SchemaRegistryInfo> schemaRegistryInfoList = clientSchemaManager.toRegistryInfoList(schemasMatched).get();
+                clientSchemaManager.loadSchema(schemaRegistryInfoList);
                 customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             }
             return Single.just(customization);
@@ -409,7 +407,7 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
                 ResourceUtils.loadResource("s3/schemas/user-schema-v2.json"),
                 ResourceUtils.loadResource("s3/schemas/user-schema-ext.json"));
 
-        schemaValidator = new SchemaValidator(SchemaType.S3);
+        ClientSchemaManager clientSchemaManager = new ClientSchemaManager(SchemaType.S3);
 
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
@@ -469,7 +467,7 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
                 awsS3Client,
                 awsAsyncS3Client,
                 worldviewMetricRegistryMock,
-                schemaValidator,
+                clientSchemaManager,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
                 Mockito.mock(RedisClient.class),
@@ -503,8 +501,8 @@ public class TLOSClientRxImplTest extends S3ClientTestBase {
                     schemasMatched.add(schemaStr);
                 }
             }
-            List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
-            schemaValidator.loadSchema(schemaRegistryInfoList);
+            List<SchemaRegistryInfo> schemaRegistryInfoList = clientSchemaManager.toRegistryInfoList(schemasMatched).get();
+            clientSchemaManager.loadSchema(schemaRegistryInfoList);
             customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));

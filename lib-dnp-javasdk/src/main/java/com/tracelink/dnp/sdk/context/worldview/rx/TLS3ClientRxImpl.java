@@ -4,28 +4,34 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.TLOSClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.context.worldview.tlos.TLOSUpsertResponse;
+import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResult;
+import com.tracelink.dnp.api.context.worldview.tls3.result.WriteResultEntry;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 
+import java.util.List;
+
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
+
 /**
- * This class is a implementation of TLOSClientRx interface
+ * This class is a implementation of TLS3ClientRx interface
  */
-public class TLOSClientRxImpl implements TLOSClientRx {
+public class TLS3ClientRxImpl implements TLS3ClientRx {
     ElasticsearchClientRx elasticsearchClientRx;
     S3ClientRx s3ClientRx;
     ContextLogger contextLogger;
 
     /**
-     * Construct object for TLOSClientRxImpl
+     * Construct object for TLS3ClientRxImpl
      * @param elasticsearchClientRx elasticsearchClientRx
      * @param s3ClientRx s3ClientRx
      * @param contextLogger contextLogger
      */
-    public TLOSClientRxImpl(ElasticsearchClientRx elasticsearchClientRx,
+    public TLS3ClientRxImpl(ElasticsearchClientRx elasticsearchClientRx,
                             S3ClientRx s3ClientRx,
                             ContextLogger contextLogger) {
         this.elasticsearchClientRx = elasticsearchClientRx;
@@ -34,13 +40,15 @@ public class TLOSClientRxImpl implements TLOSClientRx {
     }
 
     @Override
-    public Single<TLOSUpsertResponse> upsert(S3TypeEnum s3TypeEnum,
-                                             ESIndexTypeEnum esIndexTypeEnum,
-                                             String keyRelative,
-                                             JsonObject jsonObject,
-                                             S3Options s3Options) {
+    public Single<WriteResult> upsert(S3TypeEnum s3TypeEnum,
+                                      ESIndexTypeEnum esIndexTypeEnum,
+                                      String keyRelative,
+                                      JsonObject jsonObject,
+                                      S3Options s3Options) {
         //elasticsearchClientRx.index(esIndexTypeEnum, List.of(jsonObject.toString()), ESApiVersionEnum.V1);
+        S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
+        String id = jsonObject.getString(ID);
         return s3ClientRx.upsertModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options)
-                .map(putObjectResponse -> new TLOSUpsertResponse(putObjectResponse, null));
+                .map(putObjectResponse -> new WriteResult(List.of(new WriteResultEntry(id))));
     }
 }

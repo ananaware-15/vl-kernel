@@ -1,7 +1,7 @@
-package com.tracelink.dnp.sdk.context.worldview.js.tlos;
+package com.tracelink.dnp.sdk.context.worldview.js.tls3;
 
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
-import com.tracelink.dnp.api.context.worldview.rx.TLOSClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
@@ -18,20 +18,20 @@ import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
 /**
- * This class is used to create TLOS client for js applications.
+ * This class is used to create TLS3 client for js applications.
  */
-public class TLOSClientJs {
+public class TLS3ClientJs {
 
-    private final TLOSClientRx tlosClientRx;
+    private final TLS3ClientRx tls3ClientRx;
     private final PolyglotInterop jsJava;
 
     /**
-     * Initializes the TLOS javascript client.
-     * @param tlosClientRx  The Rx tlos client.
+     * Initializes the TLS3 javascript client.
+     * @param tls3ClientRx  The Rx tls3 client.
      * @param jsJava        The javascript promise transformer.
      */
-    public TLOSClientJs(TLOSClientRx tlosClientRx, PolyglotInterop jsJava) {
-        this.tlosClientRx = tlosClientRx;
+    public TLS3ClientJs(TLS3ClientRx tls3ClientRx, PolyglotInterop jsJava) {
+        this.tls3ClientRx = tls3ClientRx;
         this.jsJava = jsJava;
     }
 
@@ -48,7 +48,7 @@ public class TLOSClientJs {
      *                              to be uploaded to Amazon S3 and Opensearch
      * @param s3Options             The {@link S3Options} object built using the {@link S3Options.Builder}
      *                              containing optional information
-     * @return tLOSUpsertResponse   response contains result information from Opensearch and S3
+     * @return WriteResult   response contains result information from Opensearch and S3
      */
     @JsFunction(description = "Creates or Replaces an object to S3",
             parameters = {
@@ -79,7 +79,7 @@ public class TLOSClientJs {
         //usharma make .map(JsPutObjectResponse::fromAwsResponse); to output from AWS
         // is transformed to tracelink to keep in sync with S3
 
-        var result = tlosClientRx.upsert(
+        var result = tls3ClientRx.upsert(
                 s3TypeEnum,
                 enumIndexType,
                 keyRelative,
@@ -100,7 +100,7 @@ public class TLOSClientJs {
      * @param keyRelative           message specific suffix string to be appended to keyPrefix
      * @param data                  The input object containing both metadata and data
      *                              to be uploaded to Amazon S3 and Opensearch
-     * @return tLOSUpsertResponse   response contains result information from Opensearch and S3
+     * @return WriteResult   response contains result information from Opensearch and S3
      */
     @JsFunction(description = "Creates or Replaces an object to S3",
             parameters = {

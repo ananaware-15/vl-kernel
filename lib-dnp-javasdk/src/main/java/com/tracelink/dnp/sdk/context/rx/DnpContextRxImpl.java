@@ -21,7 +21,7 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.TLOSClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -49,7 +49,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
-import com.tracelink.dnp.sdk.context.worldview.factory.TLOSClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.TLS3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
@@ -328,7 +328,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                                                 redisClient,
                                                 this,
                                                 isLinking))
-                                        .withTLOSClient(getTLOSClient(vertx,
+                                        .withTLS3Client(getTLS3Client(vertx,
                                                 headers.event(),
                                                 logger,
                                                 moduleContext,
@@ -360,7 +360,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     /**
-     * This function returns a TlosClient
+     * This function returns a Tls3Client
      * @param vertx vertx
      * @param eventHeaders eventHeaders
      * @param logger logger
@@ -371,9 +371,9 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param isLinking isLinking
      * @param s3ClientOwner s3ClientOwner
      * @param memcachedClientRx memcachedClientRx
-     * @return tlosClient
+     * @return tls3
      */
-    private TLOSClientRx getTLOSClient(Vertx vertx,
+    private TLS3ClientRx getTLS3Client(Vertx vertx,
                                        EventHeaders eventHeaders,
                                        ContextLogger logger,
                                        ModuleContext moduleContext,
@@ -396,7 +396,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 getS3CacheAdapter(memcachedClientRx, moduleContext),
                 this, isLinking, s3ClientOwner);
 
-        return new TLOSClientRxFactory(elasticsearchClientRx, s3ClientRx, logger).createClient();
+        return new TLS3ClientRxFactory(elasticsearchClientRx, s3ClientRx, logger).createClient();
 
     }
 

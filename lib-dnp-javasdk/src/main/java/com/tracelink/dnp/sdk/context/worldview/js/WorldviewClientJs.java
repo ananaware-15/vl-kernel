@@ -7,7 +7,7 @@ import com.tracelink.dnp.sdk.context.worldview.js.cache.MemcachedClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.elasticsearch.ElasticsearchClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.S3ClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.tldb.TLDBClientJs;
-import com.tracelink.dnp.sdk.context.worldview.js.tlos.TLOSClientJs;
+import com.tracelink.dnp.sdk.context.worldview.js.tls3.TLS3ClientJs;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import org.graalvm.polyglot.HostAccess;
 
@@ -19,7 +19,7 @@ public class WorldviewClientJs {
     private final S3ClientJs s3Client;
     private final MemcachedClientJs memcachedClient;
     private final ElasticsearchClientJs elasticsearchClient;
-    private final TLOSClientJs tlosClientJs;
+    private final TLS3ClientJs tls3ClientJs;
 
     /**
      * Constructor for worldview js client.
@@ -32,7 +32,7 @@ public class WorldviewClientJs {
         this.s3Client = new S3ClientJs(worldview.s3(), jsJava);
         this.memcachedClient = new MemcachedClientJs(worldview.memcached(), jsJava);
         this.elasticsearchClient = new ElasticsearchClientJs((worldview.elasticsearch()), jsJava);
-        this.tlosClientJs = new TLOSClientJs((worldview.tlos()), jsJava);
+        this.tls3ClientJs = new TLS3ClientJs((worldview.tls3()), jsJava);
     }
 
     /**
@@ -96,13 +96,13 @@ public class WorldviewClientJs {
      *
      * @return Elasticsearch client instance
      */
-    @JsFunction(description = "The TLOS client.",
+    @JsFunction(description = "The TLS3 client.",
             parameters = {},
             returnType = @JsReturnType(
-                    type = TLOSClientJs.class,
-                    description = "The TLOS client instance."))
+                    type = TLS3ClientJs.class,
+                    description = "The TLS3 client instance."))
     @HostAccess.Export
-    public TLOSClientJs tlos() {
-        return tlosClientJs;
+    public TLS3ClientJs tls3() {
+        return tls3ClientJs;
     }
 }

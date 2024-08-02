@@ -148,6 +148,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS);
         TransitionPostActionStatus tpaStatus = StringUtils.isEmpty(tpaStatusString) ? TransitionPostActionStatus.PENDING
                 : TransitionPostActionStatus.valueOf(tpaStatusString);
+        if (StringUtils.isEmpty(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.MESSAGE_SERVICE))) {
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .put(JsonAttributes.MESSAGE_SERVICE, message.getPayloadWrapper().getMessageService());
+        }
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
             context.log().debug("TWF Start the workflow for: {}", message.getMessageProcessingId());
             beginTransactionWorkflow(context, message, transaction);

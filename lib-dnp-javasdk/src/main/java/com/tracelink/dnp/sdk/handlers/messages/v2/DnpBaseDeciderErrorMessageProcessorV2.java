@@ -80,6 +80,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
+                .map(this::defaultActionType)
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2,
                         deciderMessageReturn, mpfS3Helper), postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,

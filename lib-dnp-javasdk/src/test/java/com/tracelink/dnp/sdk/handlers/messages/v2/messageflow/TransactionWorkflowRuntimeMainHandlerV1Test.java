@@ -173,6 +173,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .withMessageProcessingId("mockedMessageProcessingId")
                 .withPayloadSchemaName(DEFAULT_OBJECT_TYPE + ":v1.json")
                 .withMessageType(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE)
+                .withMessageService("TransactionProcessingMessageService")
                 .withMessageClass(MPFMessageClass.TRANSACTION_REQUEST)
                 .withTransactionObjectId(TRANSACTION_ID);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
@@ -501,6 +502,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .put(JsonAttributes.SCHEMA_VERSION, 1)
                 .put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject()
                         .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
+                        .put(JsonAttributes.MESSAGE_SERVICE, mpfIntermediateMessage.getMessage().getMessageService())
                         .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, "mockedMessageProcessingId"));
         verify(context.worldview().s3(), times(1))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), eq(expectedTransaction));
@@ -526,6 +528,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .put(JsonAttributes.SCHEMA_VERSION, 1)
                 .put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject()
                         .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value())
+                        .put(JsonAttributes.MESSAGE_SERVICE, mpfIntermediateMessage.getMessage().getMessageService())
                         .put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID, "mockedMessageProcessingId"));
         verify(context.worldview().s3(), times(1))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), eq(expectedTransaction));

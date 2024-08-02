@@ -92,7 +92,7 @@ public class CallStackUtils {
         // Message entry:  env|appName|moduleName|messageType|messageService
         String entry = String.join(STACK_DELIMITER,
                 ENVIRONMENT,
-                context.getAppName(),
+                context.getApplicationName(),
                 context.getModuleName(),
                 message.getMessageType(),
                 message.getMessageService());
@@ -248,7 +248,7 @@ public class CallStackUtils {
     private String buildEventEntry(HeadersInternalRequestHeaderV2 headers) {
         return String.join(STACK_DELIMITER,
                 ENVIRONMENT,
-                context.getAppName(),
+                context.getApplicationName(),
                 context.getModuleName(),
                 headers.getEventName());
     }
@@ -256,9 +256,9 @@ public class CallStackUtils {
     private String buildStartupEventEntry() {
         return String.join(STACK_DELIMITER,
                 ENVIRONMENT,
-                context.getAppName(),
+                context.getApplicationName(),
                 context.getModuleName(),
-                String.join(":", context.getAppName(), "onStart", "v1"));
+                String.join(":", context.getApplicationName(), "onStart", "v1"));
     }
 
     private CallStackEntry toCSElement(String element) {

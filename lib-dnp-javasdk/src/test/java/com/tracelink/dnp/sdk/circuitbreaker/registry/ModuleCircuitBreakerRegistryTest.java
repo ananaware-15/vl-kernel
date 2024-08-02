@@ -571,7 +571,7 @@ public class ModuleCircuitBreakerRegistryTest {
 
     private String getMetricNameForTopic(String topic, String gauge) {
         return String.format("%s.%s.circuitBreaker.%s.%s",
-                moduleContext.getAppName(),
+                moduleContext.getApplicationName(),
                 moduleContext.getModuleName(),
                 topic.replaceAll(":", "_"),
                 gauge);

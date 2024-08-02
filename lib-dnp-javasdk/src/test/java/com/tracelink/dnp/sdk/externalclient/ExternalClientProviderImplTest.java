@@ -99,7 +99,7 @@ public class ExternalClientProviderImplTest {
 
     private HeadersInternalRequestHeaderV2 buildStartupHeader(ModuleContext moduleContext, ContextLogger startupLogger) {
         var headerContext = new HeaderContextV2()
-                .withAppName(moduleContext.getAppName())
+                .withAppName(moduleContext.getApplicationName())
                 .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .withAuthzToken("");
         return new HeadersInternalRequestHeaderV2()

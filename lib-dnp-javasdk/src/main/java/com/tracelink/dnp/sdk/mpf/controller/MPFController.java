@@ -93,7 +93,7 @@ public class MPFController {
     public MPFController(TLMessagePipelineManager pipelineManager, MPFKafkaConfig config) {
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFController.class, pipelineManager.getModuleContext());
         this.pipelineManager = pipelineManager;
-        this.appName = pipelineManager.getModuleContext().getAppName();
+        this.appName = pipelineManager.getModuleContext().getApplicationName();
         this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();
         this.config = config;
 

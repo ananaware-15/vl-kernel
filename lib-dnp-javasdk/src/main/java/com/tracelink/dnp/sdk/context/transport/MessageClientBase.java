@@ -497,7 +497,7 @@ public class MessageClientBase {
      * @return  Completable
      */
     private Completable sendMessageAndUpdateChildList(Message message, Message outboundMessage) {
-        return sendKafkaMessage(outboundMessage, false, false, false, new EventClientHolder())
+        return sendKafkaMessage(outboundMessage.clone(), false, false, false, new EventClientHolder())
                 .andThen(Completable.defer(() -> updateChildList(message, outboundMessage)));
     }
 

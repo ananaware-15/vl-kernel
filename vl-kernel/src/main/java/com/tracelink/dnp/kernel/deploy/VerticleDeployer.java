@@ -100,7 +100,10 @@ public class VerticleDeployer {
      * @return DeploymentData and ISO group
      */
     public Single<Pair<DeploymentData, String>> deploy() {
-        return new EmMpfMetadataInitializer(vertx, moduleContext.getApplicationName(), moduleContext.getModuleName(), logger)
+        return new EmMpfMetadataInitializer(vertx,
+                moduleContext.getApplicationName(),
+                moduleContext.getModuleName(),
+                logger)
                 .createEMStartupMPFMetadataIfNotExists()
                 .onErrorComplete()
                 .andThen(Single.defer(() -> invokeDeploy(deploymentData)

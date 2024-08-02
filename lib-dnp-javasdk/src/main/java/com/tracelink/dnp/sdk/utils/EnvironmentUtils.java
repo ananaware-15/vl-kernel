@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer.DEFAULT_MPF_COMPRESSION_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPF_MESSAGE_STATE_EXPIRY;
 
 public class EnvironmentUtils {
 
@@ -41,7 +42,8 @@ public class EnvironmentUtils {
     private static final int MESSAGE_TRANSFER_URL_EXPIRY_MINUTES =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_TRANSFER_URL_EXPIRY_MINUTES", 1);
     private static final int MESSAGE_STATE_CACHE_EXPIRY_MINUTES =
-            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_STATE_CACHE_EXPIRY_MINUTES", 720);
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_STATE_CACHE_EXPIRY_MINUTES",
+                    DEFAULT_MPF_MESSAGE_STATE_EXPIRY);
     private static final String MESSAGE_PRODUCER_COMPRESSION_TYPE = com.tracelink.dnp.adminutils.sdk.EnvironmentUtils
                     .getValue("MESSAGE_PRODUCER_COMPRESSION_TYPE", DEFAULT_MPF_COMPRESSION_TYPE.name);
     private static final long MAX_PAYLOAD_SIZE_KB =

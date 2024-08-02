@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -46,6 +46,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
@@ -70,7 +71,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -2738,9 +2738,9 @@ public class WorldviewWorkflowHelper {
      * @return transaction identifier for s3
      */
     public static String generateTransactionS3Id(String objectType) {
-        String guid = UUID.randomUUID().toString();
+        String guid = DnpUtils.uuid();
         String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(guid, objectType);
-        return StringUtils.join(new String[]{S3TypeEnum.STATIC.toString(), keyRelative}, SCHEMA_CONNECTOR);
+        return S3TypeEnum.STATIC + SCHEMA_CONNECTOR + keyRelative;
     }
 
     /**

@@ -57,7 +57,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     public Single<TLDeciderReturnV2> processMessage(
             DnpContextRx context, SingleMessage<TLJsonObject> message) {
         context.log().debug("TRANSACTION WORKFLOW RUNTIME for {}", message.getMessageProcessingId());
-        context.log().info("Marlin TRANSACTION WORKFLOW RUNTIME for {}", message.getMessageProcessingId());
         TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         setTransactionIdIfObjectIsPrepopulated(context, message);
         return Single.just(message.getPayload())
@@ -84,8 +83,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     private Single<TLJsonObject> getTransactionObject(
             DnpContextRx context, TLJsonObject requestObject, SingleMessage<TLJsonObject> message) {
-        context.log().info("Marlin, getTransactionObject id: "
-                + message.getPayloadWrapper().getTransactionObjectId());
         return context.worldview().s3().getModeledObject(
                 S3TypeEnum.STATIC, message.getPayloadWrapper().getTransactionObjectId())
                 .toSingle(new JsonObject())

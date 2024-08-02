@@ -411,7 +411,7 @@ public class TLMessagePipeline {
                 .forEach(pt -> {
                     if (pt == pauseType) {
                         getLogger().info(() -> "Resuming message consumption for app "
-                                + pipelineManager.getModuleContext().getAppName()
+                                + pipelineManager.getModuleContext().getApplicationName()
                                 + " after pause for " + pauseType.name());
                     }
                 });

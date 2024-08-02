@@ -408,7 +408,7 @@ public class ConfigParseTest {
         ModuleContext moduleContext = moduleContexts.get(0);
 
         assertEquals(moduleContext.getDeploymentName(), "dep1");
-        assertEquals(moduleContext.getAppName(), "app1");
+        assertEquals(moduleContext.getApplicationName(), "app1");
         assertEquals(moduleContext.getBuildName(), "build1");
         assertEquals(moduleContext.getModuleName(), "module1");
         assertEquals(moduleContext.getProvider(), "tl");
@@ -431,7 +431,7 @@ public class ConfigParseTest {
         ModuleContext moduleContext = moduleContexts.get(0);
 
         assertEquals(moduleContext.getDeploymentName(), "dep1");
-        assertEquals(moduleContext.getAppName(), "app1");
+        assertEquals(moduleContext.getApplicationName(), "app1");
         assertEquals(moduleContext.getBuildName(), "build1");
         assertEquals(moduleContext.getModuleName(), "module1");
         assertEquals(moduleContext.getModuleType(), ModuleType.JAVASCRIPT);
@@ -456,7 +456,7 @@ public class ConfigParseTest {
         ModuleContext moduleContext = moduleContexts.get(0);
 
         assertEquals(moduleContext.getDeploymentName(), "dep1");
-        assertEquals(moduleContext.getAppName(), "app1");
+        assertEquals(moduleContext.getApplicationName(), "app1");
         assertEquals(moduleContext.getBuildName(), "build1");
         assertEquals(moduleContext.getModuleName(), "module1");
         assertEquals(moduleContext.getProvider(), "tl");
@@ -484,7 +484,7 @@ public class ConfigParseTest {
         ModuleContext moduleContext = moduleContexts.get(0);
 
         assertEquals(moduleContext.getDeploymentName(), "andydep");
-        assertThat(moduleContext.getAppName(), is("app1"));
+        assertThat(moduleContext.getApplicationName(), is("app1"));
         assertThat(moduleContext.getBuildName(), is("build1"));
         assertThat(moduleContext.getModuleName(), is("module1"));
         assertThat(moduleContext.getProvider(), is("tracelink"));

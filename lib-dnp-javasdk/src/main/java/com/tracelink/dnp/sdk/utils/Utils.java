@@ -67,7 +67,7 @@ public class Utils {
      * @param ownerId       - Owner logger is in context for
      * @param className     - Class logger is for
      * @param licensePlate  - License plate to create with logger
-     * @param moduleContext - Module context
+     * @param context       - Module context
      * @return Logger
      */
     public static ContextLogger createLogger(String dataspace,
@@ -75,9 +75,9 @@ public class Utils {
                                              String ownerId,
                                              Class<?> className,
                                              String licensePlate,
-                                             ModuleContext moduleContext) {
+                                             ModuleContext context) {
 
-        return createBuilder(dataspace, eventName, moduleContext.getAppName(), ownerId, licensePlate, moduleContext)
+        return createBuilder(dataspace, eventName, context.getApplicationName(), ownerId, licensePlate, context)
                 .createLogger(className);
     }
 
@@ -89,7 +89,7 @@ public class Utils {
      * @param ownerId       - Owner logger is in context for
      * @param loggerName    - Logger name
      * @param licensePlate  - License plate to create with logger
-     * @param moduleContext - Module context
+     * @param context       - Module context
      * @return Logger
      */
     public static ContextLogger createLogger(String dataspace,
@@ -97,9 +97,9 @@ public class Utils {
                                              String ownerId,
                                              String loggerName,
                                              String licensePlate,
-                                             ModuleContext moduleContext) {
+                                             ModuleContext context) {
 
-        return createBuilder(dataspace, eventName, moduleContext.getAppName(), ownerId, licensePlate, moduleContext)
+        return createBuilder(dataspace, eventName, context.getApplicationName(), ownerId, licensePlate, context)
                 .createLogger(loggerName);
     }
 
@@ -130,7 +130,7 @@ public class Utils {
         String eventName = STARTUP_EVENTNAME;
         String ownerId = PROMETHEUS_OWNER_ID;
         String callingAppName = Objects.isNull(moduleContext)
-                ? StringUtils.EMPTY : moduleContext.getAppName();
+                ? StringUtils.EMPTY : moduleContext.getApplicationName();
 
         return getLoggingConfiguration(moduleContext)
                 .map(loggingConfiguration ->
@@ -168,7 +168,7 @@ public class Utils {
         String eventName = STARTUP_EVENTNAME;
         String ownerId = PROMETHEUS_OWNER_ID;
         String callingAppName = Objects.isNull(moduleContext)
-                ? StringUtils.EMPTY : moduleContext.getAppName();
+                ? StringUtils.EMPTY : moduleContext.getApplicationName();
 
         return getLoggingConfiguration(moduleContext)
                 .map(loggingConfiguration ->
@@ -216,7 +216,7 @@ public class Utils {
 
         Try.ofNullable(moduleContext).onSuccess(c ->
                 logBuilder.withModuleName(c.getModuleName())
-                        .withApplication(c.getAppName())
+                        .withApplication(c.getApplicationName())
                         .withProviderId(c.getProvider())
                         .withManifestId(c.getManifestId())
                         .withModuleVersion(c.getBuildName()));

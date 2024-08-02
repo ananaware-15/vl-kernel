@@ -51,7 +51,7 @@ class JavaApplicationVerticleDelegateHelper {
                         .loadJarSchemasToCacheRepo(moduleContext, clazz)
                         .doOnSuccess(schemasForApp -> {
                             logger.info("{} schemas loaded for app:{} from {} module:{}",
-                                    schemasForApp.size(), moduleContext.getAppName(),
+                                    schemasForApp.size(), moduleContext.getApplicationName(),
                                     type, moduleContext.getModuleName());
                         })
                         .doOnError(ex -> logger.error("Failed to load " + type + " schemas", ex))

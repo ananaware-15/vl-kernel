@@ -73,11 +73,11 @@ public class MetricRegistry implements Closeable {
      */
     MetricRegistry(ModuleContext moduleContext, MeterRegistry meterRegistry) {
         this.registry = meterRegistry;
-        this.namePrefix = String.format("%s.%s.", moduleContext.getAppName(), moduleContext.getModuleName());
+        this.namePrefix = String.format("%s.%s.", moduleContext.getApplicationName(), moduleContext.getModuleName());
 
         addDefaultTag("sdkVersion", getSdkVersion());
         addDefaultTag("applicationId", moduleContext.getApplicationId());
-        addDefaultTag("applicationName", moduleContext.getAppName());
+        addDefaultTag("applicationName", moduleContext.getApplicationName());
         addDefaultTag("buildName", moduleContext.getBuildName());
         addDefaultTag("manifestId", moduleContext.getManifestId());
         addDefaultTag("moduleName", moduleContext.getModuleName());

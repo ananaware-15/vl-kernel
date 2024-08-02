@@ -9,7 +9,9 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.WorkflowUtils.WorkflowState;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.cache.ContextCache;
@@ -722,6 +724,31 @@ public class WorldviewWorkflowHelperTest {
     }
 
     @Test
+    public void testSuccess_validateTransactionWorkflow_notTWR_updatePausedWithErrorProcessStatus() {
+        JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value());
+        JsonObject jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
+
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+        JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+
+        transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void testSuccess_validateTransactionWorkflow_notTWR_removeBTPA() {
         JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
@@ -843,10 +870,43 @@ public class WorldviewWorkflowHelperTest {
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL));
+
+        transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL));
     }
 
     @Test
-    public void testFailure_validateTransactionWorkflow_notTWR_updateSuccessProcessStatus() {
+    public void testSuccess_validateTransactionWorkflow_notTWR_updateDataErrorFatalProcessStatus() {
+        JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR.value());
+        JsonObject jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR.value());
+        JsonObject transactionWorkflow = mockedTransactionWorkflow()
+                .put("transactionDetails", transactionDetails);
+        transactionWorkflow.getJsonObject(JsonAttributes.DATA).put("new field", "new value");
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+
+        transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testFailure_validateTransactionWorkflow_notTWR_updateDoneProcessStatus() {
         JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
         JsonObject jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
@@ -860,6 +920,39 @@ public class WorldviewWorkflowHelperTest {
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_SUCCESS_FAIL));
+
+        transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_SUCCESS_FAIL));
+    }
+
+    @Test
+    public void testSuccess_validateTransactionWorkflow_notTWR_updateDataDoneProcessStatus() {
+        JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
+        JsonObject jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
+        JsonObject transactionWorkflow = mockedTransactionWorkflow()
+                .put("transactionDetails", transactionDetails);
+        transactionWorkflow.getJsonObject(JsonAttributes.DATA).put("new field", "new value");
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+
+        transactionDetails.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
     }
 
     @Test
@@ -926,7 +1019,7 @@ public class WorldviewWorkflowHelperTest {
         JsonObject jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
 
         JsonObject badTransactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
-                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value());
         JsonObject badTransactionWorkflowJson = mockedTransactionWorkflow()
                 .put("transactionDetails", badTransactionDetails)
                 .put("currentBaseState", "Qa")
@@ -935,7 +1028,7 @@ public class WorldviewWorkflowHelperTest {
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
-                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED));
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL));
 
         transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
@@ -950,28 +1043,13 @@ public class WorldviewWorkflowHelperTest {
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
-                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED));
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL));
 
         transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
-                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value());
         jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
         badTransactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
-        badTransactionWorkflowJson = mockedTransactionWorkflow()
-                .put("transactionDetails", badTransactionDetails)
-                .put("currentBaseState", "Qa")
-                .put("currentSubState", "automationTesting");
-        validateTransactionWorkflow(badTransactionWorkflowJson, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
-                .doOnSuccess(x -> System.out.println("success: " + x))
-                .doOnError(ex -> System.out.println("error: " + ex))
-                .test()
-                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED));
-
-        transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
-                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
-        jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
-        badTransactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
-                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
         badTransactionWorkflowJson = mockedTransactionWorkflow()
                 .put("transactionDetails", badTransactionDetails)
                 .put("currentBaseState", "Qa")
@@ -1010,7 +1088,7 @@ public class WorldviewWorkflowHelperTest {
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
-                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED));
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_ERROR_RETRYABLE_FAIL));
 
         transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR.value());
@@ -1025,13 +1103,62 @@ public class WorldviewWorkflowHelperTest {
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
-                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED));
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL));
+
+        transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.DONE.value());
+        jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
+        badTransactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR.value());
+        badTransactionWorkflowJson = mockedTransactionWorkflow()
+                .put("transactionDetails", badTransactionDetails)
+                .put("currentBaseState", "Qa")
+                .put("currentSubState", "automationTesting");
+        validateTransactionWorkflow(badTransactionWorkflowJson, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_SUCCESS_FAIL));
     }
 
     @Test
     public void testFailure_validateTransactionWorkflow_notTWR_updatePausedProcessStatus() {
         JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
+        JsonObject jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
+
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
+        JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED));
+
+        transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ERROR.value());
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED));
+
+        transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.RETRYING.value());
+        transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflow, jsonFromStore, WorldviewWorkflowHelper.S3WriteOperation.UPDATE, "mockKeyRelative")
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED));
+    }
+
+    @Test
+    public void testFailure_validateTransactionWorkflow_notTWR_updatePausedWithErrorProcessStatus() {
+        JsonObject transactionDetailsFromStore = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value());
         JsonObject jsonFromStore = mockedTransactionWorkflow().put("transactionDetails", transactionDetailsFromStore);
 
         JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
@@ -1148,6 +1275,64 @@ public class WorldviewWorkflowHelperTest {
 
         verify(((MessageClientRxImpl) messages), never())
                 .unpauseTransactionWorkflowInternal(any(), any(), any());
+    }
+
+    @Test
+    public void testSuccess_findPerformedTransition() {
+        JsonObject transaction = mockedTransactionWorkflow();
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .remove(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION);
+        assertTrue(Objects.isNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)));
+        CommonConditionV1 condition = new CommonConditionV1().withData(new com.tracelink.dnp.pojos.common.conditionv1.Data()
+                .withFromState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                        .withBaseState("whatever")
+                        .withSubState("imma test"))
+                .withToState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                        .withBaseState("infinity")
+                        .withSubState("beyond")));
+        WorkflowData workflow = getSomeWorkflowData();
+
+
+        assertTrue(Objects.isNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)));
+        assertTrue(Objects.isNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION)));
+        assertTrue(Objects.isNull(transaction.getJsonObject(JsonAttributes.DATA)
+                .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS)));
+        WorldviewWorkflowHelper.findPerformedTransition(context, condition, workflow, transaction)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+
+        assertTrue(StringUtils.equals("btpaService|btpaType", transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)));
+        assertTrue(StringUtils.equals("whatever,imma test:infinity,beyond", transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION)));
+        assertTrue(StringUtils.equals(TransitionPostActionStatus.PENDING.value(), transaction.getJsonObject(JsonAttributes.DATA)
+                .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS)));
+    }
+
+    private WorkflowData getSomeWorkflowData() {
+        WorkflowData workflow = new WorkflowData();
+        workflow.setBaseStates(List.of(new WorkflowData.BaseState("whatever", ""),
+                new WorkflowData.BaseState("infinity", "")));
+        workflow.setTransitions(List.of(
+                new WorkflowData.Transition("whatever", "infinity",
+                        "", "", "only", false,
+                        "btpaService", "btpaType")));
+        SubWorkflowData subWorkflow = new SubWorkflowData();
+        subWorkflow.setSubStates(List.of(new SubWorkflowData.SubState("whatever", "imma test", ""),
+                new SubWorkflowData.SubState("infinity", "beyond", "")));
+        subWorkflow.setCustomTransitions(List.of(new SubWorkflowData.CustomTransition(
+                "imma test", "beyond", "", "describ", "only1",
+                "whatever", "infinity", new ArrayList<>(), new ArrayList<>(), "owner")));
+        workflow.setSubWorkflow(subWorkflow);
+
+        return workflow;
     }
 
     private JsonObject mockedTransactionWorkflow() {
@@ -1282,27 +1467,6 @@ public class WorldviewWorkflowHelperTest {
         List<ReadResultEntryImpl> entries = new ArrayList<>();
         entries.add(entry);
         return Single.just(new ReadResultImpl(entries));
-    }
-
-    private Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> mockNextBaseStateResponse() {
-        NextTransition transition = new NextTransition();
-        transition.setBaseState("mockNewBaseState1");
-        List<NextTransition> transitions = new ArrayList<>();
-        transitions.add(transition);
-        return Single.just(new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
-            .withData(new GetNextWorkflowStateTransitionResponseData()
-                .withTransitions(transitions)));
-    }
-
-    private Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> mockNextSubStateResponse() {
-        NextTransition transition = new NextTransition();
-        transition.setBaseState("mockNewBaseState1");
-        transition.setSubState("mockNewSubState1");
-        List<NextTransition> transitions = new ArrayList<>();
-        transitions.add(transition);
-        return Single.just(new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
-            .withData(new GetNextWorkflowStateTransitionResponseData()
-                .withTransitions(transitions)));
     }
 
     private Single<TLObject> mockConditionResponse() {

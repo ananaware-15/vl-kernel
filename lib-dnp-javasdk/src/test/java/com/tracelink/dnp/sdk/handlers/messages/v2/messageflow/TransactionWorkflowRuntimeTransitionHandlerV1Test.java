@@ -147,12 +147,25 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .thenReturn(Single.just(List.of(nextState)));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
                 .thenReturn(mockWorkflowBlob(false, false));
-        when(WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString(), anyString())).thenReturn(Single.just(true));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(Completable.complete());
         when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete());
         when(WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(any(), any())).thenReturn(TRANSACTION_ID);
         when(WorldviewWorkflowHelper.getElasticSearchJson(any(), any())).thenCallRealMethod();
+        when(WorldviewWorkflowHelper.getInvalidTransitionError(any(), any(), any(), any(), any())).thenCallRealMethod();
+        when(WorldviewWorkflowHelper.findPerformedTransition(any(), any(), any(), any())).thenCallRealMethod();
+        //Power mockito gets mad when you don't try or throw exception and this method is used in other mpf stuff
+        // so throwing was less of an option (oh well)
+        try {
+            PowerMockito.when(WorldviewWorkflowHelper.class, "getMessageSentForBstpaString", any(), any())
+                    .thenCallRealMethod();
+            PowerMockito.when(WorldviewWorkflowHelper.class, "findBaseStateTransition", any(), any(), any())
+                    .thenCallRealMethod();
+            PowerMockito.when(WorldviewWorkflowHelper.class, "findSubStateTransition", any(), any(), any(), any())
+                    .thenCallRealMethod();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
 
         Message message = new Message()
                 .withMessageProcessingId("mockProcessingId")
@@ -227,7 +240,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
         transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "next");
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
-                .thenReturn(Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                .thenReturn(Completable.error(new BadRequestException(INVALID_TRANSITION  + "from [something] to [something else]")));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
                 .test()
@@ -266,8 +279,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .thenReturn(Single.just(List.of(nextStateStillBad, nextState, nextStateBad)));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(
                 Completable.complete(),
-                Completable.error(new BadRequestException(INVALID_TRANSITION)),
-                Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")),
+                Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something another]")));
 
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
@@ -308,8 +321,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
                 .thenReturn(
                         Completable.complete(),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something another]")));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
                 .test()
@@ -351,8 +364,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
                 .thenReturn(
                         Completable.complete(),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something another]")));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
                 .test()
@@ -393,8 +406,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
                 .thenReturn(
                         Completable.complete(),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something another]")));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
@@ -402,7 +415,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         handler.processMessage(context, payload)
                 .test()
-                .assertError(err -> err.getMessage().equals(INVALID_TRANSITION));
+                .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
     }
 
     @Test
@@ -418,8 +431,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
                 .thenReturn(
                         Completable.complete(),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something another]")),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
@@ -443,8 +456,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
                 .thenReturn(
                         Completable.complete(),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something another]")));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
@@ -452,7 +465,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         handler.processMessage(context, payload)
                 .test()
-                .assertError(err -> err.getMessage().equals(INVALID_TRANSITION));
+                .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
     }
 
     @Test
@@ -468,8 +481,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
                 .thenReturn(
                         Completable.complete(),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something another]")));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
@@ -477,7 +490,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         handler.processMessage(context, payload)
                 .test()
-                .assertError(err -> err.getMessage().equals(INVALID_TRANSITION));
+                .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
     }
 
     @Test
@@ -495,8 +508,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
                 .thenReturn(
                         Completable.complete(),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
-                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something another]")));
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
                 .test()
@@ -624,7 +637,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(nextStateStillBad, nextState, nextStateBad)));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(
-                Completable.complete(), Completable.complete(), Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                Completable.complete(), Completable.complete(), Completable.error(
+                        new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")));
 
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
@@ -634,8 +648,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
-        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString(), anyString());
     }
 
     @Test
@@ -646,7 +658,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(nextStateStillBad, nextState, nextStateBad)));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(
-                Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")));
 
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
@@ -656,8 +668,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
-        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString(), anyString());
     }
 
     @Test
@@ -669,10 +679,11 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(subFirstState, subSecondState)));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
-                .thenReturn(Completable.complete(), Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                .thenReturn(Completable.complete(), Completable.error(
+                        new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")));
         when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete(),
-                Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something another]")));
 
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
@@ -697,10 +708,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(firstState, secondState)));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
-                .thenReturn(Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                .thenReturn(Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")));
         when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete(),
-                Completable.error(new BadRequestException(INVALID_TRANSITION)));
+                Completable.error(new BadRequestException(INVALID_TRANSITION + "from [something] to [something another]")));
 
         SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)

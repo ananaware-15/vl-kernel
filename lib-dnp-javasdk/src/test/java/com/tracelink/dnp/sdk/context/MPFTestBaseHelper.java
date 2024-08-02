@@ -324,6 +324,8 @@ public class MPFTestBaseHelper {
 
         Mockito.doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        Mockito.doReturn(Single.just("nil")).when(redisClient).rxGetKey(anyString(), any(ContextLogger.class));
+        Mockito.doReturn(Single.just("OK")).when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any(ContextLogger.class));
 
         headers.setLocalizationCode("en-US");
         if (context instanceof DnpContextRx) {
@@ -441,12 +443,16 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.INDEX_DLQ_MESSAGE_TYPE_V_1))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getOutboundFactMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageType()));
         when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(true);
+        when(mpfConfigRetriever.useMessageStateInRedis()).thenReturn(true);
 
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V4))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV4()));

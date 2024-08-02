@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
@@ -49,6 +50,7 @@ import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
+import com.tracelink.wvcache.rx.impl.MemCacheKey;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -708,8 +710,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Single.error(emptyKeyRelativeException());
         }
 
-        // check if object already exists
-        Single<PutObjectResponse> action = doesObjectExistInternal(s3TypeEnum, keyRelative)
+        AtomicReference<String> cacheKeyForOptimisticLocking = new AtomicReference<>("");
+        Single<PutObjectResponse> action = lockEntryInMemcacheForOptimisticLocking(s3Options,
+                s3TypeEnum,
+                keyRelative,
+                cacheKeyForOptimisticLocking)
+                .andThen(doesObjectExistInternal(s3TypeEnum, keyRelative))
                 .flatMap(exists -> {
                     if (exists) {
                         throw keyAlreadyExistsException(keyRelative);
@@ -717,6 +723,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
                     s3FileToBeCheckedOnOldPath.remove(keyRelative);
                     generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
+                    initializeDataVersionForCreate(jsonObject, s3Options);
                     return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                             WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
                             .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative,
@@ -725,6 +732,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .onErrorResumeNext(e -> {
                     contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
                     return Single.error(e);
+                })
+                .doFinally(() -> {
+                    if (s3Options != null
+                            && s3Options.getEnableOptimisticLocking()) {
+                        invalidateCacheKey(cacheKeyForOptimisticLocking.get())
+                                .subscribeOn(Schedulers.io())
+                                .subscribe();
+                    }
                 });
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_MODELED_OBJECT);
     }
@@ -800,7 +815,25 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Single.error(emptyKeyRelativeException());
         }
         generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
-        Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options);
+        AtomicReference<String> cacheKeyForOptimisticLocking = new AtomicReference<>("");
+        /***
+         * For S3_OPTIMISTIC_LOCKING:
+         * Acquire the lock before fetching metadata to ensure that another transaction doesn't
+         * update the object in the window between our metadata fetch and memcache lock acquire.
+         */
+        Single<PutObjectResponse> action = lockEntryInMemcacheForOptimisticLocking(s3Options,
+                s3TypeEnum,
+                keyRelative,
+                cacheKeyForOptimisticLocking)
+                .andThen(updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options))
+                .doFinally(() -> {
+                    if (s3Options != null
+                            && s3Options.getEnableOptimisticLocking()) {
+                        invalidateCacheKey(cacheKeyForOptimisticLocking.get())
+                                .subscribeOn(Schedulers.io())
+                                .subscribe();
+                    }
+                });
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_MODELED_OBJECT);
     }
@@ -938,6 +971,116 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return Completable.complete();
     }
 
+    private Completable lockEntryInMemcacheForOptimisticLocking(S3Options s3Options,
+                                                                S3TypeEnum s3TypeEnum,
+                                                                String keyRelative,
+                                                                AtomicReference<String> cacheKeyForOptimisticLocking) {
+        if (s3Options != null
+                && s3Options.getEnableOptimisticLocking()) {
+            return Single.just(OPTIMISTIC_LOCK_PREFIX
+                            + generateKey(s3TypeEnum, keyRelative))
+                    .flatMap(s3AbsolutePathKey -> MemCacheKey
+                            .genHashKeyStringSHA512(s3AbsolutePathKey, contextLogger))
+                    .flatMap(optimisticLockKey -> lockCacheKey(optimisticLockKey,
+                            OPTIMISTIC_LOCKING_EXPIRY_TIMEOUT)
+                            .doOnSuccess(result -> {
+                                Throwable throwable = result.getThrowable();
+                                if (Objects.nonNull(throwable)) {
+                                    //This conditioning needs to be enhanced to not throw OLE
+                                    //in case granting of lock fails due to memcache instability.
+                                    throwOLEOnFailToAcquireMemcacheLock(keyRelative,
+                                            optimisticLockKey, throwable);
+                                }
+                                cacheKeyForOptimisticLocking.set(optimisticLockKey);
+                            })).ignoreElement();
+        } else {
+            contextLogger.debug("S3_OPTIMISTIC_LOCKING: disabled");
+            return Completable.complete();
+        }
+    }
+
+    private void throwOLEOnDataVersionMismatch(String keyRelative,
+                                               Integer storedDataVersion,
+                                               Integer requestedDataVersion) throws OptimisticLockingException {
+        String errMsg = String.format("The S3 Object %s being written with dataVersion %d"
+                        + " has already been persisted by another transaction with dataVersion %d."
+                        + " Please re-read the object, and persist it with the correct data.",
+                keyRelative, requestedDataVersion, storedDataVersion);
+        contextLogger.error("S3_OPTIMISTIC_LOCKING: " + errMsg);
+        throw new OptimisticLockingException(errMsg);
+    }
+
+    private void throwOLEOnFailToAcquireMemcacheLock(String keyRelative,
+                                                     String cacheKey,
+                                                     Throwable th) throws OptimisticLockingException {
+        contextLogger.error(String.format("S3_OPTIMISTIC_LOCKING: "
+                        + "Unable to acquire memcache lock "
+                        + "for cacheKey: %s",
+                cacheKey), th);
+        throw new OptimisticLockingException(String.format(
+                "The S3 Object %s you are attempting to update is currently locked, "
+                        + "and being updated by another transaction. "
+                        + "Please re-read this object and "
+                        + "retry this transaction after some time.", keyRelative), th);
+    }
+
+    private Map<String, String> validateDataVersionForOptimisticLocking(String keyRelative,
+                                                                        JsonObject jsonObjectToBePersisted,
+                                                                        Map<String, String> metadataOfStoredObject)
+            throws OptimisticLockingException, BadRequestException {
+
+        Integer requestedDataVersion = getDataVersionFromRequestedJsonObject(jsonObjectToBePersisted) + 1;
+        Integer storedDataVersion = getDataVersionFromStoredObjMetadata(metadataOfStoredObject);
+
+        if (requestedDataVersion <= storedDataVersion) {
+            throwOLEOnDataVersionMismatch(keyRelative, storedDataVersion, requestedDataVersion);
+        }
+        contextLogger.debug("S3_OPTIMISTIC_LOCKING: S3 Key Relative: {}, "
+                        + "New Data Version: {}, "
+                        + "Existing Data Version: {}", keyRelative,
+                requestedDataVersion, storedDataVersion);
+        jsonObjectToBePersisted.put(DATA_VERSION, requestedDataVersion);
+        return metadataOfStoredObject;
+    }
+
+    private Integer getDataVersionFromRequestedJsonObject(JsonObject jsonObject) throws BadRequestException {
+        try {
+            Integer dataVersionFromRequestedObject = jsonObject.getInteger(DATA_VERSION);
+            if (dataVersionFromRequestedObject == null) {
+                return 0;
+            } else {
+                return dataVersionFromRequestedObject;
+            }
+        } catch (ClassCastException ex) {
+            /***
+             * This value is set by the application, if its being set incorrectly,
+             * the transaction needs to be disrupted, so that it can be corrected.
+             */
+            contextLogger.error("S3_OPTIMISTIC_LOCKING: Error occurred when fetching "
+                    + "the data version from jsonObject", ex);
+            throw new BadRequestException(ex.getMessage(), ex);
+        }
+    }
+
+    private Integer getDataVersionFromStoredObjMetadata(Map<String, String> metadata) {
+        try {
+            Integer dataVersionFromMetadata = Integer.valueOf(metadata.get(DATA_VERSION));
+            if (dataVersionFromMetadata == null) {
+                return 0;
+            } else {
+                return dataVersionFromMetadata;
+            }
+        } catch (Exception ex) {
+            /***
+             * For any dirty value for dataVersion existing on historically stored s3 objects,
+             * recover and repair dataVersion by defaulting to zero.
+             */
+            contextLogger.debug("S3_OPTIMISTIC_LOCKING: Unable to fetch data version from existing object"
+                    + " defaulting it to zero", ex);
+            return 0;
+        }
+    }
+
     /**
      * Helper method for update modeled object.
      *
@@ -949,7 +1092,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     private Single<PutObjectResponse> updateModeledObjectHelper(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                 JsonObject jsonObject, S3Options s3Options) {
-
         return getObjectMetadata(s3TypeEnum, keyRelative)
                 .map(metadata -> {
                     boolean hasAccess = hasAccess(keyRelative, metadata, true);
@@ -959,12 +1101,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     String schemaId = getSchemaIdFromJsonObject(jsonObject);
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
                     isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
+                    if (s3Options != null
+                            && s3Options.getEnableOptimisticLocking()) {
+                        return validateDataVersionForOptimisticLocking(keyRelative, jsonObject,
+                                metadata);
+                    }
                     return metadata;
                 })
                 .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
                 .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
                         WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
-                        .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
+                        .flatMap(authorizedJsonObject ->
+                                putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
                                 true, objectFromStore)))
                 .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
@@ -1586,6 +1734,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
     }
 
+    private void initializeDataVersionForCreate(JsonObject jsonObject, S3Options s3Options) {
+        if (s3Options != null && s3Options.getEnableOptimisticLocking()) {
+            jsonObject.put(DATA_VERSION, 1);
+        }
+    }
+
     /**
      * Internal method to put modeled object
      *
@@ -1599,11 +1753,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String keyRelative,
             JsonObject originalJsonObject,
             boolean update,
-            JsonObject objectFromStore) throws WvClientException, BadRequestException {
+            JsonObject objectFromStore) {
         WorkflowS3Adapter workflowS3Adapter = createWorkflowWorldviewAdapter(s3TypeEnum);
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
+        var workflowDataBlob = new WorkflowData();
         return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(this.dnpContextRx,
                         originalJsonObject, this.redisClient, bypassWorkflow)
                 .flatMap(subWorkflowVersionOwner -> {
@@ -1640,16 +1795,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         if (update) {
                             return WorldviewWorkflowHelper.processWorkflow(originalJsonObject,
                                     this.dnpContextRx, bypassWorkflow, condition, workflowS3Adapter,
-                                    this.redisClient, keyRelative, subWorkflowAndVersion, new WorkflowData())
+                                    this.redisClient, keyRelative, subWorkflowAndVersion, workflowDataBlob)
                                     .toSingleDefault(originalJsonObject);
                         } else {
                             return WorldviewWorkflowHelper.beginTransition(originalJsonObject.encode().get(),
                                     this.dnpContextRx, bypassWorkflow, condition, this.redisClient,
-                                            subWorkflowAndVersion, new WorkflowData())
+                                            subWorkflowAndVersion, workflowDataBlob)
                                     .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
                         }
                     } else {
-                        contextLogger.debug("TRANSACTION WORKFLOW: After ownerCheck, condition: " + condition);
+                        contextLogger.debug("S3 WORKFLOW: After ownerCheck, with: " + condition);
                         return Single.just(originalJsonObject);
                     }
                 })
@@ -1864,7 +2019,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         //2. Perform put operation in s3
                         //3. Invalidate (delete) the cache locked entry (release lock)
                         String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-                        return lockCacheKey(cacheKey)
+                        int expiryTime = cacheAdapter.getWvCacheConfig().getCacheWriteLockExpiryTimeS3();
+                        return lockCacheKey(cacheKey, expiryTime)
                                 .flatMap(result -> {
                                     Throwable throwable = result.getThrowable();
                                     if (Objects.nonNull(throwable)) {
@@ -1903,15 +2059,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 .flatMap(result -> {
                     if (isWorkflowObject.get()) {
-                        contextLogger.debug("TRANSACTION WORKFLOW: pre-transition processing with condition: "
-                                + condition);
+                        contextLogger.debug("S3 WORKFLOW: post-transition processing with: " + condition);
                         return getModeledObjectInternal(s3TypeEnum, keyRelative)
                                 .flatMap(writtenJsonObject -> {
                                     workflowS3Adapter.setData(writtenJsonObject);
                                     return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
                                             dnpContextRx, workflowS3Adapter, redisClient,
-                                                    writtenJsonObject.getString(JsonAttributes.OBJECT_TYPE),
-                                                    new WorkflowData())
+                                                    WorldviewWorkflowHelper.getObjectTypeFromJson(
+                                                            dnpContextRx, writtenJsonObject),
+                                                    workflowDataBlob)
                                             .map(bool -> result);
                                 });
                     } else {
@@ -2120,7 +2276,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             //2. Perform delete operation in s3
             //3. Invalidate (delete) the cache locked entry (release lock)
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-            return lockCacheKey(cacheKey)
+            int expiryTime = cacheAdapter.getWvCacheConfig().getCacheWriteLockExpiryTimeS3();
+            return lockCacheKey(cacheKey, expiryTime)
                     .flatMap(result -> {
                         Throwable throwable = result.getThrowable();
                         if (Objects.nonNull(throwable)) {
@@ -2454,9 +2611,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return wrapInMetricsSingle(base64Action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BASE64_ENCODED);
     }
 
-    private Single<CacheInvalidator.Result> lockCacheKey(String cacheKey) {
-        int expiryTime = cacheAdapter.getWvCacheConfig().getCacheWriteLockExpiryTimeS3();
-        contextLogger.debug("expiry time from configMap:" + expiryTime);
+    private Single<CacheInvalidator.Result> lockCacheKey(String cacheKey, int expiryTime) {
+        contextLogger.debug("Attempting to acquire lock on cache key {}, "
+                + "with expiry time for locking {}", cacheKey, expiryTime);
         return cacheAdapter.getCacheInvalidator()
                 .lockKey(cacheAdapter.getMemcachedClient(), cacheKey, expiryTime);
     }
@@ -2471,11 +2628,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private Single<CacheInvalidator.Result> invalidateCacheKey(String cacheKey) {
         return cacheAdapter.getCacheInvalidator()
                 .invalidateKey(cacheAdapter.getMemcachedClient(), cacheKey)
-                .doOnSuccess(r -> {
-                    contextLogger.info("Cache invalidated at:" + new Date().getTime());
-                }).doOnError(r -> {
-                    contextLogger.error("Cache invalidation failed:" + r.getMessage(), r);
-                });
+                .doOnSuccess(r -> contextLogger.debug("Cache invalidated for cacheKey {} at {}",
+                        cacheKey, new Date().getTime()))
+                .doOnError(r ->
+                        contextLogger.debug(String.format("Cache invalidation failed for cacheKey {} "
+                                        + "with error {}", cacheKey, r.getMessage()), r));
     }
 
     private Observable<CacheInvalidator.Result> invalidateCacheKeys(List<String> cacheKeys) {
@@ -2553,10 +2710,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         String versionId = getVersionId(s3TypeEnum, s3Options);
         generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
-        Single<PutObjectResponse> action = updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options)
+        AtomicReference<String> cacheKeyForOptimisticLocking = new AtomicReference<>("");
+        /***
+         * For S3_OPTIMISTIC_LOCKING:
+         * Acquire the lock before fetching metadata to ensure that another transaction doesn't
+         * update the object in the window between our metadata fetch and memcache lock acquire.
+         */
+        Single<PutObjectResponse> action = lockEntryInMemcacheForOptimisticLocking(s3Options,
+                s3TypeEnum,
+                keyRelative,
+                cacheKeyForOptimisticLocking)
+                .andThen(updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options))
                 .onErrorResumeNext(ex ->  {
                     if (ex instanceof NotFoundException) {
                         s3FileToBeCheckedOnOldPath.remove(keyRelative);
+                        initializeDataVersionForCreate(jsonObject, s3Options);
                         return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                                 WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
                                 .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
@@ -2564,6 +2732,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                     contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
                     return Single.error(ex);
+                })
+                .doFinally(() -> {
+                    if (s3Options != null
+                            && s3Options.getEnableOptimisticLocking()) {
+                        invalidateCacheKey(cacheKeyForOptimisticLocking.get())
+                                .subscribeOn(Schedulers.io())
+                                .subscribe();
+                    }
                 });
 
 

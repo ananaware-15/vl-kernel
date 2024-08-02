@@ -114,7 +114,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.66.0</version>
+            <version>4.68.0</version>
         </dependency>
 
         <dependency>
@@ -123,6 +123,11 @@
             <version>1.8.0</version>
         </dependency>
 
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-rate-limit</artifactId>
+            <version>1.0.0</version>
+        </dependency>
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>netty-nio-client</artifactId>
@@ -143,7 +148,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.115.0</version>
+            <version>1.118.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -199,7 +204,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.35.0</version>
+            <version>1.36.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -768,6 +773,7 @@
                         <param>schemas/events/workflow-manager:get-transition-conditions-response:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
+                        <param>schemas/types/workflow-manager:transactionWorkflowWrapper:v1</param>
                         <param>schemas/types/workflow-manager:pausedMessageFlow:v2</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>

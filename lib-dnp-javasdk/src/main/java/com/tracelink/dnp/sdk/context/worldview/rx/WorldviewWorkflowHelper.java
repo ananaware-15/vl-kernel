@@ -2682,8 +2682,7 @@ public class WorldviewWorkflowHelper {
         JsonObject elasticSearchJson = transaction.copy();
         JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
         elasticSearchJson.remove(JsonAttributes.DATA);
-        String objectTypeFqn = WorldviewWorkflowHelper.getObjectTypeFromJson(context, transaction);
-        elasticSearchJson.put(objectTypeFqn, data);
+        elasticSearchJson.put(transaction.getString(JsonAttributes.SCHEMA_ID), data);
         context.log().debug("Upserting transaction workflow index to ES: " + elasticSearchJson);
         return elasticSearchJson;
     }

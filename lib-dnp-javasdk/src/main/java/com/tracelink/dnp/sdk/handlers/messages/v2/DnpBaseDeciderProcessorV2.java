@@ -129,6 +129,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
+                .map(this::defaultActionType)
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2, deciderMessageReturn,
                                 mpfS3Helper), postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
@@ -181,6 +182,19 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 mpfIntermediateMessage.setMessageState(MPFMessageState.COMPLETED);
                             }
                         }));
+    }
+
+    /**
+     * If actionType in given decider return is null, default to send_request.
+     *
+     * @param deciderReturnV2 Decider return from the message handler.
+     * @return Decider return from message handler with actionType defaulted if previously null
+     */
+    protected TLDeciderReturnV2 defaultActionType(TLDeciderReturnV2 deciderReturnV2) {
+        if (Objects.isNull(deciderReturnV2.getActionType())) {
+            deciderReturnV2.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        }
+        return deciderReturnV2;
     }
 
     /**

@@ -363,9 +363,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         context.log().debug("List of condition results: {}", conditions.toString());
         context.log().debug("TRANSACTION WORKFLOW: List of condition results: {}", conditions.toString());
         return 1 != conditions.size() ? failTransactionWorkflow(context, transaction, transactionObjectId)
-                : findPerformedTransition(context, conditions.get(0), workflow, transaction)
+                : WorldviewWorkflowHelper.findPerformedTransition(context, conditions.get(0), workflow, transaction)
                         .flatMap(result -> performTransition(context, transaction, conditions.get(0), isBeginTransition)
-                                .map(ign -> result));
+                                .map(ign -> Pair.of(result.getLeft(), (TLJsonObject) result.getRight())));
     }
 
     /**
@@ -386,135 +386,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                 .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException("Zero or More than 1"
                         + " Conditional Handlers returned True")));
-    }
-
-    /**
-     * Take the transition that was made for the object and find the whole transition object in the workflow.
-     *
-     * @param context   context
-     * @param condition From and To state
-     * @param workflow  Whole workflow
-     * @param transaction  Transaction details
-     * @return Transition object for the workflow
-     */
-    private Single<Pair<WorkflowData.Transition, TLJsonObject>> findPerformedTransition(
-            DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow,
-            TLJsonObject transaction) {
-        return findBaseStateTransition(context, condition, workflow)
-                .flatMap(transition -> findSubStateTransition(condition, workflow, transaction, transition));
-    }
-
-    /**
-     * Take the transition that was made for the object and try to find the whole substate transition
-     * object in the sub workflow if it exists.
-     * If a Base transition post action (BTPA) exists, populate it on the Transaction so
-     * the main handler can send that request after this handler returns a response to it.
-     *
-     * @param condition           From and To state
-     * @param workflow            Whole workflow
-     * @param transaction         current state information
-     * @param baseStateTransition base state transition
-     * @return Substate transition object if it exists. If not, returns the base transition that was passed in.
-     */
-    private Single<Pair<WorkflowData.Transition, TLJsonObject>> findSubStateTransition(
-            CommonConditionV1 condition, WorkflowData workflow, TLJsonObject transaction,
-            WorkflowData.Transition baseStateTransition) {
-        if (Objects.nonNull(workflow.getSubWorkflow()) || Objects.isNull(baseStateTransition)) {
-            return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
-                            .filter(substateTransition ->
-                                    StringUtils.equals(condition.getData().getFromState().getBaseState(),
-                                            substateTransition.fromBaseState)
-                                            && StringUtils.equals(
-                                            condition.getData().getToState().getBaseState(),
-                                            substateTransition.toBaseState)
-                                            && StringUtils.equals(
-                                            condition.getData().getFromState().getSubState(),
-                                            substateTransition.fromSubState)
-                                            && StringUtils.equals(
-                                            condition.getData().getToState().getSubState(),
-                                            substateTransition.toSubState))
-                            .findAny())
-                    .flatMap(optionalCustomTransition -> {
-                        transaction.getJsonObject(JsonAttributes.DATA)
-                                .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                        TransitionPostActionStatus.PENDING.value());
-                        String btpa = getMessageSentForBstpaString(
-                                baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
-
-                        if (StringUtils.isEmpty(btpa)) {
-                            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                                    .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
-                            transaction.getJsonObject(JsonAttributes.DATA)
-                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                            TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
-                        } else {
-                            transaction.getJsonObject(JsonAttributes.DATA)
-                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                            TransitionPostActionStatus.PENDING.value());
-                        }
-
-                        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                                .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
-                        if (optionalCustomTransition.isPresent()) {
-                            String ctpa = optionalCustomTransition.get().fromBaseState + ","
-                                    + optionalCustomTransition.get().fromSubState + ":"
-                                    + optionalCustomTransition.get().toBaseState + ","
-                                    + optionalCustomTransition.get().toSubState;
-                            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                                    .put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION, ctpa);
-                            return Single.just(Pair.of(
-                                    optionalCustomTransition.get()
-                                            .withMessageTypeFqn(baseStateTransition.messageTypeFqn)
-                                            .withMessageService(baseStateTransition.messageService), transaction));
-                        } else {
-                            return Single.just(Pair.of(baseStateTransition, transaction));
-                        }
-                    });
-        } else {
-            String btpa = getMessageSentForBstpaString(
-                    baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
-            if (StringUtils.isEmpty(btpa)) {
-                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                        .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
-                transaction.getJsonObject(JsonAttributes.DATA)
-                        .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
-            } else {
-                transaction.getJsonObject(JsonAttributes.DATA)
-                        .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                TransitionPostActionStatus.PENDING.value());
-            }
-            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
-            return Single.just(Pair.of(baseStateTransition, transaction));
-        }
-    }
-
-
-    /**
-     * Take the transition that was made for the object and find the whole transition object in the base workflow.
-     *
-     * @param context   context
-     * @param condition From and To state
-     * @param workflow  Whole workflow
-     * @return Single transition object. Returns a new object if a matching one was not found.
-     */
-    private Single<WorkflowData.Transition> findBaseStateTransition(
-            DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow) {
-        return Single.fromCallable(() -> workflow.getTransitions().stream().filter(transition ->
-                                StringUtils.equals(condition.getData().getFromState().getBaseState(),
-                                        transition.fromBaseState)
-                                        && StringUtils.equals(
-                                        condition.getData().getToState().getBaseState(), transition.toBaseState))
-                        .findAny())
-                .map(transition -> {
-                    if (transition.isEmpty()) {
-                        context.log().debug("No base state transition found. Checking for sub state transition");
-                        return new WorkflowData.Transition();
-                    } else {
-                        return transition.get();
-                    }
-                });
     }
 
     /**
@@ -733,57 +604,5 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 })
                 .doOnSuccess(response ->
                         context.log().debug("End processing for MF ID: {}", message.getMessageProcessingId()));
-    }
-
-    /**
-     * Constructs a pause fact from all of the message flow data and correct message type.
-     *
-     * @param context         DNP Context
-     * @param message         Contains S3 Key
-     * @param serviceTypePair Destination for fact
-     * @param mfStatus        Message flow state information
-     * @return Fact to publish
-     */
-    //TODO TL-30222 rework pause
-    private static Single<TLFactMessageV2> buildPauseFact(
-            DnpContextRx context, SingleMessage<TLJsonObject> message, Pair<String, String> serviceTypePair,
-            TLMessageFlowState mfStatus) {
-        String pauseType = serviceTypePair.getRight();
-        context.log().debug("MessageFlow paused and publishing fact: {}", pauseType);
-        return Json.encode(message.getPayload()).toSingle()
-                .map(payload -> new WorkflowManagerPausedMessageFlowV2()
-                        .withData(new com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.Data()
-                                .withPayload(payload)
-                                .withMessageProcessingIdentifier(message.getMessageProcessingId())
-                                .withMessageOwnerIdentifier(context.headers().event().ownerId())
-                                .withOriginalPublishedDate(MPFS3Helper.getDateFromEpochTime(
-                                        message.getPayloadWrapper().getMessageProcessingStartedTime()))
-                                .withIsAbandoned(false)
-                                .withFlowPausedTimestamp(Instant.now().toEpochMilli())
-                                .withMessageFlowStatus(new MessageFlowStatusTypeDefinition()
-                                        .withCurrentBaseState(mfStatus.getCurrentBaseState())
-                                        .withCurrentSubState(mfStatus.getCurrentSubState())
-                                        .withMessageTypeSentForBaseStateTransitionPostAction(
-                                                mfStatus.getMessageSentForBstpa())
-                                        .withExecutionCompleteForSubStateTransitionPostAction(
-                                                mfStatus.getExecutionCompleteForSstpa())
-                                        .withObjectTypeFullyQualifiedName(mfStatus.getWorkflowObjectType()))))
-                .map(pausePayload -> new TLFactMessageV2()
-                        .withMessageType(pauseType)
-                        .withPayload(pausePayload));
-    }
-
-    /**
-     * Standardizes the construction of the string populated for messageSentForBstpa.
-     *
-     * @param messageService MessageService to send to
-     * @param messageType MessageType to send to
-     * @return messageService|messageType, can be null
-     */
-    private String getMessageSentForBstpaString(String messageService, String messageType) {
-        return (StringUtils.isNotEmpty(messageService) && StringUtils.isNotEmpty(messageType)
-                && !StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE, messageType))
-                ? String.join("|", messageService, messageType)
-                : null;
     }
 }

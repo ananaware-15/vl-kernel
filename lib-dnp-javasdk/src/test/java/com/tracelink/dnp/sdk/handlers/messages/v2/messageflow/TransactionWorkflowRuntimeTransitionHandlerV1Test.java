@@ -155,6 +155,20 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.getInvalidTransitionError(any(), any(), any() ,any(), any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.getKeyRelativeFromTransaction(any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.generateTransactionS3Id(any())).thenCallRealMethod();
+        when(WorldviewWorkflowHelper.getInvalidTransitionError(any(), any(), any(), any(), any())).thenCallRealMethod();
+        when(WorldviewWorkflowHelper.findPerformedTransition(any(), any(), any(), any())).thenCallRealMethod();
+        //Power mockito gets mad when you don't try or throw exception and this method is used in other mpf stuff
+        // so throwing was less of an option (oh well)
+        try {
+            PowerMockito.when(WorldviewWorkflowHelper.class, "getMessageSentForBstpaString", any(), any())
+                    .thenCallRealMethod();
+            PowerMockito.when(WorldviewWorkflowHelper.class, "findBaseStateTransition", any(), any(), any())
+                    .thenCallRealMethod();
+            PowerMockito.when(WorldviewWorkflowHelper.class, "findSubStateTransition", any(), any(), any(), any())
+                    .thenCallRealMethod();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
 
         Message message = new Message()
                 .withMessageProcessingId("mockProcessingId")

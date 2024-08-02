@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -43,7 +44,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -180,14 +180,14 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
-        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
+        contextLogger = mock(ContextLogger.class);
+        doNothing().when(contextLogger).info(anyString(), any(Object.class));
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext, contextLogger);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
                 metricRegistry);
         init();
-        contextLogger = mock(ContextLogger.class);
-        doNothing().when(contextLogger).info(anyString(), any(Object.class));
         eventClientRx = mock(EventClientRx.class);
 
         mpfs3Helper = mock(MPFS3Helper.class);

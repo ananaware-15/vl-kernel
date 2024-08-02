@@ -36,6 +36,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -55,7 +56,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -193,9 +193,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
-        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
+        logger = mock(ContextLogger.class);
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext, logger);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
@@ -207,7 +209,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         super.init();
         deciderMessageHandlerRx = PowerMockito.mock(Decider.class);
         DnpContextRx context = mock(DnpContextRx.class);
-        logger = mock(ContextLogger.class);
         when(context.log()).thenReturn(logger);
         Headers headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);

@@ -30,6 +30,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
@@ -54,7 +55,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -191,10 +191,11 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         when(classLoader.loadClass(anyString())).thenReturn(clazz);
+        logger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
-        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext, logger);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
@@ -206,7 +207,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         super.init();
         activityMessageHandlerRx = mock(Activity.class);
         DnpContextRx context = mock(DnpContextRx.class);
-        logger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
         Mockito.when(context.log()).thenReturn(logger);
         Headers headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);

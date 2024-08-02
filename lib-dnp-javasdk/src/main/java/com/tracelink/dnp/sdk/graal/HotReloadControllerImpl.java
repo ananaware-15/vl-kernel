@@ -2,14 +2,14 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.polyglot.AdaptFileResult;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.FileAdapter;
 import com.tracelink.dnp.sdk.polyglot.FileAdapterFactory;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.pubsub.messages.HotReloadConfigMessage;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
@@ -65,7 +65,7 @@ public class HotReloadControllerImpl implements HotReloadController {
             this.enabled = enabled;
 
             HotReloadConfigMessage message = new HotReloadConfigMessage(enabled);
-            messenger.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
+            messenger.publish(SdkTopics.HOT_RELOAD_CONFIG_CHANGE, message);
         });
     }
 
@@ -172,7 +172,7 @@ public class HotReloadControllerImpl implements HotReloadController {
         return verifyCode(path, contents)
                 .flatMap(cnt -> Single.fromCallable(() -> Files.writeString(path, cnt, StandardCharsets.UTF_8,
                         StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)))
-                .doOnSuccess(p -> messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE,
+                .doOnSuccess(p -> messenger.publish(SdkTopics.FILE_CONTENTS_CHANGE,
                         new FileContentsChangeMessage(p.toString())));
     }
 

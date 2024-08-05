@@ -697,11 +697,12 @@ public class WorldviewWorkflowHelper {
             WorkflowData workflowData) {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
         context.log().debug("TRANSACTION WORKFLOW: Should process transition: " + !skipWorkflow);
-        context.log().debug("TRANSACTION WORKFLOW: condition id: " + condition.getId());
         if (skipWorkflow && Objects.nonNull(condition)) {
+            context.log().debug("TRANSACTION WORKFLOW: condition id: " + condition.getId());
             return handlePotentialTransactionWorkflow(condition, context, workflowWorldviewAdapter)
                     .andThen(Single.defer(() -> Single.just(false)));
         } else if (!skipWorkflow) {
+            context.log().debug("TRANSACTION WORKFLOW: condition " + condition);
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
             return startTransition(condition, context, redisClient, subWorkflowObjectType,
                     GlobalConstants.WorkflowType.INTERACTIVE.toString(), workflowData)

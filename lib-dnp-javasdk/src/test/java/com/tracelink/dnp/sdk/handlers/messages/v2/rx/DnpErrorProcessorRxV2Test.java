@@ -420,6 +420,57 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void errorPositiveNullActionTypeTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setRequestList(List.of(requestMessage));
+        returnSuccess.withContextVariable("TestKey1", "TestValue1");
+        returnSuccess.withContextVariable("TestKey2", "TestValue2");
+        returnSuccess.withFact(new TLFactMessageV2()
+                .withMessageType(FACT_MESSAGE_TYPE)
+                .withPayload(new MessagePayload()));
+
+        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderErrorMessageProcessorRxV2
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getMessageService(), ACTIVITY_MESSAGE_SERVICE))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getStack().get(1).getMessageService(), DECIDER_MESSAGE_SERVICE))
+                .assertValue(value -> ((Message) value.get(1)).getStack().size() == 2)
+                .assertValue(value -> mpfIntermediateMessage.getMessage().getStack()
+                        .get(mpfIntermediateMessage.getMessage().getStack().size() - 1).getMessageProcessingId()
+                        .equals(((Message) value.get(1)).getParentProcessingId()))
+                .assertValue(value -> {
+                    EnvironmentManagerMpfErrorPayloadV2 errorPayload = com.tracelink.dnp.utils.parser.Json
+                            .convertValue(mpfIntermediateMessage.getDecodedPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get();
+                    return !errorPayload.getData().getMessageProcessingId().equals(((Message) value.get(1)).getMessageProcessingId());
+                });
+
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(parentMessage.getS3MessageKey()),
+                any(ContextLogger.class));
+        verify(mpfs3Helper, times(2)).saveMPFMessageToS3(messageCaptor.capture(),
+                eq(parentMessage.getS3MessageKey()));
+        verify(errorMessageHandlerRx).useDefaultRetry(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(errorMessageHandlerRx).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(errorMessageHandlerRx, never()).createTimerName(any(SingleMessage.class));
+        verify(errorMessageHandlerRx, never()).calculateWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
+        Message savedMessage = messageCaptor.getValue();
+        assertEquals(savedMessage.getMessageProcessingId(), parentMessage.getMessageProcessingId());
+        assertEquals(savedMessage.getS3MessageKey(), parentMessage.getS3MessageKey());
+        assertEquals(savedMessage.getContextVariables().size(), 2);
+        assertEquals(savedMessage.getContextVariables().get("TestKey1"), "TestValue1");
+        assertEquals(savedMessage.getContextVariables().get("TestKey2"), "TestValue2");
+        assertEquals(STACK_ENTRY_MP_ID, savedMessage.getParentProcessingId());
+    }
+
+    @Test
     public void errorTimeoutTest() {
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();

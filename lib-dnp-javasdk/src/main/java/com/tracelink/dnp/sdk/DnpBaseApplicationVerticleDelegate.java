@@ -83,14 +83,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         parent.getPipelineManagerRegistry().addPipelineManagerForApp(parent.moduleContext, parent.baseLogger,
                 getVertex(), parent.getMessageHandlerRegistry());
         messagePipelineManager = parent.getPipelineManagerRegistry()
-                .getTlMessagePipelineManager(parent.moduleContext.getAppName());
+                .getTlMessagePipelineManager(parent.moduleContext.getApplicationName());
     }
 
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
                                                         JsonObject configMapAsJsonObject) {
         String ownerId = configMapAsJsonObject.getString("initialOwner");
         var headerContext = new HeaderContextV2()
-                .withAppName(moduleContext.getAppName())
+                .withAppName(moduleContext.getApplicationName())
                 .withOwnerId(ownerId)
                 .withAuthzToken("");
         return new HeadersInternalRequestHeaderV2()
@@ -297,7 +297,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     protected Completable registerTransactionWorkflowHandlers(JsonObject config) {
         return doesApplicationHaveTransactionRuntimeService(
-                RedisClientHolder.getInstance(getVertex()), parent.moduleContext.getAppName())
+                RedisClientHolder.getInstance(getVertex()), parent.moduleContext.getApplicationName())
                 .flatMapCompletable(doesAppHaveMessageService -> {
                     if (doesAppHaveMessageService) {
                         return registerTransactionMainRuntimeHandler(config)
@@ -366,7 +366,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .withPipelineManager(parent.getPipelineManagerRegistry()
-                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
+                        .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
                 .buildRx().flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
                             .doOnComplete(() -> errorMessageProcessors.add(proc)))
                 .doOnComplete(() -> defaultLogger.info("Registered Default Error Message Handler"));
@@ -398,7 +398,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .withPipelineManager(parent.getPipelineManagerRegistry()
-                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
+                        .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
                 .buildRx()
                 .flatMapCompletable(proc -> proc.register(startupContext,
                                 parent.getMessageHandlerRegistry())
@@ -455,7 +455,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .withPipelineManager(parent.getPipelineManagerRegistry()
-                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
+                        .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
                 .buildRx()
                 .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
                         .doOnComplete(() -> messageProcessors.add(proc)))
@@ -606,7 +606,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
                 || PropertiesUtils.disableLocalMessageHandlers()
                 ? Completable.complete()
-                : messagePipelineManager.start(parent.createContextReqsCarrier(), moduleContext.getAppName())
+                : messagePipelineManager.start(parent.createContextReqsCarrier(), moduleContext.getApplicationName())
                 .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err));
     }
 

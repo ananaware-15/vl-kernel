@@ -75,7 +75,7 @@ public class SMClientRxFactoryTest {
         when(dnpContextBuilder.getLogger()).thenReturn(logger);
         when(dnpContextBuilder.getModuleContext()).thenReturn(moduleContext1);
         when(headersInternalRequestHeaderV2.getContext()).thenReturn(headerContextV2);
-        when(moduleContext1.getAppName()).thenReturn("testApp2");
+        when(moduleContext1.getApplicationName()).thenReturn("testApp2");
         when(headerContextV2.getAppName()).thenReturn("testApp");
 
         when(secondAppContext.getHeader()).thenReturn(secondAppInternalHeader);
@@ -83,7 +83,7 @@ public class SMClientRxFactoryTest {
         when(secondAppContext.getModuleContext()).thenReturn(moduleContext2);
         when(secondAppInternalHeader.getContext()).thenReturn(secondAppHeaderCtx);
         when(secondAppHeaderCtx.getAppName()).thenReturn("testApp2");
-        when(moduleContext2.getAppName()).thenReturn("testApp2");
+        when(moduleContext2.getApplicationName()).thenReturn("testApp2");
         SMClientRxFactory.resetSecretClientRx();
 
         vaultClient = mock(VaultClient.class);
@@ -100,7 +100,7 @@ public class SMClientRxFactoryTest {
                 .assertNoErrors();
 
         verify(vaultClient, times(1)).initialize();
-        assertNotNull(SMClientRxFactory.getSecretClientRx(dnpContextBuilder.getModuleContext().getAppName()));
+        assertNotNull(SMClientRxFactory.getSecretClientRx(dnpContextBuilder.getModuleContext().getApplicationName()));
     }
 
     @Test
@@ -113,7 +113,7 @@ public class SMClientRxFactoryTest {
                 .assertNoErrors();
 
         verify(vaultClient, times(1)).initialize();
-        assertNotNull(SMClientRxFactory.getSecretClientRx(dnpContextBuilder.getModuleContext().getAppName()));
+        assertNotNull(SMClientRxFactory.getSecretClientRx(dnpContextBuilder.getModuleContext().getApplicationName()));
     }
 
     @Test
@@ -125,7 +125,7 @@ public class SMClientRxFactoryTest {
                 .test()
                 .assertError(BadRequestException.class);
 
-        assertNull(SMClientRxFactory.getSecretClientRx(dnpContextBuilder.getModuleContext().getAppName()));
+        assertNull(SMClientRxFactory.getSecretClientRx(dnpContextBuilder.getModuleContext().getApplicationName()));
     }
 
     @Test

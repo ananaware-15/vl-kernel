@@ -371,7 +371,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
                         msg.getMessage()))
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> moduleContext.getAppName().equals(val.getUpdatedHeader().getContext().getAppName()))
+                .assertValue(val -> moduleContext.getApplicationName().equals(val.getUpdatedHeader().getContext().getAppName()))
                 .assertValue(val -> stack.get("0").equals(val.getUpdatedHeader().getStack().get("0")));
     }
 

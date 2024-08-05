@@ -74,6 +74,7 @@ public class ContextPoolHelper {
 
         referencedObjectFactory = PooledReferenceCountedObjectFactoryBuilder.<PolyglotContext>builder()
                 .withName("unit-test")
+                .withLogger(logger)
                 .withMetricRegistry(metricRegistry)
                 .withObjectFactory(engine::newContext)
                 .withMaxTotal(1000)

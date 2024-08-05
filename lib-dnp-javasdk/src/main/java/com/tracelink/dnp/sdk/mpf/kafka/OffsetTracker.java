@@ -434,6 +434,10 @@ public class OffsetTracker {
                                 }).andThen(Completable.defer(() -> {
                                     List<Completable> redisWrites =  messageAdapters.stream()
                                             .map(MessageAdapter::setMessageStateInRedis).collect(Collectors.toList());
+                                    if (!redisWrites.isEmpty()) {
+                                        contextLogger.debug("MPF_BATCH: Completed preCommitHook on handler. "
+                                                + "Writing MessageStates to redis");
+                                    }
                                     return Completable.merge(redisWrites);
                                 }));
                     }

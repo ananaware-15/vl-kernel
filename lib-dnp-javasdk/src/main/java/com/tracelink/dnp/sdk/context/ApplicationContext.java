@@ -21,7 +21,7 @@ public class ApplicationContext {
      */
     public ApplicationContext(ModuleContext moduleContext) {
         this.applicationId = moduleContext.getApplicationId();
-        this.applicationName = moduleContext.getAppName();
+        this.applicationName = moduleContext.getApplicationName();
     }
 
     public String getApplicationId() {

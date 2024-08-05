@@ -37,7 +37,7 @@ public class TitleBanner {
                 .append("*** MODULE NAME: ")
                 .append(name).append("\n")
                 .append("*** MODULE CONTEXT: \n")
-                .append("***   applicationName: ").append(moduleContext.getAppName()).append("\n")
+                .append("***   applicationName: ").append(moduleContext.getApplicationName()).append("\n")
                 .append("***   applicationId: ").append(moduleContext.getApplicationId()).append("\n")
                 .append("***   manifestId: ").append(moduleContext.getManifestId()).append("\n")
                 .append("***   deploymentName: ").append(moduleContext.getDeploymentName()).append("\n")

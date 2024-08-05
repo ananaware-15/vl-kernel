@@ -100,6 +100,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.isTransactionWorkflow;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.validateTransactionWorkflow;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -1275,6 +1276,18 @@ public class WorldviewWorkflowHelperTest {
 
         verify(((MessageClientRxImpl) messages), never())
                 .unpauseTransactionWorkflowInternal(any(), any(), any());
+    }
+
+    @Test
+    public void testGenerateTransactionS3Id () {
+        String id = WorldviewWorkflowHelper.generateTransactionS3Id("mockObjectType");
+        assertTrue(StringUtils.contains(id, "STATIC#tracelink_twf/"));
+    }
+
+    @Test
+    public void testGetKeyRelativeFromTransaction () {
+        String keyRelative = WorldviewWorkflowHelper.getKeyRelativeFromTransaction("STATIC#tracelink_twf/57/objectType=mockObjectType/id=57e970a3-41d2-4d80-97d0-10b232ffa6c2");
+        assertEquals(keyRelative, "tracelink_twf/57/objectType=mockObjectType/id=57e970a3-41d2-4d80-97d0-10b232ffa6c2");
     }
 
     @Test

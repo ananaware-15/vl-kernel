@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.redisclient.leader.LeaderElectRegistry;
 import com.tracelink.redisclient.lock.LockRegistry;
 
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -35,7 +34,7 @@ public class SynchronizationClientRxImpl implements SynchronizationClientRx {
     @Override
     public LeaderElectClient leader(String leaderName, EnumSet<Uniqueness> leaderUniqueness) {
         String name = getClientName(leaderName, leaderUniqueness);
-        String fullName = moduleContext.getAppName() + "." + name;
+        String fullName = moduleContext.getApplicationName() + "." + name;
 
         LeaderElectCollection collection = ModuleCollection.getItem(moduleContext, LeaderElectCollection.class);
         LeaderElectClient client = collection.computeIfAbsent(fullName, LeaderElectRegistry.getProvider()::getClient);
@@ -55,7 +54,7 @@ public class SynchronizationClientRxImpl implements SynchronizationClientRx {
     @Override
     public LockClientRx lock(String lockName, EnumSet<Uniqueness> lockUniqueness) {
         String name = getClientName(lockName, lockUniqueness);
-        String fullName = moduleContext.getAppName() + "." + name;
+        String fullName = moduleContext.getApplicationName() + "." + name;
         return LockRegistry.getProvider().getClient(fullName);
     }
 

@@ -366,7 +366,7 @@ public class MPFErrorHandlingUtil {
     private static Completable getAndUpdateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
                                                               ModuleContext moduleContext, Throwable error,
                                                               ContextLogger logger) {
-        return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getAppName())
+        return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getApplicationName())
                 .flatMapCompletable(workflowObject -> updateWorkflowStatus(messageInError, mpfS3Helper, moduleContext,
                         error, workflowObject)
                 ).onErrorComplete(err -> {
@@ -397,7 +397,8 @@ public class MPFErrorHandlingUtil {
         }
 
         transactionDetails.put(PROCESS_STATUS, status);
-        return mpfS3Helper.saveTransactionWorkflowObject(messageInError, moduleContext.getAppName(), workflowObject);
+        return mpfS3Helper
+                .saveTransactionWorkflowObject(messageInError, moduleContext.getApplicationName(), workflowObject);
     }
 
     /**
@@ -1035,7 +1036,8 @@ public class MPFErrorHandlingUtil {
                                                                                String dlqTopicName) {
         return new MpfDlqManagerIndexDlqMessageTypeDefV1().withData(new com.tracelink.dnp.pojos.mpfdlqmanager
                         .indexdlqmessagetypedefv1.Data().withMessageFilePreSignedUrl(message.getS3MessageKey())
-                        .withDlqMessage(new DlqMessage().withMessageFailedAtApplication(moduleContext.getAppName())
+                        .withDlqMessage(new DlqMessage()
+                                .withMessageFailedAtApplication(moduleContext.getApplicationName())
                                 .withMessageFailedAtTimestamp(MessageUtils.getTimeNow())
                                 .withExceptionClass(error.getClass().getCanonicalName())
                                 .withErrorMessage(error.getMessage())

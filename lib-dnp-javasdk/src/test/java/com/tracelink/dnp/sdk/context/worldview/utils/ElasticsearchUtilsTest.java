@@ -117,7 +117,7 @@ public class ElasticsearchUtilsTest {
                 .thenReturn("defaultSolutionId");
 
         PowerMockito.when(moduleContext.getModuleName()).thenReturn("mockModuleName");
-        PowerMockito.when(moduleContext.getAppName()).thenReturn("mockAppName");
+        PowerMockito.when(moduleContext.getApplicationName()).thenReturn("mockAppName");
     }
 
     @Test

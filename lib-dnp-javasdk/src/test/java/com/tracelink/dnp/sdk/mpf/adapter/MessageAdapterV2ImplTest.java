@@ -98,6 +98,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPF_MESSAGE_STATE_EXPIRY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static org.junit.Assert.assertEquals;
@@ -340,7 +341,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testUploadToS3ErrorMessageType() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
                 .test()
                 .awaitCount(1)
@@ -353,7 +354,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     @Test
     public void testUploadToS3ErrorMessageTypeLegacy() {
         PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
                 .test()
                 .awaitCount(1)
@@ -400,7 +401,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testProcessMessage() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
                 .test()
                 .awaitCount(1)
@@ -416,7 +417,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testProcessMessageFailure() {
         outgoingMessage.setTotalMessageSize(1000L * 10000L);
         String expectedBucket = "1.0 MB - 10.0 MB";
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         doReturn(Single.error(new MPFBadRequestException("Mock processing error")))
                 .when(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageV2.class), any(MPFS3Helper.class));
         spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
@@ -467,7 +468,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testCreateErrorKafkaMessage() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         String appDLQName = "app-name:dead-letter-queue";
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
         Message outgoingMessageClone = outgoingMessage.clone();
@@ -486,7 +487,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     @Test
     public void testCreateErrorKafkaMessageLegacy() {
         PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         String appDLQName = "app-name:dead-letter-queue";
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
         Message outgoingMessageClone = outgoingMessage.clone()
@@ -505,7 +506,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testErrorKafkaMessageNoAppDLQ() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         Message outgoingMessageClone = outgoingMessage.clone();
         outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
@@ -522,7 +523,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     @Test
     public void testErrorKafkaMessageNoAppDLQLegacy() {
         PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         Message outgoingMessageClone = outgoingMessage.clone()
                 .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null);
@@ -544,7 +545,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testErrorKafkaMessageNoDLQ() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME)))
                 .thenReturn(Maybe.just(getMockAppMessageInfo().withDeadLetterQueue(null)));
@@ -557,7 +558,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testErrorKafkaMessageNoEMAppMessageInfo() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
                 .empty());
@@ -570,7 +571,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testErrorKafkaMessageErrorWithEMAppMessageInfo() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
                 .error(new MPFBadRequestException("The Message config for App: environment-manager doesn't exist.")));
@@ -814,7 +815,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         spiedMessageAdapter
                 .updateAndReturnMessageForError(new RetryableException(EXPECTED_ERROR_MESSAGE), new MPFKafkaConfig())
                 .doOnSuccess(x -> {
-                    assertEquals(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()),
+                    assertEquals(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()),
                             ((Message) spiedMessageAdapter.getMessage()).getMessageType());
                 })
                 .doOnError(err -> contextLogger.error("Error", err))
@@ -839,6 +840,17 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setMessageClass(MPFMessageClass.ACTIVITY_RESPONSE);
         assertEquals(1, incomingMessage.getStack().size());
         assertEquals(incomingMessage.getStack().get(0).getMessageProcessingId(), spiedMessageAdapter.determineMessageProcessingIdToUpdate());
+    }
+
+    @Test
+    public void testMessageStateExpiryValue() {
+        spiedMessageAdapter.setErrorMessageState();
+        spiedMessageAdapter.setMessageStateInRedis()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(redisClient).setKeyWithExpiry(anyString(), eq(DEFAULT_MPF_MESSAGE_STATE_EXPIRY * 60L), anyString(), any(ContextLogger.class));
     }
 
     private void assertMessageStateRequest() {

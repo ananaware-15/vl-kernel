@@ -1215,9 +1215,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecord_ErrorTypeOutgoingMessage() {
         List<Triple<String, String, String>> retVal = new ArrayList<>();
-        retVal.add(Triple.of("", "", MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName())));
+        retVal.add(Triple.of("", "", MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName())));
         doReturn(Single.just(retVal)).when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        doReturn(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()))
+        doReturn(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()))
                 .when(adapterV2).getMessageType();
         spiedController.processConsumerRecord(getMockKafkaConsumerRecord(), adapterV2)
                 .test()
@@ -1233,7 +1233,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecord_NoDLQOutgoingMessage() {
         when(adapterV2.getMessageType())
-                .thenReturn(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+                .thenReturn(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         List<KafkaOutboundMessageWrapper> retVal = List.of(new KafkaOutboundMessageWrapper("",
                 Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",

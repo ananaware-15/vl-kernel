@@ -530,7 +530,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     private HeadersInternalRequestHeaderV2 createHeadersForPreCommitHook(ModuleContext moduleContext) {
         var headerContext = new HeaderContextV2()
-                .withAppName(moduleContext.getAppName())
+                .withAppName(moduleContext.getApplicationName())
                 .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .withAuthzToken("");
         return new HeadersInternalRequestHeaderV2()
@@ -570,7 +570,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .withAuthzToken(context.getAuthzToken())
                         .withEventId(uuid())
                         .withOwnerId(context.getOwnerId())
-                        .withAppName(moduleContext.getAppName())
+                        .withAppName(moduleContext.getApplicationName())
                         .withPublisher(uuid())
                         .withTimestamp(utcNow()))
                 .withIsMock(false)
@@ -794,7 +794,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             return Single.just(message);
         } else {
             return JsonSchemaManager.getInstance(moduleContext)
-                    .validateJson(vertx, moduleContext.getAppName(), payload,
+                    .validateJson(vertx, moduleContext.getApplicationName(), payload,
                             FilenameUtils.removeExtension(message.getMessage().getPayloadSchemaName()),
                             message.getContextLogger())
                     .toSingleDefault(message);
@@ -812,7 +812,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected Single<MPFIntermediateMessageV2> makePayloadForJsHandler(
             MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
         return JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, moduleContext.getAppName(), payload,
+                .validateJson(vertx, moduleContext.getApplicationName(), payload,
                         FilenameUtils.removeExtension(mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
                         mpfIntermediateMessage.getContextLogger())
                 .toSingleDefault(mpfIntermediateMessage

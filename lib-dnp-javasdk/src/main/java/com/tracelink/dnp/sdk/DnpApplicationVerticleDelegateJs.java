@@ -97,7 +97,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                 .doOnError(error -> defaultLogger.error("Failed to load " + getType() + " schemas", error))
                 .doOnSuccess(schemasForApp ->
                         defaultLogger.info("{} schemas loaded for app:{} from {} module:{}",
-                                schemasForApp.size(), moduleContext.getAppName(),
+                                schemasForApp.size(), moduleContext.getApplicationName(),
                                 getType(), moduleContext.getModuleName()))
                 .ignoreElement();
     }
@@ -179,7 +179,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                         .withScanRecord(scanRecord)
                         .withApplicationCoordinator(parent.getApplicationCoordinator())
                         .withPipelineManager(parent.getPipelineManagerRegistry()
-                                .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
+                                .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
                         .buildJs())
                 .doOnSuccess(proc -> appEntities.add(((DnpMessageProcessorJsBase) proc).getApplicationEntity()));
     }

@@ -26,13 +26,13 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
-import java.util.UUID;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.SCHEMA_CONNECTOR;
 
 /**
  * Transaction Workflow runtime layer (TWR) Main Handler (directs flow to and from other handlers)
@@ -293,6 +293,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     context, message.getPayloadWrapper().getPayloadSchemaName()).getLeft();
         }
         String id = message.getPayload().getString(JsonAttributes.ID);
+        if (!StringUtils.contains(id, SCHEMA_CONNECTOR)) {
+            String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(id, objectType);
+            id = S3TypeEnum.STATIC + SCHEMA_CONNECTOR + keyRelative;
+        }
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                 && StringUtils.isNotEmpty(id)
                 && StringUtils.isNotEmpty(objectType)) {

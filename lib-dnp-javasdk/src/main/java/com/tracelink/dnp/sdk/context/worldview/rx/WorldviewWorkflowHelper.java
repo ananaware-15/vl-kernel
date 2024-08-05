@@ -83,7 +83,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 public class WorldviewWorkflowHelper {
     private static final String KEY = "id";
     private static final String SCHEMA_ID = "schemaId";
-    private static final String SCHEMA_CONNECTOR = "#";
+    public static final String SCHEMA_CONNECTOR = "#";
     public static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
     public static final String TRANSITION_MESSAGE_V2 = "workflow-manager:workflow-transition:v2";
     private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE =

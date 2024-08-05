@@ -7,7 +7,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.FunctionCounter;
-import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
@@ -17,7 +16,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.ToDoubleFunction;
@@ -42,7 +40,7 @@ public class DefaultMetricRegistry implements MetricClient {
         this.moduleName = moduleContext.getModuleName();
 
         addDefaultTag(MANIFEST_ID_TAG_NAME, manifestId);
-        addDefaultTag(APP_NAME_TAG_NAME, moduleContext.getAppName());
+        addDefaultTag(APP_NAME_TAG_NAME, moduleContext.getApplicationName());
         addDefaultTag(APP_ID_TAG_NAME, moduleContext.getApplicationId());
         addDefaultTag(BUILD_NAME_TAG_NAME, moduleContext.getBuildName());
         addDefaultTag(MODULE_NAME_TAG_NAME, moduleContext.getModuleName());

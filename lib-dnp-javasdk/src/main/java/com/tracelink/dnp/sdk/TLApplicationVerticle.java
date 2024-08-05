@@ -230,14 +230,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public Completable rxUnRegisterConsumers() {
         return Single.just(moduleContext)
                 .doOnSuccess(mdCtx -> baseLogger.info("Shutting down app {}, releasing resources ... ",
-                        mdCtx.getAppName()))
+                        mdCtx.getApplicationName()))
                 //removing schemas
                 //TODO remove schemas per module as an enhancement
                 // JIRA -> https://tracelink.jira.com/browse/TLNK-14144
 //                .peek(mdCtx ->
 //                        Try.run(() -> SchemasRepo.getInstance(baseLogger).removeSchemasForApp(mdCtx.getAppName())))
                 .doOnSuccess(mdCtx -> baseLogger.info("Application {} successfully removed schemas ... ",
-                        mdCtx.getAppName()))
+                        mdCtx.getApplicationName()))
                 .flatMapObservable(moduleContext -> Observable.fromIterable(internalDelegates))
                 .flatMapCompletable(InternalDelegate::rxUnRegisterConsumers);
     }
@@ -335,7 +335,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable loadSdkSchemasToCacheRepo() {
-        return copySdkSchemasToTempDir(moduleContext.getAppName())
+        return copySdkSchemasToTempDir(moduleContext.getApplicationName())
                 .flatMap(this::loadSdkSchemas)
                 .flatMapCompletable(moduleCtx -> Completable.fromAction(() ->
                         FileUtils.deleteQuietly(new File(moduleCtx.getDeployedAt()))));
@@ -357,7 +357,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .loadJsSchemasToCacheRepo(moduleContext)
                 .doOnSuccess(schemasForApp ->
                         baseLogger.info("{} schemas loaded for app:{} from SDK",
-                                schemasForApp.size(), moduleContext.getAppName()))
+                                schemasForApp.size(), moduleContext.getApplicationName()))
                 .flatMapSingle(ign -> Single.just(moduleContext))
                 .onErrorResumeNext(ex -> Single.just(moduleContext));
     }
@@ -408,7 +408,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable logSchemasForApp() {
         TitleBanner.logSection(baseLogger, "APPLICATION SCHEMAS");
-        String appName = moduleContext.getAppName();
+        String appName = moduleContext.getApplicationName();
         return SchemasRepo.getInstance(vertx, baseLogger)
                 .getSchemasForApp(appName)
                 .map(Map::keySet)

@@ -33,7 +33,7 @@ public class ApplicationCollectionTest {
         ApplicationContext context1 = ApplicationCollection.get(moduleContext);
         assertThat(context1, is(notNullValue()));
         assertThat(context1.getApplicationId(), is(moduleContext.getApplicationId()));
-        assertThat(context1.getApplicationName(), is(moduleContext.getAppName()));
+        assertThat(context1.getApplicationName(), is(moduleContext.getApplicationName()));
         assertThat(context1.getHealthCheckMonitor(), is(notNullValue()));
         assertThat(context1.isHealthy(), is(true));
 

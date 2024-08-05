@@ -817,6 +817,6 @@ public class MPFSqsClient {
      * @return App name
      */
     private String getAppName() {
-        return tlMessagePipelineManager.getModuleContext().getAppName();
+        return tlMessagePipelineManager.getModuleContext().getApplicationName();
     }
 }

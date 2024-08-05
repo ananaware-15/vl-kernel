@@ -50,7 +50,7 @@ public class SMClientRxFactory {
                                                     TransportClientRx transportClientRx,
                                                     ConfigurationClient configurationClient) {
         ContextLogger logger = builder.getLogger();
-        String appName = builder.getModuleContext().getAppName();
+        String appName = builder.getModuleContext().getApplicationName();
 
         if (Objects.isNull(secretClientRx.get(appName))) {
             synchronized (CREATE_LOCK) {

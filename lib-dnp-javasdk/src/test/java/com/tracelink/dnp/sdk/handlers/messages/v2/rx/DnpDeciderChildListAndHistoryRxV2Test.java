@@ -127,6 +127,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_RE
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_ORIGINATING_REGION_FOR_REQUEST;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -387,6 +388,67 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 ACTIVITY_MESSAGE_SERVICE);
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
                 ACTIVITY_MESSAGE_TYPE);
+        assertEquals(capturedMessage.getMessageState(), MPFMessageState.AWAITING_RESPONSE);
+        assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
+        assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());
+    }
+
+    @Test
+    public void deciderUpdateChildListForActivityNullActionTypeTest() throws Exception {
+        when(eventHeaders.ownerId()).thenReturn(OWNER_ID_2);
+        when(eventHeaders.contextualOwner()).thenReturn(OWNER_ID_2);
+        when(((CoreHeadersImpl) eventHeaders).getAuthZToken()).thenReturn(AUTHZ_TOKEN_2);
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setRequestList(List.of(requestMessage));
+        returnSuccess.withContextVariable("CVKey1", "CVValue1");
+        returnSuccess.withContextVariable("CVKey2", "CVValue2");
+        returnSuccess.withFact(new TLFactMessageV2()
+                .withPayload(new MessagePayload())
+                .withMessageType(FACT_MESSAGE_TYPE));
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        Map<String, String> originalContextVariables = new HashMap<>(message.getContextVariables());
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
+                        .getAuthzToken().equals(AUTHZ_TOKEN_2))
+                .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContextualOwner()
+                        .equals(OWNER_ID_2))
+                .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
+                        .getOwnerId().equals(OWNER_ID_2))
+                .assertValue(messages -> ((Message) messages.get(1)).getContextVariables().isEmpty())
+                .assertValue(messages -> ((Message) messages.get(1)).getContext().getHeaders().getContext()
+                        .getAuthzToken().equals(AUTHZ_TOKEN_2))
+                .assertValue(messages -> ((Message) messages.get(1)).getContext().getHeaders().getContextualOwner()
+                        .equals(OWNER_ID_2))
+                .assertValue(messages -> ((Message) messages.get(1)).getContext().getHeaders().getContext()
+                        .getOwnerId().equals(OWNER_ID_2));
+
+        verify(deciderMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
+                singleMessage.capture());
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
+                any(MPFS3Helper.class));
+        Message capturedMessage = updatedMessageCaptor.getValue();
+        SingleMessage<TLObject> capturedSingleMessage = singleMessage.getValue();
+        assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
+        assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
+        assertEquals(1, capturedMessage.getS3Details().getChildList().size());
+        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(),
+                ACTIVITY_MESSAGE_SERVICE);
+        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
+                ACTIVITY_MESSAGE_TYPE);
+        assertEquals(1, capturedMessage.getS3Details().getHistory().size());
+        assertNull(capturedMessage.getS3Details().getHistory().get(0).getMessageService());
+        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
+                FACT_MESSAGE_TYPE);
         assertEquals(capturedMessage.getMessageState(), MPFMessageState.AWAITING_RESPONSE);
         assertEquals(capturedSingleMessage.getContextVariables(), originalContextVariables);
         assertEquals(capturedSingleMessage.getContextVariables().size(), originalContextVariables.size());

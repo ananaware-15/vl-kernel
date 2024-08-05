@@ -876,7 +876,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 })
                 .observeOn(Schedulers.io())
                 .map(WorldviewReadResultImpl::new)
-                .flatMap(res -> pagingInfoMap.mapInfoToKey(res))
+                .flatMap(res -> pagingInfoMap.mapInfoToKey(res, queryWithScope))
                 .map(res -> (ReadResult) res)
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }

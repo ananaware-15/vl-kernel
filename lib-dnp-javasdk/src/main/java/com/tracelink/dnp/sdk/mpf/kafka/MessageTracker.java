@@ -6,10 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
-import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Set;

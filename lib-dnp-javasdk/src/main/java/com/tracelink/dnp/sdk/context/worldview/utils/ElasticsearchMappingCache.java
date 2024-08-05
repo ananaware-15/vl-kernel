@@ -203,9 +203,24 @@ public class ElasticsearchMappingCache {
                                         + " Opensearch for key {} and with mapping {} ",
                                 subTypeCacheKey, redisCacheEntry.getEsMapping());
 
-                        ElasticsearchUtils
-                                .makeMappingRequest(indexType, redisCacheEntry.getEsMapping(),
-                                        esClient, contextLogger);
+                        String esMapping = redisCacheEntry.getEsMapping();
+
+                        if (esMapping != null) {
+                            ObjectMapper mapper = Json.IMPL.getMapper();
+                            try {
+                                JsonNode root = mapper.readTree(esMapping);
+                                JsonNode properties = root.get("properties");
+                                if (properties != null) {
+                                    if (!properties.get(baseSchemaId).isEmpty()) {
+                                        ElasticsearchUtils
+                                                .makeMappingRequest(indexType, redisCacheEntry.getEsMapping(),
+                                                        esClient, contextLogger);
+                                    }
+                                }
+                            } catch (JsonProcessingException e) {
+                                throw new RuntimeException("Error while parsing the ES Mapping", e);
+                            }
+                        }
                     } else {
                         contextLogger.debug("OS_SUBTYPE: No Delta Detected for subTypeName: {}",
                                 subTypeName);

@@ -745,7 +745,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 || !MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
             return Completable.complete();
         }
-        long messageStateExpiryInSec = EnvironmentUtils.getMessageStateCacheExpiryMinutes();
+        long messageStateExpiryInSec = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L;
         messageStateToUpdate.setMessageProcessingIdKey(determineMessageProcessingIdToUpdate());
         return redisClient.setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), messageStateExpiryInSec,
                         messageStateToUpdate.getMessageStateValueForRedis(), messageLogger)

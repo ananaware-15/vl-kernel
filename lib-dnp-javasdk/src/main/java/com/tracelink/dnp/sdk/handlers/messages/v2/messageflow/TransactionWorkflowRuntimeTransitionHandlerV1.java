@@ -380,7 +380,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ERROR.value());
         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
-        
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                         List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
@@ -431,10 +430,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         transaction.put(JsonAttributes.WORKFLOW_BASE_STATE, condition.getData().getToState().getBaseState());
         transaction.put(JsonAttributes.WORKFLOW_SUB_STATE, condition.getData().getToState().getSubState());
         if (StringUtils.isEmpty(transaction.getString(JsonAttributes.ID))) {
-            transaction.put(JsonAttributes.ID, UUID.randomUUID().toString());
+            String id = WorldviewWorkflowHelper
+                    .generateTransactionS3Id(transaction.getString(JsonAttributes.SCHEMA_ID));
+            transaction.put(JsonAttributes.ID, id);
         }
-        String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(
-                transaction.getString(JsonAttributes.ID), transaction.getString(JsonAttributes.SCHEMA_ID));
+        String keyRelative = WorldviewWorkflowHelper
+                .getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));
         removeTransactionNullOrEmptyFields(transaction);
         return Single.just(isBeginTransition)
                 .flatMap(isBegin -> {
@@ -586,9 +587,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         return Single.just(new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE))
                 .flatMap(response -> {
                     if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
-                        String id = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(
-                                transaction.getString(JsonAttributes.ID),
-                                transaction.getString(JsonAttributes.SCHEMA_ID));
+                        String id = WorldviewWorkflowHelper
+                                .getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));
                         ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(id);
                         context.log().debug("Adding Transaction reference {} to new transaction.", id);
                     }

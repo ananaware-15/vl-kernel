@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -14,6 +14,7 @@ import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
@@ -45,6 +46,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
@@ -2727,6 +2729,29 @@ public class WorldviewWorkflowHelper {
             toBase += "," + toSub;
         }
         return INVALID_TRANSITION + "from [" + fromBase + "] to [" + toBase + "] for object: " + objectType;
+    }
+
+    /**
+     * Generates a guid and creates the identifier for the transaction.
+     *
+     * @param objectType - object type
+     * @return transaction identifier for s3
+     */
+    public static String generateTransactionS3Id(String objectType) {
+        String guid = DnpUtils.uuid();
+        String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(guid, objectType);
+        return S3TypeEnum.STATIC + SCHEMA_CONNECTOR + keyRelative;
+    }
+
+    /**
+     * Gets the key relative from the transaction identifier.
+     *
+     * @param transactionId - transaction identifier
+     * @return key relative
+     */
+    public static String getKeyRelativeFromTransaction(String transactionId) {
+        String[] array = StringUtils.split(transactionId, SCHEMA_CONNECTOR);
+        return array[1];
     }
 
     /**

@@ -215,6 +215,9 @@ public class ElasticsearchMappingCache {
                                         ElasticsearchUtils
                                                 .makeMappingRequest(indexType, redisCacheEntry.getEsMapping(),
                                                         esClient, contextLogger);
+                                    } else {
+                                        contextLogger.info("OS_SUBTYPE: Skipping pushing mapping for subtype: "
+                                                + "{} as it does not have any custom properties", subTypeName);
                                     }
                                 }
                             } catch (JsonProcessingException e) {

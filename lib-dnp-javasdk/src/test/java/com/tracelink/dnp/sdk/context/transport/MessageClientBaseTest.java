@@ -229,7 +229,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         adapter = mock(MessageAdapterV2Impl.class);
         when(adapter.createKafkaMessage(anyString(), any(Message.class), nullable(MPFKafkaConfig.class)))
                 .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type",
-                        0, new PartitionGroupConfiguration(), "anApp")));
+                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "0.0 KB - 50.0 KB")));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 
         mockStatic(MessageAdapterV2Impl.class);

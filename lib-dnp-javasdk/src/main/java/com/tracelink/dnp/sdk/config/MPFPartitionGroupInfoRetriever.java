@@ -17,6 +17,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.P
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.Json;
@@ -36,6 +37,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CALLING_APP_NA
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PRODUCER_PARTITION_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SIZE_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 
@@ -89,13 +91,15 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
      * @param partitionGroupName    Partition Group the message will be published to
      * @param partitionNumber       Partition Number the message will be published to
      * @param callingAppName        Name of the app that publishing the message
+     * @param messageSizeBucket     Message size bucket
      */
     public void incrementProducerPartitionCounter(String topic, String partitionGroupName, int partitionNumber,
-                                                  String callingAppName) {
+                                                  String callingAppName, String messageSizeBucket) {
         metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER, List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
                         Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroupName),
                         Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partitionNumber)),
-                        Pair.of(MESSAGE_CALLING_APP_NAME_TAG, callingAppName)))
+                        Pair.of(MESSAGE_CALLING_APP_NAME_TAG, callingAppName),
+                        Pair.of(MESSAGE_SIZE_TAG, messageSizeBucket)))
                 .increment();
     }
 

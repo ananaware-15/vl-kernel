@@ -202,7 +202,8 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxCommitTransaction();
         verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
-        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME));
+        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME),
+                eq("0.0 KB - 50.0 KB"));
     }
 
     @Test
@@ -218,7 +219,8 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxCommitTransaction();
         verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
-        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq("unknown"));
+        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq("unknown"),
+                eq("0.0 KB - 50.0 KB"));
     }
 
     @Test
@@ -238,7 +240,8 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, times(2)).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxAbortTransaction();
         verify(kafkaProducer, never()).rxCommitTransaction();
-        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME));
+        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME),
+                eq("0.0 KB - 50.0 KB"));
     }
 
     @Test
@@ -258,7 +261,8 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxAbortTransaction();
         verify(kafkaProducer, never()).rxCommitTransaction();
-        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME));
+        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME),
+                eq("0.0 KB - 50.0 KB"));
     }
 
     @Test
@@ -335,7 +339,7 @@ public class MPFKafkaProducerTest {
         List<KafkaOutboundMessageWrapper> retVal = new ArrayList<>();
         retVal.add(new KafkaOutboundMessageWrapper(TOPIC,
                 Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null)), "", 0,
-                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), callingAppName));
+                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), callingAppName, 1023L, "0.0 KB - 50.0 KB"));
         return retVal;
     }
 

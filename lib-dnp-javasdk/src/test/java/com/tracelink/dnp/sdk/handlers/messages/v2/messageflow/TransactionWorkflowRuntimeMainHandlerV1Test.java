@@ -153,6 +153,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(WorldviewWorkflowHelper.getElasticSearchJson(any(), any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.getKeyRelativeFromTransaction(any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.generateTransactionS3Id(any())).thenCallRealMethod();
+        when(WorldviewWorkflowHelper.convertGuidToS3Identifier(any(), any())).thenCallRealMethod();
 
         JsonObject data = new JsonObject();
         data.put("ExistingAttribute", "AnotherAttribute");

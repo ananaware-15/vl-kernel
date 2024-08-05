@@ -82,6 +82,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         context.log().debug("TRANSACTION WORKFLOW RUNTIME transition handler this time");
         return Single.just(message.getPayload())
                 .flatMap(transaction -> {
+                    if (StringUtils.isNotEmpty(transaction.getString(JsonAttributes.ID))) {
+                        String id = WorldviewWorkflowHelper
+                                .convertGuidToS3Identifier(transaction.getString(JsonAttributes.ID),
+                                        transaction.getString(JsonAttributes.OBJECT_TYPE));
+                        transaction.put(JsonAttributes.ID, id);
+                    }
                     transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                             .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
                     return transitionWorkflow(context, transaction, message)

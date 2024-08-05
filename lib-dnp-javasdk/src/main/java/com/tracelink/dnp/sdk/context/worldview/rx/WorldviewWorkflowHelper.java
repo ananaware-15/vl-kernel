@@ -2902,4 +2902,19 @@ public class WorldviewWorkflowHelper {
                 ? String.join("|", messageService, messageType)
                 : null;
     }
+
+    /**
+     * Converts the guid into a s3 identifier.
+     *
+     * @param id - guid
+     * @param objectType - object type
+     * @return s3 identifier
+     */
+    public static String convertGuidToS3Identifier(String id, String objectType) {
+        if (!StringUtils.contains(id, SCHEMA_CONNECTOR)) {
+            String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(id, objectType);
+            id = S3TypeEnum.STATIC + SCHEMA_CONNECTOR + keyRelative;
+        }
+        return id;
+    }
 }

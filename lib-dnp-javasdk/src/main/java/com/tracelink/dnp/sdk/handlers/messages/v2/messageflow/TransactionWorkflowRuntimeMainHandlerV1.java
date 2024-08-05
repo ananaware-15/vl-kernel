@@ -24,6 +24,7 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 
@@ -292,11 +293,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             objectType = extractObjectTypeFromPayloadSchemaName(
                     context, message.getPayloadWrapper().getPayloadSchemaName()).getLeft();
         }
-        String id = message.getPayload().getString(JsonAttributes.ID);
-        if (!StringUtils.contains(id, SCHEMA_CONNECTOR)) {
-            String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(id, objectType);
-            id = S3TypeEnum.STATIC + SCHEMA_CONNECTOR + keyRelative;
-        }
+        String id = WorldviewWorkflowHelper.convertGuidToS3Identifier(
+                message.getPayload().getString(JsonAttributes.ID), objectType);
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                 && StringUtils.isNotEmpty(id)
                 && StringUtils.isNotEmpty(objectType)) {

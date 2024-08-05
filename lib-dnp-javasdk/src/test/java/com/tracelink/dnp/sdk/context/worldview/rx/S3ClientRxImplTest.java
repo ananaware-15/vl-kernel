@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv4.DatameshPipelineManagerDataMeshFactV4;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
@@ -88,6 +89,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
 import static org.junit.Assert.assertEquals;
@@ -4172,5 +4177,329 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertEquals(getObjectOutput[0].getString("description"), "hello world1");
         // verify metrics
         verifyMetrics(S3MetricsEnum.UPSERT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 2, 0);
+    }
+
+    @Test
+    public void testUpdateOptimisticLockingForMemcache() throws Exception {
+        String testKey = "TestKeyForUpdate";
+        JsonObject jsonObject1 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        JsonObject jsonObject2 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 124)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        // Define tasks for the threads
+        Callable<PutObjectResponse> task1 = () -> s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject1,
+                S3Options.builder()
+                .withEnableOptimisticLocking(true).build()).blockingGet();
+
+        Callable<PutObjectResponse> task2 = () -> s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject2,
+                S3Options.builder()
+                        .withEnableOptimisticLocking(true).build()).blockingGet();
+
+
+        Future<PutObjectResponse> future1 = executor.submit(task1);
+        Future<PutObjectResponse> future2 = executor.submit(task2);
+
+        Thread.sleep(60000);
+
+        future1.get();
+        future2.get();
+
+        executor.shutdown();
+        executor.awaitTermination(1, java.util.concurrent.TimeUnit.MINUTES);
+    }
+
+    @Test
+    public void testUpdateOptimisticLockingForDataVersion() {
+        String testKey = "upsertModeledData";
+
+        WvCacheConfig wvCacheConfig = mock(WvCacheConfig.class);
+        when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(true);
+        when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfig);
+        when(cacheAdapterMock.getWvCacheConfig().isEnableS3DataCache()).thenReturn(true);
+
+        CacheInvalidator cacheInvalidator = mock(CacheInvalidator.class);
+        when(cacheAdapterMock.getCacheInvalidator()).thenReturn(cacheInvalidator);
+
+        MemcachedClientRxImpl memcachedClientRx = mock(MemcachedClientRxImpl.class);
+        when(cacheAdapterMock.getMemcachedClient()).thenReturn(memcachedClientRx);
+        when(memcachedClientRx.lock(anyString(), anyInt())).thenReturn(Completable.complete());
+        JsonObject jsonObject1 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        JsonObject jsonObject2 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world data 2")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald data 2")
+                        .put("lastName", "Duck data 2")
+                        .put("phone", "1234567890 data 2")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street data 2")
+                                .put("addressLine2", "Suite 100 data 2")
+                                .put("city", "Boston data 2")
+                                .put("state", "Massachusetts data 2")
+                                .put("country", "USA data 2")
+                                .put("zip", 12345)
+                        )
+                );
+
+        var res1 = s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject1,
+                S3Options.builder()
+                        .withEnableOptimisticLocking(false).build())
+                .test()
+                .assertNoErrors();
+
+
+        var res2 = s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject2,
+                S3Options.builder()
+                        .withEnableOptimisticLocking(true).build())
+                .test()
+                .assertError(OptimisticLockingException.class);
+    }
+
+    @Test
+    public void testUpsertOptimisticLockingForMemcache() throws Exception {
+        String testKey = "upsertModeledData";
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+        JsonObject jsonObject1 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        JsonObject jsonObject2 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 124)
+                .put("description", "hello world data 2")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald data 2")
+                        .put("lastName", "Duck data 2")
+                        .put("phone", "1234567890 data 2")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street data 2")
+                                .put("addressLine2", "Suite 100 data 2")
+                                .put("city", "Boston data 2")
+                                .put("state", "Massachusetts data 2")
+                                .put("country", "USA data 2")
+                                .put("zip", 12345)
+                        )
+                );
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        // Define tasks for the threads
+        Callable<PutObjectResponse> task1 = () -> {
+            return s3ClientRx.upsertModeledObject(S3TypeEnum.STATIC, testKey, jsonObject1,
+                    S3Options.builder()
+                            .withEnableOptimisticLocking(true).build()).blockingGet();
+        };
+
+        Callable<PutObjectResponse> task2 = () -> {
+            return s3ClientRx.upsertModeledObject(S3TypeEnum.STATIC, testKey, jsonObject2,
+                    S3Options.builder()
+                            .withEnableOptimisticLocking(true).build()).blockingGet();
+        };
+
+        Future<PutObjectResponse> future1 = executor.submit(task1);
+        Future<PutObjectResponse> future2 = executor.submit(task2);
+
+        future1.get();
+        future2.get();
+
+        executor.shutdown();
+        executor.awaitTermination(1, java.util.concurrent.TimeUnit.MINUTES);
+    }
+
+    @Test
+    public void testUpsertOptimisticLockingForDataVersion() {
+        String testKey = "upsertModeledData";
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+        JsonObject jsonObject1 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        JsonObject jsonObject2 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world data 2")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald data 2")
+                        .put("lastName", "Duck data 2")
+                        .put("phone", "1234567890 data 2")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street data 2")
+                                .put("addressLine2", "Suite 100 data 2")
+                                .put("city", "Boston data 2")
+                                .put("state", "Massachusetts data 2")
+                                .put("country", "USA data 2")
+                                .put("zip", 12345)
+                        )
+                );
+
+        s3ClientRx.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject1,
+                    S3Options.builder()
+                            .withEnableOptimisticLocking(true).build())
+                .test().assertNoErrors();
+
+
+        s3ClientRx.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject2,
+                    S3Options.builder()
+                            .withEnableOptimisticLocking(true).build())
+                    .test().assertError(OptimisticLockingException.class);
+    }
+
+    @Test
+    public void testUpdateOptimisticLockingDataCacheEnabled() {
+        String testKey = "upsertModeledData";
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(true);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(true);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+        JsonObject jsonObject1 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        s3ClientRx.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject1,
+                    S3Options.builder()
+                            .withEnableOptimisticLocking(true).build())
+                .test().assertNoErrors();
+    }
+
+    @Test
+    public void testUpdateOptimisticLockingWithStringDataVersionInPayload() {
+        String testKey = "upsertModeledData";
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+        JsonObject jsonObject1 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", "incorrect data version")
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        s3ClientRx.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject1,
+                    S3Options.builder()
+                            .withEnableOptimisticLocking(true).build())
+                    .test().assertError(BadRequestException.class);
     }
 }

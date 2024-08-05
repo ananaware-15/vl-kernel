@@ -29,7 +29,7 @@ public class ModuleStartupMonitor {
 
         this.moduleContext = moduleContext;
         this.name = String.join(".",
-                moduleContext.getAppName(),
+                moduleContext.getApplicationName(),
                 moduleContext.getModuleName(),
                 moduleContext.getBuildName(),
                 "moduleStart");

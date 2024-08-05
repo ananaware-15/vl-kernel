@@ -1045,7 +1045,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private String getMemoryMapKey(Message message) {
         return String.format("%s-%s", message.getS3VersionId(),
-                messagePipeline.getPipelineManager().getModuleContext().getAppName());
+                messagePipeline.getPipelineManager().getModuleContext().getApplicationName());
     }
 
     /**

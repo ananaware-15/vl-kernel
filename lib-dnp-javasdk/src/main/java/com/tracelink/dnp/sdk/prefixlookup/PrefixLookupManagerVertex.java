@@ -388,7 +388,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH + owner, values, logger)
                 .map(results -> setMsgHandlerPrefixWithOwner(results, owner, key, wildCardKey, isDecider))
                 .onErrorResumeNext(err -> {
-                    logger.warn("Failed message route lookup in MESSAGE_ROUTING_TABLE with owner: " + owner
+                    logger.debug("Failed message route lookup in MESSAGE_ROUTING_TABLE with owner: " + owner
                             + ". Checking prometheus owner.", err);
                     return redisClient.rxGetMultiHashFieldValue(
                                     REDIS_MESSAGE_ROUTING_HASH + PROMETHEUS_OWNER_ID, values, logger)

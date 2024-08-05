@@ -69,7 +69,7 @@ public class AwsHub implements SchemaRepoObserver {
         logger.debug("Adding AwsHub schema listener...");
         schemasRepo.addListener(this);
         logger.debug("Adding schemas to ClientSchemaManager...");
-        refreshSchemas(schemasRepo, moduleContext.getAppName());
+        refreshSchemas(schemasRepo, moduleContext.getApplicationName());
         return this;
     }
 

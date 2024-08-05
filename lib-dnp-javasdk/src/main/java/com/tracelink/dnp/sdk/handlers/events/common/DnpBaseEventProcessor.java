@@ -800,13 +800,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private String res4jCallNotPermittedMessage(TLCircuitBreaker circuitBreaker) {
         return String.format("The %s service is unavailable at this time. "
                         + "Please try again later. Open circuit breakers %s",
-                moduleContext.getAppName(), circuitBreaker.getFailureReasons());
+                moduleContext.getApplicationName(), circuitBreaker.getFailureReasons());
     }
 
     private String res4jRequestNotPermittedMessage(TLCircuitBreaker circuitBreaker) {
         return String.format("The %s service is unavailable at this time. "
                         + "Please try again later. Rate limiters are in effect %s",
-                moduleContext.getAppName(), circuitBreaker.getFailureReasons());
+                moduleContext.getApplicationName(), circuitBreaker.getFailureReasons());
     }
 
     private Completable replyOnFailure(Message<String> event,
@@ -840,7 +840,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected Single<Boolean> toForbiddenExceptionIfDenied(boolean verificationResult) {
         return PolicyVerifyUtils.toForbiddenExceptionIfDenied(
-                verificationResult, moduleContext.getAppName(), this.getInput(), true);
+                verificationResult, moduleContext.getApplicationName(), this.getInput(), true);
     }
 
     protected Timer getEventTimer(String prefix, String topic, Throwable ex) {

@@ -315,7 +315,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .assertValue(response -> StringUtils.equals(
                         MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE, response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()));
-
     }
 
     @Test
@@ -333,6 +332,49 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 "aNewService|aNewType");
         when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> {
+                    TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
+                    return StringUtils.equals("STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000",
+                            payloadJson.getString(JsonAttributes.ID));
+                })
+                .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
+                .assertValue(response -> StringUtils.equals(
+                        "aNewType", response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> StringUtils.equals(
+                        "aNewService", response.getRequestList().get(0).getMessageService()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()));
+    }
+
+    @Test
+    public void testBtpaTrigger_withGuidAsId() {
+        TLJsonObject data = new TLJsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        TLJsonObject existing = new TLJsonObject();
+        existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
+                "aNewService|aNewType");
+        when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
+
+        TLJsonObject newTransformablePayload = new TLJsonObject();
+        newTransformablePayload.put(JsonAttributes.OBJECT_TYPE, DEFAULT_OBJECT_TYPE);
+        newTransformablePayload.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
+        newTransformablePayload.put(JsonAttributes.ID, "00000000-0000-0000-0000-000000000000");
+        newTransformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        newTransformablePayload.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        newTransformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        newTransformablePayload.put(JsonAttributes.DATA, new TLJsonObject());
+
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, newTransformablePayload));
         handler.processMessage(context, payload)
                 .test()
                 .assertNoErrors()

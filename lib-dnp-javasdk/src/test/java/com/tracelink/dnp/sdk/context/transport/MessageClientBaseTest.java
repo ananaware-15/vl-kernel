@@ -152,6 +152,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     private MessageAdapterV2Impl adapter;
     private EventClientRx eventClientRx;
     private ContextLogger contextLogger;
+    private Message parentMessage;
     private Message savedInnerMessage;
     private Message capturedKafkaMessage;
     private Message savedOutboundMessage;
@@ -201,7 +202,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
                 any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
-        Message parentMessage = createMockParentDeciderMessage(contextLogger, createMockActivityMessage(contextLogger), false);
+        parentMessage = createMockParentDeciderMessage(contextLogger, createMockActivityMessage(contextLogger), false);
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentMessage));
 
@@ -409,6 +410,67 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
 
         verify(mpfs3Helper).saveMPFMessageToS3(any(), anyString());
+    }
+
+    // Test to publishing a request from a timer which won't be completely stored in kafka
+    @Test
+    public void timerPublishLargeRequestTest() {
+        when(adapter.createKafkaMessage(anyString(), any(Message.class), nullable(MPFKafkaConfig.class)))
+                .thenAnswer(inv -> {
+                    Message outgoingMessage = inv.getArgument(1);
+                    assertFalse(outgoingMessage.getStack().isEmpty());
+                    assertEquals(DECIDER_MESSAGE_TYPE, outgoingMessage.getStack().get(0).getMessageType());
+                    assertEquals(PARENT_PROCESSING_ID, outgoingMessage.getParentProcessingId());
+                    outgoingMessage.setPayload(null);
+                    outgoingMessage.setS3Details(null);
+                    outgoingMessage.setStack(null);
+                    outgoingMessage.setRetrialConfiguration(null);
+                    outgoingMessage.getContext().getHeaders().setStack(null);
+                    outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
+                    return Single.just(new KafkaOutboundMessageWrapper("topic_name",
+                            "payload_json", "message_type",
+                            0, new PartitionGroupConfiguration(), "anApp"));
+                });
+        MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
+        String stackJson = Json.encode(List.of(messageStackEntry));
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(stackJson)
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .setParentProcessingId(PARENT_PROCESSING_ID)
+                .build();
+
+        spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
+                isNull());
+        Message capturedMessage = kafkaMessageCaptor.getValue();
+
+        verify(mpfs3Helper).saveMPFMessageToS3(savedMessageCaptor.capture(), anyString());
+        // 1 pre-existing child list entry in parentMessage
+        assertEquals(parentMessage.getS3MessageKey(), savedMessageCaptor.getValue().getS3MessageKey());
+        assertEquals(2, savedMessageCaptor.getValue().getS3Details().getChildList().size());
+        assertEquals(capturedMessage.getS3MessageKey(),
+                savedMessageCaptor.getValue().getS3Details().getChildList().get(1).getS3MessageKey());
+        assertTrue(savedMessageCaptor.getValue().getS3Details().getHistory().isEmpty());
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -30,7 +31,6 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Arrays;
@@ -119,8 +119,8 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     }
 
     @Override
-    public DnpGuestContext initialize(ReferencedObject<? extends PolyglotContext> contextRef) {
-        PolyglotContext context = contextRef.data();
+    public DnpGuestContext initialize(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
+        PolyglotContext context = contextRef.contents();
         try {
             context.enter();
 

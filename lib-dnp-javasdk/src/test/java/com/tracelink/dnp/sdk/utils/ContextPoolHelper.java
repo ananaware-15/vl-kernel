@@ -1,14 +1,15 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
+import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
+import com.tracelink.dnp.refcount.pooled.PooledReferenceCountedObjectFactoryBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
 import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.testutils.annotations.HostExport;
 import io.vertx.core.Handler;
@@ -16,7 +17,6 @@ import io.vertx.core.file.FileSystem;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
-import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.nio.file.Path;
@@ -33,7 +33,7 @@ public class ContextPoolHelper {
 
     private static final Vertx vertx;
     private static final ContextLogger contextLogger;
-    private static GenericReferencedObjectPool<PolyglotContext> genericReferencedObjectPool = null;
+    private static ReferenceCountedObjectFactory<PolyglotContext> referencedObjectFactory = null;
 
     static {
         EventBus eventBus = PowerMockito.mock(EventBus.class);
@@ -57,16 +57,7 @@ public class ContextPoolHelper {
         contextLogger = UnitTestUtils.createUnitTestLogger(ContextPoolHelper.class);
     }
 
-    @SuppressWarnings({"rawtypes", "resource"})
     public static void initContextPool(ContextLogger logger) {
-        GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
-        poolConfig.setBlockWhenExhausted(true);
-        poolConfig.setLifo(false);
-        poolConfig.setFairness(true);
-        poolConfig.setMinIdle(0);
-        poolConfig.setMaxIdle(0);
-        poolConfig.setMaxTotal(1000);
-
         ModuleContext moduleContext = ModuleContext.builder().build();
         MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext, metricRegistry);
@@ -81,31 +72,29 @@ public class ContextPoolHelper {
                 .withVertx(vertx)
                 .build();
 
-        genericReferencedObjectPool = GenericReferencedObjectPool.<PolyglotContext>builder()
+        referencedObjectFactory = PooledReferenceCountedObjectFactoryBuilder.<PolyglotContext>builder()
                 .withName("unit-test")
-                .withType(PolyglotContext.class)
-                .withLogger(logger)
-                .withModuleContext(moduleContext)
-                .withObjectSupplier(engine::newContext)
-                .withPoolConfig(poolConfig)
+                .withMetricRegistry(metricRegistry)
+                .withObjectFactory(engine::newContext)
+                .withMaxTotal(1000)
                 .build();
     }
 
-    public static GenericReferencedObjectPool<PolyglotContext> getContextPool() {
-        if (genericReferencedObjectPool == null) {
+    public static ReferenceCountedObjectFactory<PolyglotContext> getContextPool() {
+        if (referencedObjectFactory == null) {
             initContextPool(contextLogger);
         }
 
-        return genericReferencedObjectPool;
+        return referencedObjectFactory;
     }
 
-    public static ReferencedObject<PolyglotContext> borrowContext() {
-        return getContextPool().borrowObject().orElseThrow(RuntimeException::new);
+    public static ReferenceCountedEnvelope<PolyglotContext> borrowContext() {
+        return getContextPool().createObject(contextLogger).orElseThrow(RuntimeException::new);
     }
 
     public static void testPoolEmpty() {
-        if (genericReferencedObjectPool != null) {
-            var stats = genericReferencedObjectPool.getStats();
+        if (referencedObjectFactory != null) {
+            var stats = referencedObjectFactory.getStats();
             contextLogger.info("Test complete, Graal context pool stats: " + Json.encode(stats));
             assertThat(stats.get("numActive"), is(0));
             assertThat(stats.get("numIdle"), is(0));

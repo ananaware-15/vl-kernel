@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.polyglot.ContextPoolType;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
+import com.tracelink.dnp.sdk.pool.ObjectPoolOptions;
 import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
@@ -25,7 +26,6 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
-import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -153,7 +153,7 @@ public class DebugControllerImplTest {
         assertThat(DEBUG_CONFIG_DATA.get(), is(contextOptions));
 
         ArgumentCaptor<String> warnMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(logger, Mockito.atLeast(2)).warn(warnMsg.capture());
+        Mockito.verify(logger, Mockito.atLeast(1)).warn(warnMsg.capture());
 
         String expected = "JAVASCRIPT DEBUGGING ENABLED";
         String msg = warnMsg.getAllValues().stream()
@@ -183,7 +183,7 @@ public class DebugControllerImplTest {
         // Notify of new pool created
         LATCH_HELPER.reset(3);
         ContextPoolCreatedMessage message =
-                new ContextPoolCreatedMessage("testPool", ContextPoolType.DEBUG, new GenericObjectPoolConfig<>(), Map.of());
+                new ContextPoolCreatedMessage("testPool", ContextPoolType.DEBUG, new ObjectPoolOptions(), Map.of());
         messenger.publish(SdkTopics.CONTEXT_POOL_CREATED, message);
         assertTrue(LATCH_HELPER.await());
 

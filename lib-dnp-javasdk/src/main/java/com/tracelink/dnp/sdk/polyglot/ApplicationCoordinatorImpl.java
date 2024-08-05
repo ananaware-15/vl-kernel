@@ -6,11 +6,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.common.pubsub.CommonTopics;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
+import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
+import com.tracelink.dnp.refcount.pooled.PooledReferenceCountedObjectFactoryBuilder;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ObjectPoolOptions;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
@@ -23,7 +23,6 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
 import java.lang.annotation.Annotation;
 import java.nio.file.Path;
@@ -239,7 +238,6 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     static class EntityRunner {
         private final Language language;
         private final Vertx vertx;
-        private final ModuleContext moduleContext;
         private final MetricRegistry metricRegistry;
         private final VerticleMessenger messenger;
         private final CachedFileSystem fileSystem;
@@ -250,13 +248,12 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         private final Map<String, PolyglotEngine> engines = Maps.newConcurrentMap();
         private ObjectPoolOptions poolOptions;
         private List<String> debugHandlers = Collections.emptyList();
-        private GenericReferencedObjectPool<PolyglotContext> standardPool;
-        private GenericReferencedObjectPool<PolyglotContext> debugPool;
+        private ReferenceCountedObjectFactory<PolyglotContext> standardFactory;
+        private ReferenceCountedObjectFactory<PolyglotContext> debugFactory;
 
         EntityRunner(Language language, ApplicationCoordinatorBuilder builder) {
             this.language = language;
             this.vertx = builder.getVertx();
-            this.moduleContext = builder.getModuleContext();
             this.metricRegistry = builder.getMetricRegistry();
             this.messenger = builder.getMessenger();
             this.fileSystem = builder.getFileSystem();
@@ -267,14 +264,14 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                     .withMetricRegistry(builder.getMetricRegistry())
                     .build();
             this.name = String.join("_",
-                    moduleContext.getModuleName(),
-                    moduleContext.getBuildName(),
+                    builder.getModuleContext().getModuleName(),
+                    builder.getModuleContext().getBuildName(),
                     language.name().toLowerCase());
         }
 
         void close() {
-            Optional.ofNullable(standardPool).ifPresent(GenericReferencedObjectPool::close);
-            Optional.ofNullable(debugPool).ifPresent(GenericReferencedObjectPool::close);
+            Optional.ofNullable(standardFactory).ifPresent(ReferenceCountedObjectFactory::close);
+            Optional.ofNullable(debugFactory).ifPresent(ReferenceCountedObjectFactory::close);
         }
 
         Single<String> execute(String handlerName,
@@ -284,19 +281,19 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                                String functionName,
                                Object... functionArgs) {
 
-            GenericReferencedObjectPool<PolyglotContext> pool = getPoolForHandler(handlerName);
+            ReferenceCountedObjectFactory<PolyglotContext> factory = getFactoryForHandler(handlerName);
             try {
-                return executor.execute(pool, dnpContext, source, timeoutMs, false, functionName, functionArgs);
+                return executor.execute(factory, dnpContext, source, timeoutMs, false, functionName, functionArgs);
             } catch (Exception ex) {
                 return Single.error(ex);
             }
         }
 
         Completable verifySource(PolyglotSource source) {
-            GenericReferencedObjectPool<PolyglotContext> pool = getPoolForHandler(source.getName());
-            return pool.borrowObject()
+            ReferenceCountedObjectFactory<PolyglotContext> factory = getFactoryForHandler(source.getName());
+            return factory.createObject(logger)
                     .flatMap(ref -> Try.success(ref)
-                            .map(ReferencedObject::data)
+                            .map(ReferenceCountedEnvelope::contents)
                             .map(ctx -> ctx.parse(source))
                             .andFinally(ref::release))
                     .toCompletable();
@@ -308,85 +305,67 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
 
             if (!options.equals(poolOptions)) {
                 poolOptions = options;
-                var pool = createStandardPool(options);
-                pool.preparePool()
-                        .onSuccess(() -> standardPool = pool)
-                        .onSuccess(() -> logger.info("Successfully prepared pool [{}]", pool.name()))
-                        .onFailure(ex -> logger.error("Failed to prepare pool [" + pool.name() + "]", ex));
+                var factory = createStandardFactory(options);
+                factory.prepare()
+                        .onSuccess(() -> standardFactory = factory)
+                        .onSuccess(() -> logger.info("Successfully prepared pool [{}]", factory.getName()))
+                        .onFailure(ex -> logger.error("Failed to prepare pool [" + factory.getName() + "]", ex));
             }
         }
 
         void processDebugConfigChange(EngineDebugOptions debugOptions) {
             if (debugOptions.isDebugEnabled()) {
-                var pool = createDebugPool(poolOptions, debugOptions);
-                pool.preparePool()
-                        .onSuccess(() -> debugPool = pool)
+                var factory = createDebugFactory(poolOptions, debugOptions);
+                factory.prepare()
+                        .onSuccess(() -> debugFactory = factory)
                         .onSuccess(() -> debugHandlers = debugOptions.getHandlers())
-                        .onSuccess(() -> logger.info("Successfully prepared pool [{}]", pool.name()))
-                        .onFailure(ex -> logger.error("Failed to prepare pool [" + pool.name() + "]", ex));
+                        .onSuccess(() -> logger.info("Successfully prepared pool [{}]", factory.getName()))
+                        .onFailure(ex -> logger.error("Failed to prepare pool [" + factory.getName() + "]", ex));
             } else {
-                debugPool = null;
+                debugFactory = null;
                 debugHandlers = Collections.emptyList();
-                PolyglotEngine engine = engines.remove(debugPoolName(name));
+                PolyglotEngine engine = engines.remove(debugFactoryName(name));
                 Optional.ofNullable(engine).ifPresent(PolyglotEngine::close);
             }
         }
 
         void logStats(ContextLogger logger) {
-            Optional.ofNullable(standardPool).ifPresent(pool -> logStats(logger, pool));
-            Optional.ofNullable(debugPool).ifPresent(pool -> logStats(logger, pool));
+            Optional.ofNullable(standardFactory).ifPresent(factory -> logStats(logger, factory));
+            Optional.ofNullable(debugFactory).ifPresent(factory -> logStats(logger, factory));
         }
 
-        void logStats(ContextLogger logger, GenericReferencedObjectPool<PolyglotContext> pool) {
+        void logStats(ContextLogger logger, ReferenceCountedObjectFactory<PolyglotContext> factory) {
             logger.debug(() -> String.format("Context pool [%s]: %s",
-                    pool.name(), Json.encode(pool.getStats()).getOrElseGet(ex -> "?? " + ex.toString())));
+                    factory.getName(), Json.encode(factory.getStats()).getOrElseGet(ex -> "?? " + ex.toString())));
         }
 
-        private GenericReferencedObjectPool<PolyglotContext> getPoolForHandler(String handlerName) {
-            GenericReferencedObjectPool<PolyglotContext> pool;
-            if (debugHandlers.contains(handlerName) && Objects.nonNull(debugPool)) {
-                pool = debugPool;
+        private ReferenceCountedObjectFactory<PolyglotContext> getFactoryForHandler(String handlerName) {
+            ReferenceCountedObjectFactory<PolyglotContext> factory;
+            if (debugHandlers.contains(handlerName) && Objects.nonNull(debugFactory)) {
+                factory = debugFactory;
             } else {
-                pool = standardPool;
+                factory = standardFactory;
             }
 
-            return pool;
+            return factory;
         }
 
-        @SuppressWarnings("rawtypes")
-        private GenericReferencedObjectPool<PolyglotContext> createStandardPool(ObjectPoolOptions options) {
-
-            GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
-            poolConfig.setBlockWhenExhausted(true);
-            poolConfig.setLifo(false);
-            poolConfig.setFairness(true);
-            poolConfig.setMinIdle(0);
-            poolConfig.setMaxIdle(0);
-            poolConfig.setMaxTotal(options.getMaxTotal());
-
-            return createPool(standardPoolName(name), ContextPoolType.STANDARD, poolConfig, EngineDebugOptions.empty());
+        private ReferenceCountedObjectFactory<PolyglotContext> createStandardFactory(ObjectPoolOptions options) {
+            return createPool(standardFactoryName(name), ContextPoolType.STANDARD, options, EngineDebugOptions.empty());
         }
 
-        @SuppressWarnings("rawtypes")
-        private GenericReferencedObjectPool<PolyglotContext> createDebugPool(ObjectPoolOptions options,
-                                                                             EngineDebugOptions debugOptions) {
+        private ReferenceCountedObjectFactory<PolyglotContext> createDebugFactory(ObjectPoolOptions options,
+                                                                                  EngineDebugOptions debugOptions) {
+            ObjectPoolOptions opts = new ObjectPoolOptions();
+            opts.setMaxTotal(options.getMaxTotal() / 4);
 
-            GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
-            poolConfig.setBlockWhenExhausted(true);
-            poolConfig.setLifo(false);
-            poolConfig.setFairness(true);
-            poolConfig.setMinIdle(0);
-            poolConfig.setMaxIdle(0);
-            poolConfig.setMaxTotal(options.getMaxTotal() / 4);
-
-            return createPool(debugPoolName(name), ContextPoolType.DEBUG, poolConfig, debugOptions);
+            return createPool(debugFactoryName(name), ContextPoolType.DEBUG, opts, debugOptions);
         }
 
-        @SuppressWarnings({"rawtypes", "resource"})
-        private GenericReferencedObjectPool<PolyglotContext> createPool(String name,
-                                                                        ContextPoolType type,
-                                                                        GenericObjectPoolConfig poolConfig,
-                                                                        EngineDebugOptions debugOptions) {
+        private ReferenceCountedObjectFactory<PolyglotContext> createPool(String name,
+                                                                          ContextPoolType type,
+                                                                          ObjectPoolOptions options,
+                                                                          EngineDebugOptions debugOptions) {
             PolyglotEngine polyglotEngine = engines.compute(name, (key, existing) -> {
                 if (Objects.nonNull(existing)) {
                     existing.close();
@@ -404,27 +383,29 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                         .build();
             });
 
-            var pool = GenericReferencedObjectPool.<PolyglotContext>builder()
+            var factory = PooledReferenceCountedObjectFactoryBuilder.<PolyglotContext>builder()
                     .withName(name)
-                    .withType(PolyglotContext.class)
+                    .withMinIdle(0)
+                    .withMaxIdle(0)
+                    .withMaxTotal(options.getMaxTotal())
+                    .withMaxWaitTimeMs(options.getMaxWaitTimeMs())
+                    .withMetricRegistry(metricRegistry)
                     .withLogger(logger)
-                    .withModuleContext(moduleContext)
-                    .withObjectSupplier(polyglotEngine::newContext)
-                    .withPoolConfig(poolConfig)
+                    .withObjectFactory(polyglotEngine::newContext)
                     .build();
 
             ContextPoolCreatedMessage message =
-                    new ContextPoolCreatedMessage(name, type, poolConfig, debugOptions.toMap());
+                    new ContextPoolCreatedMessage(name, type, options, debugOptions.toMap());
             messenger.publish(SdkTopics.CONTEXT_POOL_CREATED, message);
 
-            return pool;
+            return factory;
         }
 
-        private static String standardPoolName(String name) {
+        private static String standardFactoryName(String name) {
             return name + "_standard";
         }
 
-        private static String debugPoolName(String name) {
+        private static String debugFactoryName(String name) {
             return name + "_debug";
         }
     }

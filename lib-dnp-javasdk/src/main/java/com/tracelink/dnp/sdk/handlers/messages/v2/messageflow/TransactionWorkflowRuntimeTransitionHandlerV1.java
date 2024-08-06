@@ -82,6 +82,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         context.log().debug("TRANSACTION WORKFLOW RUNTIME transition handler this time");
         return Single.just(message.getPayload())
                 .flatMap(transaction -> {
+                    if (StringUtils.isNotEmpty(transaction.getString(JsonAttributes.ID))) {
+                        String id = WorldviewWorkflowHelper
+                                .convertGuidToS3Identifier(transaction.getString(JsonAttributes.ID),
+                                        transaction.getString(JsonAttributes.OBJECT_TYPE));
+                        transaction.put(JsonAttributes.ID, id);
+                    }
                     transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                             .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
                     return transitionWorkflow(context, transaction, message)
@@ -434,6 +440,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     .generateTransactionS3Id(transaction.getString(JsonAttributes.SCHEMA_ID));
             transaction.put(JsonAttributes.ID, id);
         }
+        context.log().debug("performTransition Transaction Id: " + transaction.getString(JsonAttributes.ID));
         String keyRelative = WorldviewWorkflowHelper
                 .getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));
         removeTransactionNullOrEmptyFields(transaction);
@@ -587,6 +594,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         return Single.just(new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE))
                 .flatMap(response -> {
                     if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
+                        context.log().debug("formatResponse Transaction Id: "
+                                + transaction.getString(JsonAttributes.ID));
                         String id = WorldviewWorkflowHelper
                                 .getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));
                         ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(id);

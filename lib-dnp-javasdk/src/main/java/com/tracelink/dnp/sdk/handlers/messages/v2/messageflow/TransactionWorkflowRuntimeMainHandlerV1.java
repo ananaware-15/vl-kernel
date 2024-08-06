@@ -298,6 +298,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                 && StringUtils.isNotEmpty(id)
                 && StringUtils.isNotEmpty(objectType)) {
+            context.log().info("Marlin setTransactionIdIfObjectIsPrepopulated Transaction Id: " + id);
             String keyRelative = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
             ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(keyRelative);
         }

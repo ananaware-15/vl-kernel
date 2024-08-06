@@ -698,11 +698,9 @@ public class WorldviewWorkflowHelper {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
         context.log().debug("TRANSACTION WORKFLOW: Should process transition: " + !skipWorkflow);
         if (skipWorkflow && Objects.nonNull(condition)) {
-            context.log().debug("TRANSACTION WORKFLOW: condition id: " + condition.getId());
             return handlePotentialTransactionWorkflow(condition, context, workflowWorldviewAdapter)
                     .andThen(Single.defer(() -> Single.just(false)));
         } else if (!skipWorkflow) {
-            context.log().debug("TRANSACTION WORKFLOW: condition " + condition);
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
             return startTransition(condition, context, redisClient, subWorkflowObjectType,
                     GlobalConstants.WorkflowType.INTERACTIVE.toString(), workflowData)
@@ -747,7 +745,6 @@ public class WorldviewWorkflowHelper {
                 .get(JsonAttributes.TRANSACTION_DETAILS);
         TransactionProcessStatus originalStatus = Objects.nonNull(originalDetails)
                 ? TransactionProcessStatus.fromValue(originalDetails.getString(JsonAttributes.PROCESS_STATUS)) : null;
-        context.log().debug("TRANSACTION WORKFLOW: unpauseOrResubmit originalStatus " + originalStatus.value());
         return JsonObject.fromJson(adapter.getWrittenPayload(condition)).toSingle()
                 .flatMapCompletable(jsonPayload -> {
                     JsonObject newDetails = jsonPayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
@@ -755,11 +752,6 @@ public class WorldviewWorkflowHelper {
                             ? TransactionProcessStatus.fromValue(newDetails.getString(JsonAttributes.PROCESS_STATUS))
                             : null;
                     Completable unpause = Completable.complete();
-                    if (Objects.nonNull(newDetails)) {
-                        context.log().debug("TRANSACTION WORKFLOW: unpauseOrResubmit newStatus " + newStatus.value());
-                    } else {
-                        context.log().debug("TRANSACTION WORKFLOW: unpauseOrResubmit newStatus is null");
-                    }
                     TLJsonObject payload = TLJsonObject.of(jsonPayload.getMap());
                     if (isStatusPaused(originalStatus) && (newStatus.equals(TransactionProcessStatus.SUBMITTED)
                             || newStatus.equals(TransactionProcessStatus.DONE))) {

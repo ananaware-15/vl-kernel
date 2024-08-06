@@ -24,15 +24,16 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
-import java.util.UUID;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.SCHEMA_CONNECTOR;
 
 /**
  * Transaction Workflow runtime layer (TWR) Main Handler (directs flow to and from other handlers)
@@ -292,10 +293,12 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             objectType = extractObjectTypeFromPayloadSchemaName(
                     context, message.getPayloadWrapper().getPayloadSchemaName()).getLeft();
         }
-        String id = message.getPayload().getString(JsonAttributes.ID);
+        String id = WorldviewWorkflowHelper.convertGuidToS3Identifier(
+                message.getPayload().getString(JsonAttributes.ID), objectType);
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                 && StringUtils.isNotEmpty(id)
                 && StringUtils.isNotEmpty(objectType)) {
+            context.log().debug("setTransactionIdIfObjectIsPrepopulated Transaction Id: " + id);
             String keyRelative = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
             ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(keyRelative);
         }

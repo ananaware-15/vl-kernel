@@ -420,6 +420,9 @@ public class OffsetTracker {
                                             .build();
                                     return backoff.apply(errors);
                                 }).onErrorResumeNext(err -> {
+                                    if (!messageAdapters.isEmpty()) {
+                                        messageAdapters.forEach(MessageAdapter::setErrorMessageState);
+                                    }
                                     if (isS3ThrottlingException(err)) {
                                         contextLogger.warn("S3 rate-limiting exception encountered during preCommitHook"
                                                 + ", will send batch of {} messages to SQS to backoff and retry",

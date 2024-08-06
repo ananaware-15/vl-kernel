@@ -642,6 +642,7 @@ public class OffsetTrackerTest {
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
 
         // 5 total batches (1 with 2 from batch 1), only 3 call preCommitHook
+        verify(adapter, times(3)).setErrorMessageState();
         verify(processor1, times(3)).preCommitHook(any(), anyList());
         verify(processor2, times(3)).preCommitHook(any(), anyList());
         // For each processor3 preCommitHook, 1 initial and 3 retries each time. last batch of 2 is time-based
@@ -720,6 +721,7 @@ public class OffsetTrackerTest {
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
 
         // 2 total batches
+        verify(adapter, times(2)).setErrorMessageState();
         verify(processor1, times(1)).preCommitHook(any(), anyList());
         verify(processor2, times(2)).preCommitHook(any(), anyList());
         // For each processor3 preCommitHook, 1 initial and 3 retries each time. last batch of 2 is time-based
@@ -786,6 +788,7 @@ public class OffsetTrackerTest {
         verify(processor3, atLeastOnce()).preCommitHook(any(), anyList());
         assertEquals(3, offsetTracker.getBatchSizeCounter());
         verify(kafkaConsumer, times(1)).incrementS3ThrottlingExceptionCounter();
+        verify(adapter, times(1)).setErrorMessageState();
 
         verify(pipelineManager, atLeastOnce()).handleSqsRateLimitError(anyList());
 

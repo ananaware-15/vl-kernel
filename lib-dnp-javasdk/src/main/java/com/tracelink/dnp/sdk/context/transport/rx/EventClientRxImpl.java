@@ -237,6 +237,8 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
     private static Single<Map<String, String>> convertHeadersOverride(HeadersOverride headersOverride) {
         return Objects.isNull(headersOverride)
                 ? Single.fromCallable(Maps::newHashMap)
-                : Json.convertValue(headersOverride, TypeReferences.MAP_STRING_STRING).toSingle();
+                : Json.convertValue(headersOverride, TypeReferences.MAP_STRING_STRING)
+                .map(map -> Maps.filterValues(map, Objects::nonNull))
+                .toSingle();
     }
 }

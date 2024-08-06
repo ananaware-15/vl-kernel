@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.common.metrics.MetricRegistry;
 import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;

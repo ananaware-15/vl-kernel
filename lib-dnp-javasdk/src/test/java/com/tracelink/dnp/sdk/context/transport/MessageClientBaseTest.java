@@ -1393,7 +1393,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
         assertEquals(existingMessage, outgoingMessage);
-        verify(redisClient, times(1)).rxDeleteKey(eq(MESSAGE_STATE_PREFIX + "child-id"));
+        verify(redisClient, times(1)).rxDeleteKey(
+                eq(MESSAGE_STATE_PREFIX + MessageUtils.getLatestMessageStackEntry(existingMessage).getMessageProcessingId()));
     }
 
     /**

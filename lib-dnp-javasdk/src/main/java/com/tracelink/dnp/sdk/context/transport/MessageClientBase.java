@@ -898,7 +898,8 @@ public class MessageClientBase {
                         .flatMapCompletable(pausedTransaction -> {
                             pausedTransaction.setPayload(payload);
                             pausedTransaction.setMessageState(null);
-                            return removeCompletedStatusFromRedis(pausedTransaction.getMessageProcessingId())
+                            return removeCompletedStatusFromRedis(
+                                    MessageUtils.getLatestMessageStackEntry(pausedTransaction).getMessageProcessingId())
                                     .andThen(sendKafkaMessage(pausedTransaction, true, true, true, holder));
                         }));
     }
@@ -910,6 +911,7 @@ public class MessageClientBase {
      * @return Completable if successful
      */
     private Completable removeCompletedStatusFromRedis(String messageProcessingId) {
+        logger.debug("Removing message state from redis for message id: {}", messageProcessingId);
         RedisClient redis = RedisClientHolder.getInstance(vertx);
         return redis.rxDeleteKey(MESSAGE_STATE_PREFIX + messageProcessingId).ignoreElement();
     }

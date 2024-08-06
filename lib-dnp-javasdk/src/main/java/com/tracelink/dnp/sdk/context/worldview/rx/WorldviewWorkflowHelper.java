@@ -696,7 +696,7 @@ public class WorldviewWorkflowHelper {
             WorkflowWorldviewAdapter workflowWorldviewAdapter, RedisClient redisClient, String subWorkflowObjectType,
             WorkflowData workflowData) {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
-        context.log().debug("TRANSACTION WORKFLOW: Should process transition: " + !skipWorkflow);
+        context.log().debug("WORKFLOW: Should process transition: " + !skipWorkflow);
         if (skipWorkflow && Objects.nonNull(condition)) {
             return handlePotentialTransactionWorkflow(condition, context, workflowWorldviewAdapter)
                     .andThen(Single.defer(() -> Single.just(false)));
@@ -884,7 +884,7 @@ public class WorldviewWorkflowHelper {
      * @return Completable Status of publishing the transition
      */
     public static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
-        context.log().debug("TRANSACTION WORKFLOW: Got to invokeTransitionMessage");
+        context.log().debug("WORKFLOW: Got to invokeTransitionMessage");
         WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
                         .withTransitionDateTimeMillis(Instant.now().toEpochMilli())

@@ -48,6 +48,8 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -78,6 +80,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
+import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfiguration;
@@ -894,8 +897,21 @@ public class MessageClientBase {
                         .flatMap(this::validateTransactionForUnpause)
                         .flatMapCompletable(pausedTransaction -> {
                             pausedTransaction.setPayload(payload);
-                            return sendKafkaMessage(pausedTransaction, true, true, true, holder);
+                            pausedTransaction.setMessageState(null);
+                            return removeCompletedStatusFromRedis(pausedTransaction.getMessageProcessingId())
+                                    .andThen(sendKafkaMessage(pausedTransaction, true, true, true, holder));
                         }));
+    }
+
+    /**
+     * Deletes a message's message state in redis.
+     *
+     * @param messageProcessingId Message to remove state
+     * @return Completable if successful
+     */
+    private Completable removeCompletedStatusFromRedis(String messageProcessingId) {
+        RedisClient redis = RedisClientHolder.getInstance(vertx);
+        return redis.rxDeleteKey(MESSAGE_STATE_PREFIX + messageProcessingId).ignoreElement();
     }
 
     /**

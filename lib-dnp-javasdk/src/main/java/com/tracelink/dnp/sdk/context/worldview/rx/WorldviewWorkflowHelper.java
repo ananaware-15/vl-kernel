@@ -2784,7 +2784,9 @@ public class WorldviewWorkflowHelper {
     private static Single<Pair<WorkflowData.Transition, JsonObject>> findSubStateTransition(
             CommonConditionV1 condition, WorkflowData workflow, JsonObject transaction,
             WorkflowData.Transition baseStateTransition) {
-        if (Objects.nonNull(workflow.getSubWorkflow())) {
+        if ((Objects.nonNull(workflow.getSubWorkflow())
+                && Objects.nonNull(workflow.getSubWorkflow().getCustomTransitions()))
+                || Objects.isNull(baseStateTransition)) {
             return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
                             .filter(subStateTransition ->
                                     StringUtils.equals(condition.getData().getFromState().getBaseState(),

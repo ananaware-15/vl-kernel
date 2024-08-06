@@ -474,29 +474,87 @@ public class MessageClientBase {
      */
     protected Completable timerPublishRequestBase(TimerRequestHolder requestHolder) {
         return validateTimerFields(requestHolder).toSingleDefault(
-                new Gson().fromJson(requestHolder.getStack(),
-                        new TypeToken<ArrayList<MessageStackEntry>>() {}.getType()))
-        .flatMap(listFromGson ->
-                MessageTimerUtils.updateStackForTimerRequest((List<MessageStackEntry>) listFromGson))
-        .flatMapCompletable(listFromGson -> RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
-                        requestHolder.getMessageService(), requestHolder.getPayload())
-                .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
-                        header, Optional.empty(), listFromGson, requestHolder)))
-                .flatMap(message -> updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper,
-                        new EventClientHolder(context))
-                        .flatMap(updatedMessage -> isForwardingOutboundMessage(updatedMessage)
-                                ? Single.just(updatedMessage)
-                                : createOutboundMessageIfNeeded(updatedMessage, updatedMessage.getOriginatingTLRegion())
-                                .flatMap(outboundMessage -> RequestMessageUtils
-                                        .updateChildListForRequestMessage(logger, message,
-                                                mpfs3Helper, outboundMessage)))
-                        .onErrorReturn(err -> {
+                        new Gson().fromJson(requestHolder.getStack(),
+                                new TypeToken<ArrayList<MessageStackEntry>>() {}.getType()))
+                .flatMap(listFromGson ->
+                        MessageTimerUtils.updateStackForTimerRequest((List<MessageStackEntry>) listFromGson))
+                .flatMapCompletable(listFromGson -> RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
+                                requestHolder.getMessageService(), requestHolder.getPayload())
+                        .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
+                                header, Optional.empty(), listFromGson, requestHolder)))
+                        .flatMapCompletable(message -> updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper,
+                                new EventClientHolder(context))
+                                .flatMapCompletable(updatedMessage -> createOutboundMessageIfNeeded(updatedMessage)
+                                        .flatMapCompletable(outboundMessage ->
+                                                sendMessageAndUpdateChildList(message, outboundMessage)))));
+    }
+
+    /**
+     * Send message to kafka and then update the parent's child list if needed.
+     *
+     * @param message           Request message
+     * @param outboundMessage   Message to send to kafka
+     * @return  Completable
+     */
+    private Completable sendMessageAndUpdateChildList(Message message, Message outboundMessage) {
+        return sendKafkaMessage(outboundMessage.clone(), false, false, false, new EventClientHolder())
+                .andThen(Completable.defer(() -> updateChildList(message, outboundMessage)));
+    }
+
+    /**
+     * Adds the given message to the parent's child list if it is not a forwarding outbound message.'
+     *
+     * @param message         The request message to add to child list.
+     * @param outboundMessage The outbound message if the request message is multi-region, else same as message..
+     * @return A Completable that completes when the child list is updated successfully or fails with an error.
+     */
+    private Completable updateChildList(Message message, Message outboundMessage) {
+        return Single.fromCallable(() -> isForwardingOutboundMessage(message))
+                .flatMapCompletable(isFwdOutboundMsg -> isFwdOutboundMsg
+                        ? Completable.complete()
+                        : RequestMessageUtils
+                        .updateChildListForRequestMessage(logger, message, mpfs3Helper, outboundMessage)
+                        .ignoreElement()
+                        .onErrorComplete(err -> {
                             logger.warn("Failed to update child list for parent of message with id "
                                     + message.getMessageProcessingId(), err);
-                            return message;
-                        }))
-                .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
-                        new EventClientHolder())));
+                            return true;
+                        }));
+    }
+
+    /**
+     * Create the outbound message if  needed.
+     *
+     * @param updatedMessage the updated message
+     * @return Single of Message
+     */
+    private Single<Message> createOutboundMessageIfNeeded(Message updatedMessage) {
+        return Single.fromCallable(() -> isForwardingOutboundMessage(updatedMessage))
+                .flatMap(isFwdOutboundMsg -> isFwdOutboundMsg
+                        ? Single.just(updatedMessage)
+                        : createOutboundMessageIfNeeded(updatedMessage, updatedMessage.getOriginatingTLRegion()));
+    }
+
+    /**
+     * Create outbound message if the outgoing message should be sent cross region.
+     *
+     * @param message       Outgoing message
+     * @param currentRegion The current or originating message region
+     * @return Single of outbound message wrapping given message if multi-region. Otherwise, single of given message.
+     */
+    private Single<Message> createOutboundMessageIfNeeded(Message message,
+                                                          String currentRegion) {
+        return Single.fromCallable(() -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message, currentRegion))
+                .flatMap(isMultiRegionMessage -> isMultiRegionMessage
+                        ? saveMultiRegionMessageToS3(message)
+                        .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message)))
+                        .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
+                                ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
+                                message.getContext().getHeaders(), logger, Optional.empty(),
+                                message.getRetrialConfiguration(), message.getParentProcessingId())
+                                : RequestMessageUtils.createOutboundMpfRequestMessage(message,
+                                outboundMessagePayload, logger, Optional.empty()))
+                        : Single.just(message));
     }
 
     /**
@@ -980,28 +1038,6 @@ public class MessageClientBase {
                 .flatMap(updatedInnerPayload ->
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload))
                 .map(message::withPayload);
-    }
-
-    /**
-     * Create outbound message if the outgoing message should be sent cross region.
-     *
-     * @param message       Outgoing message
-     * @param currentRegion The current or originating message region
-     * @return Single of outbound message wrapping given message if multi-region. Otherwise, single of given message.
-     */
-    private Single<Message> createOutboundMessageIfNeeded(Message message,
-                                                          String currentRegion) {
-        return Single.fromCallable(() -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message, currentRegion))
-                .flatMap(isMultiRegionMessage -> isMultiRegionMessage
-                        ? saveMultiRegionMessageToS3(message)
-                        .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message)))
-                        .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
-                                ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                                message.getContext().getHeaders(), logger, Optional.empty(),
-                                message.getRetrialConfiguration(), message.getParentProcessingId())
-                                : RequestMessageUtils.createOutboundMpfRequestMessage(message,
-                                outboundMessagePayload, logger, Optional.empty()))
-                        : Single.just(message));
     }
 
 

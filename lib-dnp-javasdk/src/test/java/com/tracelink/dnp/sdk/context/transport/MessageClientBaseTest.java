@@ -429,7 +429,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                     outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
                     return Single.just(new KafkaOutboundMessageWrapper("topic_name",
                             "payload_json", "message_type",
-                            0, new PartitionGroupConfiguration(), "anApp"));
+                            0, new PartitionGroupConfiguration(), "anApp", 1023L, "0.0 KB - 50.0 KB"));
                 });
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));

@@ -186,7 +186,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>4.7.0-integration-TL-37012-lib-route-SNAPSHOT</version>
+            <version>4.7.0</version>
         </dependency>
 
         <dependency>

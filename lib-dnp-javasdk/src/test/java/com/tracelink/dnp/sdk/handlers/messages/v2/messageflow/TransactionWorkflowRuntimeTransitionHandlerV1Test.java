@@ -158,6 +158,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(WorldviewWorkflowHelper.generateTransactionS3Id(any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.getInvalidTransitionError(any(), any(), any(), any(), any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.findPerformedTransition(any(), any(), any(), any())).thenCallRealMethod();
+        when(WorldviewWorkflowHelper.convertGuidToS3Identifier(any(), any())).thenCallRealMethod();
+
         //Power mockito gets mad when you don't try or throw exception and this method is used in other mpf stuff
         // so throwing was less of an option (oh well)
         try {

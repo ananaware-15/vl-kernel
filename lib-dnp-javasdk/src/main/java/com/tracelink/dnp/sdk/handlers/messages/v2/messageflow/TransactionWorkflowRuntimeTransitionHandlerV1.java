@@ -440,7 +440,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     .generateTransactionS3Id(transaction.getString(JsonAttributes.SCHEMA_ID));
             transaction.put(JsonAttributes.ID, id);
         }
-        context.log().info("Marlin performTransition Transaction Id: " + transaction.getString(JsonAttributes.ID));
+        context.log().debug("performTransition Transaction Id: " + transaction.getString(JsonAttributes.ID));
         String keyRelative = WorldviewWorkflowHelper
                 .getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));
         removeTransactionNullOrEmptyFields(transaction);
@@ -594,7 +594,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         return Single.just(new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE))
                 .flatMap(response -> {
                     if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
-                        context.log().info("Marlin formatResponse Transaction Id: "
+                        context.log().debug("formatResponse Transaction Id: "
                                 + transaction.getString(JsonAttributes.ID));
                         String id = WorldviewWorkflowHelper
                                 .getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));

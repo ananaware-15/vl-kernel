@@ -200,10 +200,6 @@ public class ElasticsearchMappingCache {
                                 .addAll(baseEntry.getMappingFieldsSet());
 
                         esMappingAndMappingFieldsMap.put(subTypeCacheKey, redisCacheEntry);
-                        contextLogger.debug("OS_SUBTYPE: Pushing the updated mapping to"
-                                        + " Opensearch for key {} and with mapping {} ",
-                                subTypeCacheKey, redisCacheEntry.getEsMapping());
-
                         String esMapping = redisCacheEntry.getEsMapping();
 
                         if (esMapping != null) {
@@ -213,6 +209,9 @@ public class ElasticsearchMappingCache {
                                 JsonNode properties = root.get(BaseWorldviewClient.PROPERTIES_NODE);
                                 if (properties != null) {
                                     if (!properties.get(baseSchemaId).isEmpty()) {
+                                        contextLogger.debug("OS_SUBTYPE: Pushing the updated mapping to"
+                                                        + " Opensearch for key {} and with mapping {} ",
+                                                subTypeCacheKey, redisCacheEntry.getEsMapping());
                                         ElasticsearchUtils
                                                 .makeMappingRequest(indexType, esMapping,
                                                         esClient, contextLogger);

@@ -295,11 +295,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             objectType = extractObjectTypeFromPayloadSchemaName(
                     context, message.getPayloadWrapper().getPayloadSchemaName()).getLeft();
         }
-        String id = WorldviewWorkflowHelper.convertGuidToS3Identifier(
-                message.getPayload().getString(JsonAttributes.ID), objectType);
+        String id = message.getPayload().getString(JsonAttributes.ID);
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                 && StringUtils.isNotEmpty(id)
                 && StringUtils.isNotEmpty(objectType)) {
+            id = WorldviewWorkflowHelper.convertGuidToS3Identifier(id, objectType);
             context.log().debug("setTransactionIdIfObjectIsPrepopulated Transaction Id: " + id);
             String keyRelative = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
             ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(keyRelative);

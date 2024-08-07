@@ -198,7 +198,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         mockAppId = DnpUtils.uuid();
         mockAppName = testName.getMethodName();
         when(moduleContext.getApplicationId()).thenReturn(mockAppId);
-        when(moduleContext.getAppName()).thenReturn(mockAppName);
+        when(moduleContext.getApplicationName()).thenReturn(mockAppName);
         logger = UnitTestUtils.createUnitTestLogger(MPFSqsClientTest.class);
 
         pipelineManager = mock(TLMessagePipelineManager.class);

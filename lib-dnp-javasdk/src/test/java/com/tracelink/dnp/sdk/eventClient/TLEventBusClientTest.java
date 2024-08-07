@@ -283,7 +283,7 @@ public class TLEventBusClientTest {
                 FooBarResponseSchema.class,
                 resp -> {
                     String expectedStack = String.format("Stack[0]: [ app: %s, eventTopic: %s ]",
-                            moduleContext.getAppName(), topic);
+                            moduleContext.getApplicationName(), topic);
                     assertThat(resp.getMessage(), startsWith("Hello: " + req.getMessage()));
                     assertThat(resp.getMessage(), endsWith(expectedStack));
                 });

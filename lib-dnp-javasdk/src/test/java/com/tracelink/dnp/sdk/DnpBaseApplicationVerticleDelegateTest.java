@@ -69,7 +69,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
 
         DnpBaseApplicationVerticleDelegate delegate = new DnpApplicationVerticleDelegate(parentVerticle);
         HeadersInternalRequestHeaderV2 headers = delegate.createStartupHeaders(moduleContext, defaultConfig);
-        assertEquals(moduleContext.getAppName(), headers.getContext().getAppName());
+        assertEquals(moduleContext.getApplicationName(), headers.getContext().getAppName());
         assertEquals("", headers.getContext().getAuthzToken());
         assertEquals(GlobalConstants.PROMETHEUS_OWNER_ID, headers.getContext().getOwnerId());
         assertEquals("default", headers.getDataspace());

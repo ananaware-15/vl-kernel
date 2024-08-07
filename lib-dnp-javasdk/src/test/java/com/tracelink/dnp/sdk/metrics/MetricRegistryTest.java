@@ -173,7 +173,7 @@ public class MetricRegistryTest {
 
         Meter.Id meterId = meters.get(0).getId();
         assertThat(meterId.getName(),
-                is(String.format("%s.%s.%s", moduleContext.getAppName(), moduleContext.getModuleName(), metricName)));
+                is(String.format("%s.%s.%s", moduleContext.getApplicationName(), moduleContext.getModuleName(), metricName)));
 
         Optional<Tag> manifestIdTag =
                 meterId.getTags().stream().filter(tag -> tag.getKey().equals("manifestId")).findFirst();
@@ -204,7 +204,7 @@ public class MetricRegistryTest {
         meters = meterRegistry.getMeters();
         assertThat(meters.size(), is(1));
         assertThat(meters.get(0).getId().getName(),
-                is(String.format("%s.%s.%s", moduleContext.getAppName(), moduleContext.getModuleName(), metricName1)));
+                is(String.format("%s.%s.%s", moduleContext.getApplicationName(), moduleContext.getModuleName(), metricName1)));
     }
 
     private void assertTags(Tags tags) {

@@ -46,18 +46,21 @@ import static com.tracelink.wv.utils.util.schema.SubTypeUtils.EMPTY_STRING;
  * value of the cache entry is: subType mapping
  * This class assumes that the cache will exist for a single app so key doesn't include the appName.
  */
-public class ElasticsearchMappingCache {
+public class ElasticsearchCustomizationCache {
 
-    private static final ElasticsearchMappingCache INSTANCE = new ElasticsearchMappingCache();
+    private static final ElasticsearchCustomizationCache INSTANCE = new ElasticsearchCustomizationCache();
 
     private final Map<String, ElasticSearchCacheEntry> esMappingAndMappingFieldsMap;
+
+    private final Map<String, Boolean> subTypePrimaryKeyToIsProviderPresent;
 
     /**
      * Private constructor to ensure the singleton pattern for the ElasticsearchMappingCache.
      * Initializes esMappingAndStoredFieldsMap with an empty HashMap.
      */
-    private ElasticsearchMappingCache() {
+    private ElasticsearchCustomizationCache() {
         this.esMappingAndMappingFieldsMap = new ConcurrentHashMap<>();
+        this.subTypePrimaryKeyToIsProviderPresent = new ConcurrentHashMap<>();
     }
 
     public class ElasticSearchCacheEntry {
@@ -116,6 +119,46 @@ public class ElasticsearchMappingCache {
                                                                                    RestHighLevelClient esRestCl) {
         return INSTANCE.getBaseOrSubTypeCacheEntryAndPushMappingToOS(appName, baseSchemaId,
                 subTypeName, solutionId, contextLogger, redisClient, indexType, esRestCl);
+    }
+
+    /**
+     * Check if provider is present for subType in model from SMDM if not present local cache.
+     *
+     * @param appName       The Name of the application
+     * @param baseSchemaId  schemaId sent in the request
+     * @param solutionId    solutionId from the application running on this kernel
+     * @param subTypeName   Subtype sent in the request
+     * @param contextLogger Instance to log messages
+     * @param redisClient   Redis Client to query subtype mappings from SMDM Customization Table
+     * @param indexType     The index type for which this ES request is being processed.
+     * @return Maybe that emits boolean of provider presence for subtype
+     */
+    public static Maybe<Boolean> isProviderPresentForSubType(String appName,
+                                                             String baseSchemaId,
+                                                             String subTypeName,
+                                                             String solutionId,
+                                                             ContextLogger contextLogger,
+                                                             Single<TLRedisClient> redisClient,
+                                                             ESIndexTypeEnum indexType) {
+        String subTypeCacheKey = INSTANCE.getSubTypeCacheKey(indexType, baseSchemaId, subTypeName);
+        return Maybe.just(INSTANCE.subTypePrimaryKeyToIsProviderPresent
+                        .getOrDefault(subTypeCacheKey, false))
+                .flatMap(isProviderPresent -> {
+                    if (!isProviderPresent) {
+                        return SubTypeUtils.isProviderNamePresentForSubType(baseSchemaId, subTypeName,
+                                        solutionId, contextLogger, redisClient)
+                                .map((isLatestProviderPresent) -> {
+                                    if (isLatestProviderPresent) {
+                                        INSTANCE.subTypePrimaryKeyToIsProviderPresent
+                                                .put(subTypeCacheKey, true);
+                                    }
+                                    return isLatestProviderPresent;
+                                });
+
+                    }
+                    return Maybe.just(isProviderPresent);
+                });
+
     }
 
 

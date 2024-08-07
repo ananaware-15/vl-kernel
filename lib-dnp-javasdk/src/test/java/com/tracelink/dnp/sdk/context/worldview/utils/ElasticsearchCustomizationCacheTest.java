@@ -31,7 +31,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CUSTOM_ATTRIBUTE_PREFIX;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,7 +39,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 /**
- * This class contains the unit tests for the {@link ElasticsearchMappingCache} class, which is used to parse & cache Elasticsearch mappings
+ * This class contains the unit tests for the {@link ElasticsearchCustomizationCache} class, which is used to parse & cache Elasticsearch mappings
  * Order of unit-test methods execution is critical here since it depends on application cache.
  */
 @RunWith(PowerMockRunner.class)
@@ -48,7 +47,7 @@ import static org.mockito.Mockito.when;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({SchemasRepo.class, SubTypeUtils.class, ElasticsearchUtils.class})
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
-public class ElasticsearchMappingCacheTest {
+public class ElasticsearchCustomizationCacheTest {
 
     @Mock
     private ContextLogger contextLogger;
@@ -75,7 +74,7 @@ public class ElasticsearchMappingCacheTest {
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(List.of());
 
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     assertTrue(entry.getEsMapping().isEmpty());
@@ -102,7 +101,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
 
         // 1st call - This call will parse and load schema into cache and then return it.
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     Mockito.verify(schemasRepo, Mockito.times(1))
@@ -126,7 +125,7 @@ public class ElasticsearchMappingCacheTest {
                 }).blockingGet();
 
         // 2nd call - This call will get ES Mapping from local cache
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     Mockito.verify(schemasRepo, Mockito.times(1))
@@ -164,7 +163,7 @@ public class ElasticsearchMappingCacheTest {
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
 
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, null,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, null,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .test()
                 .assertError(BadRequestException.class);
@@ -204,7 +203,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     PowerMockito.verifyStatic(ElasticsearchUtils.class, times(1));
@@ -226,7 +225,7 @@ public class ElasticsearchMappingCacheTest {
                 }).blockingGet();
 
         // To ensure that subType is not getting pushed to OS again.
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     PowerMockito.verifyStatic(ElasticsearchUtils.class, times(1));
@@ -280,7 +279,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
@@ -332,7 +331,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
@@ -388,7 +387,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
@@ -448,7 +447,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
@@ -508,7 +507,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
@@ -558,7 +557,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()

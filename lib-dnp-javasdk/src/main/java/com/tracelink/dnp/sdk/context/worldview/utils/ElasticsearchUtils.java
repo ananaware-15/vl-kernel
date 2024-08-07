@@ -113,7 +113,7 @@ public class ElasticsearchUtils {
                                                                 Single<TLRedisClient> rcl,
                                                                 ESIndexTypeEnum indexType,
                                                                 RestHighLevelClient restHighLevelClient) {
-        return ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
+        return ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
                 subTypeName, solutionId, contextLogger, rcl, indexType, restHighLevelClient)
                 .map(localCacheEntry -> localCacheEntry.getMappingFieldsSet());
     }

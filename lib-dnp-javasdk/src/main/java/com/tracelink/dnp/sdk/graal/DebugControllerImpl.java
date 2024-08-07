@@ -2,10 +2,10 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.common.pubsub.CommonTopics;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.ApplicationEntitySet;
+import com.tracelink.dnp.polyglot.ContextPoolType;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntitySet;
-import com.tracelink.dnp.sdk.polyglot.ContextPoolType;
 import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.sdk.utils.TitleBanner;

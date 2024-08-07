@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.timer.js;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
+import com.tracelink.dnp.polyglot.PolyglotContext;
 import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
@@ -10,7 +11,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;

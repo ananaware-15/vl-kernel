@@ -1,12 +1,12 @@
 package com.tracelink.dnp.sdk.polyglot.largefileimport;
 
 import com.oracle.truffle.js.runtime.JSContextOptions;
-import com.tracelink.dnp.sdk.polyglot.AbstractPolyglotEngine;
-import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
-import com.tracelink.dnp.sdk.polyglot.Language;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
-import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
+import com.tracelink.dnp.polyglot.AbstractPolyglotEngine;
+import com.tracelink.dnp.polyglot.DnpGuestContext;
+import com.tracelink.dnp.polyglot.Language;
+import com.tracelink.dnp.polyglot.PolyglotContext;
+import com.tracelink.dnp.polyglot.PolyglotEngine;
+import com.tracelink.dnp.polyglot.PolyglotSource;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;

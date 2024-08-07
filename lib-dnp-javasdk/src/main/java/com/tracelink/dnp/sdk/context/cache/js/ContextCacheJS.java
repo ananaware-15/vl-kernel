@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
 import com.google.common.cache.Cache;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -8,7 +9,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.cache.SdkContextCache;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.ObjectUtils;

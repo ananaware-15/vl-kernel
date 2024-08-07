@@ -1,11 +1,11 @@
 package com.tracelink.dnp.sdk.context.worldview.js.cache;
 
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.js.Promise;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
-import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;

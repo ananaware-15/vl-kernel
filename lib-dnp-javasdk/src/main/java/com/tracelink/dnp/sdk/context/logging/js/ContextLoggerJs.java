@@ -1,13 +1,13 @@
 package com.tracelink.dnp.sdk.context.logging.js;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.polyglot.js.JavaScriptError;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
-import com.tracelink.dnp.sdk.polyglot.js.JavaScriptError;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;

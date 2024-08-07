@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.context.metric.js;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.micrometer.core.instrument.Meter;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;

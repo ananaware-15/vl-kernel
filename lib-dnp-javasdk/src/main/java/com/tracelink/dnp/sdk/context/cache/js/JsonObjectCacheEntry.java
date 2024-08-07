@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.Value;
 

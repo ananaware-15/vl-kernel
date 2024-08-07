@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.pubsub.messages;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.common.pubsub.BaseMessage;
-import com.tracelink.dnp.sdk.polyglot.ContextPoolType;
+import com.tracelink.dnp.polyglot.ContextPoolType;
 import com.tracelink.dnp.sdk.pool.ObjectPoolOptions;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;

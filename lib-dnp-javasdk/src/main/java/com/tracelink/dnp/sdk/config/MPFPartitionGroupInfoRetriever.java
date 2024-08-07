@@ -41,7 +41,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
 
     private static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
 
-    private static final ContextLogger contextLogger = DnpLoggerFactory.builder()
+    private static final ContextLogger LOGGER = DnpLoggerFactory.builder()
             .createLogger(MPFPartitionGroupInfoRetriever.class);
     private RedisClient redisClient;
     private Cache<String, Map<String, PartitionGroup>> partitionGroupCache;
@@ -87,7 +87,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
             messageTopicFQN = kafkaTopic;
         }
         return getHashFromCacheEvent(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
-                .doOnSuccess(groupMap -> contextLogger.debug(() -> getPartitionGroupLog(groupMap, messageTopicFQN)))
+                .doOnSuccess(groupMap -> LOGGER.debug(() -> getPartitionGroupLog(groupMap, messageTopicFQN)))
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -110,10 +110,10 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
     public Single<Map<String, PartitionGroup>> getHashFromCacheEvent(String hashKey, String topicFqn) {
         Map<String, PartitionGroup> val = partitionGroupCache.getIfPresent(topicFqn);
         if (val != null) {
-            contextLogger.debug(() -> getCacheLog(true, hashKey, topicFqn));
+            LOGGER.debug(() -> getCacheLog(true, hashKey, topicFqn));
             return Single.just(val);
         } else {
-            contextLogger.debug(() -> getCacheLog(false, hashKey, topicFqn));
+            LOGGER.debug(() -> getCacheLog(false, hashKey, topicFqn));
             return redisClient.rxGetHashFieldValue(hashKey, topicFqn)
                     .flatMap(str -> Json.decodeValue(str, ActionFetchMessageTopicMessageTopicTypeDef.class)
                             .toSingle()).map(topicTypeDef ->
@@ -188,7 +188,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
     public Map<String, PartitionGroup> getPartitionGroupsFromCache(String topicFqn) {
         Map<String, PartitionGroup> val = partitionGroupCache.getIfPresent(topicFqn);
         if (val != null) {
-            contextLogger.debug(() -> getCacheLog(true, MESSAGE_TOPIC_CONFIG_TABLE, topicFqn));
+            LOGGER.debug(() -> getCacheLog(true, MESSAGE_TOPIC_CONFIG_TABLE, topicFqn));
             return val;
         } else {
             throw new RuntimeException("Failed to retrieve partitionGroupInfo for topic "

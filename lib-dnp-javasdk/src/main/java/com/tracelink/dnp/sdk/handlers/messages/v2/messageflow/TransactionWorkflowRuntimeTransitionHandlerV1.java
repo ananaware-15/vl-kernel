@@ -119,6 +119,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         removeTransactionNullOrEmptyFields(transaction);
                         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
                                 transaction);
+                        context.log().debug("Writing transaction workflow to "
+                                + message.getPayloadWrapper().getTransactionObjectId()
+                                + " transition with transaction: " + transaction);
                         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                                         message.getPayloadWrapper().getTransactionObjectId(), transaction)
                                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
@@ -386,6 +389,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ERROR.value());
         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
+        context.log().debug("Writing transaction workflow to " + transactionObjectId
+                + " failing with transaction: " + transaction);
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                         List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
@@ -446,7 +451,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         removeTransactionNullOrEmptyFields(transaction);
         return Single.just(isBeginTransition)
                 .flatMap(isBegin -> {
-                    context.log().debug("Writing transaction workflow to " + keyRelative);
+                    context.log().debug("Writing transaction workflow to " + keyRelative
+                            + " isBegin: " + isBeginTransition + " with transaction: " + transaction);
                     return isBegin
                             ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction)
                             : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction);

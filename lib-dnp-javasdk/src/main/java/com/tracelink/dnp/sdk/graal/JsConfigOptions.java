@@ -8,22 +8,10 @@ import java.util.Map;
 
 public class JsConfigOptions {
     private static final String CONTEXT_OPTIONS = "jsContextOptions";
-    private static final String POOL_OPTIONS = "jsPoolOptions";
-    private static final String JS_EXEC_TIMEOUT = "jsExecuteTimeoutMs";
-    private static final long DEFAULT_EXEC_TIMEOUT = 10 * 60 * 1000;    // 10 minutes
     private final Map<String, Object> configMap;
 
     public JsConfigOptions(Map<String, Object> configMap) {
         this.configMap = configMap;
-    }
-
-    /**
-     * Get the execution timeout.
-     *
-     * @return Execution timeout in milliseconds
-     */
-    public long getExecuteTimeoutMs() {
-        return MapUtils.getLong(configMap, JS_EXEC_TIMEOUT, DEFAULT_EXEC_TIMEOUT);
     }
 
     /**
@@ -46,27 +34,5 @@ public class JsConfigOptions {
                 .filter(MapUtils::isNotEmpty)
                 .map(JsContextOptions::fromMap)
                 .getOrElseGet(ex -> new JsContextOptions());
-    }
-
-    /**
-     * Get the JS pool options.
-     *
-     * @return JsPoolOptions
-     */
-    @SuppressWarnings("unchecked")
-    public JsPoolOptions getPoolOptions() {
-        return Try.ofNullable(configMap.get(POOL_OPTIONS))
-                .map(obj -> {
-                    if (obj instanceof Map) {
-                        return (Map<String, Object>) obj;
-                    } else if (obj instanceof JsonObject) {
-                        return ((JsonObject) obj).getMap();
-                    } else {
-                        throw new IllegalArgumentException();
-                    }
-                })
-                .filter(MapUtils::isNotEmpty)
-                .map(JsPoolOptions::fromMap)
-                .getOrElseGet(ex -> new JsPoolOptions());
     }
 }

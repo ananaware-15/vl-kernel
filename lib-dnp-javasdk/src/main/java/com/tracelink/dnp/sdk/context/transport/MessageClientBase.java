@@ -900,7 +900,8 @@ public class MessageClientBase {
                             pausedTransaction.setMessageState(null);
                             return removeCompletedStatusFromRedis(
                                     MessageUtils.getLatestMessageStackEntry(pausedTransaction).getMessageProcessingId())
-                                    .andThen(sendKafkaMessage(pausedTransaction, true, true, true, holder));
+                                    .andThen(Completable.defer(() ->
+                                            sendKafkaMessage(pausedTransaction, true, true, true, holder)));
                         }));
     }
 

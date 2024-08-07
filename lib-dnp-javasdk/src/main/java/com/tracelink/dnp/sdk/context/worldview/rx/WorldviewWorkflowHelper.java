@@ -696,7 +696,7 @@ public class WorldviewWorkflowHelper {
             WorkflowWorldviewAdapter workflowWorldviewAdapter, RedisClient redisClient, String subWorkflowObjectType,
             WorkflowData workflowData) {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
-        context.log().debug("TRANSACTION WORKFLOW: Should process transition: " + !skipWorkflow);
+        context.log().debug("WORKFLOW: Should process transition: " + !skipWorkflow);
         if (skipWorkflow && Objects.nonNull(condition)) {
             return handlePotentialTransactionWorkflow(condition, context, workflowWorldviewAdapter)
                     .andThen(Single.defer(() -> Single.just(false)));
@@ -741,6 +741,7 @@ public class WorldviewWorkflowHelper {
      */
     protected static Completable unpauseOrResubmitTransactionWorkflowIfSubmittedStatus(
             DnpContextRx context, CommonConditionV1 condition, WorkflowWorldviewAdapter adapter) {
+        context.log().debug("Will try to resubmit the transaction if the processStatus has changed");
         JsonObject originalDetails = (JsonObject) condition.getAdditionalProperties()
                 .get(JsonAttributes.TRANSACTION_DETAILS);
         TransactionProcessStatus originalStatus = Objects.nonNull(originalDetails)
@@ -753,6 +754,7 @@ public class WorldviewWorkflowHelper {
                             : null;
                     Completable unpause = Completable.complete();
                     TLJsonObject payload = TLJsonObject.of(jsonPayload.getMap());
+                    context.log().debug("Resubmit - old status: {}, new status: {}", originalStatus, newStatus);
                     if (isStatusPaused(originalStatus) && (newStatus.equals(TransactionProcessStatus.SUBMITTED)
                             || newStatus.equals(TransactionProcessStatus.DONE))) {
                         context.log().debug("Resubmitting paused transaction: {}",
@@ -881,7 +883,7 @@ public class WorldviewWorkflowHelper {
      * @return Completable Status of publishing the transition
      */
     public static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
-        context.log().debug("TRANSACTION WORKFLOW: Got to invokeTransitionMessage");
+        context.log().debug("WORKFLOW: Got to invokeTransitionMessage");
         WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
                         .withTransitionDateTimeMillis(Instant.now().toEpochMilli())

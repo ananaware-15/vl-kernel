@@ -67,6 +67,9 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({Schedulers.class})
 public class EventClientRxImplTest {
 
+    private static final String HDR_BUSINESS_OBJECT = "businessObject";
+    private static final String HDR_CONTEXT_OWNER = "contextOwner";
+    private static final String HDR_OPERATION_TYPE = "operationType";
     private static final String REQ_MSG = "DEMO";
     private static final String RESP_MSG = "DEMO:RESP";
     private static final String ERR_MSG = "Expected error";
@@ -182,7 +185,10 @@ public class EventClientRxImplTest {
 
         assertThat(requestHeaders.get(), is(notNullValue()));
         Map<String, Object> headers = Json.decodeValue(requestHeaders.get(), Map.class);
+        assertThat(headers.get("businessObject"), is(HDR_BUSINESS_OBJECT));
+        assertThat(headers.get("contextualOwner"), is(HDR_CONTEXT_OWNER));
         assertThat(headers.get("processNetworkId"), is(processNetworkId));
+        assertThat(headers.get("operationType"), is(HDR_OPERATION_TYPE));
     }
 
     @Test
@@ -212,7 +218,10 @@ public class EventClientRxImplTest {
 
         assertThat(requestHeaders.get(), is(notNullValue()));
         Map<String, Object> headers = Json.decodeValue(requestHeaders.get(), Map.class);
+        assertThat(headers.get("businessObject"), is(HDR_BUSINESS_OBJECT));
+        assertThat(headers.get("contextualOwner"), is(HDR_CONTEXT_OWNER));
         assertThat(headers.get("processNetworkId"), is(processNetworkId));
+        assertThat(headers.get("operationType"), is(HDR_OPERATION_TYPE));
     }
 
     @Test
@@ -241,7 +250,10 @@ public class EventClientRxImplTest {
 
         assertThat(requestHeaders.get(), is(notNullValue()));
         Map<String, Object> headers = Json.decodeValue(requestHeaders.get(), Map.class);
+        assertThat(headers.get("businessObject"), is(HDR_BUSINESS_OBJECT));
+        assertThat(headers.get("contextualOwner"), is(HDR_CONTEXT_OWNER));
         assertThat(headers.get("processNetworkId"), is(processNetworkId));
+        assertThat(headers.get("operationType"), is(HDR_OPERATION_TYPE));
     }
 
     @Test
@@ -270,7 +282,10 @@ public class EventClientRxImplTest {
 
         assertThat(requestHeaders.get(), is(notNullValue()));
         Map<String, Object> headers = Json.decodeValue(requestHeaders.get(), Map.class);
+        assertThat(headers.get("businessObject"), is(HDR_BUSINESS_OBJECT));
+        assertThat(headers.get("contextualOwner"), is(HDR_CONTEXT_OWNER));
         assertThat(headers.get("processNetworkId"), is(processNetworkId));
+        assertThat(headers.get("operationType"), is(HDR_OPERATION_TYPE));
     }
 
     @Test
@@ -299,7 +314,10 @@ public class EventClientRxImplTest {
 
         assertThat(requestHeaders.get(), is(notNullValue()));
         Map<String, Object> headers = Json.decodeValue(requestHeaders.get(), Map.class);
+        assertThat(headers.get("businessObject"), is(HDR_BUSINESS_OBJECT));
+        assertThat(headers.get("contextualOwner"), is(HDR_CONTEXT_OWNER));
         assertThat(headers.get("processNetworkId"), is(processNetworkId));
+        assertThat(headers.get("operationType"), is(HDR_OPERATION_TYPE));
     }
 
     @Test
@@ -745,11 +763,13 @@ public class EventClientRxImplTest {
 
     private HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {
         return new HeadersInternalRequestHeaderV2()
-                .withContextualOwner("contextOwner")
+                .withBusinessObject(HDR_BUSINESS_OBJECT)
+                .withContextualOwner(HDR_CONTEXT_OWNER)
                 .withContext(createHeaderContext())
                 .withDataspace("default")
                 .withEventName(eventName)
-                .withLicensePlate("XXYY");
+                .withLicensePlate("XXYY")
+                .withOperationType(HDR_OPERATION_TYPE);
     }
 
     private HeadersInternalResponseHeaderV2 createResponseHeader(String eventName) {

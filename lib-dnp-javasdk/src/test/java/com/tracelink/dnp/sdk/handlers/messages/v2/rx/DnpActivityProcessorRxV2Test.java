@@ -163,7 +163,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private static MPFS3Helper mpfS3Helper;
     private static final Long mockTotalMessageSizeForTimer = 1000 * 1000L;
     private static final String mockSizeBucket = "100.0 KB - 1.0 MB";
-    public static final String SMALL_SIZE_BUCKET = "0.0 KB - 50.0 KB";
+    public static final String SMALL_SIZE_BUCKET = "10.0 KB - 50.0 KB";
 
     private List<Message> capturedStaticMessages;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
@@ -1218,7 +1218,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertValue(val -> val.size() == 0);
-        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), "0.0 KB - 50.0 KB", false);
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), "10.0 KB - 50.0 KB", false);
 
         configMap.put(MESSAGE_SIZE_RANGE_CONFIG_KEY, "2048,1,1024,3,15,70]");
         message.setTotalMessageSize(71L * 1024L);

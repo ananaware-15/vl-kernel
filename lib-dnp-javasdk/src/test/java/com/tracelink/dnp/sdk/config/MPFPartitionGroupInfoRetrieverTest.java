@@ -154,7 +154,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
         String pg = "pg";
         int partition = 5;
         String app = "app";
-        String sizeBucket = "0.0 KB - 50.0 KB";
+        String sizeBucket = "10.0 KB - 50.0 KB";
 
         MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
         Whitebox.setInternalState(MPFPartitionGroupInfoRetriever.getInstance(), "metricRegistry", metricRegistry);

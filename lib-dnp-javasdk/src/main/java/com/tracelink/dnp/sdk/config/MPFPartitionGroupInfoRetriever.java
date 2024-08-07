@@ -56,7 +56,6 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
     private Cache<String, Map<String, PartitionGroup>> partitionGroupCache;
     private static MPFPartitionGroupInfoRetriever INSTANCE = new MPFPartitionGroupInfoRetriever();
     private volatile boolean initialized = false;
-    private MetricRegistry metricRegistry;
 
     public MPFPartitionGroupInfoRetriever() {
     }
@@ -79,28 +78,8 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
         if (!initialized) {
             this.redisClient = RedisClientHolder.getInstance(vertx);
             this.partitionGroupCache = getNoExpireCache();
-            this.metricRegistry = new MetricRegistry();
             initialized = true;
         }
-    }
-
-    /**
-     * Increments the producer counter metric for the given topic, partitionGroupName, and partition number.
-     *
-     * @param topic                 Topic the message will be published to
-     * @param partitionGroupName    Partition Group the message will be published to
-     * @param partitionNumber       Partition Number the message will be published to
-     * @param callingAppName        Name of the app that publishing the message
-     * @param messageSizeBucket     Message size bucket
-     */
-    public void incrementProducerPartitionCounter(String topic, String partitionGroupName, int partitionNumber,
-                                                  String callingAppName, String messageSizeBucket) {
-        metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER, List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
-                        Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroupName),
-                        Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partitionNumber)),
-                        Pair.of(MESSAGE_CALLING_APP_NAME_TAG, callingAppName),
-                        Pair.of(MESSAGE_SIZE_TAG, messageSizeBucket)))
-                .increment();
     }
 
     /**

@@ -162,7 +162,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static MPFS3Helper mpfS3Helper;
     private static final Long mockTotalMessageSizeForTimer = 1000 * 1000L;
-    private static final String mockSizeBucket = "100.0 KB - 1.0 MB";
+    public static final String KB_TO_MB_SIZE_BUCKET = "100.0 KB - 1.0 MB";
     public static final String SMALL_SIZE_BUCKET = "0.0 KB - 50.0 KB";
 
     private List<Message> capturedStaticMessages;
@@ -360,7 +360,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         assertEquals(MPFMessageState.COMPLETED, mpfIntermediateMessage.getMessageStateHolder().getMessageState());
-        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, false);
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), KB_TO_MB_SIZE_BUCKET, false);
     }
 
     @Test
@@ -405,7 +405,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
                         activityMessageHandlerRx.getClass().getSimpleName()));
         verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
-        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, true);
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), KB_TO_MB_SIZE_BUCKET, true);
         RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
@@ -1021,7 +1021,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertError(MPFRetryableException.class);
         verify(activityMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
-        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), mockSizeBucket, true, 4);
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), KB_TO_MB_SIZE_BUCKET, true, 4);
     }
 
     @Test

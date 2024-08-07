@@ -242,8 +242,8 @@ public class ContextTestHelper {
         MPFTestBaseHelper.initMocks();
 
         verticleMessengerCountDown.reset();
-        var messengerLogger = UnitTestUtils.createUnitTestLogger(getClass());
-        var verticleMessenger = new VerticleMessenger(vertx, moduleContext, messengerLogger, verticleMessengerCountDown::countDown);
+        var altLogger = UnitTestUtils.createUnitTestLogger(getClass());
+        var verticleMessenger = new VerticleMessenger(vertx, moduleContext, altLogger, verticleMessengerCountDown::countDown);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
@@ -260,7 +260,7 @@ public class ContextTestHelper {
                 .withMetricRegistry(metricRegistry)
                 .withModuleInfo(moduleContext)
                 .withFileSystem(fileSystem)
-                .withLogger(contextLogger)
+                .withLogger(altLogger)
                 .build()
                 .get();
     }

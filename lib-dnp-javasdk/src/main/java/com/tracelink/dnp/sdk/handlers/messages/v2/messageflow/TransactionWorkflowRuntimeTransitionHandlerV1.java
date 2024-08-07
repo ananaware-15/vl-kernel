@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
-import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -11,21 +10,16 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
-import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
-import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.MessageFlowStatusTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.WorkflowManagerPausedMessageFlowV2;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
@@ -36,12 +30,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 import io.reactivex.Observable;
@@ -49,7 +41,6 @@ import io.reactivex.Single;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.MULTIPLE_STARTING_STATES;
@@ -445,9 +436,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     .generateTransactionS3Id(transaction.getString(JsonAttributes.SCHEMA_ID));
             transaction.put(JsonAttributes.ID, id);
         }
-        context.log().debug("performTransition Transaction Id: " + transaction.getString(JsonAttributes.ID));
-        String keyRelative = WorldviewWorkflowHelper
-                .getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));
+        String id = WorldviewWorkflowHelper.convertGuidToS3Identifier(transaction.getString(JsonAttributes.ID),
+                transaction.getString(JsonAttributes.SCHEMA_ID));
+        context.log().debug("performTransition Transaction Id: " + id);
+        String keyRelative = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
         removeTransactionNullOrEmptyFields(transaction);
         return Single.just(isBeginTransition)
                 .flatMap(isBegin -> {
@@ -600,10 +592,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         return Single.just(new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE))
                 .flatMap(response -> {
                     if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
+                        String id = WorldviewWorkflowHelper.convertGuidToS3Identifier(
+                                transaction.getString(JsonAttributes.ID),
+                                transaction.getString(JsonAttributes.SCHEMA_ID));
                         context.log().debug("formatResponse Transaction Id: "
                                 + transaction.getString(JsonAttributes.ID));
-                        String id = WorldviewWorkflowHelper
-                                .getKeyRelativeFromTransaction(transaction.getString(JsonAttributes.ID));
+                        id = WorldviewWorkflowHelper.getKeyRelativeFromTransaction(id);
                         ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(id);
                         context.log().debug("Adding Transaction reference {} to new transaction.", id);
                     }

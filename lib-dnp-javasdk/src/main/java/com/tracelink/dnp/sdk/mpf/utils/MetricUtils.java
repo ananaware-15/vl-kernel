@@ -92,7 +92,7 @@ public class MetricUtils {
     private static final long KB_PER_GB = KB_PER_MB * KB_PER_MB;
     // Default bucket boundaries 50KB, 100KB, 1MB, 10MB, 100MB, 250MB, 500MB, 1GB (Uses 1 MB = 1000 KB).
     private static final List<Long> DEFAULT_MESSAGE_SIZE_RANGES =
-            List.of(50L, 100L, KB_PER_MB, 10 * KB_PER_MB, 100 * KB_PER_MB, 250 * KB_PER_MB, 500 * KB_PER_MB, KB_PER_GB);
+            List.of(10L, 50L, 100L, KB_PER_MB, 10 * KB_PER_MB, 100 * KB_PER_MB, KB_PER_GB);
     public static final String MESSAGE_SIZE_RANGE_CONFIG_KEY = "mpfMessageSizeMetricRanges";
     private static final ConcurrentMap<String, List<Long>> MESSAGE_SIZE_RANGE_MAP = Maps.newConcurrentMap();
 

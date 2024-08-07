@@ -16,8 +16,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.P
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.Json;
@@ -25,7 +23,6 @@ import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -33,12 +30,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CALLING_APP_NAME_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PRODUCER_PARTITION_COUNTER;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SIZE_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 
 
@@ -50,11 +41,11 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
 
     private static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
 
-    private static ContextLogger contextLogger = DnpLoggerFactory.builder()
+    private static final ContextLogger contextLogger = DnpLoggerFactory.builder()
             .createLogger(MPFPartitionGroupInfoRetriever.class);
     private RedisClient redisClient;
     private Cache<String, Map<String, PartitionGroup>> partitionGroupCache;
-    private static MPFPartitionGroupInfoRetriever INSTANCE = new MPFPartitionGroupInfoRetriever();
+    private static final MPFPartitionGroupInfoRetriever INSTANCE = new MPFPartitionGroupInfoRetriever();
     private volatile boolean initialized = false;
 
     public MPFPartitionGroupInfoRetriever() {
@@ -207,8 +198,8 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
 
     protected String getPartitionGroupLog(Map<String, PartitionGroup> groupMap, String topicFqn) {
         String groupLog = String.format("\nPartition Groups for topic: %s\n", topicFqn);
-        for (Map.Entry entry : groupMap.entrySet()) {
-            PartitionGroup group = ((PartitionGroup) entry.getValue());
+        for (Map.Entry<String, PartitionGroup> entry : groupMap.entrySet()) {
+            PartitionGroup group = entry.getValue();
             groupLog += String.format("-Group Name: %s\n", group.getName());
             for (PartitionGroupRangeTypeDefinition range : group.getRanges()) {
                 groupLog += String.format("--StartIndex: %s\n--EndIndex: %s\n",

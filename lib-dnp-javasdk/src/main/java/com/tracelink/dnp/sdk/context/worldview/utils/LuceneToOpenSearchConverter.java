@@ -75,11 +75,10 @@ public class LuceneToOpenSearchConverter {
 
                 // Identify index sub-types and custom fields
                 List<String> indexSubTypeValues = identifyIndexSubTypes(queryStringQueryValue);
-                boolean isCustomFieldExists = containsExtField(queryStringQueryValue);
 
                 // Get the appropriate schema
                 Schema schema = getSchemaBasedOnIndexSubTypes(clientSchemaManager, tlCustomizationCache,
-                        solutionId, tlRedisClient, contextLogger, schemaId, indexSubTypeValues, isCustomFieldExists);
+                        solutionId, tlRedisClient, contextLogger, schemaId, indexSubTypeValues);
 
                 // Get the index-name vs index definition for base schema
                 Map<String, IndexDef> indexMap = schema.getIndexMap();
@@ -87,7 +86,7 @@ public class LuceneToOpenSearchConverter {
 
                 // Modify query string and process sort query
                 String finalQueryStringQueryValue = modifyQueryString(queryStringQueryValue,
-                        indexMap, schemaId + ".*", fieldsWithMultipleIndexes);
+                        indexMap, schemaId + ".\\*", fieldsWithMultipleIndexes);
                 String finalSortedQuery = processSortQuery(term.getFtsInfo().getSortFieldMap(),
                         indexMap, schemaId, fieldsWithMultipleIndexes);
 
@@ -130,21 +129,14 @@ public class LuceneToOpenSearchConverter {
                                                         TLCustomizationCache tlCustomizationCache,
                                                         String solutionId, TLRedisClient tlRedisClient,
                                                         ContextLogger contextLogger,
-                                                        String schemaId, List<String> indexSubTypeValues,
-                                                        boolean isCustomFieldExists) throws Exception {
-        if (indexSubTypeValues.size() == 1 && isCustomFieldExists) {
+                                                        String schemaId, List<String> indexSubTypeValues) throws Exception {
+        if (indexSubTypeValues.size() == 1) {
             String subTypeName = handleSingleSubType(schemaId, indexSubTypeValues.get(0), tlCustomizationCache,
                     solutionId, tlRedisClient, contextLogger);
             return getCustomizedSchema(clientSchemaManager, schemaId, subTypeName);
         } else {
             return getSchema(clientSchemaManager, schemaId);
         }
-    }
-
-    private static boolean containsExtField(String queryString) {
-        Pattern pattern = Pattern.compile("\\b[^\\s:()]*ext_[^\\s:()]*(?=:)");
-        Matcher matcher = pattern.matcher(queryString);
-        return matcher.find();
     }
 
     /**
@@ -385,7 +377,6 @@ public class LuceneToOpenSearchConverter {
 
             fieldPath = fieldPath.replaceAll("/\\*/", "/");
             String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
-            convertedFieldPath = convertedFieldPath.replace(":", "\\:");
             String order = entry.getValue() ? "asc" : "desc";
 
             sb.append("{\"").append(convertedFieldPath).append(suffix).append("\":")
@@ -491,7 +482,7 @@ public class LuceneToOpenSearchConverter {
         String[] tokens = modifiedQueryString.split("\\s+");
         sb = new StringBuilder();
 
-        freeTextField = freeTextField.replace(":", "\\\\:");
+        freeTextField = freeTextField.replace(":", "\\:");
         for (String token : tokens) {
             if (!token.contains(":") && !Arrays.asList("and", "or", "not").contains(token.toLowerCase())) {
                 sb.append(freeTextField).append(":").append(token).append(" ");

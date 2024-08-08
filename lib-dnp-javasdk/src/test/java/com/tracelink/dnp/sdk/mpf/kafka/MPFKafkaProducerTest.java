@@ -35,7 +35,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.producer.Producer;
@@ -411,12 +410,13 @@ public class MPFKafkaProducerTest {
     private Counter getProducerMessageCounter(String topic, String partitionGroup, int partition,
                                               String callingAppName, String bucketSize) {
         // Return the counter from the metricRegistry with the given tags
-        return metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER,
-                List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
-                        Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroup),
-                        Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partition)),
-                        Pair.of(MESSAGE_CALLING_APP_NAME_TAG, callingAppName),
-                        Pair.of(MESSAGE_SIZE_TAG, bucketSize)));
+        Map<String, String> tags = new HashMap<>();
+        tags.put(MESSAGE_TOPIC_NAME_TAG, topic);
+        tags.put(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroup);
+        tags.put(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partition));
+        tags.put(MESSAGE_CALLING_APP_NAME_TAG, callingAppName);
+        tags.put(MESSAGE_SIZE_TAG, bucketSize);
+        return metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER, tags);
     }
 
     /**
@@ -430,11 +430,12 @@ public class MPFKafkaProducerTest {
      * @return A counter from the metric registry tagged with the specified parameters.
      */
     private Counter getProducerBytesCounter(String topic, String partitionGroup, int partition, String callingAppName) {
-        return metricRegistry.counter(MESSAGE_PRODUCER_BYTES_COUNTER,
-                List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
-                        Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroup),
-                        Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partition)),
-                        Pair.of(MESSAGE_CALLING_APP_NAME_TAG, callingAppName)));
+        Map<String, String> tags = new HashMap<>();
+        tags.put(MESSAGE_TOPIC_NAME_TAG, topic);
+        tags.put(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroup);
+        tags.put(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partition));
+        tags.put(MESSAGE_CALLING_APP_NAME_TAG, callingAppName);
+        return metricRegistry.counter(MESSAGE_PRODUCER_BYTES_COUNTER, tags);
     }
 }
 

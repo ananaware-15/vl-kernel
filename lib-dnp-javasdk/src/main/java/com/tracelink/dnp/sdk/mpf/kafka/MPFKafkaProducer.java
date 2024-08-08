@@ -29,11 +29,11 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
 import org.apache.kafka.common.record.CompressionType;
 
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -253,17 +253,16 @@ public class MPFKafkaProducer implements TLKafkaProducer {
      */
     private void incrementProducerPartitionCounters(String topic, String partitionGroupName, int partitionNumber,
                                                     KafkaOutboundMessageWrapper messageWrapper) {
-        metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER, List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
-                        Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroupName),
-                        Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partitionNumber)),
-                        Pair.of(MESSAGE_CALLING_APP_NAME_TAG, messageWrapper.getCallingAppName()),
-                        Pair.of(MESSAGE_SIZE_TAG, messageWrapper.getMessageSizeBucket())))
-                .increment();
-        metricRegistry.counter(MESSAGE_PRODUCER_BYTES_COUNTER, List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
-                        Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroupName),
-                        Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partitionNumber)),
-                        Pair.of(MESSAGE_CALLING_APP_NAME_TAG, messageWrapper.getCallingAppName())))
+        Map<String, String> tags = new HashMap<>();
+        tags.put(MESSAGE_TOPIC_NAME_TAG, topic);
+        tags.put(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroupName);
+        tags.put(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partitionNumber));
+        tags.put(MESSAGE_CALLING_APP_NAME_TAG, messageWrapper.getCallingAppName());
+        metricRegistry.counter(MESSAGE_PRODUCER_BYTES_COUNTER, tags)
                 .increment(messageWrapper.getTotalMessageSize());
+
+        tags.put(MESSAGE_SIZE_TAG, messageWrapper.getMessageSizeBucket());
+        metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER, tags).increment();
     }
 
     /**

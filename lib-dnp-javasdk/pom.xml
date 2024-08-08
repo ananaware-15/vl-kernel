@@ -174,7 +174,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-ref-count</artifactId>
-            <version>1.0.0-integration-TL-46034-ref-count-pt2-SNAPSHOT</version>
+            <version>1.0.0</version>
         </dependency>
 
         <dependency>

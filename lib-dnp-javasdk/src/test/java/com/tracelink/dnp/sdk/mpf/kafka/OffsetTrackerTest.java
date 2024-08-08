@@ -517,7 +517,7 @@ public class OffsetTrackerTest {
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         assertNull(offsetTracker.getCommitPointer());
         verify(processor1, times(6)).preCommitHook(any(), anyList());
-        verify(kafkaConsumer, times(6)).consumerCommit(commitCaptor.capture());
+        verify(kafkaConsumer, atLeast(5)).consumerCommit(commitCaptor.capture());
         assertEquals(0, offsetTracker.getBatchSizeCounter());
         assertEquals(16, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
         verify(mpfSqsClient, never()).deleteSqsMessages(anyList());

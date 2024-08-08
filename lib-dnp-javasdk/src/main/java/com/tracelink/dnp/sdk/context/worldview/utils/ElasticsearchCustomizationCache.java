@@ -15,6 +15,7 @@ import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.core.impl.ConcurrentHashSet;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.client.RestHighLevelClient;
@@ -27,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CUSTOM_ATTRIBUTE_PREFIX;
 import static com.tracelink.wv.utils.util.schema.SubTypeUtils.EMPTY_STRING;
+import static com.tracelink.wv.utils.util.schema.SubTypeUtils.isProviderNamePresentForSubTypeInRedis;
 
 /**
  * The class is a cache of Elasticsearch mappings for an application: this includes the subtype
@@ -52,7 +54,7 @@ public class ElasticsearchCustomizationCache {
 
     private final Map<String, ElasticSearchCacheEntry> esMappingAndMappingFieldsMap;
 
-    private final Map<String, Boolean> subTypePrimaryKeyToIsProviderPresent;
+    private final Set<String> subTypePrimaryKeyBasedOnProviderName;
 
     /**
      * Private constructor to ensure the singleton pattern for the ElasticsearchMappingCache.
@@ -60,7 +62,7 @@ public class ElasticsearchCustomizationCache {
      */
     private ElasticsearchCustomizationCache() {
         this.esMappingAndMappingFieldsMap = new ConcurrentHashMap<>();
-        this.subTypePrimaryKeyToIsProviderPresent = new ConcurrentHashMap<>();
+        this.subTypePrimaryKeyBasedOnProviderName = new ConcurrentHashSet<>();
     }
 
     public class ElasticSearchCacheEntry {
@@ -122,41 +124,40 @@ public class ElasticsearchCustomizationCache {
     }
 
     /**
-     * Check if provider is present for subType in model from SMDM if not present local cache.
+     * Check the local cache {@code INSTANCE.subTypePrimaryKeyBasedOnProviderName}
+     * for presence of {@code subTypeName}.
+     * This will indicate if providerName is present for the {@code subTypeName}.
+     * If value is not found in local cache, then we get the check Redis
+     * SMDM table and populate local cache.
      *
-     * @param appName       The Name of the application
-     * @param baseSchemaId  schemaId sent in the request
+     * @param baseSchemaId  schemaId
      * @param solutionId    solutionId from the application running on this kernel
-     * @param subTypeName   Subtype sent in the request
+     * @param subTypeName   Subtype for which we want to check providerName is present
      * @param contextLogger Instance to log messages
      * @param redisClient   Redis Client to query subtype mappings from SMDM Customization Table
      * @param indexType     The index type for which this ES request is being processed.
      * @return Maybe that emits boolean of provider presence for subtype
      */
-    public static Maybe<Boolean> isProviderPresentForSubType(String appName,
-                                                             String baseSchemaId,
+    public static Maybe<Boolean> isProviderPresentForSubType(String baseSchemaId,
                                                              String subTypeName,
                                                              String solutionId,
                                                              ContextLogger contextLogger,
                                                              Single<TLRedisClient> redisClient,
                                                              ESIndexTypeEnum indexType) {
-        String subTypeCacheKey = INSTANCE.getSubTypeCacheKey(indexType, baseSchemaId, subTypeName);
-        return Maybe.just(INSTANCE.subTypePrimaryKeyToIsProviderPresent
-                        .getOrDefault(subTypeCacheKey, false))
-                .flatMap(isProviderPresent -> {
-                    if (!isProviderPresent) {
-                        return SubTypeUtils.isProviderNamePresentForSubType(baseSchemaId, subTypeName,
-                                        solutionId, contextLogger, redisClient)
-                                .map((isLatestProviderPresent) -> {
-                                    if (isLatestProviderPresent) {
-                                        INSTANCE.subTypePrimaryKeyToIsProviderPresent
-                                                .put(subTypeCacheKey, true);
-                                    }
-                                    return isLatestProviderPresent;
-                                });
-
+        return Maybe.just(INSTANCE.getSubTypeCacheKey(indexType, baseSchemaId, subTypeName))
+                .flatMap(subTypeCacheKey -> {
+                    if (INSTANCE.subTypePrimaryKeyBasedOnProviderName
+                            .contains(subTypeCacheKey)) {
+                        return Maybe.just(true);
                     }
-                    return Maybe.just(isProviderPresent);
+                    return SubTypeUtils.isProviderNamePresentForSubTypeInRedis(baseSchemaId, subTypeName,
+                                        solutionId, contextLogger, redisClient)
+                            .map((isProviderNamePresent) -> {
+                                if (isProviderNamePresent) {
+                                    INSTANCE.subTypePrimaryKeyBasedOnProviderName.add(subTypeCacheKey);
+                                }
+                                return isProviderNamePresent;
+                            });
                 });
 
     }

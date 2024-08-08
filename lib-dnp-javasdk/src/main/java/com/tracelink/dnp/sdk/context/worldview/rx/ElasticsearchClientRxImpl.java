@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -425,6 +426,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 })
                 .onErrorResumeNext(error ->
                         Single.error(new BadRequestException("Search failed: " + error.getMessage())));
+    }
+
+    @Override
+    public Single<QueryObject> translate(Query query) {
+        //TODO Rahul's traslateToQueryObject method will be called here.
+        return Single.just(null);
     }
 
     private Single<SearchSourceBuilder> buildSearchSourceBuilder(ESIndexTypeEnum indexType,

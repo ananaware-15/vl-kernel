@@ -97,10 +97,10 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
         return getModuleContext()
                 //removing tldb client from cache
                 .doOnSuccess(mdCtx ->
-                        TLDBDelegatorsCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
+                        TLDBDelegatorsCache.getInstance().removeClientsForApp(mdCtx.getApplicationName()))
                 .doOnSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
-                                mdCtx.getAppName()))
+                                mdCtx.getApplicationName()))
                 .flatMapCompletable(mdCtx -> super.rxUnRegisterConsumers());
     }
 

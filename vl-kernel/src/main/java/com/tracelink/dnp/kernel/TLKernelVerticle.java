@@ -339,7 +339,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private void getApplications(RoutingContext routingContext) {
         Set<String> apps = mapModuleToDeployIdAndIsoGroup.keySet().stream()
-                .map(ModuleContext::getAppName)
+                .map(ModuleContext::getApplicationName)
                 .collect(Collectors.toSet());
         routingContext.response().end(String.join(", ", apps));
     }
@@ -474,7 +474,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Collection<ModuleContext> modulesToUndeploy
                 = CollectionUtils.subtract(currentlyDeployedModules, configurationModuleContexts);
         Set<String> affectedApps = Streams.concat(modulesToDeploy.stream(), modulesToUndeploy.stream())
-                .map(ModuleContext::getAppName)
+                .map(ModuleContext::getApplicationName)
                 .collect(Collectors.toSet());
 
         kernelLogger.info("Artifacts in new config: {}", configurationModuleContexts);

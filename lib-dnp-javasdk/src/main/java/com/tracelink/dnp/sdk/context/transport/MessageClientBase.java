@@ -929,7 +929,7 @@ public class MessageClientBase {
     private Completable validateMessagePayload(Message message) {
         return JsonSchemaManager.getInstance(moduleContext)
                 .validateJson(vertx,
-                        moduleContext.getAppName(),
+                        moduleContext.getApplicationName(),
                         message.getPayload(),
                         FilenameUtils.removeExtension(message.getPayloadSchemaName()),
                         logger);

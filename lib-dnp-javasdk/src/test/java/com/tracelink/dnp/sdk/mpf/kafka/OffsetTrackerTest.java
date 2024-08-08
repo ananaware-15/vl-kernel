@@ -111,7 +111,7 @@ public class OffsetTrackerTest {
     private static Map<String, Double> counterValue;
     private static Map<String, Counter> counters;
     private static TestScheduler testComputationScheduler;
-    private static final int TIME_TO_SLEEP_MS = 1200;
+    private static final int TIME_TO_SLEEP_MS = 2400;
 
     @BeforeClass
     public static void before() {

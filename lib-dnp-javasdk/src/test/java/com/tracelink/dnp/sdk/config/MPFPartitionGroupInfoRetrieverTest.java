@@ -34,6 +34,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CALLING_APP_NA
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PRODUCER_PARTITION_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SIZE_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static org.mockito.ArgumentMatchers.any;
@@ -153,16 +154,18 @@ public class MPFPartitionGroupInfoRetrieverTest {
         String pg = "pg";
         int partition = 5;
         String app = "app";
+        String sizeBucket = "10.0 KB - 50.0 KB";
 
         MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
         Whitebox.setInternalState(MPFPartitionGroupInfoRetriever.getInstance(), "metricRegistry", metricRegistry);
-        MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, pg, partition, app);
+        MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, pg, partition, app, sizeBucket);
 
         verify(metricRegistry).counter(eq(MESSAGE_PRODUCER_PARTITION_COUNTER), eq(List.of(
                 Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
                 Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, pg),
                 Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partition)),
-                Pair.of(MESSAGE_CALLING_APP_NAME_TAG, app))));
+                Pair.of(MESSAGE_CALLING_APP_NAME_TAG, app),
+                Pair.of(MESSAGE_SIZE_TAG, sizeBucket))));
         verify(counter).increment();
     }
 }

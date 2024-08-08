@@ -558,7 +558,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.just(new HashMap<>())).when(adapterV2).uploadMessagesToS3(anyList());
         doReturn(Single.just(
                 List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        0, new PartitionGroupConfiguration(), "anApp")))).when(
+                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB")))).when(
                 adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
@@ -579,7 +579,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.just(new HashMap<>())).when(adapterErrorV2).uploadMessagesToS3(anyList());
         doReturn(Single.just(
                 List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        0, new PartitionGroupConfiguration(), "anApp")))).when(
+                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB")))).when(
                 adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterErrorV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(Maps.newHashMap()));
@@ -1237,7 +1237,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         List<KafkaOutboundMessageWrapper> retVal = List.of(new KafkaOutboundMessageWrapper("",
                 Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",
-                Optional.empty())), MPF_DECIDER_ERROR_MESSAGE_TYPE, 0, new PartitionGroupConfiguration(), "anApp"));
+                Optional.empty())), MPF_DECIDER_ERROR_MESSAGE_TYPE, 0, new PartitionGroupConfiguration(), "anApp",
+                1023L, "10.0 KB - 50.0 KB"));
         doReturn(Single.just(retVal)).when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
                 .test()

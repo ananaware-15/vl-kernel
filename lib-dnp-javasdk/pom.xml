@@ -125,9 +125,9 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-<!--            <version>1.27.0-integration-TL-2189-local-tracing-SNAPSHOT</version>-->
-            <version>1.26.0</version>
-        </dependency>
+            <version>1.27.0-integration-TL-2189-local-tracing-SNAPSHOT</version>
+        <!--            <version>1.26.0</version> -->
+    </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>

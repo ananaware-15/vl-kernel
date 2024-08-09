@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Maybe;
@@ -199,13 +200,32 @@ public class ElasticsearchMappingCache {
                                 .addAll(baseEntry.getMappingFieldsSet());
 
                         esMappingAndMappingFieldsMap.put(subTypeCacheKey, redisCacheEntry);
-                        contextLogger.debug("OS_SUBTYPE: Pushing the updated mapping to"
-                                        + " Opensearch for key {} and with mapping {} ",
-                                subTypeCacheKey, redisCacheEntry.getEsMapping());
+                        String esMapping = redisCacheEntry.getEsMapping();
 
-                        ElasticsearchUtils
-                                .makeMappingRequest(indexType, redisCacheEntry.getEsMapping(),
-                                        esClient, contextLogger);
+                        if (esMapping != null) {
+                            ObjectMapper mapper = Json.IMPL.getMapper();
+                            try {
+                                JsonNode root = mapper.readTree(esMapping);
+                                JsonNode properties = root.get(BaseWorldviewClient.PROPERTIES_NODE);
+                                if (properties != null) {
+                                    if (!properties.get(baseSchemaId).isEmpty()) {
+                                        contextLogger.debug("OS_SUBTYPE: Pushing the updated mapping to"
+                                                        + " Opensearch for key {} and with mapping {} ",
+                                                subTypeCacheKey, redisCacheEntry.getEsMapping());
+                                        ElasticsearchUtils
+                                                .makeMappingRequest(indexType, esMapping,
+                                                        esClient, contextLogger);
+                                    } else {
+                                        contextLogger.debug("OS_SUBTYPE: Skipping pushing mapping for subtype: "
+                                                + "{} as it does not have any custom properties", subTypeName);
+                                    }
+                                }
+                            } catch (JsonProcessingException e) {
+                                contextLogger.error("Error while parsing the ES Mapping. "
+                                        + "The mapping is fetched from Redis.", e);
+                                throw new RuntimeException("Error while parsing the ES Mapping", e);
+                            }
+                        }
                     } else {
                         contextLogger.debug("OS_SUBTYPE: No Delta Detected for subTypeName: {}",
                                 subTypeName);

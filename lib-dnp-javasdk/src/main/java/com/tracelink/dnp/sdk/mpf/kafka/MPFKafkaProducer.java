@@ -9,9 +9,8 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -34,6 +33,7 @@ import org.apache.kafka.common.errors.InvalidPidMappingException;
 import org.apache.kafka.common.record.CompressionType;
 
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +41,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_SIZE_BYTES_SUMMARY;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CALLING_APP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PRODUCER_BYTES_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PRODUCER_PARTITION_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SIZE_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PARTITIONER_CLASS;
 
 /**
@@ -58,6 +65,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     private static TLKafkaProducer kafkaProducerInstance;
     private static volatile boolean initialized = false;
     private static AtomicBoolean kafkaProducerCreated = new AtomicBoolean(false);
+    private final MetricRegistry metricRegistry;
     private final DistributionSummary kafkaMetricRecordSize;
     private final Timer kafkaMetricTimer;
     public static final CompressionType DEFAULT_MPF_COMPRESSION_TYPE = CompressionType.LZ4;
@@ -101,9 +109,9 @@ public class MPFKafkaProducer implements TLKafkaProducer {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
 
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        kafkaMetricRecordSize = metricRegistry.summary(MPFKafkaConsumer.class, KAFKA_REQUEST_SIZE_BYTES_SUMMARY);
-        kafkaMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, KAFKA_REQUEST_LATENCY_TIMER);
+        metricRegistry = new MetricRegistry();
+        kafkaMetricRecordSize = metricRegistry.summary(KAFKA_REQUEST_SIZE_BYTES_SUMMARY);
+        kafkaMetricTimer = metricRegistry.timer(KAFKA_REQUEST_LATENCY_TIMER);
     }
 
     /**
@@ -223,18 +231,38 @@ public class MPFKafkaProducer implements TLKafkaProducer {
                 .getPartitionGroupName();
         return kafkaProducer.rxSend(record)
                 .doOnSuccess(recordMetadata -> {
-                    MPFPartitionGroupInfoRetriever.getInstance()
-                            .incrementProducerPartitionCounter(
-                                    recordMetadata.getTopic(),
-                                    partitionGroupName,
-                                    recordMetadata.getPartition(),
-                                    kafkaOutboundMessageWrapper.getCallingAppName(),
-                                    kafkaOutboundMessageWrapper.getMessageSizeBucket());
+                    incrementProducerPartitionCounters(
+                            recordMetadata.getTopic(),
+                            partitionGroupName,
+                            recordMetadata.getPartition(),
+                            kafkaOutboundMessageWrapper);
                     contextLogger.debug(() -> String.format("Chosen partition for topic %s and partitionGroupName "
                                     + "%s: %d", recordMetadata.getTopic(), partitionGroupName,
                             recordMetadata.getPartition()));
                 })
                 .doOnEvent((ign, ex) -> sample.stop(sendTimer));
+    }
+
+    /**
+     * Increments the producer counter metric for the given topic, partitionGroupName, and partition number.
+     *
+     * @param topic              Topic the message will be published to
+     * @param partitionGroupName Partition Group the message will be published to
+     * @param partitionNumber    Partition Number the message will be published to
+     * @param messageWrapper     Wrapper containing all the values for the Kafka message
+     */
+    private void incrementProducerPartitionCounters(String topic, String partitionGroupName, int partitionNumber,
+                                                    KafkaOutboundMessageWrapper messageWrapper) {
+        Map<String, String> tags = new HashMap<>();
+        tags.put(MESSAGE_TOPIC_NAME_TAG, topic);
+        tags.put(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroupName);
+        tags.put(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partitionNumber));
+        tags.put(MESSAGE_CALLING_APP_NAME_TAG, messageWrapper.getCallingAppName());
+        metricRegistry.counter(MESSAGE_PRODUCER_BYTES_COUNTER, tags)
+                .increment(messageWrapper.getTotalMessageSize());
+
+        tags.put(MESSAGE_SIZE_TAG, messageWrapper.getMessageSizeBucket());
+        metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER, tags).increment();
     }
 
     /**

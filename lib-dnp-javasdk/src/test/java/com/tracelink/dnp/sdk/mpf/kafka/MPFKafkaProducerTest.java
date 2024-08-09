@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2023. TraceLink Inc.
+ *  Copyright (C) 2024. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -12,23 +12,20 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
-import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wv.utils.common.util.AwsUtils;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -59,12 +56,12 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2Test.KB_TO_MB_SIZE_BUCKET;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
@@ -73,14 +70,19 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CALLING_APP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PRODUCER_BYTES_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PRODUCER_PARTITION_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SIZE_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static junit.framework.TestCase.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -91,7 +93,6 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.verifyStatic;
-import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
  * Test class for MPFKafkaProducer.
@@ -104,18 +105,21 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({ClassLoader.class, TimerClientRxImpl.class,
-        KafkaProducer.class, Producer.class, MPFConfigRetriever.class, MPFMessagePipelineManagerRegistry.class,
-        DefaultMetricRegistry.class, DnpContextBuilder.class, FeatureToggleClient.class, TLRedisClientRegistry.class,
-        RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class , RedisClientHolder.class,
-        MPFPayloadScanner.class, MPFPartitionGroupInfoRetriever.class, MultiRegionMessageUtils.class,
-        EnvironmentUtils.class})
+@PrepareForTest({ClassLoader.class, KafkaProducer.class, EnvironmentUtils.class,
+        MPFConfigRetriever.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
+        DnpContextBuilder.class, FeatureToggleClient.class, TLRedisClientRegistry.class,
+        AwsUtils.class,  RedisClientHolder.class, MPFPayloadScanner.class})
 public class MPFKafkaProducerTest {
 
     private static ContextLogger contextLogger;
-    private MPFPartitionGroupInfoRetriever configRetriever;
     private static KafkaProducer<Object, String> kafkaProducer;
     private static TLKafkaProducer mpfKafkaProducer;
+    private static MetricRegistry metricRegistry;
+    private Counter messageCounter;
+    private Counter bytesCounter;
+    private double startMessageCount;
+    private double startByteCount;
+    private static final long TOTAL_MESSAGE_SIZE = 1023L;
 
     @BeforeClass
     public static void before() {
@@ -147,10 +151,6 @@ public class MPFKafkaProducerTest {
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
-        TimerClientRxImpl timerClientRx = mock(TimerClientRxImpl.class);
-        mockStatic(TimerClientRxImpl.class);
-        whenNew(TimerClientRxImpl.class).withAnyArguments().thenReturn(timerClientRx);
-
         Producer<Object, String> producer = mock(Producer.class);
         doNothing().when(producer).sendOffsetsToTransaction(any(Map.class), anyString());
 
@@ -173,15 +173,13 @@ public class MPFKafkaProducerTest {
         mpfKafkaProducer = MPFKafkaProducer.getInstance();
         mpfKafkaProducer.createKafkaProducer().subscribe();
 
-        mockStatic(MPFPartitionGroupInfoRetriever.class);
-        configRetriever = mock(MPFPartitionGroupInfoRetriever.class);
-        when(MPFPartitionGroupInfoRetriever.getInstance()).thenReturn(configRetriever);
+        metricRegistry = new MetricRegistry();
+        messageCounter = getProducerMessageCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, APP_NAME,
+                SMALL_SIZE_BUCKET);
 
-        mockStatic(MultiRegionMessageUtils.class);
-        when(MultiRegionMessageUtils.getAvailableTLRegions(any(ContextLogger.class)))
-                .thenReturn(Single.just(Collections.emptyList()));
-        when(MultiRegionMessageUtils.getCurrentTLRegion(any(ContextLogger.class)))
-                .thenReturn(Single.just(Optional.empty()));
+        startMessageCount = messageCounter.count();
+        bytesCounter = getProducerBytesCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, APP_NAME);
+        startByteCount = bytesCounter.count();
     }
 
     @After
@@ -202,12 +200,50 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxCommitTransaction();
         verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
-        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME),
-                eq("10.0 KB - 50.0 KB"));
+        assertEquals(1, messageCounter.count() - startMessageCount, 0.0);
+        assertEquals(TOTAL_MESSAGE_SIZE, bytesCounter.count() - startByteCount, 0.0);
+    }
+
+    @Test
+    public void publishMultipleKafkaMessages() {
+        long otherTotalMessageSize = 1024L * 512L;
+        long otherTotalMessageSize2 = 1000L * 400L;
+        List<KafkaOutboundMessageWrapper> outgoingMessages = getOutgoingMessages();
+        outgoingMessages.add(new KafkaOutboundMessageWrapper(TOPIC,
+                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null)), "", 0,
+                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), "unknown", otherTotalMessageSize, KB_TO_MB_SIZE_BUCKET));
+        outgoingMessages.add(new KafkaOutboundMessageWrapper(TOPIC,
+                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null)), "", 0,
+                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), "unknown", otherTotalMessageSize2, KB_TO_MB_SIZE_BUCKET));
+        Counter otherMessageCounter = getProducerMessageCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, "unknown",
+                KB_TO_MB_SIZE_BUCKET);
+        Counter otherBytesCounter = getProducerBytesCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, "unknown");
+        double otherStartMessageCount = otherMessageCounter.count();
+        double otherStartByteCount = otherBytesCounter.count();
+        mpfKafkaProducer.publishKafkaMessages(outgoingMessages, getMockKafkaConsumerRecord(),
+                        contextLogger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(kafkaProducer, never()).rxInitTransactions();
+        verify(kafkaProducer, never()).rxBeginTransaction();
+        verify(kafkaProducer, times(3)).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, never()).rxCommitTransaction();
+        verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
+        assertEquals(1, messageCounter.count() - startMessageCount, 0.0);
+        assertEquals(TOTAL_MESSAGE_SIZE, bytesCounter.count() - startByteCount, 0.0);
+        assertEquals(2, otherMessageCounter.count() - otherStartMessageCount, 0.0);
+        assertEquals(otherTotalMessageSize + otherTotalMessageSize2, otherBytesCounter.count() - otherStartByteCount, 0.0);
     }
 
     @Test
     public void handleKafkaTransactionUnknownCallingApp() {
+        messageCounter = getProducerMessageCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, "unknown",
+                SMALL_SIZE_BUCKET);
+        bytesCounter = getProducerBytesCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, "unknown");
+        startMessageCount = messageCounter.count();
+        startByteCount = bytesCounter.count();
         mpfKafkaProducer.publishKafkaMessages(getOutgoingMessagesWithCallingAppName(null), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
@@ -219,8 +255,8 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxCommitTransaction();
         verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
-        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq("unknown"),
-                eq("10.0 KB - 50.0 KB"));
+        assertEquals(1, messageCounter.count() - startMessageCount, 0.0);
+        assertEquals(TOTAL_MESSAGE_SIZE, bytesCounter.count() - startByteCount, 0.0);
     }
 
     @Test
@@ -240,8 +276,8 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, times(2)).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxAbortTransaction();
         verify(kafkaProducer, never()).rxCommitTransaction();
-        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME),
-                eq("10.0 KB - 50.0 KB"));
+        assertEquals(1, messageCounter.count() - startMessageCount, 0.0);
+        assertEquals(TOTAL_MESSAGE_SIZE, bytesCounter.count() - startByteCount, 0.0);
     }
 
     @Test
@@ -261,8 +297,8 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxAbortTransaction();
         verify(kafkaProducer, never()).rxCommitTransaction();
-        verify(configRetriever).incrementProducerPartitionCounter(eq(TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt(), eq(APP_NAME),
-                eq("10.0 KB - 50.0 KB"));
+        assertEquals(1, messageCounter.count() - startMessageCount, 0.0);
+        assertEquals(TOTAL_MESSAGE_SIZE, bytesCounter.count() - startByteCount, 0.0);
     }
 
     @Test
@@ -339,7 +375,7 @@ public class MPFKafkaProducerTest {
         List<KafkaOutboundMessageWrapper> retVal = new ArrayList<>();
         retVal.add(new KafkaOutboundMessageWrapper(TOPIC,
                 Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null)), "", 0,
-                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), callingAppName, 1023L, "10.0 KB - 50.0 KB"));
+                new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), callingAppName, TOTAL_MESSAGE_SIZE, SMALL_SIZE_BUCKET));
         return retVal;
     }
 
@@ -359,6 +395,47 @@ public class MPFKafkaProducerTest {
 
     private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecord() {
         return getMockKafkaConsumerRecords().recordAt(0);
+    }
+
+    /**
+     * Retrieves a counter with given tags for number of messages published to a partition.
+     *
+     * @param topic          The name of the Kafka topic.
+     * @param partitionGroup The name of the partition group.
+     * @param partition      The number of the Kafka partition.
+     * @param callingAppName The name of the calling application.
+     * @param bucketSize     The size bucket of the message.
+     * @return A counter from the metric registry tagged with the specified parameters.
+     */
+    private Counter getProducerMessageCounter(String topic, String partitionGroup, int partition,
+                                              String callingAppName, String bucketSize) {
+        // Return the counter from the metricRegistry with the given tags
+        Map<String, String> tags = new HashMap<>();
+        tags.put(MESSAGE_TOPIC_NAME_TAG, topic);
+        tags.put(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroup);
+        tags.put(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partition));
+        tags.put(MESSAGE_CALLING_APP_NAME_TAG, callingAppName);
+        tags.put(MESSAGE_SIZE_TAG, bucketSize);
+        return metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER, tags);
+    }
+
+    /**
+     * Retrieves a counter from the metric registry that tracks the number of bytes
+     * produced by the Kafka producer for a specific topic, partition group, and partition.
+     *
+     * @param topic          The name of the Kafka topic.
+     * @param partitionGroup The name of the partition group.
+     * @param partition      The number of the Kafka partition.
+     * @param callingAppName The name of the calling application.
+     * @return A counter from the metric registry tagged with the specified parameters.
+     */
+    private Counter getProducerBytesCounter(String topic, String partitionGroup, int partition, String callingAppName) {
+        Map<String, String> tags = new HashMap<>();
+        tags.put(MESSAGE_TOPIC_NAME_TAG, topic);
+        tags.put(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroup);
+        tags.put(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partition));
+        tags.put(MESSAGE_CALLING_APP_NAME_TAG, callingAppName);
+        return metricRegistry.counter(MESSAGE_PRODUCER_BYTES_COUNTER, tags);
     }
 }
 

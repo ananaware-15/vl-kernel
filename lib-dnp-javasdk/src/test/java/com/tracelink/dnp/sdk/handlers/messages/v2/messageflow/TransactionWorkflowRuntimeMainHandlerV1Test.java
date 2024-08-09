@@ -598,7 +598,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().s3(), times(1))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), eq(expectedTransaction));
         verify(context.worldview().elasticsearch(), times(1))
-                .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), eq(ESApiVersionEnum.V2));
+                .index(eq(ESIndexTypeEnum.MUTABLE), anyList());
     }
 
     @Test
@@ -625,7 +625,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().s3(), times(1))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), eq(expectedTransaction));
         verify(context.worldview().elasticsearch(), times(1))
-                .index(eq(ESIndexTypeEnum.MUTABLE), any(), eq(ESApiVersionEnum.V2));
+                .index(eq(ESIndexTypeEnum.MUTABLE), any());
     }
 
     private Single<BulkResponse> mockBulkResponse() {

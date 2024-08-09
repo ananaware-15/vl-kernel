@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.model.index.IndexMode;
@@ -36,18 +37,23 @@ import java.util.Arrays;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * This class is to convert the lucene query {@link Query} to opensearch query {@link QueryObject}
+ */
 public class LuceneToOpenSearchConverter {
 
+    private static final ContextLogger LOGGER = DnpLoggerFactory
+            .builder().createLogger(LuceneToOpenSearchConverter.class);
 
     /**
      * Converts a Lucene query to an OpenSearch query.
      *
-     * @param query                the Lucene query to convert
-     * @param clientSchemaManager  the client schema manager
-     * @param tlCustomizationCache the customization cache
-     * @param solutionId           the solution ID
-     * @param tlRedisClient        the Redis client
-     * @param contextLogger        the context logger
+     * @param query                the Lucene query to convert, must not be null
+     * @param clientSchemaManager  the client schema manager, must not be null
+     * @param tlCustomizationCache the customization cache, must not be null
+     * @param solutionId           the solution ID, must not be null or empty
+     * @param tlRedisClient        the Redis client, must not be null
+     * @param contextLogger        the context logger, must not be null
      * @return a Single that emits the converted OpenSearch query object
      */
     public static Single<QueryObject> convertToOpenSearchQuery(Query query,
@@ -73,20 +79,21 @@ public class LuceneToOpenSearchConverter {
                         .filter(value -> !value.isEmpty())
                         .orElseThrow(() -> new BadRequestException("Query string value cannot be null or empty."));
 
-                // Identify index sub-types and custom fields
+                // Identify index subTypes
                 List<String> indexSubTypeValues = identifyIndexSubTypes(queryStringQueryValue);
 
-                // Get the appropriate schema
-                Schema schema = getSchemaBasedOnIndexSubTypes(clientSchemaManager, tlCustomizationCache,
+                // Get the schema
+                Schema schema = getSchema(clientSchemaManager, tlCustomizationCache,
                         solutionId, tlRedisClient, contextLogger, schemaId, indexSubTypeValues);
 
-                // Get the index-name vs index definition for base schema
+                // Get the index-name vs index definition for base / custom ES Schema
                 Map<String, IndexDef> indexMap = schema.getIndexMap();
                 Set<String> fieldsWithMultipleIndexes = getFieldsWithMultipleIndexes(indexMap);
 
-                // Modify query string and process sort query
+                // Modify query string query
                 String finalQueryStringQueryValue = modifyQueryString(queryStringQueryValue,
                         indexMap, schemaId + ".\\*", fieldsWithMultipleIndexes);
+                // Transform sort query
                 String finalSortedQuery = processSortQuery(term.getFtsInfo().getSortFieldMap(),
                         indexMap, schemaId, fieldsWithMultipleIndexes);
 
@@ -95,11 +102,23 @@ public class LuceneToOpenSearchConverter {
                         finalSortedQuery);
                 emitter.onSuccess(finalQueryObject);
             } catch (Exception e) {
-                emitter.onError(new InternalServerErrorException("Unexpected error during query conversion.", e));
+                emitter.onError(new InternalServerErrorException("Error during Lucene to OpenSearch query "
+                        + "translation.", e));
             }
         });
     }
 
+    /**
+     * Validates the input parameters.
+     *
+     * @param query                the Lucene query to convert, must not be null
+     * @param clientSchemaManager  the client schema manager, must not be null
+     * @param tlCustomizationCache the customization cache, must not be null
+     * @param solutionId           the solution ID, must not be null or empty
+     * @param tlRedisClient        the Redis client, must not be null
+     * @param contextLogger        the context logger, must not be null
+     * @throws NullPointerException if any of the required parameters are null
+     */
     private static void validateInput(Query query, ClientSchemaManager clientSchemaManager,
                                       TLCustomizationCache tlCustomizationCache, String solutionId,
                                       TLRedisClient tlRedisClient, ContextLogger contextLogger) {
@@ -111,6 +130,13 @@ public class LuceneToOpenSearchConverter {
         Objects.requireNonNull(contextLogger, "ContextLogger must not be null.");
     }
 
+    /**
+     * Extracts the first term from the Lucene query.
+     *
+     * @param query the Lucene query to extract the term from
+     * @return the extracted term
+     * @throws BadRequestException if the query structure is invalid
+     */
     private static Term extractTerm(Query query) throws BadRequestException {
         try {
             return (Term) query.getPredicates().get(0).getClauses().get(0);
@@ -119,24 +145,101 @@ public class LuceneToOpenSearchConverter {
         }
     }
 
+    /**
+     * Validates the comparison operator to ensure it is supported.
+     *
+     * @param comparisonOperator the comparison operator to validate
+     * @throws BadRequestException if the comparison operator is not LUCENE_FTS
+     */
     private static void validateComparisonOperator(ComparisonOperator comparisonOperator) throws BadRequestException {
         if (comparisonOperator != ComparisonOperator.LUCENE_FTS) {
             throw new BadRequestException("Only LUCENE_FTS type is supported for OpenSearch!");
         }
     }
 
-    private static Schema getSchemaBasedOnIndexSubTypes(ClientSchemaManager clientSchemaManager,
-                                                        TLCustomizationCache tlCustomizationCache,
-                                                        String solutionId, TLRedisClient tlRedisClient,
-                                                        ContextLogger contextLogger,
-                                                        String schemaId, List<String> indexSubTypeValues) throws Exception {
-        if (indexSubTypeValues.size() == 1) {
-            String subTypeName = handleSingleSubType(schemaId, indexSubTypeValues.get(0), tlCustomizationCache,
+    /**
+     * Retrieves the appropriate schema based on the provided parameters and index subType values.
+     *
+     * @param clientSchemaManager  the client schema manager, used to retrieve schema definitions, must not be null
+     * @param tlCustomizationCache the customization cache, used to handle schema customizations, must not be null
+     * @param solutionId           the solution ID, representing the current solution, must not be null or empty
+     * @param tlRedisClient        the Redis client, used for caching operations, must not be null
+     * @param contextLogger        the context logger, used for logging, must not be null
+     * @param schemaId             the schema ID, identifying the schema to retrieve, must not be null or empty
+     * @param indexSubTypeValues   the list of index sub-type values, used to determine schema variations, must not
+     *                             be null
+     * @return the retrieved schema based on the provided parameters
+     * @throws NullPointerException if any required parameter is null
+     * @throws BadRequestException  if the schema cannot be found
+     * @throws Exception            if an unexpected error occurs during schema retrieval
+     */
+    private static Schema getSchema(ClientSchemaManager clientSchemaManager,
+                                    TLCustomizationCache tlCustomizationCache,
+                                    String solutionId, TLRedisClient tlRedisClient,
+                                    ContextLogger contextLogger,
+                                    String schemaId, List<String> indexSubTypeValues) throws Exception {
+        if (indexSubTypeValues.size() == 1 && !indexSubTypeValues.get(0).isEmpty()) {
+            String subType = indexSubTypeValues.get(0);
+            loadCustomizationFromRedis(schemaId, subType, tlCustomizationCache,
                     solutionId, tlRedisClient, contextLogger);
-            return getCustomizedSchema(clientSchemaManager, schemaId, subTypeName);
+            return getCustomizedSchema(clientSchemaManager, schemaId, subType);
         } else {
             return getSchema(clientSchemaManager, schemaId);
         }
+    }
+
+    /**
+     * Retrieves the schema based on the provided schema ID.
+     *
+     * @param clientSchemaManager the client schema manager, must not be null
+     * @param schemaId            the schema ID, must not be null or empty
+     * @return the schema based on the provided schema ID
+     * @throws NullPointerException if clientSchemaManager or schemaId is null
+     * @throws BadRequestException  if the schema cannot be found
+     * @throws Exception            if an unexpected error occurs during schema retrieval
+     */
+    private static Schema getSchema(ClientSchemaManager clientSchemaManager, String schemaId) throws Exception {
+        Objects.requireNonNull(clientSchemaManager, "ClientSchemaManager must not be null.");
+        Objects.requireNonNull(schemaId, "Schema ID must not be null.");
+
+        LOGGER.debug("getSchema schemaId : " + schemaId);
+
+        Schema schema = clientSchemaManager.getESSchema(schemaId);
+        if (schema == null) {
+            String schemaIdWithJson = schemaId.endsWith(".json") ? schemaId : schemaId + ".json";
+            schema = clientSchemaManager.getESSchema(schemaIdWithJson);
+        }
+
+        if (schema == null) {
+            throw new BadRequestException("Schema is not found. Schema Id: " + schemaId);
+        }
+
+        return schema;
+    }
+
+    /**
+     * Retrieves a customized schema based on the schemaId and subType.
+     *
+     * @param clientSchemaManager the client schema manager, must not be null
+     * @param schemaId            the schema ID, must not be null or empty
+     * @param subType             the sub-type to customize the schema, can be empty or null
+     * @return the customized schema based on the provided schema ID and sub-type
+     * @throws NullPointerException if clientSchemaManager or schemaId is null
+     * @throws BadRequestException  if the schema cannot be found
+     * @throws Exception            if an unexpected error occurs during schema retrieval
+     */
+    private static Schema getCustomizedSchema(ClientSchemaManager clientSchemaManager, String schemaId,
+                                              String subType) throws Exception {
+        Objects.requireNonNull(clientSchemaManager, "ClientSchemaManager must not be null.");
+        Objects.requireNonNull(schemaId, "Schema ID must not be null.");
+
+        String owningAppName = schemaId.split(":")[0];
+
+        if (!StringUtils.isEmpty(subType)) {
+            schemaId = owningAppName + ":" + subType;
+        }
+
+        return getSchema(clientSchemaManager, schemaId);
     }
 
     /**
@@ -182,7 +285,7 @@ public class LuceneToOpenSearchConverter {
      * @throws IllegalArgumentException if {@code query} or {@code schemaId} is null, or if {@code schemaId} is empty.
      */
     private static QueryObject buildQueryObject(Query query, String schemaId, String finalQueryStringQueryValue,
-                                                String finalSortedQuery) {
+                                                String finalSortedQuery) throws InternalServerErrorException {
         Objects.requireNonNull(query, "Query parameter must not be null.");
         if (schemaId.trim().isEmpty()) {
             throw new IllegalArgumentException("Schema ID must not be empty.");
@@ -202,129 +305,144 @@ public class LuceneToOpenSearchConverter {
 
         QueryObject queryObject = builder.build();
 
-        System.out.println("Final Query Object: " + JsonObject.mapFrom(queryObject).toString());
+        LOGGER.debug("Final Query Object: " + JsonObject.mapFrom(queryObject).toString());
 
         return queryObject;
     }
 
-    private static String handleSingleSubType(String schemaId,
-                                              String subType,
-                                              TLCustomizationCache tlCustomizationCache,
-                                              String solutionId,
-                                              TLRedisClient tlRedisClient,
-                                              ContextLogger contextLogger) {
-        Objects.requireNonNull(schemaId, "Schema ID must not be null.");
-        if (schemaId.trim().isEmpty()) {
-            throw new IllegalArgumentException("Schema ID must not be empty.");
-        }
-
-        Objects.requireNonNull(subType, "SubType must not be null.");
-        if (subType.trim().isEmpty()) {
-            throw new IllegalArgumentException("SubType must not be empty.");
-        }
-
-        Objects.requireNonNull(tlCustomizationCache, "TLCustomizationCache must not be null.");
-        Objects.requireNonNull(solutionId, "Solution ID must not be null.");
-        if (solutionId.trim().isEmpty()) {
-            throw new IllegalArgumentException("Solution ID must not be empty.");
-        }
-
-        Objects.requireNonNull(tlRedisClient, "TLRedisClient must not be null.");
-        Objects.requireNonNull(contextLogger, "ContextLogger must not be null.");
-
-        try {
-            var customization = tlCustomizationCache.getCustomizationFromRedisWithSubType(
-                    solutionId,
-                    List.of(Pair.of(schemaId, subType)),
-                    tlRedisClient,
-                    contextLogger,
-                    false
-            ).blockingGet();
-
-            // TODO: Add logic to handle Redis data and set schemaId as subtype name if needed.
-
-            return subType;
-
-        } catch (Exception e) {
-            throw new IllegalStateException("Error occurred while handling the subtype: " + e.getMessage(), e);
-        }
+    /**
+     * Loads customization data from Redis for a given schema ID and subType.
+     *
+     * @param schemaId             the schema ID, identifying the schema to customize, must not be null or empty
+     * @param subType              the sub-type to load customization for, must not be null or empty
+     * @param tlCustomizationCache the customization cache, used to store and retrieve customizations, must not be null
+     * @param solutionId           the solution ID, representing the current solution, must not be null or empty
+     * @param tlRedisClient        the Redis client, used to interact with Redis, must not be null
+     * @param contextLogger        the context logger, used for logging during the operation, must not be null
+     * @throws NullPointerException     if any of the required parameters are null
+     * @throws IllegalArgumentException if schemaId, subType, or solutionId are empty
+     * @throws IllegalStateException    if an error occurs while handling the customization process
+     */
+    private static void loadCustomizationFromRedis(String schemaId,
+                                                   String subType,
+                                                   TLCustomizationCache tlCustomizationCache,
+                                                   String solutionId,
+                                                   TLRedisClient tlRedisClient,
+                                                   ContextLogger contextLogger) {
+        tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, List.of(Pair.of(schemaId, subType)),
+                tlRedisClient,contextLogger).blockingGet();
     }
 
-    private static Object[] convertJsonArrayToObjectArray(String jsonArray) {
-        Objects.requireNonNull(jsonArray, "JSON array must not be null.");
-
-        ObjectMapper objectMapper = Json.IMPL.getMapper();
-        List<Object> list = new ArrayList<>();
-
-        try {
-            JsonNode jsonNode = objectMapper.readTree(jsonArray);
-            if (jsonNode.isArray()) {
-                for (JsonNode node : jsonNode) {
-                    if (node.isNumber()) {
-                        list.add(node.numberValue());
-                    } else if (node.isTextual()) {
-                        list.add(node.textValue());
-                    }
-                }
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("Error parsing JSON array: " + e.getMessage(), e);
-        }
-
-        return list.toArray();
-    }
-
-    private static Schema getCustomizedSchema(ClientSchemaManager clientSchemaManager, String schemaId,
-                                              String subType) throws Exception {
-        Objects.requireNonNull(clientSchemaManager, "ClientSchemaManager must not be null.");
-        Objects.requireNonNull(schemaId, "Schema ID must not be null.");
-
-        String owningAppName = schemaId.split(":")[0];
-
-        if (!StringUtils.isEmpty(subType)) {
-            schemaId = owningAppName + ":" + subType;
-        }
-
-        return getSchema(clientSchemaManager, schemaId);
-    }
-
-    private static Schema getSchema(ClientSchemaManager clientSchemaManager, String schemaId) throws Exception {
-        Objects.requireNonNull(clientSchemaManager, "ClientSchemaManager must not be null.");
-        Objects.requireNonNull(schemaId, "Schema ID must not be null.");
-
-        System.out.println("getSchema schemaId : " + schemaId);
-
-        Schema schema = clientSchemaManager.getEsSchema(schemaId);
-        if (schema == null) {
-            String schemaIdWithJson = schemaId.endsWith(".json") ? schemaId : schemaId + ".json";
-            schema = clientSchemaManager.getEsSchema(schemaIdWithJson);
-        }
-
-        if (schema == null) {
-            throw new InternalServerErrorException("Schema is not found. Schema Id: " + schemaId);
-        }
-
-        return schema;
-    }
-
+    /**
+     * Modifies the query string by replacing index names with field paths and adding necessary field suffixes.
+     *
+     * @param queryStringQueryValue  the original query string to be modified, must not be null
+     * @param indexMap               the map containing index definitions, must not be null
+     * @param freeTextSearchFieldName the name of the field used for free text search, must not be null
+     * @param fieldsWithMultipleIndexes a set of fields that have multiple indexes, must not be null
+     * @return the modified query string with replaced index names and field paths
+     * @throws BadRequestException     if an error occurs while modifying the query string
+     */
     private static String modifyQueryString(String queryStringQueryValue, Map<String, IndexDef> indexMap,
-                                            String freeTextSearchFieldName, Set<String> fieldsWithMultipleIndexes) {
+                                            String freeTextSearchFieldName, Set<String> fieldsWithMultipleIndexes)
+            throws BadRequestException {
         Objects.requireNonNull(queryStringQueryValue, "Query string query value must not be null.");
         Objects.requireNonNull(indexMap, "Index map must not be null.");
         Objects.requireNonNull(freeTextSearchFieldName, "Free text search field name must not be null.");
         Objects.requireNonNull(fieldsWithMultipleIndexes, "Fields with multiple indexes must not be null.");
 
-        try {
-            String modifiedQueryString = replaceIndexNameWithFieldPath(queryStringQueryValue, indexMap,
-                    freeTextSearchFieldName, fieldsWithMultipleIndexes);
-            System.out.println("Original Query String: " + queryStringQueryValue);
-            System.out.println("Modified Query String: " + modifiedQueryString);
-            return modifiedQueryString;
-        } catch (Exception e) {
-            throw new RuntimeException("Error modifying query string: " + e.getMessage(), e);
-        }
+
+        String modifiedQueryString = replaceIndexNameWithFieldPath(queryStringQueryValue, indexMap,
+                freeTextSearchFieldName, fieldsWithMultipleIndexes);
+        LOGGER.debug("Original Query String: " + queryStringQueryValue);
+        LOGGER.debug("Modified Query String: " + modifiedQueryString);
+        return modifiedQueryString;
+
     }
 
+    /**
+     * Replaces index names with field paths in the query string and adds suffixes where needed.
+     *
+     * @param queryString           the original query string, must not be null
+     * @param indexMap              the map containing index definitions, must not be null
+     * @param freeTextField         the name of the free text field, must not be null
+     * @param fieldsWithMultipleIndexes a set of fields that have multiple indexes, must not be null
+     * @return the query string with index names replaced by field paths and suffixes
+     * @throws BadRequestException  if the query string contains unsupported index fields
+     */
+    private static String replaceIndexNameWithFieldPath(String queryString, Map<String, IndexDef> indexMap,
+                                                        String freeTextField,
+                                                        Set<String> fieldsWithMultipleIndexes)
+            throws BadRequestException {
+        Objects.requireNonNull(queryString, "Query string must not be null.");
+        Objects.requireNonNull(indexMap, "Index map must not be null.");
+        Objects.requireNonNull(freeTextField, "Free text field must not be null.");
+        Objects.requireNonNull(fieldsWithMultipleIndexes, "Fields with multiple indexes must not be null.");
+
+        Pattern pattern = Pattern.compile("([^\\s:()]+):([^\\s:()]+)?");
+        Matcher matcher = pattern.matcher(queryString);
+
+        StringBuilder sb = new StringBuilder();
+        while (matcher.find()) {
+            String fieldName = matcher.group(1);
+            String fieldValue = matcher.group(2);
+
+            if (!indexMap.containsKey(fieldName)) {
+                throw new BadRequestException("Index field is not found. Index field name: " + fieldName);
+            }
+
+            IndexDef indexDef = indexMap.get(fieldName);
+
+            if (indexDef != null && indexDef.getIndexMode() == IndexMode.ELASTICSEARCH_STORED_FIELDS) {
+                throw new BadRequestException("Error in QueryStringQuery: ELASTICSEARCH_STORED_FIELDS index "
+                        + "type is not supported. Index-field: " + fieldName);
+            }
+
+            if (indexDef != null && !indexDef.getFields().isEmpty()) {
+                String fieldPath = indexDef.getFields().get(0);
+                String fieldSuffix = fieldsWithMultipleIndexes.contains(fieldPath)
+                        && indexDef.getIndexMode() == IndexMode.ELASTICSEARCH_KEYWORD ? ".keyword" : "";
+
+                fieldPath = fieldPath.replaceAll("/\\*/", "/");
+                String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
+                convertedFieldPath = convertedFieldPath.replace(":", "\\\\\\:") + fieldSuffix;
+                LOGGER.debug("convertedFieldPath:" + convertedFieldPath);
+                matcher.appendReplacement(sb, convertedFieldPath + ":"
+                        + (fieldValue == null ? "" : fieldValue));
+            }
+        }
+        matcher.appendTail(sb);
+
+        String modifiedQueryString = sb.toString();
+        String[] tokens = modifiedQueryString.split("\\s+");
+        sb = new StringBuilder();
+
+        freeTextField = freeTextField.replace(":", "\\:");
+        for (String token : tokens) {
+            if (!token.contains(":") && !Arrays.asList("and", "or", "not").contains(token.toLowerCase())) {
+                sb.append(freeTextField).append(":").append(token).append(" ");
+            } else {
+                sb.append(token).append(" ");
+            }
+        }
+        String finalQueryObject = sb.toString().trim();
+        LOGGER.debug("Final Query Object : " + finalQueryObject);
+        return finalQueryObject;
+    }
+
+    /**
+     * Processes the sort query by converting it into a format suitable for Elasticsearch queries.
+     *
+     * @param sortQuery               a map representing the sort criteria, where the key is the field name and the
+     *                                value is the sort order (true for ascending, false for descending), must not
+     *                                be null
+     * @param indexMap                a map containing index definitions for each field, must not be null
+     * @param schemaId                the schema ID related to the query, must not be null
+     * @param fieldsWithMultipleIndexes a set of fields that have multiple indexes, must not be null
+     * @return the converted sort query as a string, or null if the input sort query is empty
+     * @throws BadRequestException    if an error occurs during processing or if the sort query is invalid
+     * @throws NullPointerException   if any of the required parameters are null
+     */
     private static String processSortQuery(LinkedHashMap<String, Boolean> sortQuery, Map<String, IndexDef> indexMap,
                                            String schemaId, Set<String>
                                                    fieldsWithMultipleIndexes) throws BadRequestException {
@@ -337,17 +455,29 @@ public class LuceneToOpenSearchConverter {
             return null;
         }
 
-        System.out.println("Original Sort: " + sortQuery);
-
+        LOGGER.debug("Original Sort: " + sortQuery);
         try {
             String sortedQuery = convertSortQuery(sortQuery, indexMap, schemaId, fieldsWithMultipleIndexes);
-            System.out.println("Final Sort Query: " + sortedQuery);
+            LOGGER.debug("Final Sort Query: " + sortedQuery);
             return sortedQuery;
         } catch (Exception e) {
             throw new BadRequestException("Error processing sort query: " + e.getMessage(), e);
         }
     }
 
+    /**
+     * Converts the sort query into a format that Elasticsearch can interpret, replacing index names
+     * with field paths and adding necessary suffixes.
+     *
+     * @param sortQuery               a map representing the sort criteria, must not be null
+     * @param indexMap                a map containing index definitions for each field, must not be null
+     * @param schemaId                the schema ID related to the query, must not be null
+     * @param fieldsWithMultipleIndexes a set of fields that have multiple indexes, must not be null
+     * @return the converted sort query as a string
+     * @throws Exception              if an error occurs during processing
+     * @throws NullPointerException   if any of the required parameters are null
+     * @throws BadRequestException    if the sort query contains unsupported index fields or other invalid criteria
+     */
     private static String convertSortQuery(
             Map<String, Boolean> sortQuery,
             Map<String, IndexDef> indexMap,
@@ -391,6 +521,18 @@ public class LuceneToOpenSearchConverter {
         return sb.toString();
     }
 
+    /**
+     * Determines the appropriate field suffix based on the index type, mode, and whether the field is in
+     * multiple indexes.
+     *
+     * @param fieldPath               the field path being processed, must not be null
+     * @param fieldType               the type of the field (e.g., LEXICAL, TEXT), must not be null
+     * @param indexMode               the mode of the index (e.g., ELASTICSEARCH_KEYWORD), must not be null
+     * @param fieldsWithMultipleIndexes a set of fields that have multiple indexes, must not be null
+     * @param indexName               the name of the index field, must not be null
+     * @return the appropriate field suffix as a string
+     * @throws BadRequestException    if the index mode or field type is unsupported in the current context
+     */
     private static String getFieldSuffix(String fieldPath, IndexType fieldType, IndexMode indexMode,
                                          Set<String> fieldsWithMultipleIndexes,
                                          String indexName) throws BadRequestException {
@@ -419,6 +561,16 @@ public class LuceneToOpenSearchConverter {
         return "";
     }
 
+    /**
+     * Identifies the index subtypes present in the provided query string.
+     *
+     * This method searches the query string for occurrences of the pattern "index-subType:value"
+     * and extracts the subtype values.
+     *
+     * @param queryString the query string from which to extract index subtypes, must not be null
+     * @return a list of identified index subtype values; if no subtypes are found, the list will be empty
+     * @throws NullPointerException if the query string is null
+     */
     private static List<String> identifyIndexSubTypes(String queryString) {
         Objects.requireNonNull(queryString, "Query string must not be null.");
 
@@ -436,62 +588,40 @@ public class LuceneToOpenSearchConverter {
         return indexSubTypeValues;
     }
 
-    private static String replaceIndexNameWithFieldPath(String queryString, Map<String, IndexDef> indexMap,
-                                                        String freeTextField,
-                                                        Set<String> fieldsWithMultipleIndexes) throws Exception {
-        Objects.requireNonNull(queryString, "Query string must not be null.");
-        Objects.requireNonNull(indexMap, "Index map must not be null.");
-        Objects.requireNonNull(freeTextField, "Free text field must not be null.");
-        Objects.requireNonNull(fieldsWithMultipleIndexes, "Fields with multiple indexes must not be null.");
+    /**
+     * Converts a JSON array represented as a string into an array of objects.
+     *
+     * This method parses the JSON array string and converts each element into the appropriate object type
+     * (e.g., number or text) and returns an array containing these objects.
+     *
+     * @param jsonArray the JSON array string to be converted, must not be null
+     * @return an array of objects representing the elements of the JSON array
+     * @throws NullPointerException if the JSON array string is null
+     * @throws RuntimeException if there is an error parsing the JSON array string
+     */
+    private static Object[] convertJsonArrayToObjectArray(String jsonArray) throws InternalServerErrorException {
+        Objects.requireNonNull(jsonArray, "JSON array must not be null.");
 
-        Pattern pattern = Pattern.compile("([^\\s:()]+):([^\\s:()]+)?");
-        Matcher matcher = pattern.matcher(queryString);
+        ObjectMapper objectMapper = Json.IMPL.getMapper();
+        List<Object> list = new ArrayList<>();
 
-        StringBuilder sb = new StringBuilder();
-        while (matcher.find()) {
-            String fieldName = matcher.group(1);
-            String fieldValue = matcher.group(2);
-
-            if (!indexMap.containsKey(fieldName)) {
-                throw new BadRequestException("Index field is not found. Index field name: " + fieldName);
+        try {
+            JsonNode jsonNode = objectMapper.readTree(jsonArray);
+            if (jsonNode.isArray()) {
+                for (JsonNode node : jsonNode) {
+                    if (node.isNumber()) {
+                        list.add(node.numberValue());
+                    } else if (node.isTextual()) {
+                        list.add(node.textValue());
+                    }
+                }
             }
-
-            IndexDef indexDef = indexMap.get(fieldName);
-
-            if (indexDef != null && indexDef.getIndexMode() == IndexMode.ELASTICSEARCH_STORED_FIELDS) {
-                throw new BadRequestException("Error in QueryStringQuery: ELASTICSEARCH_STORED_FIELDS index "
-                        + "type is not supported. Index-field: " + fieldName);
-            }
-
-            if (indexDef != null && !indexDef.getFields().isEmpty()) {
-                String fieldPath = indexDef.getFields().get(0);
-                String fieldSuffix = fieldsWithMultipleIndexes.contains(fieldPath)
-                        && indexDef.getIndexMode() == IndexMode.ELASTICSEARCH_KEYWORD ? ".keyword" : "";
-
-                fieldPath = fieldPath.replaceAll("/\\*/", "/");
-                String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
-                convertedFieldPath = convertedFieldPath.replace(":", "\\\\\\:") + fieldSuffix;
-                System.out.println("convertedFieldPath:" + convertedFieldPath);
-                matcher.appendReplacement(sb, convertedFieldPath + ":"
-                        + (fieldValue == null ? "" : fieldValue));
-            }
+        } catch (IOException e) {
+            throw new InternalServerErrorException("Error parsing JSON array: " + e.getMessage(), e);
         }
-        matcher.appendTail(sb);
 
-        String modifiedQueryString = sb.toString();
-        String[] tokens = modifiedQueryString.split("\\s+");
-        sb = new StringBuilder();
-
-        freeTextField = freeTextField.replace(":", "\\:");
-        for (String token : tokens) {
-            if (!token.contains(":") && !Arrays.asList("and", "or", "not").contains(token.toLowerCase())) {
-                sb.append(freeTextField).append(":").append(token).append(" ");
-            } else {
-                sb.append(token).append(" ");
-            }
-        }
-        String finalQueryObject = sb.toString().trim();
-        System.out.println("Final Query Object : " + finalQueryObject);
-        return finalQueryObject;
+        return list.toArray();
     }
+
+
 }

@@ -126,7 +126,7 @@ public class ElasticsearchCustomizationCache {
     }
 
     /**
-     * Check the local cache {@code INSTANCE.subTypePrimaryKeyBasedOnProviderName}
+     * Check the local cache {@code INSTANCE.setOfSubTypePrimaryKeyBasedOnProviderName}
      * for presence of providerName for {@code subTypeName}.
      * If value is not found in local cache, we will check redis
      * and populate the local cache.

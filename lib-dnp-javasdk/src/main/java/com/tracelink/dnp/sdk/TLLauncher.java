@@ -2,10 +2,14 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 
+import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
+import com.tracelink.redisclient.utils.RedisEnvironment;
 import com.uber.rxdogtag.RxDogTag;
+import io.reactivex.Single;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
@@ -15,6 +19,7 @@ import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
+import org.redisson.Redisson;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -57,7 +62,7 @@ public class TLLauncher extends TLLauncherInternal {
         /*
         We need to set the metrics factory explicitly to the one
         from micrometer library (io.vertx.micrometer.impl.VertxMetricsFactoryImpl).
-        Otherwise if there is for example an application that has the DropWizard and Micrometer libraries available
+        Otherwise, if there is for example an application that has the DropWizard and Micrometer libraries available
         Vertex loads factories from both libraries and picks the first one. Which happens to be the DropWizard one.
         Causing the io.vertx.micrometer.backends.BackendRegistries not loading the default registry.
         */
@@ -79,13 +84,20 @@ public class TLLauncher extends TLLauncherInternal {
                         .setEnabled(true);
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
-        if (PropertiesUtils.isLocal()) {
-            var redisClientConfig = RedisClientConfig.getDefaultConfig();
-            redisClientConfig.setLocal(true);
-            this.clusterManager = new RedisClusterManager(redisClientConfig);
-        } else { // run with default config
-            this.clusterManager = new RedisClusterManager();
-        }
+        RedissonClientRegistry.getProvider().getBlockingClient(new TLRedisClientConfig())
+                .flatMap(client -> {
+                    var redissonBlockingClient = (Redisson) client;
+                    if (PropertiesUtils.isLocal()) {
+                        var redisClientConfig = RedisClientConfig.getDefaultConfig();
+                        redisClientConfig.setLocal(true);
+                        this.clusterManager = new RedisClusterManager(redissonBlockingClient, redisClientConfig);
+                    } else { // run with default config
+                        this.clusterManager = new RedisClusterManager(redissonBlockingClient);
+                    }
+                    return Single.just(client);
+                }).subscribe(ign -> System.out.println("Redis Cluster Manager initialized successfully"),
+                        ex -> System.err.println("Failed to initialize Redis Cluster Manager: " + ex.getMessage()));
+
 
         options.setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(clusterManager)

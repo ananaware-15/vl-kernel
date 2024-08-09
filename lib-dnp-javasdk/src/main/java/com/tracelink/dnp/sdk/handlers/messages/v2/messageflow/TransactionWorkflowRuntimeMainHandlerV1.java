@@ -218,7 +218,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
                                 transaction);
                         return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
+                                List.of(elasticSearchJson.toString()));
                     })
                     .flatMap(esResponse -> Single.just(deciderMessage));
         }
@@ -342,7 +342,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     + objectId + " ending with transaction: " + transaction);
             return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
                     .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                            List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
+                            List.of(elasticSearchJson.toString())))
                     .map(putObjectResponse -> {
                         context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
                         return deciderMessage
@@ -420,8 +420,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                                                 message.getPayloadWrapper().getTransactionObjectId(), transaction)
                                         .flatMap(ignored -> context.worldview().elasticsearch()
-                                                .index(ESIndexTypeEnum.MUTABLE, List.of(elasticSearchJson.toString()),
-                                                        ESApiVersionEnum.V2))
+                                                .index(ESIndexTypeEnum.MUTABLE, List.of(elasticSearchJson.toString())))
                                         .map(objectResponse -> deciderMessage
                                                 .withMessageService(messageService).withMessageType(messageType));
                             }));
@@ -486,7 +485,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .flatMap(s3Response -> {
                     JsonObject json = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                            List.of(json.toString()), ESApiVersionEnum.V2);
+                            List.of(json.toString()));
                 })
                 .flatMap(esResponse -> Single.just(new TLRequestMessageV2()));
     }

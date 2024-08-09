@@ -116,7 +116,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
                                         message.getPayloadWrapper().getTransactionObjectId(), transaction)
                                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                        List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
+                                        List.of(elasticSearchJson.toString())))
                                 .flatMap(response -> Single.just(Pair.of(null, transaction)));
                     } else if (useBeginState) {
                         String transactionObjectId = message.getPayloadWrapper().getTransactionObjectId();
@@ -384,7 +384,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 + " failing with transaction: " + transaction);
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                        List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
+                        List.of(elasticSearchJson.toString())))
                 .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException("Zero or More than 1"
                         + " Conditional Handlers returned True")));
     }
@@ -452,7 +452,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 .flatMap(putResponse -> {
                     JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                    List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2)
+                                    List.of(elasticSearchJson.toString()))
                             .map(bulkResponse -> putResponse);
                 });
     }

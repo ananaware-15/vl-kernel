@@ -128,39 +128,38 @@ public class ElasticsearchCustomizationCache {
     /**
      * Check the local cache {@code INSTANCE.subTypePrimaryKeyBasedOnProviderName}
      * for presence of providerName for {@code subTypeName}.
-     * If value is not found in local cache, we will check {@code subTypeModel}
+     * If value is not found in local cache, we will check redis
      * and populate the local cache.
      *
-     * @param baseSchemaId  schemaId
-     * @param subTypeName   Subtype for which we want to check providerName is present
-     * @param indexType     The index type for which this ES request is being processed.
-     * @param subTypeModel  subType Model
-     * @return Emits boolean of provider presence for subtype
+     * @param appName        schemaId
+     * @param baseSchemaId   baseSchemaId
+     * @param subTypeName    subTypeName
+     * @param solutionId     solutionId
+     * @param contextLogger  contextLogger
+     * @param redisClient    redisClient
+     * @param indexType      indexType
+     * @param baseEntry      baseEntry
+     * @param esClient       esClient
+     * @return emits boolean of provider presence for subtype
      */
-    public static boolean getOrPutProviderDetailsInLocalCache(String baseSchemaId,
-                                                      String subTypeName,
-                                                      ESIndexTypeEnum indexType,
-                                                      String subTypeModel) {
+    public static boolean getOrPutProviderDetailsInLocalCache(String appName,
+                                                              String baseSchemaId,
+                                                              String subTypeName,
+                                                              String solutionId,
+                                                              ContextLogger contextLogger,
+                                                              Single<TLRedisClient> redisClient,
+                                                              ESIndexTypeEnum indexType,
+                                                              ElasticSearchCacheEntry baseEntry,
+                                                              RestHighLevelClient esClient) {
 
         String subTypePrimaryKey = INSTANCE.getSubTypeCacheKey(indexType, baseSchemaId, subTypeName);
         if (INSTANCE.setOfSubTypePrimaryKeyBasedOnProviderName.contains(subTypePrimaryKey)) {
             return true;
         }
+        INSTANCE.getSubTypeCacheEntryPushMappingToOSOnDelta(appName, baseSchemaId, subTypeName,
+                solutionId, contextLogger, redisClient, indexType, baseEntry, esClient);
 
-        var isProviderNamePresentForSubType = false;
-        try {
-            isProviderNamePresentForSubType = !StringUtils.isEmpty(JsonObject.fromJson(subTypeModel)
-                    .get()
-                    .getJsonObject(DATA)
-                    .getString(PROVIDER_NAME));
-        } catch (Exception e) {
-            return false;
-        }
-
-        if (isProviderNamePresentForSubType) {
-            INSTANCE.setOfSubTypePrimaryKeyBasedOnProviderName.add(subTypePrimaryKey);
-        }
-        return isProviderNamePresentForSubType;
+        return INSTANCE.setOfSubTypePrimaryKeyBasedOnProviderName.contains(subTypePrimaryKey);
     }
 
 
@@ -222,8 +221,22 @@ public class ElasticsearchCustomizationCache {
                             solutionId, subTypeName, baseSchemaId), err);
                 })
                 .flatMap(actionBatchGetSchemaDetailsSubTypesTypeDef -> {
-                    boolean isProviderPresentForSubType = getOrPutProviderDetailsInLocalCache(baseSchemaId, subTypeName,
-                            indexType, actionBatchGetSchemaDetailsSubTypesTypeDef.getModel());
+                    try {
+                        var isProviderNamePresentForSubType = !StringUtils
+                                .isEmpty(JsonObject
+                                        .fromJson(actionBatchGetSchemaDetailsSubTypesTypeDef
+                                                .getModel())
+                                .get()
+                                .getJsonObject(DATA)
+                                .getString(PROVIDER_NAME));
+                        if (isProviderNamePresentForSubType) {
+                            INSTANCE.setOfSubTypePrimaryKeyBasedOnProviderName.add(subTypeCacheKey);
+                        }
+                    } catch (Exception e) {
+                        contextLogger.debug("ElasticsearchCustomization.getSubTypeCacheEntryPushMappingToOSOnDelta:"
+                                + " Subtype {} does not have providerName", subTypeName);
+                    }
+
                     var esMappingFromRedis = actionBatchGetSchemaDetailsSubTypesTypeDef.getMapping();
                     contextLogger.debug("OS_SUBTYPE: ES Mapping fetched from Redis is: {}", esMappingFromRedis);
 

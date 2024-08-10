@@ -89,6 +89,7 @@ public class LuceneToOpenSearchConverter {
                 // Get the index-name vs index definition for base / custom ES Schema
                 Map<String, IndexDef> indexMap = schema.getIndexMap();
                 Set<String> fieldsWithMultipleIndexes = getFieldsWithMultipleIndexes(indexMap);
+                LOGGER.info("fieldsWithMultipleIndexes : " + fieldsWithMultipleIndexes);
 
                 // Modify query string query
                 String finalQueryStringQueryValue = modifyQueryString(queryStringQueryValue,
@@ -101,9 +102,12 @@ public class LuceneToOpenSearchConverter {
                 QueryObject finalQueryObject = buildQueryObject(query, schemaId, finalQueryStringQueryValue,
                         finalSortedQuery);
                 emitter.onSuccess(finalQueryObject);
-            } catch (Exception e) {
+            } catch (BadRequestException e) {
+                emitter.onError(new BadRequestException("Error during Lucene to OpenSearch query "
+                        + "translation. Error: " + e.getMessage(), e));
+            } catch (Exception ex) {
                 emitter.onError(new InternalServerErrorException("Error during Lucene to OpenSearch query "
-                        + "translation.", e));
+                        + "translation. Error:" + ex.getMessage(), ex));
             }
         });
     }
@@ -178,7 +182,7 @@ public class LuceneToOpenSearchConverter {
                                     String solutionId, TLRedisClient tlRedisClient,
                                     ContextLogger contextLogger,
                                     String schemaId, List<String> indexSubTypeValues) throws Exception {
-        if (indexSubTypeValues.size() == 1 && !indexSubTypeValues.get(0).isEmpty()) {
+        if (indexSubTypeValues.size() == 1 && !indexSubTypeValues.get(0).equals("\"\"") && !indexSubTypeValues.get(0).equals("null")) {
             String subType = indexSubTypeValues.get(0);
             loadCustomizationFromRedis(schemaId, subType, tlCustomizationCache,
                     solutionId, tlRedisClient, contextLogger);
@@ -202,7 +206,7 @@ public class LuceneToOpenSearchConverter {
         Objects.requireNonNull(clientSchemaManager, "ClientSchemaManager must not be null.");
         Objects.requireNonNull(schemaId, "Schema ID must not be null.");
 
-        LOGGER.debug("getSchema schemaId : " + schemaId);
+        LOGGER.info("getSchema schemaId : " + schemaId);
 
         Schema schema = clientSchemaManager.getESSchema(schemaId);
         if (schema == null) {
@@ -305,7 +309,7 @@ public class LuceneToOpenSearchConverter {
 
         QueryObject queryObject = builder.build();
 
-        LOGGER.debug("Final Query Object: " + JsonObject.mapFrom(queryObject).toString());
+        LOGGER.info("Final Query Object: " + JsonObject.mapFrom(queryObject).toString());
 
         return queryObject;
     }
@@ -354,8 +358,8 @@ public class LuceneToOpenSearchConverter {
 
         String modifiedQueryString = replaceIndexNameWithFieldPath(queryStringQueryValue, indexMap,
                 freeTextSearchFieldName, fieldsWithMultipleIndexes);
-        LOGGER.debug("Original Query String: " + queryStringQueryValue);
-        LOGGER.debug("Modified Query String: " + modifiedQueryString);
+        LOGGER.info("Original Query String: " + queryStringQueryValue);
+        LOGGER.info("Modified Query String: " + modifiedQueryString);
         return modifiedQueryString;
 
     }
@@ -406,7 +410,7 @@ public class LuceneToOpenSearchConverter {
                 fieldPath = fieldPath.replaceAll("/\\*/", "/");
                 String convertedFieldPath = fieldPath.replaceFirst("^/", "").replace("/", ".");
                 convertedFieldPath = convertedFieldPath.replace(":", "\\\\\\:") + fieldSuffix;
-                LOGGER.debug("convertedFieldPath:" + convertedFieldPath);
+                LOGGER.info("convertedFieldPath:" + convertedFieldPath);
                 matcher.appendReplacement(sb, convertedFieldPath + ":"
                         + (fieldValue == null ? "" : fieldValue));
             }
@@ -426,7 +430,7 @@ public class LuceneToOpenSearchConverter {
             }
         }
         String finalQueryObject = sb.toString().trim();
-        LOGGER.debug("Final Query Object : " + finalQueryObject);
+        LOGGER.info("Final Query Object : " + finalQueryObject);
         return finalQueryObject;
     }
 
@@ -455,10 +459,10 @@ public class LuceneToOpenSearchConverter {
             return null;
         }
 
-        LOGGER.debug("Original Sort: " + sortQuery);
+        LOGGER.info("Original Sort: " + sortQuery);
         try {
             String sortedQuery = convertSortQuery(sortQuery, indexMap, schemaId, fieldsWithMultipleIndexes);
-            LOGGER.debug("Final Sort Query: " + sortedQuery);
+            LOGGER.info("Final Sort Query: " + sortedQuery);
             return sortedQuery;
         } catch (Exception e) {
             throw new BadRequestException("Error processing sort query: " + e.getMessage(), e);
@@ -599,7 +603,7 @@ public class LuceneToOpenSearchConverter {
      * @throws NullPointerException if the JSON array string is null
      * @throws RuntimeException if there is an error parsing the JSON array string
      */
-    private static Object[] convertJsonArrayToObjectArray(String jsonArray) throws InternalServerErrorException {
+    public static Object[] convertJsonArrayToObjectArray(String jsonArray) throws InternalServerErrorException {
         Objects.requireNonNull(jsonArray, "JSON array must not be null.");
 
         ObjectMapper objectMapper = Json.IMPL.getMapper();

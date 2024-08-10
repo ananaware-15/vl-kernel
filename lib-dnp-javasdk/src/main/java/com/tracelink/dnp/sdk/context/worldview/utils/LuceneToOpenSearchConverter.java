@@ -182,7 +182,8 @@ public class LuceneToOpenSearchConverter {
                                     String solutionId, TLRedisClient tlRedisClient,
                                     ContextLogger contextLogger,
                                     String schemaId, List<String> indexSubTypeValues) throws Exception {
-        if (indexSubTypeValues.size() == 1 && !indexSubTypeValues.get(0).equals("\"\"") && !indexSubTypeValues.get(0).equals("null")) {
+        if (indexSubTypeValues.size() == 1 && !indexSubTypeValues.get(0).equals("\"\"")
+                && !indexSubTypeValues.get(0).equals("null")) {
             String subType = indexSubTypeValues.get(0);
             loadCustomizationFromRedis(schemaId, subType, tlCustomizationCache,
                     solutionId, tlRedisClient, contextLogger);
@@ -603,7 +604,7 @@ public class LuceneToOpenSearchConverter {
      * @throws NullPointerException if the JSON array string is null
      * @throws RuntimeException if there is an error parsing the JSON array string
      */
-    public static Object[] convertJsonArrayToObjectArray(String jsonArray) throws InternalServerErrorException {
+    private static Object[] convertJsonArrayToObjectArray(String jsonArray) throws InternalServerErrorException {
         Objects.requireNonNull(jsonArray, "JSON array must not be null.");
 
         ObjectMapper objectMapper = Json.IMPL.getMapper();

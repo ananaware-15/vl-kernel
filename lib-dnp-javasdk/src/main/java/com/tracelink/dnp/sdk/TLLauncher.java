@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class TLLauncher extends TLLauncherInternal {
     private static final AtomicBoolean SHUTDOWN_IN_PROGRESS = new AtomicBoolean(false);
     private RedisClusterManager clusterManager;
-    private final static Logger LOGGER = LoggerFactory.getLogger(TLLauncher.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(TLLauncher.class);
 
     /**
      * Main entrypoint for program
@@ -78,8 +78,9 @@ public class TLLauncher extends TLLauncherInternal {
                     /*
                     We need to set the metrics factory explicitly to the one
                     from micrometer library (io.vertx.micrometer.impl.VertxMetricsFactoryImpl).
-                    Otherwise, if there is for example an application that has the DropWizard and Micrometer libraries available
-                    Vertex loads factories from both libraries and picks the first one. Which happens to be the DropWizard one.
+                    Otherwise, if there is for example an application that has the DropWizard and Micrometer libraries
+                    available, Vertex loads factories from both libraries and picks the first one.
+                    Which happens to be the DropWizard one.
                     Causing the io.vertx.micrometer.backends.BackendRegistries not loading the default registry.
                     */
                     VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions();

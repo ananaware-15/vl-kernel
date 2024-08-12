@@ -1023,7 +1023,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     /**
      * Validates a JSON payload against an Elasticsearch (ES) mapping for subtype/base mapping.
      *
-     * @param payload    the JSON payload to be validated.
+     * @param payload the JSON payload to be validated.
      * @return a Single that emits the validated JSON payload as a string.
      * @throws BadRequestException if the payload could not be translated to JSON.
      */
@@ -1037,32 +1037,42 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             return Pair.of(payloadJson.getString(SCHEMA_ID), payloadJson.getString(SUBTYPE));
         })
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
-                .flatMap((baseSchemaIdAndSubTypeName) ->
-                        ElasticsearchUtils.getESMappingFieldSet(
+                .flatMap((baseSchemaIdAndSubTypeName) -> ElasticsearchUtils
+                        .getElasticsearchCustomizationCacheEntry(
                                 application, baseSchemaIdAndSubTypeName.getLeft(),
                                 baseSchemaIdAndSubTypeName.getRight(), getSolutionId(),
                                 contextLogger, this.redisClient.init(), indexType, restHighLevelClient)
-                                .map(mappingFieldSet -> {
-                                    if (apiVersion == ESApiVersionEnum.V2) {
-                                        return mappingFieldSet.stream()
-                                                .filter(storeAndNonStoreFields ->
-                                                        storeAndNonStoreFields.getRight() == true)
-                                                .map(storedFields -> storedFields.getLeft())
-                                                .collect(Collectors.toSet());
-                                    }
-                                    return mappingFieldSet.stream()
-                                            .map(mappingFields -> mappingFields.getLeft())
-                                            .collect(Collectors.toSet());
-                                })
-                        .switchIfEmpty(Single.error(new SchemaValidationException("The ES Mapping for the object "
+                        .toSingle())
+                .map(cacheEntry -> {
+                    Set<String> storedFields;
+                    if (apiVersion == ESApiVersionEnum.V2) {
+                        storedFields = cacheEntry
+                                .getCacheEntry()
+                                .getMappingFieldsSet()
+                                .stream()
+                                .filter(storeAndNonStoreFields ->
+                                        storeAndNonStoreFields.getRight() == true)
+                                .map(storedFieldsTrue -> storedFieldsTrue.getLeft())
+                                .collect(Collectors.toSet());
+                    } else {
+                        storedFields = cacheEntry.getCacheEntry()
+                                .getMappingFieldsSet().stream()
+                                .map(mappingFields -> mappingFields.getLeft())
+                                .collect(Collectors.toSet());
+                    }
+
+                    if (storedFields == null || storedFields.isEmpty()) {
+                        throw new SchemaValidationException("The ES Mapping for the object "
                                 + "you are attempting to index is incorrectly set or none of store attributes "
-                                + "are set to true. No data in the payload will be stored."))))
-                .map(fieldSet -> {
+                                + "are set to true. No data in the payload will be stored.");
+                    }
+
                     JsonObject payloadJson = JsonObject.fromJson(payload).get();
                     return stripOffAttributesFromPayload(payloadJson,
-                            fieldSet, null,
+                            storedFields, null,
                             payloadJson.getString(SCHEMA_ID),
-                            payloadJson.getString(SUBTYPE));
+                            payloadJson.getString(SUBTYPE),
+                            cacheEntry.getIsProviderNameSetForSubtype());
                 })
                 .map(JsonObject::toString);
     }
@@ -1076,10 +1086,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param parentField  The name of the parent field, if any.
      * @return The validated JSON object with false attributes removed.
      */
-    protected static JsonObject stripOffAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
-                                                            String parentField,
-                                                            String basetypeName,
-                                                            String subtypeName) {
+    protected static JsonObject stripOffAttributesFromPayload(JsonObject jsonObject,
+                                                              Set<String> storedFields,
+                                                              String parentField,
+                                                              String basetypeName,
+                                                              String subtypeName,
+                                                              Boolean isProviderNameSetForSubtype) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
         Map<String, Pair<String, Object>> subTypeFieldModifications = new HashMap<>();
         while (fieldIterator.hasNext()) {
@@ -1090,7 +1102,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 stripOffAttributesFromPayload(jsonObject.getJsonObject(field), storedFields,
                         absoluteField,
                         basetypeName,
-                        subtypeName);
+                        subtypeName,
+                        isProviderNameSetForSubtype);
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 // If the field is an array, validate each item in the array
                 JsonArray jsonArray = jsonObject.getJsonArray(field);
@@ -1100,7 +1113,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         stripOffAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
                                 absoluteField,
                                 basetypeName,
-                                subtypeName);
+                                subtypeName,
+                                isProviderNameSetForSubtype);
                     } else {
                         doesJsonArrayNotContainJsonObject = true;
                         break;
@@ -1145,10 +1159,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                     leafAttributeFromEsMapping);
                                         })
                                         .filter((pair) ->
-                                                pair.getLeft()
-                                                        .equals(absoluteFieldFromPayloadWithoutLeafAttr)
-                                                        && pair.getRight()
-                                                        .endsWith(subtypeName + "_" + field))
+                                                doesPayloadFieldMatchWithEsMapping(subtypeName,
+                                                        field, absoluteFieldFromPayloadWithoutLeafAttr,
+                                                        pair.getRight(), pair.getLeft(),
+                                                        isProviderNameSetForSubtype))
                                         .findFirst()
                                         .ifPresent(foundSubtype -> subTypeFieldModifications
                                                 .put(foundSubtype.getRight(),
@@ -1201,10 +1215,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                 leafAttributeFromEsMapping);
                                     })
                                     .filter((pair) ->
-                                            pair.getLeft()
-                                                    .equals(absoluteFieldFromPayloadWithoutLeafAttr)
-                                                    && pair.getRight()
-                                                    .endsWith(subtypeName + "_" + field))
+                                            doesPayloadFieldMatchWithEsMapping(subtypeName,
+                                                    field, absoluteFieldFromPayloadWithoutLeafAttr,
+                                                    pair.getRight(), pair.getLeft(),
+                                                    isProviderNameSetForSubtype))
                                     .findFirst()
                                     .ifPresent(foundSubtype -> subTypeFieldModifications
                                                 .put(foundSubtype.getRight(),
@@ -1236,5 +1250,28 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                             .getRight());
                 });
         return jsonObject;
+    }
+
+    private static Boolean doesPayloadFieldMatchWithEsMapping(String subTypeNameInPayload,
+                                                              String leafFieldNameInPayload,
+                                                              String absFieldWithoutLeafAttrInPayload,
+                                                              String leafFieldNameInESMapping,
+                                                              String absFieldWithoutLeafAttrInESMapping,
+                                                              Boolean isProviderNameSetForSubtype) {
+        String separator;
+        if (isProviderNameSetForSubtype) {
+            //Identifies Gen 2 subtypes
+            separator = "#";
+        } else {
+            //Identifies Gen 1 subtypes
+            separator = "_";
+        }
+
+        return absFieldWithoutLeafAttrInESMapping
+                .equals(absFieldWithoutLeafAttrInPayload)
+                && (leafFieldNameInESMapping
+                .endsWith(subTypeNameInPayload
+                        + separator
+                        + leafFieldNameInPayload));
     }
 }

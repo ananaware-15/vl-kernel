@@ -118,6 +118,34 @@ public class ElasticsearchUtils {
                 .map(localCacheEntry -> localCacheEntry.getMappingFieldsSet());
     }
 
+    /**
+     * Retrieves the Elasticsearch mapping stored field set for a given schema Id, subTypeName and application name.
+     * Additionally also provides details about the providerName set for a given subtype in redis.
+     *
+     * @param appName       The Name of the application
+     * @param baseSchemaId  schemaId sent in the request
+     * @param solutionId    solutionId from the application running on this kernel
+     * @param subTypeName   Subtype sent in the request
+     * @param cl Instance to log messages
+     * @param rl Redis Client to query SMDM Customization Table
+     * @param index The index type for which this ES request is being processed.
+     * @param es ES client to later push the mapping to opensearch.
+     * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
+     */
+    public static
+            Maybe<ElasticsearchCustomizationCache
+            .ElasticsearchCustomizationCacheBundledEntry> getElasticsearchCustomizationCacheEntry(String appName,
+                                                                                              String baseSchemaId,
+                                                                                              String subTypeName,
+                                                                                              String solutionId,
+                                                                                              ContextLogger cl,
+                                                                                              Single<TLRedisClient> rl,
+                                                                                              ESIndexTypeEnum index,
+                                                                                              RestHighLevelClient es) {
+        return ElasticsearchCustomizationCache.getElasticsearchCustomizationEntry(appName, baseSchemaId, subTypeName,
+                solutionId, cl, rl, index, es);
+    }
+
 
     /***
      * This method will push the mapping to the specified indextype in opensearch. Then check if template exists

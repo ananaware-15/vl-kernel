@@ -464,7 +464,7 @@ public class BaseElasticsearchClientTest {
                 storedFields,
                 null,
                 payloadJson.getString(SCHEMA_ID),
-                payloadJson.getString(SUBTYPE));
+                payloadJson.getString(SUBTYPE), false);
         contextLogger.debug(strippedOffJson.toString());
 
         //Verify Top Level Fields.
@@ -488,7 +488,7 @@ public class BaseElasticsearchClientTest {
                 storedFields,
                 null,
                 payloadJson.getString(SCHEMA_ID),
-                payloadJson.getString(SUBTYPE));
+                payloadJson.getString(SUBTYPE), false);
         contextLogger.debug(strippedOffJson.toString());
 
         //Verify TypeDef
@@ -526,7 +526,7 @@ public class BaseElasticsearchClientTest {
                 storedFields,
                 null,
                 payloadJson.getString(SCHEMA_ID),
-                payloadJson.getString(SUBTYPE));
+                payloadJson.getString(SUBTYPE), false);
         contextLogger.debug(strippedOffJson.toString());
 
         //Verify TypeDef

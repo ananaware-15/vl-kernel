@@ -110,6 +110,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -733,6 +734,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
                     return Single.error(e);
                 })
+                .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
                             && s3Options.getEnableOptimisticLocking()) {
@@ -826,6 +828,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 keyRelative,
                 cacheKeyForOptimisticLocking)
                 .andThen(updateModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options))
+                .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
                             && s3Options.getEnableOptimisticLocking()) {
@@ -2733,6 +2736,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
                     return Single.error(ex);
                 })
+                .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
                             && s3Options.getEnableOptimisticLocking()) {

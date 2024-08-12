@@ -45,6 +45,8 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -81,6 +83,7 @@ import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_REQUEST;
+import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE;
@@ -145,13 +148,14 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({Utils.class, MPFS3Helper.class, Producer.class, JsonSchemaManager.class,
         MessageAdapterV2Impl.class, MessageClientBase.class, KafkaOutboundMessageWrapper.class, MPFPayloadScanner.class,
-        MPFKafkaProducer.class})
+        MPFKafkaProducer.class, RedisClientHolder.class})
 public class MessageClientBaseTest extends MPFTestBaseHelper {
     private MessageClientBase spiedMessageClientBase;
     private MPFS3Helper mpfs3Helper;
     private MessageAdapterV2Impl adapter;
     private EventClientRx eventClientRx;
     private ContextLogger contextLogger;
+    private RedisClient redisClient;
     private Message parentMessage;
     private Message savedInnerMessage;
     private Message capturedKafkaMessage;
@@ -192,6 +196,10 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         contextLogger = mock(ContextLogger.class);
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
         eventClientRx = mock(EventClientRx.class);
+        redisClient = mock(RedisClient.class);
+        mockStatic(RedisClientHolder.class);
+        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
+        when(redisClient.rxDeleteKey(any())).thenReturn(Single.just(""));
 
         mpfs3Helper = mock(MPFS3Helper.class);
 
@@ -1517,7 +1525,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         existingMessage.setPayload(object.toString());
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any())).thenReturn(Single.just(existingMessage));
 
-        spiedMessageClientBase.unpauseTransactionWorkflowBase(object, "processingId", "ownerId")
+        spiedMessageClientBase.unpauseTransactionWorkflowBase(object, "child-id", "ownerId")
                 .doOnComplete(() -> System.out.println("send message succeeded."))
                 .doOnError(e -> System.out.println("send message error encountered: " + e))
                 .test()
@@ -1529,6 +1537,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
         assertEquals(existingMessage, outgoingMessage);
+        verify(redisClient, times(1)).rxDeleteKey(
+                eq(MESSAGE_STATE_PREFIX + MessageUtils.getLatestMessageStackEntry(existingMessage).getMessageProcessingId()));
     }
 
     /**

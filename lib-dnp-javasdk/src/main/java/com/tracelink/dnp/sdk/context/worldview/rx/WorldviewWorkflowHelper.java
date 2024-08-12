@@ -83,7 +83,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 public class WorldviewWorkflowHelper {
     private static final String KEY = "id";
     private static final String SCHEMA_ID = "schemaId";
-    private static final String SCHEMA_CONNECTOR = "#";
+    public static final String SCHEMA_CONNECTOR = "#";
     public static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
     public static final String TRANSITION_MESSAGE_V2 = "workflow-manager:workflow-transition:v2";
     private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE =
@@ -696,7 +696,7 @@ public class WorldviewWorkflowHelper {
             WorkflowWorldviewAdapter workflowWorldviewAdapter, RedisClient redisClient, String subWorkflowObjectType,
             WorkflowData workflowData) {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
-        context.log().debug("TRANSACTION WORKFLOW: Should process transition: " + !skipWorkflow);
+        context.log().debug("WORKFLOW: Should process transition: " + !skipWorkflow);
         if (skipWorkflow && Objects.nonNull(condition)) {
             return handlePotentialTransactionWorkflow(condition, context, workflowWorldviewAdapter)
                     .andThen(Single.defer(() -> Single.just(false)));
@@ -741,11 +741,11 @@ public class WorldviewWorkflowHelper {
      */
     protected static Completable unpauseOrResubmitTransactionWorkflowIfSubmittedStatus(
             DnpContextRx context, CommonConditionV1 condition, WorkflowWorldviewAdapter adapter) {
+        context.log().debug("Will try to resubmit the transaction if the processStatus has changed");
         JsonObject originalDetails = (JsonObject) condition.getAdditionalProperties()
                 .get(JsonAttributes.TRANSACTION_DETAILS);
         TransactionProcessStatus originalStatus = Objects.nonNull(originalDetails)
                 ? TransactionProcessStatus.fromValue(originalDetails.getString(JsonAttributes.PROCESS_STATUS)) : null;
-
         return JsonObject.fromJson(adapter.getWrittenPayload(condition)).toSingle()
                 .flatMapCompletable(jsonPayload -> {
                     JsonObject newDetails = jsonPayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
@@ -754,6 +754,7 @@ public class WorldviewWorkflowHelper {
                             : null;
                     Completable unpause = Completable.complete();
                     TLJsonObject payload = TLJsonObject.of(jsonPayload.getMap());
+                    context.log().debug("Resubmit - old status: {}, new status: {}", originalStatus, newStatus);
                     if (isStatusPaused(originalStatus) && (newStatus.equals(TransactionProcessStatus.SUBMITTED)
                             || newStatus.equals(TransactionProcessStatus.DONE))) {
                         context.log().debug("Resubmitting paused transaction: {}",
@@ -882,7 +883,7 @@ public class WorldviewWorkflowHelper {
      * @return Completable Status of publishing the transition
      */
     public static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
-        context.log().debug("TRANSACTION WORKFLOW: Got to invokeTransitionMessage");
+        context.log().debug("WORKFLOW: Got to invokeTransitionMessage");
         WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
                         .withTransitionDateTimeMillis(Instant.now().toEpochMilli())
@@ -2784,7 +2785,9 @@ public class WorldviewWorkflowHelper {
     private static Single<Pair<WorkflowData.Transition, JsonObject>> findSubStateTransition(
             CommonConditionV1 condition, WorkflowData workflow, JsonObject transaction,
             WorkflowData.Transition baseStateTransition) {
-        if (Objects.nonNull(workflow.getSubWorkflow())) {
+        if ((Objects.nonNull(workflow.getSubWorkflow())
+                && Objects.nonNull(workflow.getSubWorkflow().getCustomTransitions()))
+                || Objects.isNull(baseStateTransition)) {
             return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
                             .filter(subStateTransition ->
                                     StringUtils.equals(condition.getData().getFromState().getBaseState(),
@@ -2894,5 +2897,20 @@ public class WorldviewWorkflowHelper {
                 && !StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE, messageType))
                 ? String.join("|", messageService, messageType)
                 : null;
+    }
+
+    /**
+     * Converts the guid into a s3 identifier.
+     *
+     * @param id - guid
+     * @param objectType - object type
+     * @return s3 identifier
+     */
+    public static String convertGuidToS3Identifier(String id, String objectType) {
+        if (!StringUtils.contains(id, SCHEMA_CONNECTOR)) {
+            String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(id, objectType);
+            id = S3TypeEnum.STATIC + SCHEMA_CONNECTOR + keyRelative;
+        }
+        return id;
     }
 }

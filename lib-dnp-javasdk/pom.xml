@@ -172,7 +172,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.118.0-integration-TL-2189-local-tracing-SNAPSHOT</version>
+            <version>1.119.0-integration-TL-2189-local-tracing-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -228,7 +228,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.36.0-integration-TL-28912-no-logback-SNAPSHOT</version>
+            <version>1.37.0-integration-TL-28912-no-logback-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

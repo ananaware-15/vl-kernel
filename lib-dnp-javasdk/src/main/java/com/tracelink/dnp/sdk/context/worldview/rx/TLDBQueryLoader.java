@@ -88,7 +88,7 @@ public class TLDBQueryLoader implements QueryLoader {
                 .flatMap(query -> {
                     return db.query(query, readContext)
                             .map(WorldviewReadResultImpl::new)
-                            .flatMap(res -> pagingInfoMap.mapInfoToKey(res))
+                            .flatMap(res -> pagingInfoMap.mapInfoToKey(res, queryWithScope))
                             .map(rr -> readResult = rr)
                             .map(rr -> {
                                 logger.debug("QueryLoader fetched {} from db", rr.documents().size());

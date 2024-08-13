@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;

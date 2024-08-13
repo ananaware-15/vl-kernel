@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.pubsub.messages;
 
+import com.tracelink.dnp.common.pubsub.BaseMessage;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 public class HotReloadConfigMessage extends BaseMessage {

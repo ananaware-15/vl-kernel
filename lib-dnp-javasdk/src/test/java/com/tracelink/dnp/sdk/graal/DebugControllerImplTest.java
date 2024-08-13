@@ -1,6 +1,9 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.common.pubsub.CommonTopics;
+import com.tracelink.dnp.common.pubsub.MessageHelper;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptSnippetEntity;
@@ -12,10 +15,8 @@ import com.tracelink.dnp.sdk.polyglot.ContextPoolType;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
-import com.tracelink.dnp.sdk.pubsub.messages.MessageHelper;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
@@ -85,7 +86,7 @@ public class DebugControllerImplTest {
                 .withModuleContext(moduleContext)
                 .withSubCompleteCallback(LATCH_HELPER::countDown)
                 .build(DebugControllerImplTest.class);
-        messenger.subscribe(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, DebugControllerImplTest::onDebugConfigChange);
+        messenger.subscribe(SdkTopics.REMOTE_DEBUG_CONFIG_CHANGE, DebugControllerImplTest::onDebugConfigChange);
     }
 
     @AfterClass
@@ -145,7 +146,7 @@ public class DebugControllerImplTest {
         JsonObject contextOptions = JsonObject.mapFrom(jsContextOptions).get();
         JsonObject config = new JsonObject().put("jsContextOptions", contextOptions);
 
-        messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
+        messenger.publish(CommonTopics.APP_CONFIG_CHANGE, config);
         assertTrue(DEBUG_CONFIG_CHANGE_LATCH.await());
 
         assertThat(DEBUG_CONFIG_DATA.get(), is(notNullValue()));
@@ -176,14 +177,14 @@ public class DebugControllerImplTest {
                 .withInspect("localhost:1234")
                 .withDebugHandlers(List.of(appEntity.getName(), appEntity.getName()));
         JsonObject config = new JsonObject().put("jsContextOptions", JsonObject.mapFrom(jsContextOptions).get());
-        messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
+        messenger.publish(CommonTopics.APP_CONFIG_CHANGE, config);
         assertTrue(LATCH_HELPER.await());
 
         // Notify of new pool created
         LATCH_HELPER.reset(3);
         ContextPoolCreatedMessage message =
                 new ContextPoolCreatedMessage("testPool", ContextPoolType.DEBUG, new GenericObjectPoolConfig<>(), Map.of());
-        messenger.publish(VerticleTopic.CONTEXT_POOL_CREATED, message);
+        messenger.publish(SdkTopics.CONTEXT_POOL_CREATED, message);
         assertTrue(LATCH_HELPER.await());
 
         assertTrue(noopExecuted.get());

@@ -366,7 +366,6 @@ public class LuceneToOpenSearchConverter {
         String modifiedQueryString = replaceIndexNameWithFieldPath(queryStringQueryValue, indexMap,
                 freeTextSearchFieldName, fieldsWithMultipleIndexes);
         LOGGER.info("Original Query String: " + queryStringQueryValue);
-        LOGGER.info("Modified Query String: " + modifiedQueryString);
         return modifiedQueryString;
 
     }
@@ -425,20 +424,43 @@ public class LuceneToOpenSearchConverter {
         matcher.appendTail(sb);
 
         String modifiedQueryString = sb.toString();
-        String[] tokens = modifiedQueryString.split("\\s+");
-        sb = new StringBuilder();
+        LOGGER.info("Modified Query String Level 1: " + modifiedQueryString);
+        modifiedQueryString = translateQueryForIndividualSearchTerm(modifiedQueryString, freeTextField).toString();
+        String finalQueryObject = modifiedQueryString.trim();
+        LOGGER.info("Final Query Object : " + finalQueryObject);
+        return finalQueryObject;
+    }
+
+    private static StringBuilder translateQueryForIndividualSearchTerm(String modifiedQueryString,
+                                                                       String freeTextField) {
+        String[] tokens = modifiedQueryString.split("\\s+(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)");
+        StringBuilder sb = new StringBuilder();
 
         freeTextField = freeTextField.replace(":", "\\:");
+
         for (String token : tokens) {
-            if (!token.contains(":") && !Arrays.asList("and", "or", "not").contains(token.toLowerCase())) {
+            if (isStandaloneSearchTerm(token)) {
                 sb.append(freeTextField).append(":").append(token).append(" ");
             } else {
                 sb.append(token).append(" ");
             }
         }
-        String finalQueryObject = sb.toString().trim();
-        LOGGER.info("Final Query Object : " + finalQueryObject);
-        return finalQueryObject;
+
+        return sb;
+    }
+
+    // To check if a token is a standalone search term
+    private static boolean isStandaloneSearchTerm(String token) {
+        // Check if the token is not a field-value pair (doesn't contain a colon followed by a non-quoted value)
+        // and is not a logical operator
+        return !isFieldWithColon(token)
+                && !Arrays.asList("and", "or", "not").contains(token.toLowerCase());
+    }
+
+    // To check if the token is a field with a colon followed by a value or quoted value
+    private static boolean isFieldWithColon(String token) {
+        // Matches a pattern with a colon and either a value or a quoted value after the colon
+        return token.matches(".+:.+");
     }
 
     /**

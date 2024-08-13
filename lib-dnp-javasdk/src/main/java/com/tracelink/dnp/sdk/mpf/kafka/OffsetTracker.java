@@ -10,11 +10,14 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -38,6 +41,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -287,7 +291,8 @@ public class OffsetTracker {
                     lockGuid, Thread.currentThread().getName(), lockAcquired, isSizeBased);
             var messageHandlers = new HashMap<TLMessageProcessor, List<KafkaConsumerRecord<String, String>>>();
             var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
-            Map<KafkaConsumerRecord<String, String>, Pair<String, String>> recordMessageIdTypeMap = new HashMap<>();
+            Map<KafkaConsumerRecord<String, String>,
+                    MessageTracker> recordMessageTrackerMap = new HashMap<>();
             if (lockAcquired && tracker.size() > 0 && batchSizeCounter.get() > 0) {
                 contextLogger.debug("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
                         batchSizeCounter.get(),
@@ -309,7 +314,7 @@ public class OffsetTracker {
                     moveCommitPointerLock.unlock();
                     contextLogger.debug("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
                             Thread.currentThread().getName());
-                    return Triple.of(messageHandlers, recordMessageIdTypeMap, consumerRecords);
+                    return Triple.of(messageHandlers, recordMessageTrackerMap, consumerRecords);
                 }
                 contextLogger.debug("moveCommitPointerLock start executePreCommitHookAndCommitRecords");
                 contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
@@ -326,8 +331,8 @@ public class OffsetTracker {
                                 messageHandlers.putIfAbsent(handler, new ArrayList<>());
                                 if (!isSkipped) {
                                     messageHandlers.get(handler).add(finalCurrentMessage);
-                                    recordMessageIdTypeMap.putIfAbsent(finalCurrentMessage,
-                                            tracker.get(finalCurrentMessage).getMessageProcessingIdTypePair());
+                                    recordMessageTrackerMap.putIfAbsent(finalCurrentMessage,
+                                            tracker.get(finalCurrentMessage));
                                 }
                             });
                         }
@@ -361,14 +366,19 @@ public class OffsetTracker {
                         messageHandlers.size(), consumerRecords.size());
 
             }
-            return Triple.of(messageHandlers, recordMessageIdTypeMap, consumerRecords);
+            return Triple.of(messageHandlers, recordMessageTrackerMap, consumerRecords);
         }).flatMap(ret -> Observable.fromIterable(ret.getLeft().entrySet())
                 .flatMapCompletable(handlerAndRecords -> {
                     contextLogger.debug("MPF_BATCH: About to call preCommitHook on handler: {}",
                             handlerAndRecords.getKey().getName());
                     var messageHandler = handlerAndRecords.getKey();
                     var messageIdTypePairs = handlerAndRecords.getValue()
-                            .stream().map(record -> ret.getMiddle().get(record))
+                            .stream().map(record -> ret.getMiddle().get(record).getMessageProcessingIdTypePair())
+                            .collect(Collectors.toList());
+                    var messageAdapters = handlerAndRecords.getValue()
+                            .stream().map(record -> ret.getMiddle().get(record).getMessageAdapter())
+                            .filter(Objects::nonNull)
+                            .distinct()
                             .collect(Collectors.toList());
                     if (messageHandler instanceof DnpBaseMessageProcessorV2) {
                         var handler = (DnpBaseMessageProcessorV2<?>) messageHandler;
@@ -410,6 +420,9 @@ public class OffsetTracker {
                                             .build();
                                     return backoff.apply(errors);
                                 }).onErrorResumeNext(err -> {
+                                    if (!messageAdapters.isEmpty()) {
+                                        messageAdapters.forEach(MessageAdapter::setErrorMessageState);
+                                    }
                                     if (isS3ThrottlingException(err)) {
                                         contextLogger.warn("S3 rate-limiting exception encountered during preCommitHook"
                                                 + ", will send batch of {} messages to SQS to backoff and retry",
@@ -421,7 +434,15 @@ public class OffsetTracker {
                                                                 .toString().getBytes(StandardCharsets.UTF_8))));
                                     }
                                     return Completable.error(err);
-                                });
+                                }).andThen(Completable.defer(() -> {
+                                    List<Completable> redisWrites =  messageAdapters.stream()
+                                            .map(MessageAdapter::setMessageStateInRedis).collect(Collectors.toList());
+                                    if (!redisWrites.isEmpty()) {
+                                        contextLogger.debug("MPF_BATCH: Completed preCommitHook on handler. "
+                                                + "Writing MessageStates to redis");
+                                    }
+                                    return Completable.merge(redisWrites);
+                                }));
                     }
                     return Completable.complete();
                 }).doOnError(err -> {
@@ -462,6 +483,23 @@ public class OffsetTracker {
                             lockGuid, Thread.currentThread().getName(), lockReleased);
                 });
     }
+
+    /**
+     * Sets the messageAdapter on the messageTracker to be updated after executing preCommitHook.
+     * @param consumerRecord        record to update
+     * @param messageAdapter        adapter to set
+     */
+    public void setMessageAdapterOnMessageTracker(KafkaConsumerRecord<String, String> consumerRecord,
+                                                  MessageAdapter messageAdapter) {
+        MessageTracker messageTracker =  tracker.get(consumerRecord);
+        if (!Objects.isNull(messageTracker) && !Objects.isNull(messageAdapter.getMessageStateToUpdate())
+                && !Objects.isNull(messageAdapter.getMessageStateToUpdate().getMessageState())
+                && !((Message) messageAdapter.getMessage()).getMessageClass().equals(MPFMessageClass.FACT)
+                && MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
+            messageTracker.setMessageAdapter(messageAdapter);
+        }
+    }
+
 
     /**
      * Commit records to Kafka, delete them from SQS, or send to SQS based on their origin as indicated by headers.

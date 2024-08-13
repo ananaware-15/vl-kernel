@@ -787,7 +787,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected void parseSortAggregationQuery(SearchSourceBuilder searchSourceBuilder,
                                              String query,
                                              String subTypeNameToSubstitute,
-                                             boolean isSortQuery) throws IOException, BadRequestException {
+                                             boolean isSortQuery,
+                                             Boolean isProviderNameSet) throws IOException, BadRequestException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
 
         if (isSortQuery) {
@@ -801,7 +802,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
              *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
              *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
              */
-            String custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[\"]{1}[\\s]*[:]{1}";
+            String custAttrRegex;
+            if (isProviderNameSet) {
+                //Gen2 subtype
+                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+(_){1}[\\w\\d]+"
+                        + "([.]{1}(keyword|normalized){1})*[\\s]*[\"]{1}[\\s]*[:]{1}";
+            } else {
+                //Gen1 subtype
+                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[\"]{1}[\\s]*[:]{1}";
+            }
+
 
             //Sorting and Aggregation Queries do not support regex in fieldNames.
             String updatedQueryAfterSubstitution = ElasticsearchUtils
@@ -810,7 +820,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             dnpHeaderData.getProcessNetworkId(),
                             subTypeNameToSubstitute,
                             query,
-                            false);
+                            false,
+                            isProviderNameSet);
 
             XContentParser parser = XContentFactory
                     .xContent(XContentType.JSON)
@@ -836,7 +847,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
              *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
              *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
              */
-            String custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+            String custAttrRegex;
+            if (isProviderNameSet) {
+                //Gen 2 subtype
+                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+(_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+            } else {
+                //Gen 1 subtype
+                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+            }
 
             //Sorting and Aggregation Queries do not support regex in fieldNames.
             String updatedQueryAfterSubstitution = ElasticsearchUtils
@@ -845,7 +863,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             dnpHeaderData.getProcessNetworkId(),
                             subTypeNameToSubstitute,
                             query,
-                            false);
+                            false,
+                            isProviderNameSet);
 
             XContentParser parser = XContentFactory
                     .xContent(XContentType.JSON)

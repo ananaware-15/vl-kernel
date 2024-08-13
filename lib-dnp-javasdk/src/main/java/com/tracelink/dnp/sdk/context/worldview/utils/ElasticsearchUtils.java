@@ -426,6 +426,7 @@ public class ElasticsearchUtils {
      * @param   subTypeNameToSubstitute subType to substitute
      * @param  query query
      * @param  isRegexSupported Currently Sorting and Aggregation does not accept regex.
+     * @param  isProviderNameSet Identifies a Gen1 vs Gen2 attribute.
      * @return updatedQuery Query content after its transformed to include PN+Sub for custom attr.
      * @throws BadRequestException If there is an internal server error.
      */
@@ -434,14 +435,18 @@ public class ElasticsearchUtils {
                                                                   String pnToSubstitute,
                                                                   String subTypeNameToSubstitute,
                                                                   String query,
-                                                                  boolean isRegexSupported) throws BadRequestException {
+                                                                  boolean isRegexSupported,
+                                                                  Boolean isProviderNameSet)
+            throws BadRequestException {
 
         logger.debug("OS_SUBTYPE: Query - Before Substitution {}", query);
         Pattern pattern = Pattern.compile(customAttributeRegex);
         Matcher matcher = pattern.matcher(query);
 
         while (matcher.find()) {
-            if (!isRegexSupported
+            //If Gen1 subtype: Regexed subtype is not supported for sorting/aggregation.
+            //If Gen2 subtype: Regexed subtype is not supported if there is a custom attribute present in the query.
+            if ((!isRegexSupported || isProviderNameSet)
                     && subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)) {
                 throw new BadRequestException("A single valid subtype is expected to be specified"
                         + " when a custom attribute"
@@ -452,11 +457,23 @@ public class ElasticsearchUtils {
             String prefixDotRemovedMatch = matchedString.substring(1);
 
 
-            String attributeToSubstitute = pnToSubstitute
-                    + "_"
-                    + subTypeNameToSubstitute.replace("\"", "")
-                    + "_"
-                    + prefixDotRemovedMatch;
+            String attributeToSubstitute;
+
+            if (isProviderNameSet) {
+                //Gen 2 subtype
+                attributeToSubstitute = subTypeNameToSubstitute
+                        .replace("\"", "")
+                        + "#"
+                        + prefixDotRemovedMatch;
+            } else {
+                //Gen 1 subtype
+                attributeToSubstitute = pnToSubstitute
+                        + "_"
+                        + subTypeNameToSubstitute
+                        .replace("\"", "")
+                        + "_"
+                        + prefixDotRemovedMatch;
+            }
 
             /***
              * The query.replace is done on 'matchedString' (not on prefixDotRemovedMatch), since

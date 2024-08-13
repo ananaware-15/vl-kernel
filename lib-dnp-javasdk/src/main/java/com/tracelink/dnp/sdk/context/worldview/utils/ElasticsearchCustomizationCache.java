@@ -357,6 +357,8 @@ public class ElasticsearchCustomizationCache {
                         if (!INSTANCE
                                 .mapOfSubTypePrimaryKeyBasedOnProviderName
                                 .containsKey(subTypeCacheKey)) {
+                            contextLogger.debug("OS_SUBTYPE: isProviderNamePresentForSubType: {} for CacheKey: {}",
+                                    isProviderNamePresentForSubType, subTypeCacheKey);
                             //The providerName value isn't expected to keep changing in redis across requests.
                             //ie A subtype isn't expected to move between Gen 2 and Gen 1
                             INSTANCE.mapOfSubTypePrimaryKeyBasedOnProviderName
@@ -366,8 +368,8 @@ public class ElasticsearchCustomizationCache {
                     } catch (Exception e) {
                         //We don't want customer requests to be incorrectly interpreted(indexed/stripped off)
                         //if we experience an exception here. Better to fail the request.
-                        contextLogger.error("ElasticsearchCustomization.getSubTypeCacheEntryPushMappingToOSOnDelta:"
-                                + " Subtype {} does not have providerName", subTypeName);
+                        contextLogger.error("OS_SUBTYPE: Error occurred when reading"
+                                + " providerName for subtype {} from redis", subTypeName);
                         throw e;
                     }
 

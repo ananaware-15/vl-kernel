@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchCustomizationCache;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
@@ -432,13 +433,28 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                                  long fromDate,
                                                                  long toDate) {
         String subTypeNameToSubstitute;
+        Boolean isProviderNameSet;
         try {
             subTypeNameToSubstitute =
                     ElasticsearchUtils.getSubTypeNameFromQueryStringQuery(queryObject);
+
+            if (StringUtils
+                    .isNotEmpty(subTypeNameToSubstitute)
+                    && !(subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)
+                    || subTypeNameToSubstitute.matches(NULL_VALUE_REGEX))) {
+                isProviderNameSet = ElasticsearchCustomizationCache
+                        .getOrPutProviderDetailsInLocalCache(application,
+                                queryObject.getSchemaId(),
+                                subTypeNameToSubstitute,
+                                getSolutionId(), contextLogger,
+                                this.redisClient.init(),
+                                indexType, restHighLevelClient);
+            } else {
+                isProviderNameSet = true;
+            }
         } catch (Exception e) {
             return Single.error(e);
         }
-
 
         // Build acl query builder
         Single<QueryStringQueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject);
@@ -449,7 +465,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         // Build inner boolean query builder
         Single<BoolQueryBuilder> singleInnerBoolQueryBuilder = buildInnerBoolQueryBuilder(
-                queryObject, subTypeNameToSubstitute);
+                queryObject, subTypeNameToSubstitute, isProviderNameSet);
 
         Single<BoolQueryBuilder> singleTypeAheadQueryBuilder = buildTypeAheadQueryBuilder(
                 queryObject);
@@ -473,7 +489,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                      *            c. To protect against customtypedef: Ensure doesn't have a .(Dot)
                      *                                                  after the first .(Dot)
                      */
-                    String includeExcludeCustomAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+[\\s]*$";
+                    String includeExcludeCustomAttrRegex;
+                    if (isProviderNameSet) {
+                        //Gen2 subtype:
+                        includeExcludeCustomAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+(_){1}[\\w\\d]+[\\s]*$";
+                    } else {
+                        //Gen1 subtype:
+                        includeExcludeCustomAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+[\\s]*$";
+                    }
                     // Escaped Regex (\\*) is not allowed in include/exclude. * is required.
                     String subTypeNameForIncludeExcludeFields = subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)
                             ? "*" : subTypeNameToSubstitute;
@@ -485,7 +508,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 includeExcludeCustomAttrRegex,
                                 dnpHeaderData.getProcessNetworkId(),
                                 subTypeNameForIncludeExcludeFields,
-                                includeFields[index], true);
+                                includeFields[index], true, isProviderNameSet);
                         if (!transformedIncludeField.equals(includeFields[index])) {
                             includeFieldsWithSubstitution.add(transformedIncludeField);
                         }
@@ -506,7 +529,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 includeExcludeCustomAttrRegex,
                                 dnpHeaderData.getProcessNetworkId(),
                                 subTypeNameForIncludeExcludeFields,
-                                excludeFields[index], true);
+                                excludeFields[index], true, isProviderNameSet);
                         if (!transformedExcludeField.equals(excludeFields[index])) {
                             excludeFieldsWithSubstitution.add(transformedExcludeField);
                         }
@@ -528,14 +551,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     var sortingQuery = queryObject.getSortingQuery();
                     if (sortingQuery != null) {
                         parseSortAggregationQuery(searchSourceBuilder, sortingQuery,
-                                subTypeNameToSubstitute, true);
+                                subTypeNameToSubstitute, true, isProviderNameSet);
                     }
 
                     // Add aggregation query
                     var aggregationQuery = queryObject.getAggregationQuery();
                     if (aggregationQuery != null) {
                         parseSortAggregationQuery(searchSourceBuilder, aggregationQuery,
-                                subTypeNameToSubstitute, false);
+                                subTypeNameToSubstitute, false, isProviderNameSet);
                     }
 
                     // Add search after
@@ -579,7 +602,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return The constructed Inner Boolean Query {@link BoolQueryBuilder}
      */
     private Single<BoolQueryBuilder> buildInnerBoolQueryBuilder(QueryObject queryObject,
-                                                                String subTypeNameToSubstitute) {
+                                                                String subTypeNameToSubstitute,
+                                                                Boolean isProviderNameSet) {
         return Single.fromCallable(() -> {
             /***
              Regex Explanation:
@@ -598,7 +622,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
              *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
              *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
              */
-            String customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+            String customAttributeRegex;
+            if (isProviderNameSet) {
+                //Gen 2 subtype:
+                customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+(_){1}[\\w\\d]+"
+                        + "([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+            } else {
+                //Gen 1 subtype:
+                customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+            }
+
             var innerBoolQueryBuilder = QueryBuilders.boolQuery();
             if (queryObject.getQuery() != null) {
                 var logicalOperator = queryObject.getQuery().getLogicalOperator();
@@ -608,7 +641,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             customAttributeRegex,
                             getProcessNetworkIdToSubstitute(contextLogger),
                             subTypeNameToSubstitute,
-                            queryObject.getQuery().getQueryStringQuery(), true);
+                            queryObject.getQuery().getQueryStringQuery(),
+                            true,
+                            isProviderNameSet);
                     updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
                     var innerQueryStringBuilder = constructQueryStringParams(
                             QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
@@ -624,7 +659,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     customAttributeRegex,
                                     getProcessNetworkIdToSubstitute(contextLogger),
                                     subTypeNameToSubstitute,
-                                    nestedQueryString, true);
+                                    nestedQueryString,
+                                    true,
+                                    isProviderNameSet);
                     return buildNestedQuery(updatedNestedQuery)
                             .flatMap(nestedQueryBuilder -> {
                                 if (logicalOperator == ESLogicalOperatorEnum.OR) {
@@ -641,7 +678,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             customAttributeRegex,
                             getProcessNetworkIdToSubstitute(contextLogger),
                             subTypeNameToSubstitute,
-                            queryObject.getQueryStringQuery(), true);
+                            queryObject.getQueryStringQuery(),
+                            true,
+                            isProviderNameSet);
                     updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
                     var innerQueryStringBuilder = constructQueryStringParams(
                             QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
@@ -658,7 +697,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                 getProcessNetworkIdToSubstitute(contextLogger),
                                                 subTypeNameToSubstitute,
                                                 nestedQuery.getValue(),
-                                                true)),
+                                                true,
+                                                isProviderNameSet)),
                                 ScoreMode.Avg);
                         innerBoolQueryBuilder.must(nestedQueryBuilder);
                     }

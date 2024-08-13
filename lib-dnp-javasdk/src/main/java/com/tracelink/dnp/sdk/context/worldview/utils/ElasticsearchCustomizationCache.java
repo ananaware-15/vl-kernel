@@ -225,8 +225,9 @@ public class ElasticsearchCustomizationCache {
                                     } else {
                                         //After loading the local cache from redis - if the subtype
                                         //is still not present locally - need to throw an error.
-                                        throw new InternalServerErrorException("Something went wrong "
-                                                + "while processing the providerName for this subtype: {}");
+                                        throw new InternalServerErrorException(String.format("Something went wrong "
+                                                + "while processing the providerName for this subtype: %s",
+                                                subTypeName));
                                     }
                                 });
 
@@ -315,8 +316,8 @@ public class ElasticsearchCustomizationCache {
                                                             subTypeName)));
 
                         } else {
-                            throw new InternalServerErrorException("Something went wrong "
-                                    + "while processing the providerName for this subtype: {}");
+                            throw new InternalServerErrorException(String.format("Something went wrong "
+                                    + "while processing the providerName for this subtype: %s", subTypeName));
                         }
                     }
                 });

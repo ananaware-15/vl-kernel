@@ -4,7 +4,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.common.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -128,6 +128,7 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
      * @param logger - Context logger
      * @return New PolyglotContext
      */
+    @SuppressWarnings("unchecked")
     @Override
     public PolyglotContext newContext(ContextLogger logger) {
         throwIfUninitialized();

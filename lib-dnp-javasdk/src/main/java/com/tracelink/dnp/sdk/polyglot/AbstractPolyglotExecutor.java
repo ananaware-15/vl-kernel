@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.common.metrics.MetricRegistry;
+import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
@@ -30,7 +30,7 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
     /**
      * Get a context from the pool and use it to execute the given source.
      *
-     * @param contextPool         - Pool of polyglot contexts to use for execution
+     * @param factory             - Factory used to create polyglot context to use for execution
      * @param dnpContext          - DNP context
      * @param source              - Source to execute
      * @param timeoutMs           - Execution timeout
@@ -40,7 +40,7 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
      * @return Execution result as a String
      */
     @Override
-    public Single<String> execute(GenericReferencedObjectPool<? extends PolyglotContext> contextPool,
+    public Single<String> execute(ReferenceCountedObjectFactory<? extends PolyglotContext> factory,
                                   DnpGuestContext dnpContext,
                                   PolyglotSource source,
                                   long timeoutMs,
@@ -53,9 +53,9 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
 
         ContextLogger logger = dnpContext.log();
         logger.trace("PolyglotExecutor [{}:{}] (timeout {} ms)", source.getName(), functionName, timeout);
-        return contextPool.borrowObject(logger).toSingle()
+        return factory.createObject(logger).toSingle()
                 .doOnSuccess(dnpContext::initialize)
-                .flatMap(ctxRef -> execute(ctxRef.data(), source, logger, timeout, functionName, functionArgs)
+                .flatMap(ctxRef -> execute(ctxRef.contents(), source, logger, timeout, functionName, functionArgs)
                         .doOnDispose(() -> ctxRef.forceRelease(true))
                         .doOnEvent((val, ex) -> {
                             if (forceReleaseContext || (ex instanceof TimeoutException)) {

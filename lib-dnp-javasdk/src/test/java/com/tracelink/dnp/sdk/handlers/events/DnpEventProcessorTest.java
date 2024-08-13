@@ -267,13 +267,13 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         // 'Before' log
         Mockito.verify(contextLogger, Mockito.atLeast(2)).info(msgCaptor.capture(), strCaptor.capture(),
                 objCaptor.capture());
-        MatcherAssert.assertThat(msgCaptor.getAllValues().get(3), containsString("handleEvent enter"));
-        MatcherAssert.assertThat(strCaptor.getAllValues().get(3), is(header.getEventName()));
-        MatcherAssert.assertThat(objCaptor.getAllValues().get(3), is(true));
+        MatcherAssert.assertThat(msgCaptor.getAllValues().get(4), containsString("handleEvent enter"));
+        MatcherAssert.assertThat(strCaptor.getAllValues().get(4), is(header.getEventName()));
+        MatcherAssert.assertThat(objCaptor.getAllValues().get(4), is(true));
         // 'After' log
-        MatcherAssert.assertThat(msgCaptor.getAllValues().get(4), containsString("handleEvent exit"));
-        MatcherAssert.assertThat(msgCaptor.getAllValues().get(4), containsString("success"));
-        MatcherAssert.assertThat(strCaptor.getAllValues().get(4), is(eventName));
+        MatcherAssert.assertThat(msgCaptor.getAllValues().get(5), containsString("handleEvent exit"));
+        MatcherAssert.assertThat(msgCaptor.getAllValues().get(5), containsString("success"));
+        MatcherAssert.assertThat(strCaptor.getAllValues().get(5), is(eventName));
         // Business context for HelloRequest (configured at top of test method)
         ArgumentCaptor<Map> mapArgCaptor = ArgumentCaptor.forClass(Map.class);
         Mockito.verify(contextLogger, Mockito.times(1))

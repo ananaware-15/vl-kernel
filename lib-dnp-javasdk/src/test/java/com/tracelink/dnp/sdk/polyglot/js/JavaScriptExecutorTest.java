@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
+import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.polyglot.CancellationToken;
 import com.tracelink.dnp.sdk.polyglot.CancellationTokenSource;
@@ -16,8 +18,6 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.PolyglotTestBase;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
@@ -49,7 +49,6 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -307,14 +306,11 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
     @SuppressWarnings("unchecked")
     @Test
     public void testExecuteWithPool() {
-        AtomicInteger refCount = new AtomicInteger(1);
+        ReferenceCountedEnvelope<PolyglotContext> contextReference = Mockito.mock(ReferenceCountedEnvelope.class);
+        Mockito.when(contextReference.contents()).thenReturn(context);
 
-        ReferencedObject<PolyglotContext> contextReference = Mockito.mock(ReferencedObject.class);
-        Mockito.when(contextReference.data()).thenReturn(context);
-        Mockito.when(contextReference.release()).thenAnswer(inv -> refCount.decrementAndGet() == 0);
-
-        GenericReferencedObjectPool<PolyglotContext> contextPool = Mockito.mock(GenericReferencedObjectPool.class);
-        Mockito.when(contextPool.borrowObject()).thenReturn(Try.success(contextReference));
+        ReferenceCountedObjectFactory<PolyglotContext> factory = Mockito.mock(ReferenceCountedObjectFactory.class);
+        Mockito.when(factory.createObject(any())).thenReturn(Try.success(contextReference));
 
         ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
         Mockito.when(configurationClient.getValue(eq("jsExecuteTimeoutMs"), anyLong(), any(Class.class))).thenReturn(0L);

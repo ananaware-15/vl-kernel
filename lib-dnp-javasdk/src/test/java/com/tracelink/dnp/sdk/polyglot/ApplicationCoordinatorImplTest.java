@@ -3,9 +3,9 @@ package com.tracelink.dnp.sdk.polyglot;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.common.pubsub.CommonTopics;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
+import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
@@ -140,30 +140,30 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
 
     @Test
     public void testAppConfigChange() {
-        GenericReferencedObjectPool<PolyglotContext> poolBefore = getPool("standardPool");
-        assertThat(poolBefore, is(notNullValue()));
+        ReferenceCountedObjectFactory<PolyglotContext> factoryBefore = getFactory("standardFactory");
+        assertThat(factoryBefore, is(notNullValue()));
 
         JsonObject config = JsonObject.of(Map.of("jsPoolOptions", Map.of("maxTotal", 10)));
         publishMessage(CommonTopics.APP_CONFIG_CHANGE, config);
 
         // Verify the coordinator received the message and recreated the standard pool
-        GenericReferencedObjectPool<PolyglotContext> poolAfter = getPool("standardPool");
+        ReferenceCountedObjectFactory<PolyglotContext> poolAfter = getFactory("standardFactory");
         assertThat(poolAfter, is(notNullValue()));
-        assertThat(poolAfter, is(not(poolBefore)));
+        assertThat(poolAfter, is(not(factoryBefore)));
     }
 
     @Test
     public void testAppConfigChangeNoPoolChange() {
-        GenericReferencedObjectPool<PolyglotContext> poolBefore = getPool("standardPool");
-        assertThat(poolBefore, is(notNullValue()));
+        ReferenceCountedObjectFactory<PolyglotContext> factoryBefore = getFactory("standardFactory");
+        assertThat(factoryBefore, is(notNullValue()));
 
         JsonObject config = JsonObject.of(Map.of("jsPoolOptions", Map.of("maxTotal", 5)));
         publishMessage(CommonTopics.APP_CONFIG_CHANGE, config);
 
         // Verify the coordinator did not recreate the standard pool
-        GenericReferencedObjectPool<PolyglotContext> poolAfter = getPool("standardPool");
+        ReferenceCountedObjectFactory<PolyglotContext> poolAfter = getFactory("standardFactory");
         assertThat(poolAfter, is(notNullValue()));
-        assertThat(poolAfter, is(poolBefore));
+        assertThat(poolAfter, is(factoryBefore));
     }
 
     @Test
@@ -173,16 +173,16 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
         publishMessage(SdkTopics.REMOTE_DEBUG_CONFIG_CHANGE, JsonObject.mapFrom(debugOptions).get());
 
         // Verify the coordinator received the message and created the debug pool
-        GenericReferencedObjectPool<PolyglotContext> poolBefore = getPool("debugPool");
-        assertThat(poolBefore, is(notNullValue()));
+        ReferenceCountedObjectFactory<PolyglotContext> factoryBefore = getFactory("debugFactory");
+        assertThat(factoryBefore, is(notNullValue()));
 
         // Disable debugging
         debugOptions.setDebugHandlers(Collections.emptyList());
         publishMessage(SdkTopics.REMOTE_DEBUG_CONFIG_CHANGE, JsonObject.mapFrom(debugOptions).get());
 
         // Verify the coordinator received the message and deleted the debug pool
-        GenericReferencedObjectPool<PolyglotContext> poolAfter = getPool("debugPool");
-        assertThat(poolAfter, is(nullValue()));
+        ReferenceCountedObjectFactory<PolyglotContext> factoryAfter = getFactory("debugFactory");
+        assertThat(factoryAfter, is(nullValue()));
     }
 
     @Test
@@ -216,7 +216,7 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
     }
 
     @SuppressWarnings("unchecked")
-    private GenericReferencedObjectPool<PolyglotContext> getPool(String name) {
+    private ReferenceCountedObjectFactory<PolyglotContext> getFactory(String name) {
         Map<Language, ApplicationCoordinatorImpl.EntityRunner> runners =
                 Whitebox.getInternalState(applicationCoordinator, Map.class);
         ApplicationCoordinatorImpl.EntityRunner runner = runners.get(Language.JavaScript);

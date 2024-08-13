@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
 import io.reactivex.Single;
@@ -40,7 +41,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Matchers.any;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -52,7 +52,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Schedulers.class, DefaultMetricRegistry.class, RedisClientHolder.class, MPFConfigRetriever.class,
-        TLSystemUtils.class})
+        TLSystemUtils.class, EnvironmentUtils.class})
 public class MPFConfigRetrieverTest {
 
     private static MPFConfigRetriever mpfConfigRetriever;
@@ -90,6 +90,10 @@ public class MPFConfigRetrieverTest {
         when(TLSystemUtils.getSystemEnvKafkaClusterName())
                 .thenReturn(TLSystemUtils.LOCALHOST)
                 .thenReturn("clustername");
+
+        mockStatic(EnvironmentUtils.class);
+        when(EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs()).thenReturn(200L);
+        when(EnvironmentUtils.getDefaultAppConfigExceptionRetryCount()).thenReturn(2L);
     }
 
     @Test
@@ -169,7 +173,7 @@ public class MPFConfigRetrieverTest {
     }
 
     @Test
-    public void getConfigForAppMesssageInfoTest() {
+    public void getConfigForAppMessageInfoTest() {
         ActionFetchAppMessageInfoAppMessageInfoTypeDef appMessageInfo = MPFBaseUtil.getMockAppMessageInfo();
         appMessageInfo.setApplicationName(appMessageInfo.getApplicationName() + "-1");
         when(redisClient.rxGetHashFieldValue(eq(APP_MESSAGE_INFO_TABLE), eq(appMessageInfo.getApplicationName())))
@@ -186,16 +190,30 @@ public class MPFConfigRetrieverTest {
     }
 
     @Test
-    public void getConfigForAppMesssageInfoExceptionTest() {
+    public void GetConfigForAppMessageInfoExceptionTestSuccessRetry() {
         ActionFetchAppMessageInfoAppMessageInfoTypeDef appMessageInfo = MPFBaseUtil.getMockAppMessageInfo();
         appMessageInfo.setApplicationName(appMessageInfo.getApplicationName() + "-3");
         when(redisClient.rxGetHashFieldValue(eq(APP_MESSAGE_INFO_TABLE), eq(appMessageInfo.getApplicationName())))
-                .thenReturn(Single.error(new Exception()));
+                .thenReturn(Single.error(new Exception()))
+                .thenReturn(Single.just(Json.encode(appMessageInfo).get()));
         mpfConfigRetriever.getConfigForAppMessageInfo(appMessageInfo.getApplicationName())
                 .test().awaitCount(1)
-                .assertEmpty();
+                .assertValue(value -> value.equals(appMessageInfo)).assertNoErrors();
 
-        verify(redisClient, atLeastOnce())
+        verify(redisClient, times(2))
+                .rxGetHashFieldValue(eq(APP_MESSAGE_INFO_TABLE), eq(appMessageInfo.getApplicationName()));
+    }
+
+    @Test
+    public void GetConfigForAppMessageInfoExceptionTestFailedRetry() {
+        ActionFetchAppMessageInfoAppMessageInfoTypeDef appMessageInfo = MPFBaseUtil.getMockAppMessageInfo();
+        appMessageInfo.setApplicationName(appMessageInfo.getApplicationName() + "-4");
+        when(redisClient.rxGetHashFieldValue(eq(APP_MESSAGE_INFO_TABLE), eq(appMessageInfo.getApplicationName())))
+                .thenReturn(Single.error(new Exception()));
+        mpfConfigRetriever.getConfigForAppMessageInfo(appMessageInfo.getApplicationName())
+                .test().awaitCount(1).assertNoValues().assertComplete().assertNoErrors();
+
+        verify(redisClient, times(3))
                 .rxGetHashFieldValue(eq(APP_MESSAGE_INFO_TABLE), eq(appMessageInfo.getApplicationName()));
     }
 

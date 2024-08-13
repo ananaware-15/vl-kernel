@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Set;
@@ -20,6 +21,7 @@ public class MessageTracker {
     private Boolean isReadyToCommit = false;
     private Set<TLMessageProcessor> messageProcessors;
     private final Pair<String, String> messageProcessingIdTypePair;
+    private MessageAdapter messageAdapter;
 
     private boolean isSkipped;
 
@@ -63,4 +65,11 @@ public class MessageTracker {
         isReadyToCommit = readyToCommit;
     }
 
+    public MessageAdapter getMessageAdapter() {
+        return messageAdapter;
+    }
+
+    public void setMessageAdapter(MessageAdapter messageAdapter) {
+        this.messageAdapter = messageAdapter;
+    }
 }

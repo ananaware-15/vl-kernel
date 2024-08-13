@@ -304,7 +304,10 @@ public class LuceneToOpenSearchConverter {
 
         builder.withResultSize(query.getMaximumResults());
 
-        if (query.getPagingInfo() != null) {
+        if (query.getPagingInfo() != null
+                && !query.getPagingInfo().isEmpty()
+                && !query.getPagingInfo().equals("\"\"")
+                && !query.getPagingInfo().equals("null")) {
             builder.withSearchAfter(convertJsonArrayToObjectArray(query.getPagingInfo()));
         }
 
@@ -356,6 +359,9 @@ public class LuceneToOpenSearchConverter {
         Objects.requireNonNull(freeTextSearchFieldName, "Free text search field name must not be null.");
         Objects.requireNonNull(fieldsWithMultipleIndexes, "Fields with multiple indexes must not be null.");
 
+        if (queryStringQueryValue.equals("*")) {
+            return null;
+        }
 
         String modifiedQueryString = replaceIndexNameWithFieldPath(queryStringQueryValue, indexMap,
                 freeTextSearchFieldName, fieldsWithMultipleIndexes);

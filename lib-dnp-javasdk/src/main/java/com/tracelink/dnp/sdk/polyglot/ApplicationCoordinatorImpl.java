@@ -4,13 +4,14 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.common.pubsub.CommonTopics;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ObjectPoolOptions;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -61,9 +62,9 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                 .filter(Language::isExecutable)
                 .forEach(lang -> runners.put(lang, new EntityRunner(lang, builder)));
 
-        appConfigSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
-        debugConfigSubId = messenger.subscribe(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, this::onDebugConfigChange);
-        fileChangeSubId = messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, this::onFileContentsChange);
+        appConfigSubId = messenger.subscribe(CommonTopics.APP_CONFIG_CHANGE, this::onConfigChange);
+        debugConfigSubId = messenger.subscribe(SdkTopics.REMOTE_DEBUG_CONFIG_CHANGE, this::onDebugConfigChange);
+        fileChangeSubId = messenger.subscribe(SdkTopics.FILE_CONTENTS_CHANGE, this::onFileContentsChange);
 
         ContextLogger poolMonitorLogger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE,
                 "context-pool-monitor",
@@ -228,7 +229,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         fileSystem.invalidateCacheFile(Path.of(filename));
 
         // Publish the message saying cache invalidated
-        messenger.publish(VerticleTopic.FILE_CACHED_INVALIDATED, data);
+        messenger.publish(SdkTopics.FILE_CACHED_INVALIDATED, data);
     }
 
     private boolean isFunctionAvailable(String functionName, PolyglotSource source) {
@@ -414,7 +415,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
 
             ContextPoolCreatedMessage message =
                     new ContextPoolCreatedMessage(name, type, poolConfig, debugOptions.toMap());
-            messenger.publish(VerticleTopic.CONTEXT_POOL_CREATED, message);
+            messenger.publish(SdkTopics.CONTEXT_POOL_CREATED, message);
 
             return pool;
         }

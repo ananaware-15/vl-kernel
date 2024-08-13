@@ -1,11 +1,12 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.common.pubsub.CommonTopics;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -143,7 +144,7 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
         assertThat(poolBefore, is(notNullValue()));
 
         JsonObject config = JsonObject.of(Map.of("jsPoolOptions", Map.of("maxTotal", 10)));
-        publishMessage(VerticleTopic.APP_CONFIG_CHANGE, config);
+        publishMessage(CommonTopics.APP_CONFIG_CHANGE, config);
 
         // Verify the coordinator received the message and recreated the standard pool
         GenericReferencedObjectPool<PolyglotContext> poolAfter = getPool("standardPool");
@@ -157,7 +158,7 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
         assertThat(poolBefore, is(notNullValue()));
 
         JsonObject config = JsonObject.of(Map.of("jsPoolOptions", Map.of("maxTotal", 5)));
-        publishMessage(VerticleTopic.APP_CONFIG_CHANGE, config);
+        publishMessage(CommonTopics.APP_CONFIG_CHANGE, config);
 
         // Verify the coordinator did not recreate the standard pool
         GenericReferencedObjectPool<PolyglotContext> poolAfter = getPool("standardPool");
@@ -169,7 +170,7 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
     public void testDebugConfigChange() {
         // Enable debugging
         EngineDebugOptions debugOptions = new EngineDebugOptions().withDebugHandlers(Collections.singletonList("main"));
-        publishMessage(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, JsonObject.mapFrom(debugOptions).get());
+        publishMessage(SdkTopics.REMOTE_DEBUG_CONFIG_CHANGE, JsonObject.mapFrom(debugOptions).get());
 
         // Verify the coordinator received the message and created the debug pool
         GenericReferencedObjectPool<PolyglotContext> poolBefore = getPool("debugPool");
@@ -177,7 +178,7 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
 
         // Disable debugging
         debugOptions.setDebugHandlers(Collections.emptyList());
-        publishMessage(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, JsonObject.mapFrom(debugOptions).get());
+        publishMessage(SdkTopics.REMOTE_DEBUG_CONFIG_CHANGE, JsonObject.mapFrom(debugOptions).get());
 
         // Verify the coordinator received the message and deleted the debug pool
         GenericReferencedObjectPool<PolyglotContext> poolAfter = getPool("debugPool");
@@ -188,7 +189,7 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
     public void testFileContentsChange() {
         Path file = rootDirectory.resolve(filename);
         FileContentsChangeMessage message = new FileContentsChangeMessage(file.toString());
-        publishMessage(VerticleTopic.FILE_CONTENTS_CHANGE, message);
+        publishMessage(SdkTopics.FILE_CONTENTS_CHANGE, message);
 
         ArgumentCaptor<Path> pathCaptor = ArgumentCaptor.forClass(Path.class);
         Mockito.verify(fileSystem).invalidateCacheFile(pathCaptor.capture());
@@ -208,7 +209,7 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
         return applicationCoordinator.executeEntity(entity, dnpContext, 0, "main", data);
     }
 
-    private void publishMessage(VerticleTopic topic, JsonObject data) {
+    private void publishMessage(String topic, JsonObject data) {
         LATCH_HELPER.reset();
         verticleMessenger.publish(topic, data);
         assertTrue(LATCH_HELPER.await());

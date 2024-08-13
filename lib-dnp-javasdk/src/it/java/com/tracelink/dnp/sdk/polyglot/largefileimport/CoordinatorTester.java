@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
 import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
 import com.tracelink.dnp.sdk.polyglot.Language;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 
 import java.util.List;
 
@@ -61,7 +61,7 @@ public class CoordinatorTester implements LargeFileImportTester {
         return ApplicationCoordinator.builder()
                 .withFileSystem(FILE_SYSTEM)
                 .withLogger(LOGGER)
-                .withMessenger(new VerticleMessenger(VERTX, MODULE_CONTEXT))
+                .withMessenger(new VerticleMessenger(VERTX, MODULE_CONTEXT, LOGGER))
                 .withMetricRegistry(METRIC_REGISTRY)
                 .withModuleContext(MODULE_CONTEXT)
                 .withVertx(VERTX)

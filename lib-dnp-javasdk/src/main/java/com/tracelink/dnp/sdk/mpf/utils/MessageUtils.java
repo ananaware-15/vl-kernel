@@ -795,15 +795,9 @@ public class MessageUtils {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
                 ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
                 .toSingle()
-                .flatMap(timerPayload ->
-                        Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
-                                .toSingle()
-                                .flatMap(payloadToUpdate ->
-                                        getMessageType(
-                                                timerPayload.getData().getMessageType())
-                                        .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
-                                                timerPayload.getData().getPayload(),
-                                                messageType.getPayloadSchemaName()))))
+                .flatMap(timerPayload -> getMessageType(timerPayload.getData().getMessageType())
+                        .flatMap(messageType -> getNestedPayloadToUpdateForMessage(timerPayload.getData().getPayload(),
+                                messageType.getPayloadSchemaName())))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of timer payload to update for presigned urls.", err)))
                 : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());
@@ -840,18 +834,23 @@ public class MessageUtils {
      * Get the full message payload with the payload updated for the presigned urls for an outgoing message.
      *
      * @param message             Outgoing message to get updated payload for.
-     * @param updatedInnerPayload Updated payload. May be a nested field in the message payload, such as for timers.
+     * @param updatedInnerPayload Updated payload. Maybe a nested field in the message payload, such as for timers.
      * @return Single of updated message payload.
      */
     public static Single<String> getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
                 ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
-                .flatMap(timerPayload -> {
-                    timerPayload.getData().setPayload(updatedInnerPayload);
-                    return Json.encode(timerPayload);
-                }).mapException(err ->
-                        new MPFBadRequestException("Failed to update payload of timer for pre-signed urls.", err))
                 .toSingle()
+                .flatMap(timerPayload ->
+                    getMessageType(timerPayload.getData().getMessageType())
+                            .flatMap(messageType -> updateNestedPayloadForMessage(timerPayload.getData().getPayload(),
+                                            messageType.getPayloadSchemaName(), updatedInnerPayload))
+                            .flatMap(updatedPayload -> {
+                                timerPayload.getData().setPayload(updatedPayload);
+                                return Json.encode(timerPayload).toSingle();
+                            })
+                ).onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
+                        + "payload and schema of timer payload to update for presigned urls.", err)))
                 : updateNestedPayloadForMessage(message.getPayload(), message.getPayloadSchemaName(),
                 updatedInnerPayload);
     }
@@ -915,8 +914,8 @@ public class MessageUtils {
      * Get the full message payload with the payload updated for the presigned urls for an incoming message.
      *
      * @param payload             Payload to update for presignedUrls.
-     * @param payloadSchemaName   Paylaod schema name for payload.
-     * @param updatedInnerPayload Updated payload. May be a nested field in the payload, such as for error messages.
+     * @param payloadSchemaName   Payload schema name for payload.
+     * @param updatedInnerPayload Updated payload. Maybe a nested field in the payload, such as for error messages.
      * @return Updated message payload.
      */
     public static Single<String> updateNestedPayloadForMessage(String payload,
@@ -932,7 +931,7 @@ public class MessageUtils {
                                         messageType.getPayloadSchemaName(), updatedInnerPayload))
                                 .flatMap(updatedInitiatingPayload -> {
                                     errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
-                                    return Single.just(Json.encode(errorPayload).get());
+                                    return Json.encode(errorPayload).toSingle();
                                 })).onErrorResumeNext(err -> Single.error(new MPFBadRequestException(
                                 "Failed to update payload of error payload for presigned urls.", err)))
                 : Single.just(updatedInnerPayload);

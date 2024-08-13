@@ -2,8 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.js;
 
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.context.worldview.js.cache.MemcachedClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.elasticsearch.ElasticsearchClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.S3ClientJs;

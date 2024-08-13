@@ -55,6 +55,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpTransactionWorkflowProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineTest;
@@ -557,7 +558,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.just(new HashMap<>())).when(adapterV2).uploadMessagesToS3(anyList());
         doReturn(Single.just(
                 List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        0, new PartitionGroupConfiguration(), "anApp")))).when(
+                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB")))).when(
                 adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
@@ -578,7 +579,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.just(new HashMap<>())).when(adapterErrorV2).uploadMessagesToS3(anyList());
         doReturn(Single.just(
                 List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        0, new PartitionGroupConfiguration(), "anApp")))).when(
+                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB")))).when(
                 adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterErrorV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(Maps.newHashMap()));
@@ -908,6 +909,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).retrievePayload();
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(offsetTracker).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -931,6 +933,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(adapterV2, times(2)).setErrorMessageState();
+        verify(offsetTracker, times(2)).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verify(offsetTracker, never()).postMessageProcessing(any(KafkaConsumerRecord.class), anyBoolean());
@@ -950,6 +954,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(adapterV2).setErrorMessageState();
+        verify(offsetTracker).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verify(offsetTracker, never()).postMessageProcessing(any(KafkaConsumerRecord.class), anyBoolean());
@@ -973,6 +979,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setErrorMessageState();
+        verify(offsetTracker).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -995,6 +1003,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setErrorMessageState();
+        verify(offsetTracker).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -1020,6 +1030,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).setErrorMessageState();
+        verify(offsetTracker).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -1225,7 +1237,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         List<KafkaOutboundMessageWrapper> retVal = List.of(new KafkaOutboundMessageWrapper("",
                 Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",
-                Optional.empty())), MPF_DECIDER_ERROR_MESSAGE_TYPE, 0, new PartitionGroupConfiguration(), "anApp"));
+                Optional.empty())), MPF_DECIDER_ERROR_MESSAGE_TYPE, 0, new PartitionGroupConfiguration(), "anApp",
+                1023L, "10.0 KB - 50.0 KB"));
         doReturn(Single.just(retVal)).when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
                 .test()

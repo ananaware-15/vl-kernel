@@ -22,7 +22,9 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -80,13 +82,13 @@ import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.exceptions.CompositeException;
 import io.vertx.core.json.Json;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
-
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -156,10 +158,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
@@ -602,6 +604,94 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void processConsumerRecordPublishingError() {
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
+        when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
+                .thenReturn(Single.error(new CompositeException(new KeyNotFoundException("Topic not found"),
+                        new MPFBadRequestException("Topic not found"))))
+                .thenReturn(Single.just(
+                        List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
+                                0, new PartitionGroupConfiguration(), "anApp"))));
+
+        when(adapterV2.uploadMessagesToS3(anyList()))
+                .thenReturn(Single.just(Map.of("id", new Message())));
+        adapterV2.getModuleContext().getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, "true");
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2).setErrorMessageState();
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecordPublishingErrorNonRetryable() {
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
+        when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
+                .thenReturn(Single.error(new NonRetryableException("Non-retry-able error")))
+                .thenReturn(Single.just(
+                        List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
+                                0, new PartitionGroupConfiguration(), "anApp"))));
+        when(adapterV2.uploadMessagesToS3(anyList()))
+                .thenReturn(Single.just(Map.of("id", new Message())));
+        adapterV2.getModuleContext().getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, "true");
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2).setErrorMessageState();
+        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecordPublishingErrorWithCaller() {
+        Message message = (Message) adapterV2.getMessage();
+        message.setStack(List.of((new MessageStackEntry().withMessageProcessingId("id")
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
+                .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION))));
+
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
+        when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
+                .thenReturn(Single.error(new NonRetryableException("Non-retry-able error")))
+                .thenReturn(Single.just(
+                        List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
+                                0, new PartitionGroupConfiguration(), "anApp"))));
+        when(adapterV2.uploadMessagesToS3(anyList()))
+                .thenReturn(Single.just(Map.of("id", new Message())));
+        adapterV2.getModuleContext().getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, "true");
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2).setErrorMessageState();
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
     public void processConsumerRecordProcessMessageS3ThrottlingException() {
         doReturn(Single.error(getMockS3ThrottlingException()))
                 .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
@@ -711,6 +801,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
                 Single.error(new TLRedisClientException("Oops")));
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
         Map<String, Object> configMap = moduleContext.getConfigMap();
         configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
@@ -820,6 +912,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
         Message message = (Message) adapterV2.getMessage();
         message.setStack(List.of(new MessageStackEntry().withMessageProcessingId("id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
@@ -845,7 +939,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
                 Single.just(Pair.of("badPrefix", "ownerId")));
-
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
         Message message = (Message) adapterV2.getMessage();
         message.setStack(List.of(new MessageStackEntry().withMessageProcessingId("id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
@@ -960,6 +1055,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
         doReturn(Single.just(new Message())).when(adapterV2)
                 .updateAndReturnMessageForError(any(KeyNotFoundException.class), any(MPFKafkaConfig.class));
         spiedController.processConsumerRecordWithBatchProcessing(getMockKafkaConsumerRecordV2(), adapterV2, offsetTracker)
@@ -982,6 +1079,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
                 Single.error(new TLRedisClientException("Oops")));
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
         Map<String, Object> configMap = moduleContext.getConfigMap();
         configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
         spiedController.processConsumerRecordWithBatchProcessing(getMockKafkaConsumerRecordV2(), adapterV2, offsetTracker)
@@ -1004,6 +1103,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
         Message message = (Message) adapterV2.getMessage();
         message.setStack(List.of(new MessageStackEntry().withMessageProcessingId("id")
                         .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)

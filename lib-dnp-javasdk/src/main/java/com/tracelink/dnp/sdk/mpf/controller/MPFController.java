@@ -27,9 +27,9 @@ import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
-import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -335,6 +335,14 @@ public class MPFController {
                         true, sample));
     }
 
+    /**
+     * Increment failure metrics and call adapter to prepare message for the DLQ.
+     *
+     * @param messageAdapter    Message Adapter
+     * @param err               Encountered error
+     * @param sample            Timer Sample
+     * @return  List of MPFPayloadBase
+     */
     private Observable<List<MPFPayloadBase>> updateAndReturnMessageForError(MessageAdapter messageAdapter,
                                                                             Throwable err, Timer.Sample sample) {
         Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
@@ -353,6 +361,17 @@ public class MPFController {
         return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of).toObservable();
     }
 
+    /**
+     * Upload outgoing messages to s3 and publish them to kafka. Handle errors encountered during this process.
+     *
+     * @param adapter           Message Adapter
+     * @param messages          List of messages to publish
+     * @param consumerRecord    ConsumerRecord of message that its processing lead to publishing
+     * @param isFirstCall       Indicate if this is the first call to this method. If it is, handle the encountered
+     *                          error, else return it
+     * @param sample            Timer sample
+     * @return Completable
+     */
     private Completable uploadAndPublishMessages(MessageAdapter adapter, List<MPFPayloadBase> messages,
                                                  KafkaConsumerRecord<String, String> consumerRecord,
                                                  boolean isFirstCall, Timer.Sample sample) {

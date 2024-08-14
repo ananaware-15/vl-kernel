@@ -377,7 +377,6 @@ public class MPFController {
                                                  boolean isFirstCall, Timer.Sample sample) {
         return adapter.uploadMessagesToS3(messages)
                 .flatMap(kafkaMessageList -> adapter.createKafkaMessages(kafkaMessageList, config))
-                .doOnSuccess(x -> System.out.println("Success"))
                 .flatMapCompletable(outboundKafkaList -> processOutgoingMessages(adapter, outboundKafkaList,
                         consumerRecord))
                 .onErrorResumeNext(err -> {

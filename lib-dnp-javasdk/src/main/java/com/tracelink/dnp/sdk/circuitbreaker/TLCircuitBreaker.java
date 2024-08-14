@@ -71,10 +71,17 @@ public class TLCircuitBreaker implements Closeable {
         this.closeCallback = builder.getCloseCallback();
         this.displayName = getDisplayNameInternal(circuitBreaker.getName());
 
-        // Setup metrics
-        logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), displayName);
-        this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getType(),
-                builder.getMetricRegistry(), displayName);
+        var metricRegistry = builder.getMetricRegistry();
+        if (Objects.nonNull(metricRegistry)) {
+            // Setup metrics
+            logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), displayName);
+            this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker,
+                    builder.getType(), metricRegistry, displayName);
+        } else {
+            // Setup metrics
+            logger.info("Circuit Breaker [{}] skipping metrics initialization [{}]", getName(), displayName);
+            this.circuitBreakerMetrics = null;
+        }
 
         setupEventPublisherLogs(builder.getName());
 
@@ -97,7 +104,8 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void close() {
         circuitBreaker.reset();
-        circuitBreakerMetrics.close();
+        Optional.ofNullable(circuitBreakerMetrics)
+                .ifPresent(TLCircuitBreakerMetrics::close);
         closeCallback.accept(this);
         isClosed = true;
         logger.info("Closed circuit breaker [{}]", getName());
@@ -280,7 +288,9 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void onSuccess(long duration, TimeUnit durationUnit) {
         circuitBreaker.onSuccess(duration, durationUnit);
-        circuitBreakerMetrics.recordSuccess(duration, durationUnit);
+        if (Objects.nonNull(circuitBreakerMetrics)) {
+            circuitBreakerMetrics.recordSuccess(duration, durationUnit);
+        }
     }
 
     /**
@@ -292,7 +302,9 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void onResult(long duration, TimeUnit durationUnit, Object result) {
         circuitBreaker.onResult(duration, durationUnit, result);
-        circuitBreakerMetrics.recordSuccess(duration, durationUnit);
+        if (Objects.nonNull(circuitBreakerMetrics)) {
+            circuitBreakerMetrics.recordSuccess(duration, durationUnit);
+        }
     }
 
     /**
@@ -304,7 +316,9 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void onError(long duration, TimeUnit durationUnit, Throwable throwable) {
         circuitBreaker.onError(duration, durationUnit, throwable);
-        circuitBreakerMetrics.recordError(duration, durationUnit);
+        if (Objects.nonNull(circuitBreakerMetrics)) {
+            circuitBreakerMetrics.recordError(duration, durationUnit);
+        }
     }
 
     /**

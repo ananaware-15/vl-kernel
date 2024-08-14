@@ -450,7 +450,7 @@ public class ElasticsearchUtils {
                     && subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)) {
                 throw new BadRequestException("A single valid subtype is expected to be specified"
                         + " when a custom attribute"
-                        + " is part of sorting or aggregation query.");
+                        + " is part of the query.");
             }
 
             String matchedString = matcher.group();

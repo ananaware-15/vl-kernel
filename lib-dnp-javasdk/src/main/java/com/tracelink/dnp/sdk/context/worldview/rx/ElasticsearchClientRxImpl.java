@@ -449,7 +449,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 getSolutionId(), contextLogger,
                                 this.redisClient.init(),
                                 indexType, restHighLevelClient);
+                contextLogger.debug("OS_SUBTYPE: isProviderNameSet value to be used for the query is: {}", isProviderNameSet);
             } else {
+                contextLogger.debug("OS_SUBTYPE: Provider name can't be decided with no/multiple subtype, defaulting to true");
                 isProviderNameSet = true;
             }
         } catch (Exception e) {

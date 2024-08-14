@@ -2,8 +2,8 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.common.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptPolyglotEngine;
 import io.vertx.reactivex.core.Vertx;
 

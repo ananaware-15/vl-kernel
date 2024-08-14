@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -435,7 +436,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 Json.encode(outgoingMessage).orElseThrow(IllegalStateException::new),
                 outgoingMessage.getMessageType(), outgoingMessage.getMessageDelay(),
                 outgoingMessage.getPartitionGroupConfiguration(),
-                outgoingMessage.getContext().getHeaders().getContext().getAppName());
+                outgoingMessage.getContext().getHeaders().getContext().getAppName(),
+                outgoingMessage.getTotalMessageSize(),
+                MetricUtils.getMessageSizeBucket(outgoingMessage.getTotalMessageSize(), moduleContext, messageLogger));
     }
 
     /**

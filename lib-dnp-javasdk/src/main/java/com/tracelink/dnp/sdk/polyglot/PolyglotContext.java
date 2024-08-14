@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.polyglot;
 
-import com.tracelink.dnp.sdk.models.Cancelable;
+import com.tracelink.dnp.common.Cancelable;
 import com.tracelink.dnp.utils.functional.Try;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;

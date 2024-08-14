@@ -3,11 +3,11 @@ package com.tracelink.dnp.sdk.circuitbreaker.monitor;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerUtils;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.pubsub.messages.MessageHelper.getSequenceNumber;
+import static com.tracelink.dnp.common.pubsub.MessageHelper.getSequenceNumber;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INITIAL_LP;
@@ -59,7 +59,8 @@ public class ResourceCircuitBreakerMonitor {
                 .build();
         this.logger = Utils.createLogger(STARTUP_DATASPACE, "resource-circuit-breaker-transition", LOGGER_OWNER_ID,
                 getClass(), INITIAL_LP, moduleContext);
-        messenger = new VerticleMessenger(VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx), moduleContext);
+        var verx = VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx);
+        messenger = new VerticleMessenger(verx, moduleContext, logger);
     }
 
     /**
@@ -67,7 +68,7 @@ public class ResourceCircuitBreakerMonitor {
      */
     public void init() {
         if (initialized.compareAndSet(false, true)) {
-            messenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::onTransitionEvent);
+            messenger.subscribe(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, this::onTransitionEvent);
             ResourceCircuitBreakerRegistry.getInstance().registerMessenger(messenger);
         }
     }

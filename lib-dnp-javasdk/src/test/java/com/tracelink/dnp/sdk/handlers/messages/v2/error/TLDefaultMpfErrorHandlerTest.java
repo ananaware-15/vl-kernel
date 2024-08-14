@@ -82,12 +82,6 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         System.out.println("*************************************************************");
     }
 
-    @Before
-    public void beforeEach() throws Exception {
-        init();
-    }
-
-
     public void init() {
         super.init();
         context = mock(DnpContextRx.class);
@@ -100,11 +94,6 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         when(context.worldview().s3()).thenReturn(s3ClientRx);
         ConfigurationClient cfg = new ConfigurationClientImpl(new JsonObject());
         when(context.configuration()).thenReturn(cfg);
-    }
-
-    @After
-    public void clean() {
-
     }
 
     @Test

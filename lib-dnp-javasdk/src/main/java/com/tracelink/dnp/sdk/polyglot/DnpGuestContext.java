@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 
 public interface DnpGuestContext {
 
@@ -12,7 +12,7 @@ public interface DnpGuestContext {
      * @param contextRef - Polyglot context reference
      * @return The current DNP context, for chaining
      */
-    DnpGuestContext initialize(ReferencedObject<? extends PolyglotContext> contextRef);
+    DnpGuestContext initialize(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef);
 
     /**
      * Get the context configuration.

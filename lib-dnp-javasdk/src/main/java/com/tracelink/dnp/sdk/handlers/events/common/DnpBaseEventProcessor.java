@@ -76,8 +76,10 @@ import io.reactivex.functions.Function;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
+import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.jackson.JacksonCodec;
+import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -493,6 +495,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
         Timer.Sample sample = Timer.start();
+
+        VertxTracer<Span, Span> tracer = ((VertxInternal) vertx).tracer();
 
         defaultLogger.info("Setting up Tracer for OTLP");
         OpenTelemetry openTelemetry = GlobalOpenTelemetry.get();

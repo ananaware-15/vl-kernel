@@ -27,9 +27,9 @@ import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
-import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -321,7 +321,7 @@ public class MPFController {
                         return messageAdapter.processMessage(processorPair.getValue(), processorPair.getKey())
                                 .doOnError(err -> setMessageServiceIfNeeded(messageAdapter, processorPair.getKey()));
                     } else {
-                        return handlePreMessageProcessingError(messageAdapter, processorErrorPair.getRight());
+                        return handlePreOrPostMessageProcessingError(messageAdapter, processorErrorPair.getRight());
                     }
                 })
                 .map(result -> {
@@ -330,25 +330,66 @@ public class MPFController {
                     return result;
                 })
                 .onErrorResumeNext(err -> {
-                    Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
-                            .ifPresent(Counter::increment);
-                    // If exception happened, mark the message with error message type and return message to send to DLQ
-                    messageAdapter.getMessageLogger().error("Marking message failed", err);
-                    mpfMetricRegistry.getFailureCounter("message.process.consumer.record.failure.counter",
-                            err).increment(1);
-                    long time = sample.stop(mpfMetricRegistry
-                            .getTimer("message.process.consumer.record.failure"));
-                    mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure", err)
-                            .record(time, TimeUnit.NANOSECONDS);
-                    if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                        return Observable.error(err);
+                    return updateAndReturnMessageForError(messageAdapter, err, sample);
+                }).flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, consumerRecord,
+                        true, sample));
+    }
+
+    /**
+     * Increment failure metrics and call adapter to prepare message for the DLQ.
+     *
+     * @param messageAdapter    Message Adapter
+     * @param err               Encountered error
+     * @param sample            Timer Sample
+     * @return  List of MPFPayloadBase
+     */
+    private Observable<List<MPFPayloadBase>> updateAndReturnMessageForError(MessageAdapter messageAdapter,
+                                                                            Throwable err, Timer.Sample sample) {
+        Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
+                .ifPresent(Counter::increment);
+        // If exception happened, mark the message with error message type and return message to send to DLQ
+        messageAdapter.getMessageLogger().error("Marking message failed", err);
+        mpfMetricRegistry.getFailureCounter("message.process.consumer.record.failure.counter",
+                err).increment(1);
+        long time = sample.stop(mpfMetricRegistry
+                .getTimer("message.process.consumer.record.failure"));
+        mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure", err)
+                .record(time, TimeUnit.NANOSECONDS);
+        if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+            return Observable.error(err);
+        }
+        return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of).toObservable();
+    }
+
+    /**
+     * Upload outgoing messages to s3 and publish them to kafka. Handle errors encountered during this process.
+     *
+     * @param adapter           Message Adapter
+     * @param messages          List of messages to publish
+     * @param consumerRecord    ConsumerRecord of message that its processing lead to publishing
+     * @param isFirstCall       Indicate if this is the first call to this method. If it is, handle the encountered
+     *                          error, else return it
+     * @param sample            Timer sample
+     * @return Completable
+     */
+    private Completable uploadAndPublishMessages(MessageAdapter adapter, List<MPFPayloadBase> messages,
+                                                 KafkaConsumerRecord<String, String> consumerRecord,
+                                                 boolean isFirstCall, Timer.Sample sample) {
+        return adapter.uploadMessagesToS3(messages)
+                .flatMap(kafkaMessageList -> adapter.createKafkaMessages(kafkaMessageList, config))
+                .flatMapCompletable(outboundKafkaList -> processOutgoingMessages(adapter, outboundKafkaList,
+                        consumerRecord))
+                .onErrorResumeNext(err -> {
+                    if (isFirstCall) {
+                        return handlePreOrPostMessageProcessingError(adapter, err)
+                                .onErrorResumeNext(error -> updateAndReturnMessageForError(adapter, error, sample)
+                                        .singleOrError())
+                                .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(adapter, errorMsgs,
+                                        consumerRecord, false, sample));
+                    } else {
+                        return Completable.error(err);
                     }
-                    return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of).toObservable();
-                })
-                .flatMapSingle(messageAdapter::uploadMessagesToS3)
-                .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
-                .flatMapCompletable(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
-                        consumerRecord));
+                });
     }
 
     /**
@@ -371,16 +412,17 @@ public class MPFController {
      * @param error Encountered error
      * @return Single list of messages
      */
-    private Single<List<MPFPayloadBase>> handlePreMessageProcessingError(MessageAdapter messageAdapter,
-                                                                         Throwable error) {
-        messageAdapter.getMessageLogger().error("Error encountered prior to message processing", error);
+    private Single<List<MPFPayloadBase>> handlePreOrPostMessageProcessingError(MessageAdapter messageAdapter,
+                                                                               Throwable error) {
+        messageAdapter.getMessageLogger().error("Error encountered in pre or post message processing", error);
         Message message = (Message) messageAdapter.getMessage();
         MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2(message)
                 .withContextLogger(messageAdapter.getMessageLogger())
                 .withMessageStateHolder(messageAdapter.getMessageStateToUpdate());
 
         return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
-                messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper());
+                messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper())
+                .doOnSuccess(x -> messageAdapter.setErrorMessageState());
     }
 
     /**

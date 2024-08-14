@@ -6,6 +6,14 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
 import com.uber.rxdogtag.RxDogTag;
+import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.exporter.logging.LoggingSpanExporter;
+import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter;
+import io.opentelemetry.sdk.resources.Resource;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
+import io.opentelemetry.semconv.resource.attributes.ResourceAttributes;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
@@ -16,6 +24,7 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class TLLauncher extends TLLauncherInternal {
@@ -86,6 +95,23 @@ public class TLLauncher extends TLLauncherInternal {
         } else { // run with default config
             this.clusterManager = new RedisClusterManager();
         }
+
+        // Export traces to Jaeger over OTLP
+        // Default endpoint: http://localhost:4317
+        OtlpGrpcSpanExporter jaegerOtlpExporter =
+                OtlpGrpcSpanExporter.builder()
+                        .setTimeout(30, TimeUnit.SECONDS)
+                        .build();
+
+        // TODO update serviceName to be app or module name - maybe this can be attribute instead
+        Resource serviceNameResource =
+                Resource.create(Attributes.of(ResourceAttributes.SERVICE_NAME, "kernel"));
+
+        SdkTracerProvider sdkTracerProvider = SdkTracerProvider.builder()
+                .addSpanProcessor(BatchSpanProcessor.builder(jaegerOtlpExporter).build())
+                .addSpanProcessor(SimpleSpanProcessor.create(new LoggingSpanExporter()))
+                .setResource(Resource.getDefault().merge(serviceNameResource))
+                .build();
 
         options.setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(clusterManager)

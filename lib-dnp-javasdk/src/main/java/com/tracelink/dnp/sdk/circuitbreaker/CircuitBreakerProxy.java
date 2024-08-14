@@ -65,7 +65,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
             circuitBreaker = getCircuitBreaker(targetInterface);
         }
 
-        Timer.Sample sample = Objects.nonNull(metricRegistry)
+        Timer.Sample sample = metricRegistry.isInitialised()
                 ? Timer.start()
                 : null;
         Class<?> returnType = method.getReturnType();
@@ -137,7 +137,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
     }
 
     private void recordTime(Method method, Timer.Sample sample, Throwable ex) {
-        if (Objects.isNull(metricRegistry)) {
+        if (metricRegistry.isInitialised()) {
             return;
         }
         String methodName = method.getName();

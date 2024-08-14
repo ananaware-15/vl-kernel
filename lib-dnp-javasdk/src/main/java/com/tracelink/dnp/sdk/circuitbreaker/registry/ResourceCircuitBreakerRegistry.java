@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
@@ -9,8 +10,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import io.reactivex.Completable;
 
@@ -92,7 +92,7 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
 
     @Override
     protected void publishMessage(CircuitBreakerTransitionMessage message) {
-        messengers.forEach(messenger -> messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message));
+        messengers.forEach(messenger -> messenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message));
     }
 
     private static ModuleContext createModuleContext() {

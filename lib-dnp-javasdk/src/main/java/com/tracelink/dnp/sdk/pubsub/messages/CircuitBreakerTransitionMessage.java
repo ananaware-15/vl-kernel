@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.pubsub.messages;
 
+import com.tracelink.dnp.common.pubsub.BaseMessage;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;

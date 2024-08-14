@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import org.junit.Test;
 import org.mockito.Mockito;
 

@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
 import io.reactivex.Single;
 
 public interface PolyglotExecutor {
@@ -9,7 +9,7 @@ public interface PolyglotExecutor {
     /**
      * Get a context from the pool and use it to execute the given source.
      *
-     * @param contextPool         - Pool of polyglot contexts to use for execution
+     * @param factory             - Factory used to create polyglot context to use for execution
      * @param dnpContext          - DNP context
      * @param source              - Source to execute
      * @param timeoutMs           - Execution timeout
@@ -18,7 +18,7 @@ public interface PolyglotExecutor {
      * @param functionArgs        - Function arguments
      * @return Execution result as a String
      */
-    Single<String> execute(GenericReferencedObjectPool<? extends PolyglotContext> contextPool,
+    Single<String> execute(ReferenceCountedObjectFactory<? extends PolyglotContext> factory,
                            DnpGuestContext dnpContext,
                            PolyglotSource source,
                            long timeoutMs,

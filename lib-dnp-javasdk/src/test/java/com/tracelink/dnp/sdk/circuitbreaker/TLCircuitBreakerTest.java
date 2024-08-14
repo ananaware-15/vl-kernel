@@ -62,7 +62,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -96,6 +95,7 @@ import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
@@ -132,7 +132,6 @@ public class TLCircuitBreakerTest {
         System.out.println("*************************************************************");
     }
 
-    @SuppressWarnings("rawtypes")
     @Before
     public void beforeEach() {
         Vertx vertx = TestUtils.setupVertxMock();
@@ -140,10 +139,10 @@ public class TLCircuitBreakerTest {
 
         metricRegistry = PowerMockito.mock(MetricRegistry.class);
         PowerMockito.doAnswer(inv -> inv.getArgument(1))
-                .when(metricRegistry).gauge(anyString(), any(), any(), ArgumentMatchers.<Pair>any());
+                .when(metricRegistry).gauge(anyString(), any(), any(), anyMap());
 
         Timer timer = PowerMockito.mock(Timer.class);
-        PowerMockito.doReturn(timer).when(metricRegistry).timer(anyString(), ArgumentMatchers.<Pair>any());
+        PowerMockito.doReturn(timer).when(metricRegistry).timer(anyString(), anyMap());
     }
 
     @After

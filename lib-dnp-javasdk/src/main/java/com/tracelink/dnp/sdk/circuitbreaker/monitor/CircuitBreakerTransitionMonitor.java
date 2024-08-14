@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.circuitbreaker.monitor;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerUtils;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -27,7 +27,7 @@ public class CircuitBreakerTransitionMonitor {
      * @param messenger - Verticle messenger
      */
     public void monitorModule(VerticleMessenger messenger) {
-        messenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::onTransitionEvent);
+        messenger.subscribe(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, this::onTransitionEvent);
     }
 
     /**

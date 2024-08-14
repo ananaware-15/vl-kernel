@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -11,10 +12,7 @@ import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -22,7 +20,6 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.io.FileUtils;
@@ -92,7 +89,6 @@ public class HotReloadControllerImplTest {
         VertxHelper.close();
     }
 
-    @SuppressWarnings("unchecked")
     @Before
     public void beforeEach() {
         PowerMockito.mockStatic(FeatureToggleClient.class);
@@ -112,12 +108,6 @@ public class HotReloadControllerImplTest {
 
         polyglotContext = PowerMockito.mock(PolyglotContext.class);
         PowerMockito.when(polyglotContext.eval(any(PolyglotSource.class))).thenReturn(Value.asValue("{}"));
-
-        ReferencedObject<PolyglotContext> referencedObject = PowerMockito.mock(ReferencedObject.class);
-        PowerMockito.when(referencedObject.data()).thenReturn(polyglotContext);
-
-        GenericReferencedObjectPool<PolyglotContext> pool = PowerMockito.mock(GenericReferencedObjectPool.class);
-        PowerMockito.when(pool.borrowObject()).thenReturn(Try.success(referencedObject));
 
         moduleContext = ModuleContext.builder().build();
         MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
@@ -141,7 +131,7 @@ public class HotReloadControllerImplTest {
                 .get();
         controller.enable(true);
 
-        subId = messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, data ->
+        subId = messenger.subscribe(SdkTopics.FILE_CONTENTS_CHANGE, data ->
                 Completable.fromAction(() -> {
                     FileContentsChangeMessage message = FileContentsChangeMessage.fromData(data);
                     fileContentsChange.getAndIncrement();

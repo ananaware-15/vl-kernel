@@ -6,6 +6,7 @@ import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -17,7 +18,6 @@ import com.tracelink.dnp.sdk.models.js.JsCacheExpirationPolicy;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 
@@ -31,15 +31,15 @@ import java.util.function.Function;
 public class InstanceCacheClientJS extends InstanceCacheClientBase {
 
     private final PolyglotInterop interop;
-    private ReferencedObject<? extends PolyglotContext> graalContextRef;
+    private ReferenceCountedEnvelope<? extends PolyglotContext> contextRef;
 
     public InstanceCacheClientJS(ModuleContext moduleContext, PolyglotInterop interop) {
         super(moduleContext, ModuleType.JAVASCRIPT);
         this.interop = interop;
     }
 
-    public void init(ReferencedObject<? extends PolyglotContext> graalContextRef) {
-        this.graalContextRef = graalContextRef;
+    public void init(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
+        this.contextRef = contextRef;
     }
 
     /**
@@ -87,7 +87,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
         }
 
         checkContext();
-        graalContextRef.retain();
+        contextRef.retain();
 
         LoadingCache<K, CacheEntry<?>> cache = CacheBuilder.newBuilder()
                 .build(CacheLoader.from(key -> loadValue(key, loadFunction)));
@@ -265,7 +265,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
         }
 
         checkContext();
-        graalContextRef.retain();
+        contextRef.retain();
 
         CacheBuilder<K, CacheEntry<?>> builder = getExpiryCacheBuilder(size,
                 JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration, JsTimeUnit.convert(durationUnit));
@@ -294,7 +294,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
     }
 
     private void checkContext() {
-        if (Objects.isNull(graalContextRef)) {
+        if (Objects.isNull(contextRef)) {
             throw new IllegalStateException("InstanceCacheClientJS not initialized");
         }
     }
@@ -302,8 +302,8 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
     @SuppressWarnings("unchecked")
     private <K, V> CacheEntry<?> loadValue(K key, Function<K, V> loadFunction) {
         V value = null;
-        if (graalContextRef.isActive()) {
-            var context = graalContextRef.data();
+        if (contextRef.isActive()) {
+            var context = contextRef.contents();
             context.enter();
             try {
                 value = loadFunction.apply(key);

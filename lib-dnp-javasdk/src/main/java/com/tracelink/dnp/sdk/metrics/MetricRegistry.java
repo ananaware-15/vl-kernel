@@ -16,8 +16,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.io.Closeable;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +27,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 
-public class MetricRegistry implements Closeable {
+public class MetricRegistry implements com.tracelink.dnp.common.metrics.MetricRegistry {
 
     private static final String DEFAULT_SDK_VERSION = "unknown";
 
@@ -73,11 +71,11 @@ public class MetricRegistry implements Closeable {
      */
     MetricRegistry(ModuleContext moduleContext, MeterRegistry meterRegistry) {
         this.registry = meterRegistry;
-        this.namePrefix = String.format("%s.%s.", moduleContext.getAppName(), moduleContext.getModuleName());
+        this.namePrefix = String.format("%s.%s.", moduleContext.getApplicationName(), moduleContext.getModuleName());
 
         addDefaultTag("sdkVersion", getSdkVersion());
         addDefaultTag("applicationId", moduleContext.getApplicationId());
-        addDefaultTag("applicationName", moduleContext.getAppName());
+        addDefaultTag("applicationName", moduleContext.getApplicationName());
         addDefaultTag("buildName", moduleContext.getBuildName());
         addDefaultTag("manifestId", moduleContext.getManifestId());
         addDefaultTag("moduleName", moduleContext.getModuleName());
@@ -352,11 +350,6 @@ public class MetricRegistry implements Closeable {
 
     private String makeName(String name) {
         return namePrefix + name;
-    }
-
-    @SafeVarargs
-    private Map<String, String> toMap(Pair<String, String>... tags) {
-        return toMap(Arrays.asList(tags));
     }
 
     private Map<String, String> toMap(List<Pair<String, String>> list) {

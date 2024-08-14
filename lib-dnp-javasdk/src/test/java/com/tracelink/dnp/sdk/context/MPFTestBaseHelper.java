@@ -12,7 +12,6 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.region.RegionUtils;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -32,6 +31,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
@@ -69,11 +69,11 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.util.AwsUtils;
 import com.tracelink.wvcache.utils.RedisWrapper;
@@ -324,6 +324,8 @@ public class MPFTestBaseHelper {
 
         Mockito.doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        Mockito.doReturn(Single.just("nil")).when(redisClient).rxGetKey(anyString(), any(ContextLogger.class));
+        Mockito.doReturn(Single.just("OK")).when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any(ContextLogger.class));
 
         headers.setLocalizationCode("en-US");
         if (context instanceof DnpContextRx) {
@@ -441,12 +443,16 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.INDEX_DLQ_MESSAGE_TYPE_V_1))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getOutboundFactMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageType()));
         when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(true);
+        when(mpfConfigRetriever.useMessageStateInRedis()).thenReturn(true);
 
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V4))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV4()));
@@ -486,13 +492,14 @@ public class MPFTestBaseHelper {
         Mockito.when(prefixLookupManager.getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyString())).thenReturn(Single.just(Pair.of("prefix", "ownerId")));
 
+        var logger = UnitTestUtils.createUnitTestLogger(MPFTestBaseHelper.class);
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(mock(Vertx.class))
-                .withMessenger(new VerticleMessenger(VERTX, moduleContext))
+                .withMessenger(new VerticleMessenger(VERTX, moduleContext, logger))
                 .withMetricRegistry(new MetricRegistry(moduleContext))
                 .withModuleContext(moduleContext)
                 .withFileSystem(mock(CachedFileSystem.class))
-                .withLogger(UnitTestUtils.createUnitTestLogger(MPFTestBaseHelper.class))
+                .withLogger(logger)
                 .build()
                 .get();
 

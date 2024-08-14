@@ -43,7 +43,7 @@ public class MetricClientJs {
     public MetricClientJs(ModuleContext moduleContext, PolyglotInterop interop) {
         this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.interop = interop;
-        this.moduleName = String.join(".", moduleContext.getAppName(), moduleContext.getModuleName());
+        this.moduleName = String.join(".", moduleContext.getApplicationName(), moduleContext.getModuleName());
     }
 
     /**

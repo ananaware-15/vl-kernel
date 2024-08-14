@@ -5,6 +5,8 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.common.pubsub.CommonTopics;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.HandlerCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.OptOutResourceBreaker;
@@ -16,8 +18,7 @@ import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -202,7 +203,7 @@ public class ModuleCircuitBreakerRegistryTest {
 
         // Setup topic subscription
         AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
-        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
+        verticleMessenger.subscribe(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
             CircuitBreakerTransitionMessage changeMessage =
                     CircuitBreakerTransitionMessage.fromData(data);
             logger.info("** Received change message for {} : {} -> {}",
@@ -284,7 +285,7 @@ public class ModuleCircuitBreakerRegistryTest {
         // Setup topic subscription
         AtomicReference<CircuitBreakerTransitionMessage> firstMessageData = new AtomicReference<>();
         AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
-        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
+        verticleMessenger.subscribe(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
             CircuitBreakerTransitionMessage changeMessage =
                     CircuitBreakerTransitionMessage.fromData(data);
             logger.info("** Received change message for {} : {} -> {}",
@@ -389,7 +390,7 @@ public class ModuleCircuitBreakerRegistryTest {
 
         // Setup topic subscription
         AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
-        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
+        verticleMessenger.subscribe(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
             CircuitBreakerTransitionMessage changeMessage =
                     CircuitBreakerTransitionMessage.fromData(data);
             logger.info("** Received change message for {} : {} -> {}",
@@ -475,7 +476,7 @@ public class ModuleCircuitBreakerRegistryTest {
 
         // Setup topic subscription
         AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
-        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
+        verticleMessenger.subscribe(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
             CircuitBreakerTransitionMessage changeMessage =
                     CircuitBreakerTransitionMessage.fromData(data);
             logger.info("** Received change message for {} : {} -> {}",
@@ -565,13 +566,13 @@ public class ModuleCircuitBreakerRegistryTest {
         configMap.put(CFG_KEY, cbConfigMap);
 
         JsonObject configChangeData = JsonObject.of(configMap);
-        verticleMessenger.publish(VerticleTopic.APP_CONFIG_CHANGE, configChangeData);
+        verticleMessenger.publish(CommonTopics.APP_CONFIG_CHANGE, configChangeData);
         assertTrue(LATCH_HELPER.await());
     }
 
     private String getMetricNameForTopic(String topic, String gauge) {
         return String.format("%s.%s.circuitBreaker.%s.%s",
-                moduleContext.getAppName(),
+                moduleContext.getApplicationName(),
                 moduleContext.getModuleName(),
                 topic.replaceAll(":", "_"),
                 gauge);

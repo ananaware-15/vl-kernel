@@ -100,7 +100,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                                 .withScanRecord(scanRecord)
                                 .withApplicationCoordinator(parent.getApplicationCoordinator())
                                 .withPipelineManager(parent.getPipelineManagerRegistry()
-                                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
+                                        .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
                                 .buildRx());
     }
 
@@ -109,10 +109,10 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
         return getModuleContext()
                 //removing tldb client from cache
                 .doOnSuccess(mdCtx ->
-                        TLDBDelegatorsCache.getInstance().removeClientsForApp(mdCtx.getAppName()))
+                        TLDBDelegatorsCache.getInstance().removeClientsForApp(mdCtx.getApplicationName()))
                 .doOnSuccess(mdCtx ->
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
-                                mdCtx.getAppName()))
+                                mdCtx.getApplicationName()))
                 .flatMapCompletable(mdCtx -> super.rxUnRegisterConsumers());
     }
 

@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -14,6 +15,7 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import org.apache.commons.lang3.StringUtils;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
@@ -33,6 +35,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     private ContextLogger contextLogger;
     private String consumerClientId;
     private String consumerBatchId;
+    private MPFMessageStateHolder messageStateHolder;
 
     /**
      * Getter for message.
@@ -177,6 +180,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
      */
     public MPFIntermediateMessageV2(Message message) {
         this.message = message;
+        this.messageStateHolder = new MPFMessageStateHolder();
     }
 
     /**
@@ -188,6 +192,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     public MPFIntermediateMessageV2(Message message, MPFContextReqsCarrier contextReqs) {
         this.message = message;
         this.contextReqs = contextReqs;
+        this.messageStateHolder = new MPFMessageStateHolder();
     }
 
     public MPFPayloadBase withOwnerId(String ownerId) {
@@ -212,5 +217,59 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     public MPFIntermediateMessageV2 withConsumerBatchId(String consumerBatchId) {
         this.consumerBatchId = consumerBatchId;
         return this;
+    }
+
+    /**
+     * Gets the message state holder.
+     *
+     * @return the message state holder
+     */
+    public MPFMessageStateHolder getMessageStateHolder() {
+        return messageStateHolder;
+    }
+
+    /**
+     * Sets message state holder
+     *
+     * @param messageStateHolder the message state holder from the adapter
+     */
+    public void setMessageStateHolder(MPFMessageStateHolder messageStateHolder) {
+        this.messageStateHolder = messageStateHolder;
+    }
+
+    /**
+     * Set the message state holder and return this message object
+     *
+     * @param messageStateHolder the message state holder from the adapter
+     * @return this message object
+     */
+    public MPFIntermediateMessageV2 withMessageStateHolder(MPFMessageStateHolder messageStateHolder) {
+        this.messageStateHolder = messageStateHolder;
+        return this;
+    }
+
+    /**
+     * Set message state on the state holder
+     *
+     * @param state message state to set to
+     */
+    public void setMessageState(MPFMessageState state) {
+        this.messageStateHolder.setMessageState(state);
+    }
+
+    /**
+     * Set message state to AWAITING_RESPONSE with child processing id
+     *
+     * @param childProcessingId child processing id
+     */
+    public void setMessageStateToAwaitResponse(String childProcessingId) {
+        this.messageStateHolder.setMessageState(childProcessingId);
+    }
+
+    /**
+     * Update the messageStateHolder to have error state
+     */
+    public void setErrorMessageState() {
+        this.messageStateHolder.setErrorMessageState();
     }
 }

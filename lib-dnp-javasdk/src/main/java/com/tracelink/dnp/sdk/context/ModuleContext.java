@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.common.ModuleInfo;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -19,7 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-public class ModuleContext {
+public class ModuleContext implements ModuleInfo {
 
     private final String deploymentName;
     private final String provider;
@@ -168,7 +169,7 @@ public class ModuleContext {
         return buildName;
     }
 
-    public String getAppName() {
+    public String getApplicationName() {
         return appName;
     }
 
@@ -198,6 +199,11 @@ public class ModuleContext {
 
     public String getAws() {
         return aws;
+    }
+
+    @Override
+    public com.tracelink.dnp.utils.parser.JsonObject getConfig() {
+        return com.tracelink.dnp.utils.parser.JsonObject.of(configMap);
     }
 
     public List<ModuleVerticleConfig> getConfigs() {

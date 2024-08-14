@@ -43,7 +43,7 @@ public class ModuleHealthCheck {
                              ContextLogger logger) {
 
         this.name = String.join(".",
-                moduleContext.getAppName(),
+                moduleContext.getApplicationName(),
                 moduleContext.getModuleName(),
                 moduleContext.getBuildName(),
                 "moduleHealthCheck");

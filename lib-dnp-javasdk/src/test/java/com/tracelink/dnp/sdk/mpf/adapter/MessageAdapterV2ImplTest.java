@@ -6,11 +6,13 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
@@ -20,6 +22,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -28,6 +31,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2Test;
@@ -45,6 +49,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -62,6 +67,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -75,6 +81,7 @@ import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -91,9 +98,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPF_MESSAGE_STATE_EXPIRY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -104,6 +113,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -213,17 +223,22 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         init();
 
         Vertx vertx = Vertx.vertx();
+        redisClient = RedisClientHolder.getInstance(vertx);
+        Mockito.doReturn(Single.just("nil")).when(redisClient).rxGetKey(anyString(), any(ContextLogger.class));
+        Mockito.doReturn(Single.just("OK")).when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any(ContextLogger.class));
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        DnpContextRxImpl contextMock = mock(DnpContextRxImpl.class);
 
         handler = new TLDeciderTest();
         pipelineManager = mock(TLMessagePipelineManager.class);
         PowerMockito.when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
         PowerMockito.when(pipelineManager.getContextLogger()).thenReturn(UnitTestUtils.createUnitTestLogger(getClass()));
+        PowerMockito.when(pipelineManager.getTLContext()).thenReturn(contextMock);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(handler)
@@ -326,7 +341,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testUploadToS3ErrorMessageType() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
                 .test()
                 .awaitCount(1)
@@ -337,14 +352,56 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testUploadToS3ErrorMessageTypeLegacy() {
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+        spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
+                .test()
+                .awaitCount(1)
+                .assertValue(Map.of(outgoingMessage.getS3MessageKey(), outgoingMessage));
+
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString());
+    }
+
+    @Test
     public void testSkipMessageFromDLQ() {
         incomingMessage.setS3MessageFile("");
-        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped());
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+    }
+
+    @Test
+    public void testSkipMessageMessageState() {
+        spiedMessageAdapter.setSkipMessage(false);
+        incomingMessage.setMessageClass(MPFMessageClass.FACT);
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+
+        incomingMessage.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
+        assertMessageStateRequest();
+
+        incomingMessage.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
+        assertMessageStateRequest();
+
+        incomingMessage.setMessageClass(MPFMessageClass.TRANSACTION_REQUEST);
+        assertMessageStateRequest();
+
+        incomingMessage.setMessageClass(MPFMessageClass.ACTIVITY_RESPONSE);
+        assertMessageStateResponse();
+
+        incomingMessage.setMessageClass(MPFMessageClass.DECIDER_RESPONSE);
+        assertMessageStateResponse();
+
+        incomingMessage.setMessageClass(MPFMessageClass.TRANSACTION_RESPONSE);
+        assertMessageStateResponse();
+
+        incomingMessage.setMessageClass(MPFMessageClass.ERROR_RESPONSE);
+        assertMessageStateResponse();
+
     }
 
     @Test
     public void testProcessMessage() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
                 .test()
                 .awaitCount(1)
@@ -360,7 +417,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testProcessMessageFailure() {
         outgoingMessage.setTotalMessageSize(1000L * 10000L);
         String expectedBucket = "1.0 MB - 10.0 MB";
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         doReturn(Single.error(new MPFBadRequestException("Mock processing error")))
                 .when(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageV2.class), any(MPFS3Helper.class));
         spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
@@ -411,7 +468,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testCreateErrorKafkaMessage() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         String appDLQName = "app-name:dead-letter-queue";
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
         Message outgoingMessageClone = outgoingMessage.clone();
@@ -428,8 +485,28 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCreateErrorKafkaMessageLegacy() {
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+        String appDLQName = "app-name:dead-letter-queue";
+        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
+        Message outgoingMessageClone = outgoingMessage.clone()
+                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null);
+        outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(wrapper ->
+                        TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(wrapper.getTopicName()).equals(appDLQName))
+                .assertValue(wrapper -> wrapper.getMessageType().equals(outgoingMessage.getMessageType()))
+                .assertValue(wrapper -> wrapper.getKafkaMessageJson().equals(expectedKafkaMessageJson));
+    }
+
+    @Test
     public void testErrorKafkaMessageNoAppDLQ() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         Message outgoingMessageClone = outgoingMessage.clone();
         outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
@@ -444,8 +521,31 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testErrorKafkaMessageNoAppDLQLegacy() {
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
+        Message outgoingMessageClone = outgoingMessage.clone()
+                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null);
+        outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(wrapper -> wrapper.getTopicName().equals(DEAD_LETTER_QUEUE))
+                .assertValue(wrapper -> wrapper.getMessageType().equals(outgoingMessage.getMessageType()))
+                .assertValue(wrapper -> wrapper.getKafkaMessageJson().equals(expectedKafkaMessageJson));
+    }
+
+    @Test
+    public void testDLQFeatureFlagCheckContextNull() {
+        assertFalse(spiedMessageAdapter.isDlqManagerSupported(null));
+    }
+
+    @Test
     public void testErrorKafkaMessageNoDLQ() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME)))
                 .thenReturn(Maybe.just(getMockAppMessageInfo().withDeadLetterQueue(null)));
@@ -458,7 +558,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testErrorKafkaMessageNoEMAppMessageInfo() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
                 .empty());
@@ -471,7 +571,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testErrorKafkaMessageErrorWithEMAppMessageInfo() {
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
                 .error(new MPFBadRequestException("The Message config for App: environment-manager doesn't exist.")));
@@ -715,17 +815,85 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         spiedMessageAdapter
                 .updateAndReturnMessageForError(new RetryableException(EXPECTED_ERROR_MESSAGE), new MPFKafkaConfig())
                 .doOnSuccess(x -> {
-                    assertEquals(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()),
+                    assertEquals(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()),
                             ((Message) spiedMessageAdapter.getMessage()).getMessageType());
                 })
                 .doOnError(err -> contextLogger.error("Error", err))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         verifyStatic(MPFErrorHandlingUtil.class);
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
                 any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE));
 
+        verify(spiedMessageAdapter).setErrorMessageState();
+        verify(spiedMessageAdapter, never()).determineCallerProcessingId();
+
+    }
+
+    @Test
+    public void testDetermineMessageIdToUpdate() {
+        incomingMessage.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
+        assertEquals(incomingMessage.getMessageProcessingId(), spiedMessageAdapter.determineMessageProcessingIdToUpdate());
+
+        incomingMessage.setMessageClass(MPFMessageClass.ACTIVITY_RESPONSE);
+        assertEquals(1, incomingMessage.getStack().size());
+        assertEquals(incomingMessage.getStack().get(0).getMessageProcessingId(), spiedMessageAdapter.determineMessageProcessingIdToUpdate());
+    }
+
+    @Test
+    public void testMessageStateExpiryValue() {
+        spiedMessageAdapter.setErrorMessageState();
+        spiedMessageAdapter.setMessageStateInRedis()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(redisClient).setKeyWithExpiry(anyString(), eq(DEFAULT_MPF_MESSAGE_STATE_EXPIRY * 60L), anyString(), any(ContextLogger.class));
+    }
+
+    private void assertMessageStateRequest() {
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.COMPLETED.toString()));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":12301394:u10"));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.ERROR.toString()));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + incomingMessage.getMessageProcessingId()), any(ContextLogger.class)))
+                .thenReturn(Single.just("nil"));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+    }
+
+    private void assertMessageStateResponse() {
+        spiedMessageAdapter.setSkipMessage(false);
+        String parentId = incomingMessage.getStack().get(0).getMessageProcessingId();
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.COMPLETED.toString()));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.AWAITING_RESPONSE + ":veryDifferentMessage:ProcessingId"));
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
+                .thenReturn(Single.just(String.join(":", MPFMessageState.AWAITING_RESPONSE.toString(), incomingMessage.getMessageProcessingId())));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
+                .thenReturn(Single.just(MPFMessageState.ERROR.toString()));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+        spiedMessageAdapter.setSkipMessage(false);
+        when(redisClient.rxGetKey(eq(MESSAGE_STATE_PREFIX + parentId), any(ContextLogger.class)))
+                .thenReturn(Single.just("nil"));
+        assertFalse(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
     }
 
     /*************************

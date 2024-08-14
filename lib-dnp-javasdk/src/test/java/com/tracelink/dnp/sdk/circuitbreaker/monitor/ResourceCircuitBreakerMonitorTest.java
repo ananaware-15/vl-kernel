@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.circuitbreaker.monitor;
 
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -89,7 +89,7 @@ public class ResourceCircuitBreakerMonitorTest {
 
         // Send a breaker open event
         CircuitBreakerTransitionMessage message = generateMessage(CircuitBreaker.State.OPEN);
-        verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        verticleMessenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
         assertTrue(LATCH_HELPER.await());
 
         // State should now be unhealthy
@@ -98,7 +98,7 @@ public class ResourceCircuitBreakerMonitorTest {
         // Transition the breaker to HALF_OPEN
         LATCH_HELPER.reset();
         message = generateMessage(CircuitBreaker.State.HALF_OPEN);
-        verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        verticleMessenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
         assertTrue(LATCH_HELPER.await());
 
         // Should be healthy again
@@ -115,7 +115,7 @@ public class ResourceCircuitBreakerMonitorTest {
 
         // Send a breaker open event
         CircuitBreakerTransitionMessage message = generateMessage(CircuitBreaker.State.OPEN);
-        verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        verticleMessenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
         assertTrue(LATCH_HELPER.await());
 
         // List should contain breaker name
@@ -127,7 +127,7 @@ public class ResourceCircuitBreakerMonitorTest {
         // Transition the breaker to HALF_OPEN
         LATCH_HELPER.reset();
         message = generateMessage(CircuitBreaker.State.HALF_OPEN);
-        verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        verticleMessenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
         assertTrue(LATCH_HELPER.await());
 
         // List should be emtpy again

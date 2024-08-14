@@ -6,22 +6,27 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
-import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -29,16 +34,21 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -46,6 +56,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -59,17 +70,20 @@ import java.util.Objects;
 import java.util.Optional;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
+import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPFDLQ_MANAGER_SUPPORT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_44514_MPFDLQ_MANAGER_SUPPORT;
 
 /**
  * Message adapter for version 2 of MPF.
@@ -77,6 +91,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
  */
 public class MessageAdapterV2Impl implements MessageAdapter {
     private final ModuleContext moduleContext;
+    private TLContext tlContext;
     private final MPFS3Helper mpfS3Helper;
     private Message incomingMessage;
     private DistributionSummary kafkaMetricThrottle;
@@ -86,6 +101,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private String consumerBatchId;
     private final MPFContextReqsCarrier contextReqs;
     private boolean skipMessage = false;
+    private MPFMessageStateHolder messageStateToUpdate;
+    private RedisClient redisClient;
 
     /**
      * Constructor for V2 message adapter.
@@ -94,9 +111,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext   module context
      * @param contextLogger   context logger
      * @param contextReqs     required objects for context
+     * @param vertx           Vertx
      */
     private MessageAdapterV2Impl(Message incomingMessage, ModuleContext moduleContext,
-                                 ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
+                                 ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,
+                                 Vertx vertx) {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, KAFKA_THROTTLE_TIME_SUMMARY);
         invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
@@ -105,6 +124,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
+        this.redisClient = RedisClientHolder.getInstance(vertx);
+        this.messageStateToUpdate = new MPFMessageStateHolder();
     }
 
     /**
@@ -115,13 +136,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext module context
      * @param contextReqs   contextReqs
      * @param messageLogger logger
+     * @param tlContext     TLContext for getting feature flag
      */
     private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
-                                 MPFContextReqsCarrier contextReqs, ContextLogger messageLogger) {
+                                 MPFContextReqsCarrier contextReqs, ContextLogger messageLogger, TLContext tlContext) {
         this.mpfS3Helper = mpfS3Helper;
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
         this.messageLogger = messageLogger;
+        this.tlContext = tlContext;
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
     }
@@ -141,7 +164,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return Single.fromCallable(() -> {
             MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(incomingMessage,
                     pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
-                    pipelineManager.getContextReqs());
+                    pipelineManager.getContextReqs(), pipelineManager.getVertx());
 
             messageAdapter.messageLogger = Utils.createLogger(
                     GlobalConstants.STARTUP_DATASPACE,
@@ -154,7 +177,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             messageAdapter.messageLogger.addBusinessContext(CONSUMER_BATCH_ID_KEY, consumerBatchId);
             messageAdapter.consumerClientId = consumerClientId;
             messageAdapter.consumerBatchId = consumerBatchId;
-
+            messageAdapter.tlContext = pipelineManager.getTLContext();
             return messageAdapter;
         });
     }
@@ -167,13 +190,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext module context
      * @param contextReqs   contextReqs
      * @param messageLogger logger
+     * @param tlContext       TLContext for getting feature flag
      * @return this message adapter to allow processing to continue
      */
     public static Single<MessageAdapterV2Impl> createUploadMessageAdapter(MPFS3Helper s3Helper,
                                                                           ModuleContext moduleContext,
                                                                           MPFContextReqsCarrier contextReqs,
-                                                                          ContextLogger messageLogger) {
-        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs, messageLogger));
+                                                                          ContextLogger messageLogger,
+                                                                          TLContext tlContext) {
+        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs, messageLogger, tlContext));
     }
 
     /**
@@ -204,7 +229,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     uploadMessage.increaseTotalMessageSize(encodedMsg.length());
                     return message;
                 })
-                .flatMap(updatedMsg -> mpfS3Helper.saveMPFMessageToS3(uploadMessage,
+                .flatMap(updatedMsg -> !isDlqManagerSupported(tlContext) && isErrorMessageForDLQ(uploadMessage)
+                        ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
+                        : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
                         MessageKeyUtils.determineS3MessageKey(uploadMessage)))
                 .map(id -> Pair.of(id, message));
     }
@@ -252,7 +279,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
             messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
                     + outgoingMessage.getTotalMessageSize());
-            if (messageSize < kafkaStoragePayloadSize) {
+            if (!isDlqManagerSupported(tlContext) && isMessageForDLQ) {
+                messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
+                        + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");
+                outgoingMessage.setStack(null);
+                outgoingMessage.setRetrialConfiguration(null);
+                outgoingMessage.setS3Details(null);
+                outgoingMessage.setS3MessageFile(null);
+            } else if (messageSize < kafkaStoragePayloadSize) {
                 messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             } else {
@@ -372,8 +406,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     private boolean isErrorMessageForDLQ(Message outgoingMessage) {
         return MPFErrorHandlingUtil.isErrorMessageType(outgoingMessage.getMessageType(),
-                moduleContext.getAppName()) || (incomingMessage != null
-                && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(), moduleContext.getAppName()));
+                moduleContext.getApplicationName()) || (incomingMessage != null
+                && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(), moduleContext.getApplicationName()));
     }
 
     /**
@@ -402,7 +436,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 Json.encode(outgoingMessage).orElseThrow(IllegalStateException::new),
                 outgoingMessage.getMessageType(), outgoingMessage.getMessageDelay(),
                 outgoingMessage.getPartitionGroupConfiguration(),
-                outgoingMessage.getContext().getHeaders().getContext().getAppName());
+                outgoingMessage.getContext().getHeaders().getContext().getAppName(),
+                outgoingMessage.getTotalMessageSize(),
+                MetricUtils.getMessageSizeBucket(outgoingMessage.getTotalMessageSize(), moduleContext, messageLogger));
     }
 
     /**
@@ -453,14 +489,58 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     @Override
-    public boolean shouldMessageBeSkipped() {
+    public Single<Boolean> shouldMessageBeSkipped() {
         boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
         if (isMessageFromDLQ) {
             setSkipMessage(true);
             messageLogger.warn("No s3 message file found for message with id {}, skipping message.",
                     incomingMessage.getMessageProcessingId());
+            return Single.just(skipMessage);
         }
-        return skipMessage;
+
+        return shouldSkipMessageOnDuplicate();
+    }
+
+    /**
+     * Check if the incomingMessage is a duplicate by reading REDIS state of incomingMessage
+     *
+     * @return whether the incomingMessage should be skipped because it is a duplicate
+     */
+    private Single<Boolean> shouldSkipMessageOnDuplicate() {
+        if (!MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
+            return Single.just(skipMessage);
+        }
+        boolean isResponse = RequestMessageUtils.isResponseOrErrorMessageClass(
+                incomingMessage.getMessageClass());
+        return Single.just(isResponse)
+                .flatMapCompletable(isResponseMessage ->
+                        isResponseMessage && CollectionUtils.isEmpty(incomingMessage.getStack())
+                                ? this.retrievePayload()
+                                : Completable.complete())
+                .andThen(Single.defer(() -> getMessageStateFromRedis(determineMessageProcessingIdToUpdate()))
+                        .map(messageState -> {
+                            if (messageState.isEmpty()) {
+                                return skipMessage;
+                            }
+                            String msgState = messageState.get();
+                            String messageProcessingIdToCheck = determineMessageProcessingIdToUpdate();
+                            if (msgState.equals(MPFMessageState.COMPLETED.toString())) {
+                                messageLogger.info("Message with id {} has COMPLETED message state, skipping message.",
+                                        messageProcessingIdToCheck);
+                                setSkipMessage(true);
+                            } else if (msgState.contains(MPFMessageState.AWAITING_RESPONSE.toString())) {
+                                if (!isResponse || !msgState.substring(msgState.indexOf(":") + 1).equals(
+                                        incomingMessage.getMessageProcessingId())) {
+                                    messageLogger.info("Message with id {} has {} message state, while incoming"
+                                                    + " message has id {} and class {}, skipping message.",
+                                            messageProcessingIdToCheck, msgState,
+                                            incomingMessage.getMessageProcessingId(),
+                                            incomingMessage.getMessageClass());
+                                    setSkipMessage(true);
+                                }
+                            }
+                            return skipMessage;
+                        }));
     }
 
     @Override
@@ -499,7 +579,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }
         incomingMessage.getS3Details().getSubscribingApps()
                 .add(new MessageSubscribingAppEntry()
-                        .withAppName(moduleContext.getAppName())
+                        .withAppName(moduleContext.getApplicationName())
                         .withConsumedTime(getTimeNow()));
     }
 
@@ -515,14 +595,47 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error, MPFKafkaConfig config) {
-        return getTopicName(config, incomingMessage, true)
-                .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
-                        incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
-                .map(message -> {
-                    incomingMessage.setMessageType(MPFErrorHandlingUtil
-                            .getErrorMessageTypeFQN(moduleContext.getAppName()));
-                    return message;
-                });
+        this.setErrorMessageState();
+        if (isDlqManagerSupported(tlContext)) {
+            return getTopicName(config, incomingMessage, true)
+                    .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
+                            incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
+                    .map(message -> {
+                        incomingMessage.setMessageType(MPFErrorHandlingUtil
+                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                        return message;
+                    });
+        } else {
+            return MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(messageLogger, incomingMessage, error,
+                            mpfS3Helper, this.moduleContext)
+                    .map(message -> {
+                        incomingMessage.setMessageType(MPFErrorHandlingUtil
+                                .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                        return message;
+                    });
+        }
+    }
+
+    /**
+     * Return true if Dlq Manager is set to receive messages. False if dlq topic will only be used.
+     *
+     * @param tlContext the context used to consult the feature toggle client.  If null or not instanceof DnpContext
+     *                  or DnpContextRx, then false will be returned without calling the FT client.
+     * @return true if dlq manager support is active, false otherwise
+     */
+    protected boolean isDlqManagerSupported(TLContext tlContext) {
+        if (tlContext instanceof DnpContext) {
+            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, DEFAULT_MPFDLQ_MANAGER_SUPPORT,
+                    (DnpContext) tlContext);
+        } else if (tlContext instanceof DnpContextRx) {
+            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, DEFAULT_MPFDLQ_MANAGER_SUPPORT,
+                    (DnpContextRx) tlContext);
+        } else if (tlContext instanceof DnpContextJs) {
+            return FeatureToggleClient.check(TL_44514_MPFDLQ_MANAGER_SUPPORT, DEFAULT_MPFDLQ_MANAGER_SUPPORT,
+                    ((DnpContextJs) tlContext).contextRx());
+        }
+
+        return DEFAULT_MPFDLQ_MANAGER_SUPPORT;
     }
 
     @Override
@@ -564,7 +677,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 .flatMap(sample ->
                         processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs)
                                         .withConsumerClientId(consumerClientId)
-                                        .withConsumerBatchId(consumerBatchId), mpfS3Helper)
+                                        .withConsumerBatchId(consumerBatchId)
+                                        .withMessageStateHolder(this.messageStateToUpdate), mpfS3Helper)
                                 .doOnSuccess(ign -> sample.stop(processor.getProcessMessageTimer((Message) payload,
                                         PROCESS_MESSAGE_SUCCESS_TIMER)))
                                 .doOnError(err -> sample.stop(processor.getProcessMessageTimer((Message) payload,
@@ -579,5 +693,65 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public MPFS3Helper getMpfS3Helper() {
         return this.mpfS3Helper;
+    }
+
+    @Override
+    public MPFMessageStateHolder getMessageStateToUpdate() {
+        return this.messageStateToUpdate;
+    }
+
+    /**
+     * determine the processing id of the calling message
+     *
+     * @return processing id of the caller
+     */
+    public String determineCallerProcessingId() {
+        MessageStackEntry latestStackEntry = getLatestMessageStackEntry(incomingMessage);
+        if (Objects.isNull(latestStackEntry)) {
+            return "unknownCallerId";
+        }
+        return latestStackEntry.getMessageProcessingId();
+    }
+
+    /**
+     * Determine where to use the incoming message or the caller processing id to set message state
+     *
+     * @return message processing id of the message to update its state
+     */
+    String determineMessageProcessingIdToUpdate() {
+        return (RequestMessageUtils.isResponseOrErrorMessageClass(this.getMessageClass())
+                ? this.determineCallerProcessingId()
+                : incomingMessage.getMessageProcessingId());
+    }
+
+    @Override
+    public void setErrorMessageState() {
+        this.messageStateToUpdate.setMessageState(MPFMessageState.ERROR);
+    }
+
+    /**
+     * Retrieve the message state from REDIS
+     *
+     * @param messageProcessingId message processing id to get message state
+     * @return Single of optional string state if present
+     */
+    private Single<Optional<String>> getMessageStateFromRedis(String messageProcessingId) {
+        return redisClient.rxGetKey(MESSAGE_STATE_PREFIX + messageProcessingId, messageLogger)
+                .map(Optional::ofNullable)
+                .onErrorReturn(err -> Optional.empty());
+    }
+
+    @Override
+    public Completable setMessageStateInRedis() {
+        if (Objects.isNull(messageStateToUpdate) || Objects.isNull(messageStateToUpdate.getMessageState())
+                || incomingMessage.getMessageClass().equals(MPFMessageClass.FACT)
+                || !MPFConfigRetriever.getInstance().useMessageStateInRedis()) {
+            return Completable.complete();
+        }
+        long messageStateExpiryInSec = EnvironmentUtils.getMessageStateCacheExpiryMinutes() * 60L;
+        messageStateToUpdate.setMessageProcessingIdKey(determineMessageProcessingIdToUpdate());
+        return redisClient.setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), messageStateExpiryInSec,
+                        messageStateToUpdate.getMessageStateValueForRedis(), messageLogger)
+                .ignoreElement();
     }
 }

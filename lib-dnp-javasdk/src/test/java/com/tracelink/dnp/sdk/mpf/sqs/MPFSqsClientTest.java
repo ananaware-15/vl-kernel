@@ -44,7 +44,6 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -106,6 +105,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_CO
 import static java.lang.Boolean.TRUE;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -198,7 +198,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         mockAppId = DnpUtils.uuid();
         mockAppName = testName.getMethodName();
         when(moduleContext.getApplicationId()).thenReturn(mockAppId);
-        when(moduleContext.getAppName()).thenReturn(mockAppName);
+        when(moduleContext.getApplicationName()).thenReturn(mockAppName);
         logger = UnitTestUtils.createUnitTestLogger(MPFSqsClientTest.class);
 
         pipelineManager = mock(TLMessagePipelineManager.class);
@@ -211,7 +211,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         threeRetrySqsSuccessCounter = mock(Counter.class);
         metricRegistry = PowerMockito.mock(MetricRegistry.class);
 
-        when(metricRegistry.counter(eq(SQS_MESSAGE_ERROR_COUNTER), ArgumentMatchers.<Pair<String, String>>any())).thenReturn(sqsErrorCounter);
+        when(metricRegistry.counter(eq(SQS_MESSAGE_ERROR_COUNTER), anyMap())).thenReturn(sqsErrorCounter);
         when(metricRegistry.counter(eq(SQS_MESSAGE_SUCCESS_COUNTER), eq(List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG, "1"))))).thenReturn(oneRetrySqsSuccessCounter);
         when(metricRegistry.counter(eq(SQS_MESSAGE_SUCCESS_COUNTER), eq(List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG, "2"))))).thenReturn(twoRetrySqsSuccessCounter);
         when(metricRegistry.counter(eq(SQS_MESSAGE_SUCCESS_COUNTER), eq(List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG, "3"))))).thenReturn(threeRetrySqsSuccessCounter);

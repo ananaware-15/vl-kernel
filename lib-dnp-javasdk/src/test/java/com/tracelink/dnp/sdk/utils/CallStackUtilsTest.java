@@ -161,7 +161,7 @@ public class CallStackUtilsTest {
 
     private ModuleContext buildContext() {
         ModuleContext context = PowerMockito.mock(ModuleContext.class);
-        PowerMockito.when(context.getAppName()).thenReturn(APP_NAME);
+        PowerMockito.when(context.getApplicationName()).thenReturn(APP_NAME);
         PowerMockito.when(context.getModuleName()).thenReturn(MODULE_NAME);
         return context;
     }

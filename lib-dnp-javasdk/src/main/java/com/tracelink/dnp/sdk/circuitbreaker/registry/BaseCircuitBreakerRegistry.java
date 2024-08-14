@@ -18,6 +18,7 @@ import io.reactivex.Completable;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 
@@ -117,10 +118,14 @@ abstract class BaseCircuitBreakerRegistry {
         logger.info("Transition for Circuit Breaker [{}] : {}", breaker.getName(), changeMessage);
         publishMessage(changeMessage);
 
-        breaker.getMetrics().recordStateTransition(transition.getFromState(), transition.getToState());
+        Optional.ofNullable(breaker.getMetrics())
+                .ifPresent(metrics ->
+                        metrics.recordStateTransition(transition.getFromState(), transition.getToState()));
     }
 
     private void initializeMetrics(TLCircuitBreaker breaker) {
-        breaker.getMetrics().recordStateTransition(CircuitBreaker.State.CLOSED, CircuitBreaker.State.CLOSED);
+        Optional.ofNullable(breaker.getMetrics())
+                .ifPresent(metrics ->
+                        metrics.recordStateTransition(CircuitBreaker.State.CLOSED, CircuitBreaker.State.CLOSED));
     }
 }

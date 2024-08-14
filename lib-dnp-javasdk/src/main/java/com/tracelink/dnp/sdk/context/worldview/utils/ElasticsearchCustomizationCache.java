@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CUSTOM_ATTRIBUTE_PREFIX;
+import static com.tracelink.wv.utils.util.json.JsonAttributes.DATA;
 import static com.tracelink.wv.utils.util.json.JsonAttributes.PROVIDER_NAME;
 import static com.tracelink.wv.utils.util.schema.SubTypeUtils.EMPTY_STRING;
 
@@ -352,7 +353,9 @@ public class ElasticsearchCustomizationCache {
                         var isProviderNamePresentForSubType = JsonObject
                                         .fromJson(actionBatchGetSchemaDetailsSubTypesTypeDef
                                                 .getModel())
-                                .get().containsKey(PROVIDER_NAME);
+                                .get()
+                                .getJsonObject(DATA)
+                                .containsKey(PROVIDER_NAME);
 
                         if (!INSTANCE
                                 .mapOfSubTypePrimaryKeyBasedOnProviderName

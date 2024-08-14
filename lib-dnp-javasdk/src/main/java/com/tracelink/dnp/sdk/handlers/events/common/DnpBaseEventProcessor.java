@@ -64,6 +64,10 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
+import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.Tracer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
@@ -489,6 +493,19 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
         Timer.Sample sample = Timer.start();
+
+        defaultLogger.info("Setting up Tracer for OTLP");
+        OpenTelemetry openTelemetry = GlobalOpenTelemetry.get();
+        Tracer globalTracer = openTelemetry.getTracer(moduleContext.getModuleName());
+
+        Span handlerSpan = globalTracer.spanBuilder(topic).startSpan();
+        handlerSpan.setAttribute("moduleName", moduleContext.getModuleName());
+        handlerSpan.setAttribute("appName", moduleContext.getApplicationName());
+        handlerSpan.setAttribute("applicationId", moduleContext.getApplicationId());
+        handlerSpan.setAttribute("provider", moduleContext.getProvider());
+        handlerSpan.setAttribute("prefix", moduleContext.getPrefix());
+        handlerSpan.setAttribute("manifestId", moduleContext.getManifestId());
+
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -502,6 +519,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
                 .flatMapCompletable(this::replyOnSuccess)
                 .doOnEvent(ex -> {
+                    handlerSpan.end();
                     sample.stop(getEventTimer(METRIC_EVENT_PROCESS_PREFIX, topic, ex));
                 });
     }

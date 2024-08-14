@@ -6,9 +6,13 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
 import com.uber.rxdogtag.RxDogTag;
+import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
+import io.opentelemetry.context.propagation.ContextPropagators;
 import io.opentelemetry.exporter.logging.LoggingSpanExporter;
 import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.resources.Resource;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
@@ -23,6 +27,7 @@ import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
+import io.vertx.tracing.opentelemetry.OpenTelemetryOptions;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -96,6 +101,14 @@ public class TLLauncher extends TLLauncherInternal {
             this.clusterManager = new RedisClusterManager();
         }
 
+        options.setMetricsOptions(micrometerMetricsOptions)
+                .setClusterManager(clusterManager)
+                .setTracingOptions(setUpOpenTelemetryOptions())
+                .setHAEnabled(false)
+                .setQuorumSize(20);
+    }
+
+    private OpenTelemetryOptions setUpOpenTelemetryOptions() {
         // Export traces to Jaeger over OTLP
         // Default endpoint: http://localhost:4317
         OtlpGrpcSpanExporter jaegerOtlpExporter =
@@ -113,10 +126,11 @@ public class TLLauncher extends TLLauncherInternal {
                 .setResource(Resource.getDefault().merge(serviceNameResource))
                 .build();
 
-        options.setMetricsOptions(micrometerMetricsOptions)
-                .setClusterManager(clusterManager)
-                .setHAEnabled(false)
-                .setQuorumSize(20);
+        OpenTelemetry openTelemetry = OpenTelemetrySdk.builder()
+                .setTracerProvider(sdkTracerProvider)
+                .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
+                .buildAndRegisterGlobal();
+        return new OpenTelemetryOptions(openTelemetry);
     }
 
     @Override

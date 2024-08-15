@@ -406,7 +406,7 @@ public class ElasticsearchUtils {
      * @return modified source string
      */
     public static String revertCustomAttributeSubstitution(String source) {
-        String regex = "\"((?:\\w|-)+_)(ext_+[\\w-]+)\"\\s*:";
+        String regex = "\"((?:\\w|-)+[_#]{1})(ext_+[\\w-]+)\"\\s*:";
         Pattern pattern = Pattern.compile(regex);
         Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {
@@ -425,7 +425,6 @@ public class ElasticsearchUtils {
      * @param   pnToSubstitute PN to substitute
      * @param   subTypeNameToSubstitute subType to substitute
      * @param  query query
-     * @param  isRegexSupported Currently Sorting and Aggregation does not accept regex.
      * @param  isProviderNameSet Identifies a Gen1 vs Gen2 attribute.
      * @return updatedQuery Query content after its transformed to include PN+Sub for custom attr.
      * @throws BadRequestException If there is an internal server error.
@@ -435,7 +434,6 @@ public class ElasticsearchUtils {
                                                                   String pnToSubstitute,
                                                                   String subTypeNameToSubstitute,
                                                                   String query,
-                                                                  boolean isRegexSupported,
                                                                   Boolean isProviderNameSet)
             throws BadRequestException {
 
@@ -444,13 +442,15 @@ public class ElasticsearchUtils {
         Matcher matcher = pattern.matcher(query);
 
         while (matcher.find()) {
-            //If Gen1 subtype: Regexed subtype is not supported for sorting/aggregation.
-            //If Gen2 subtype: Regexed subtype is not supported if there is a custom attribute present in the query.
-            if ((!isRegexSupported || isProviderNameSet)
-                    && subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)) {
+            /***
+             * The regex for Gen 1 custom attributes differ from Gen 2 custom attributes.
+             * When subTypeNameToSubstitute is QUERY_ALL_REGEX -> We set isProviderNameSet to true(defaulting to Gen2)
+             * Which means we are throwing this error below only for Gen 2 custom attributes.
+             * Not for Gen 1 custom attributes.
+             */
+            if (subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)) {
                 throw new BadRequestException("A single valid subtype is expected to be specified"
-                        + " when a custom attribute"
-                        + " is part of the query.");
+                        + " when a custom attribute is part of the query.");
             }
 
             String matchedString = matcher.group();

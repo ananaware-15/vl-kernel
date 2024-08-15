@@ -70,7 +70,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyInt;
 
-@Ignore
+
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -423,6 +423,20 @@ public class ElasticsearchUtilsTest {
         var template = getTemplatesResponse.getIndexTemplates().get(0);
         int limit_val = Integer.parseInt(template.settings().get("index.mapping.total_fields.limit"));
         assert(limit_val > existing_limit);
+    }
+
+    @Test
+    public void testRevertOfCustomAttributeSubstitution() {
+        String responseStringFromOS = "\"PN_ext_subTypeA_ext_customAttribute\": 23";
+        String afterSubstitution = ElasticsearchUtils.revertCustomAttributeSubstitution(responseStringFromOS);
+        assertEquals("\"ext_customAttribute\": 23", afterSubstitution);
+    }
+
+    @Test
+    public void testRevertOfCustomAttributeSubstitutionForSubtypesWithProvidername() {
+        String responseStringFromOS = "\"ext_subTypeA#ext_customAttribute\": \"aValue\"";
+        String afterSubstitution = ElasticsearchUtils.revertCustomAttributeSubstitution(responseStringFromOS);
+        assertEquals("\"ext_customAttribute\": \"aValue\"", afterSubstitution);
     }
 
     public void assertException(Try<?> action, Class<? extends Throwable> exceptionType, String errorMessage) {

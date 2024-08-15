@@ -820,7 +820,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             dnpHeaderData.getProcessNetworkId(),
                             subTypeNameToSubstitute,
                             query,
-                            false,
                             isProviderNameSet);
 
             XContentParser parser = XContentFactory
@@ -863,7 +862,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             dnpHeaderData.getProcessNetworkId(),
                             subTypeNameToSubstitute,
                             query,
-                            false,
                             isProviderNameSet);
 
             XContentParser parser = XContentFactory

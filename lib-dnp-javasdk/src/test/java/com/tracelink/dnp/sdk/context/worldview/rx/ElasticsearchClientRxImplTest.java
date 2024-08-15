@@ -4545,6 +4545,38 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
     }
 
+    @Test
+    public void testSearchForQsQWithValidSubTypeProviderNameSet() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "/withProviderNameSet/SMDM_CUSTOMIZATION_TABLE-ext_TLID_subTypeA.json");
+        ObjectMapper objectMapper = new ObjectMapper();
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        PowerMockito.doReturn(Completable.complete())
+                        .when(SubTypeUtils.class, "validateSubTypeFieldAgainstSchema",
+                                any(), any(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser-ext_TLID_subTypeA.data.json"));
+
+        String queryStringQuery = "subType:ext_TLID_subTypeA AND tlqe\\:dnpUser.ext_TLID_CustAttr:cust";
+        QueryObject queryObject = QueryObject.builder("tlqe:dnpUser", queryStringQuery)
+                .build();
+        Try<SearchResponse> searchResponse = Try.of(() -> defaultElasticsearchClientRx
+                .search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet());
+
+        assertEquals(1, searchResponse.get().getHits().getTotalHits().value);
+        Arrays.stream(searchResponse.get().getHits().getHits()).map(hit -> {
+            //Make sure that for Gen 2, the response doesn't contain the entire field, but the subtype# is removed.
+            assertEquals(false, hit.getSourceAsString().contains("ext_TLID_subTypeA#ext_TLID_CustAttr"));
+            return hit;
+        });
+        deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
 
     enum ActionType {
         UPDATE, DELETE, GET

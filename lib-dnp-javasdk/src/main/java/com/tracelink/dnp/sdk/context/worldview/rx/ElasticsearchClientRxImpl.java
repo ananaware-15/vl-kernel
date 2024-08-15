@@ -428,6 +428,25 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         Single.error(new BadRequestException("Search failed: " + error.getMessage())));
     }
 
+    private String determineAndValidateSchemaIdForSubtype(String schemaId,
+                                                          String[] arrOfSchemaIds)
+            throws BadRequestException {
+        if (StringUtils.isEmpty(schemaId)) {
+            if (arrOfSchemaIds == null || arrOfSchemaIds.length == 0) {
+                throw new BadRequestException("SchemaID is required to be present in the query");
+            } else if (arrOfSchemaIds != null
+                    && Arrays.stream(arrOfSchemaIds)
+                            .distinct()
+                            .collect(Collectors.toList())
+                            .size() > 1) {
+                throw new BadRequestException("Multiple schemaIds are not allowed "
+                        + "when a subtype is specified in the query");
+            }
+            return arrOfSchemaIds[0];
+        }
+        return schemaId;
+    }
+
     private Single<SearchSourceBuilder> buildSearchSourceBuilder(ESIndexTypeEnum indexType,
                                                                  QueryObject queryObject,
                                                                  long fromDate,
@@ -442,9 +461,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .isNotEmpty(subTypeNameToSubstitute)
                     && !(subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)
                     || subTypeNameToSubstitute.matches(NULL_VALUE_REGEX))) {
+                String baseSchemaId = determineAndValidateSchemaIdForSubtype(queryObject.getSchemaId(),
+                        queryObject.getSchemaIds());
                 isProviderNameSet = ElasticsearchCustomizationCache
                         .getOrPutProviderDetailsInLocalCache(application,
-                                queryObject.getSchemaId(),
+                                baseSchemaId,
                                 subTypeNameToSubstitute,
                                 getSolutionId(), contextLogger,
                                 this.redisClient.init(),
@@ -452,6 +473,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 contextLogger.debug("OS_SUBTYPE: isProviderNameSet value to be used for the query is: {}",
                         isProviderNameSet);
             } else {
+                /***
+                 * If we can't determine if the providerName is set - the better side to default by is on Gen2.
+                 * Also there were no custom attributes in the production mapping at this time.
+                 */
                 contextLogger.debug("OS_SUBTYPE: Provider name can't be decided with no/multiple subtype, "
                         + "defaulting to true");
                 isProviderNameSet = true;
@@ -512,7 +537,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 includeExcludeCustomAttrRegex,
                                 dnpHeaderData.getProcessNetworkId(),
                                 subTypeNameForIncludeExcludeFields,
-                                includeFields[index], true, isProviderNameSet);
+                                includeFields[index], isProviderNameSet);
                         if (!transformedIncludeField.equals(includeFields[index])) {
                             includeFieldsWithSubstitution.add(transformedIncludeField);
                         }
@@ -533,7 +558,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 includeExcludeCustomAttrRegex,
                                 dnpHeaderData.getProcessNetworkId(),
                                 subTypeNameForIncludeExcludeFields,
-                                excludeFields[index], true, isProviderNameSet);
+                                excludeFields[index], isProviderNameSet);
                         if (!transformedExcludeField.equals(excludeFields[index])) {
                             excludeFieldsWithSubstitution.add(transformedExcludeField);
                         }
@@ -611,6 +636,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return Single.fromCallable(() -> {
             /***
              Regex Explanation:
+             * The regex is kept strict because we operate directly on customer data,
+             * and risk modifying that data if we loosen this regex up.
              * a. For QsQ:
              *            To Avoid matching subType value: Regex starts with a .(Dot).
              *            And custom attributes are never top level - so always have a .(Dot) at prefix.
@@ -646,7 +673,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             getProcessNetworkIdToSubstitute(contextLogger),
                             subTypeNameToSubstitute,
                             queryObject.getQuery().getQueryStringQuery(),
-                            true,
                             isProviderNameSet);
                     updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
                     var innerQueryStringBuilder = constructQueryStringParams(
@@ -664,7 +690,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     getProcessNetworkIdToSubstitute(contextLogger),
                                     subTypeNameToSubstitute,
                                     nestedQueryString,
-                                    true,
                                     isProviderNameSet);
                     return buildNestedQuery(updatedNestedQuery)
                             .flatMap(nestedQueryBuilder -> {
@@ -683,7 +708,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             getProcessNetworkIdToSubstitute(contextLogger),
                             subTypeNameToSubstitute,
                             queryObject.getQueryStringQuery(),
-                            true,
                             isProviderNameSet);
                     updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
                     var innerQueryStringBuilder = constructQueryStringParams(
@@ -701,7 +725,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                 getProcessNetworkIdToSubstitute(contextLogger),
                                                 subTypeNameToSubstitute,
                                                 nestedQuery.getValue(),
-                                                true,
                                                 isProviderNameSet)),
                                 ScoreMode.Avg);
                         innerBoolQueryBuilder.must(nestedQueryBuilder);

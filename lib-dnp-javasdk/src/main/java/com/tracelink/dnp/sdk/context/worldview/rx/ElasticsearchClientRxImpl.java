@@ -29,7 +29,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
-import com.tracelink.dnp.sdk.context.worldview.utils.LuceneToOpenSearchConverter;
+import com.tracelink.dnp.sdk.context.worldview.utils.LuceneToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
@@ -441,7 +441,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
         })
         .flatMap(solutionId ->
-                LuceneToOpenSearchConverter.convertToOpenSearchQuery(
+                LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(
                         query,
                         clientSchemaManager,
                         tlCustomizationCache,

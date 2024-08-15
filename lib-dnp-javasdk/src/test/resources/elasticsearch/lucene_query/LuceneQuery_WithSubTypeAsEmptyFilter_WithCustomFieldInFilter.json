@@ -1,0 +1,27 @@
+{
+  "predicates": [
+    {
+      "type": "PREDICATE",
+      "logicalOperator": "TRUE",
+      "clauses": [
+        {
+          "type": "TERM",
+          "comparisonOperator": "LUCENE_FTS",
+          "schemaId": "tlqe-jswvtestapp:tlqeOSSubtype",
+          "ftsInfo": {
+            "value": "(index-subType:\"\" AND (indexTlqeESRollNumber:2 OR (indexTlqeESZipCode:55555 AND indexTlqeESRegTime:1723283292000) OR indexTlqeESLname:Smith) AND index-es-ext_class:first",
+            "sortField": {
+              "sortFieldMap": {
+                "indexTlqeESRollNumber" : "ASCENDING"
+              }
+            },
+            "pageIndex": 1
+          }
+        }
+      ]
+    }
+  ],
+  "maximumResults": 5,
+  "pagingInfo": "",
+  "keyFormat": "PRIMARY_KEY"
+}

@@ -138,15 +138,14 @@ public class CircuitBreakerProxy implements InvocationHandler {
 
     private void recordTime(Method method, Timer.Sample sample, Throwable ex) {
         if (metricRegistry.isInitialised()) {
-            return;
+            String methodName = method.getName();
+            Map<String, String> tags = Map.of(
+                    "target", target.getClass().getName(),
+                    "method", methodName,
+                    "isSuccess", String.valueOf(Objects.isNull(ex)));
+            Timer timer = metricRegistry.timer(metricPrefix + methodName.toLowerCase(), tags);
+            sample.stop(timer);
         }
-        String methodName = method.getName();
-        Map<String, String> tags = Map.of(
-                "target", target.getClass().getName(),
-                "method", methodName,
-                "isSuccess", String.valueOf(Objects.isNull(ex)));
-        Timer timer = metricRegistry.timer(metricPrefix + methodName.toLowerCase(), tags);
-        sample.stop(timer);
     }
 
     private Throwable mapException(Throwable ex) {

@@ -150,7 +150,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.119.0-CB-PR-186-DRAFT-SNAPSHOT</version>
+            <version>1.120.0-CB-PR-186-DRAFT-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

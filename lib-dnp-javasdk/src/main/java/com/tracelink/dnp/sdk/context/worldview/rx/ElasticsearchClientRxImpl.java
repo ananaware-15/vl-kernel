@@ -446,8 +446,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         clientSchemaManager,
                         tlCustomizationCache,
                         solutionId,
-                        this.redisClient.init().blockingGet(),
-                        contextLogger
+                        this.redisClient.init().blockingGet()
                 )
         );
     }

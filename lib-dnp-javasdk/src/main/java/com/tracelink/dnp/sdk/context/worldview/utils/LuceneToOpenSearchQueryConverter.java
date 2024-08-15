@@ -53,20 +53,17 @@ public class LuceneToOpenSearchQueryConverter {
      * @param tlCustomizationCache the customization cache, must not be null
      * @param solutionId           the solution ID, must not be null or empty
      * @param tlRedisClient        the Redis client, must not be null
-     * @param contextLogger        the context logger, must not be null
      * @return a Single that emits the converted OpenSearch query object
      */
     public static Single<QueryObject> convertToOpenSearchQuery(Query query,
                                                                ClientSchemaManager clientSchemaManager,
                                                                TLCustomizationCache tlCustomizationCache,
                                                                String solutionId,
-                                                               TLRedisClient tlRedisClient,
-                                                               ContextLogger contextLogger) {
+                                                               TLRedisClient tlRedisClient) {
         return Single.create(emitter -> {
             try {
                 // Validate parameters
-                validate(clientSchemaManager, tlCustomizationCache, solutionId, tlRedisClient,
-                        contextLogger);
+                validate(clientSchemaManager, tlCustomizationCache, solutionId, tlRedisClient);
 
                 LOGGER.debug("LuceneToOpenSearchConverter.convertToOpenSearchQuery query : {}", query);
 
@@ -87,7 +84,7 @@ public class LuceneToOpenSearchQueryConverter {
 
                 // Get the schema
                 Schema schema = getSchema(clientSchemaManager, tlCustomizationCache,
-                        solutionId, tlRedisClient, contextLogger, schemaId, indexSubTypeValues);
+                        solutionId, tlRedisClient, schemaId, indexSubTypeValues);
 
                 // Get the index-name vs index definition for base / customized ES Schema
                 Map<String, IndexDef> indexMap = schema.getIndexMap();
@@ -128,18 +125,15 @@ public class LuceneToOpenSearchQueryConverter {
      * @param tlCustomizationCache the customization cache, must not be null
      * @param solutionId           the solution ID, must not be null or empty
      * @param tlRedisClient        the Redis client, must not be null
-     * @param contextLogger        the context logger, must not be null
      * @throws NullPointerException if any of the required parameters are null
      */
     private static void validate(ClientSchemaManager clientSchemaManager,
                                  TLCustomizationCache tlCustomizationCache, String solutionId,
-                                 TLRedisClient tlRedisClient, ContextLogger contextLogger) {
+                                 TLRedisClient tlRedisClient) {
         Objects.requireNonNull(clientSchemaManager, "ClientSchemaManager must not be null.");
         Objects.requireNonNull(tlCustomizationCache, "TLCustomizationCache must not be null.");
         Objects.requireNonNull(solutionId, "Solution ID must not be null.");
         Objects.requireNonNull(tlRedisClient, "TLRedisClient must not be null.");
-        Objects.requireNonNull(contextLogger, "ContextLogger must not be null.");
-
     }
 
     /**
@@ -177,7 +171,6 @@ public class LuceneToOpenSearchQueryConverter {
      * @param tlCustomizationCache the customization cache, used to handle schema customizations, must not be null
      * @param solutionId           the solution ID, representing the current solution, must not be null or empty
      * @param tlRedisClient        the Redis client, used for caching operations, must not be null
-     * @param contextLogger        the context logger, used for logging, must not be null
      * @param schemaId             the schema ID, identifying the schema to retrieve, must not be null or empty
      * @param indexSubTypeValues   the list of index sub-type values, used to determine schema variations, must not
      *                             be null
@@ -188,14 +181,13 @@ public class LuceneToOpenSearchQueryConverter {
     private static Schema getSchema(ClientSchemaManager clientSchemaManager,
                                     TLCustomizationCache tlCustomizationCache,
                                     String solutionId, TLRedisClient tlRedisClient,
-                                    ContextLogger contextLogger,
                                     String schemaId, List<String> indexSubTypeValues) throws Exception {
         if (indexSubTypeValues.size() == 1
                 && !indexSubTypeValues.get(0).equals("\"\"")
                 && !indexSubTypeValues.get(0).equals("null")) {
             String subType = indexSubTypeValues.get(0);
             loadCustomizationFromRedis(schemaId, subType, tlCustomizationCache,
-                    solutionId, tlRedisClient, contextLogger);
+                    solutionId, tlRedisClient, LOGGER);
             return getCustomizedSchema(clientSchemaManager, schemaId, subType);
         } else {
             return getSchema(clientSchemaManager, schemaId);

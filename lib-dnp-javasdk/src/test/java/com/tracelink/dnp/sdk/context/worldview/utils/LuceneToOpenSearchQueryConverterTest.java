@@ -39,9 +39,6 @@ public class LuceneToOpenSearchQueryConverterTest {
     @Mock
     private TLRedisClient mockRedisClient;
 
-    @Mock
-    private ContextLogger mockContextLogger;
-
     private TLCustomizationCache tlCustomizationCache;
     private ClientSchemaManager clientSchemaManager;
 
@@ -92,7 +89,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         // Assert that the error is thrown
         queryObjectObserver.assertError(throwable ->
@@ -122,7 +119,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -157,7 +154,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         // Assert that the error is thrown
         queryObjectObserver.assertError(throwable ->
@@ -184,7 +181,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         // Assert that the error is thrown
         queryObjectObserver.assertError(throwable ->
@@ -214,7 +211,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -250,7 +247,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         // Assert that the error is thrown
         queryObjectObserver.assertError(throwable ->
@@ -277,7 +274,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         // Assert that the error is thrown
         queryObjectObserver.assertError(throwable ->
@@ -307,7 +304,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -343,7 +340,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         // Assert that the error is thrown
         queryObjectObserver.assertError(throwable ->
@@ -370,7 +367,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         // Assert that the error is thrown
         queryObjectObserver.assertError(throwable ->
@@ -400,7 +397,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -436,7 +433,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         // Assert that the error is thrown
         queryObjectObserver.assertError(throwable ->
@@ -463,7 +460,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         // Assert that the error is thrown
         queryObjectObserver.assertError(throwable ->
@@ -493,7 +490,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -527,7 +524,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         // Assert that the error is thrown
         queryObjectObserver.assertError(throwable -> {
@@ -558,7 +555,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -595,7 +592,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -634,7 +631,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();
@@ -673,7 +670,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         // Call the method and test
         TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
                 clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient, mockContextLogger).test();
+                mockRedisClient).test();
 
         queryObjectObserver.assertComplete();
         queryObjectObserver.assertNoErrors();

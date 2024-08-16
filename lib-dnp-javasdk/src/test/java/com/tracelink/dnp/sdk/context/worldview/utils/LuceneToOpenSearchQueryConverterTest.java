@@ -4,7 +4,6 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
@@ -44,6 +43,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
     private static final String SOLUTION_ID = "fe9e4c72-6a8e-4925-89d7-17ac266f26ab";
     private static final String SCHEMA_ID = "tlqe-jswvtestapp:tlqeOSSubtype";
+    private static final String SUBTYPE = "ext_OpenSearchCustomization";
 
     /**
      * Sets up the test environment before each test execution.
@@ -71,8 +71,13 @@ public class LuceneToOpenSearchQueryConverterTest {
                 .thenReturn(Single.just(redisResult));
 
         redisResult = new HashMap<>();
-        redisResult.put(SOLUTION_ID + "::" + SCHEMA_ID, "");
+        redisResult.put(SCHEMA_ID, "");
         when(mockRedisClient.rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID)))
+                .thenReturn(Single.just(redisResult));
+
+        redisResult = new HashMap<>();
+        redisResult.put(SOLUTION_ID + ":" + SUBTYPE, "");
+        when(mockRedisClient.rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE)))
                 .thenReturn(Single.just(redisResult));
     }
 
@@ -99,6 +104,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that no interactions occurred with Redis since an error was expected
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -137,6 +143,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         
         // Verify that no interactions occurred with Redis since no subType is in query filter
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -164,6 +171,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         
         // Verify that no interactions occurred with Redis since an error was expected
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -191,6 +199,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that no interactions occurred with Redis since an error was expected
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -230,6 +239,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that no interactions occurred with Redis since more than one subType in query filter
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -257,6 +267,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that no interactions occurred with Redis since an error was expected
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -284,6 +295,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that no interactions occurred with Redis since an error was expected
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -323,6 +335,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that no interactions occurred with Redis since empty subType is in query filter
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -350,6 +363,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that no interactions occurred with Redis since an error was expected
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -377,6 +391,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that no interactions occurred with Redis since an error was expected
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -416,6 +431,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that no interactions occurred with Redis since null subType is in query filter
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -443,6 +459,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that no interactions occurred with Redis since an error was expected
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -470,6 +487,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that no interactions occurred with Redis since an error was expected
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -507,7 +525,8 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that interactions occurred with Redis since exact single sybType filter is in query
         verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
-        verify(mockRedisClient, times(2)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
+        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
+        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
     /**
@@ -536,6 +555,7 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that interactions occurred with Redis since exact single sybType filter is in query
         verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
@@ -573,7 +593,8 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that interactions occurred with Redis since exact single sybType filter is in query
         verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
-        verify(mockRedisClient, times(2)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
+        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
+        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
     /**
@@ -610,7 +631,8 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that interactions occurred with Redis since exact single sybType filter is in query
         verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
-        verify(mockRedisClient, times(2)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
+        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
+        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
     /**
@@ -649,7 +671,8 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that interactions occurred with Redis since exact single sybType filter is in query
         verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
-        verify(mockRedisClient, times(2)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
+        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
+        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
     /**
@@ -689,7 +712,8 @@ public class LuceneToOpenSearchQueryConverterTest {
 
         // Verify that interactions occurred with Redis since exact single sybType filter is in query
         verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_CUSTOMIZATION_TABLE", List.of(SOLUTION_ID + "::" + SCHEMA_ID));
-        verify(mockRedisClient, times(2)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
+        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
+        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
     }
 
     /**

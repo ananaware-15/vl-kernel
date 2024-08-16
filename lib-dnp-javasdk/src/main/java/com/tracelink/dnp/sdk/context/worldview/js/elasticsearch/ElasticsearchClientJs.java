@@ -357,12 +357,12 @@ public class ElasticsearchClientJs {
                     )
             },
             returnType = @JsReturnType(type = Promise.class,
-                    genericType = QueryObject.class,
-                    description = "QueryObject object"))
+                    genericType = JsQueryObject.class,
+                    description = "QueryObject"))
     @HostAccess.Export
     public Value translate(JsonObject query) throws BadRequestException {
         var result = toLuceneQuery(query)
-                .map(query1 -> delegate.translate(query1))
+                .map(delegate::translate)
                 .blockingGet();
 
         return jsJava.toAsyncObject(result);
@@ -373,7 +373,6 @@ public class ElasticsearchClientJs {
      *
      * @param query The JSON object representing the query.
      * @return A Single that emits the translated {@link Query} object.
-     * @throws BadRequestException If the input query is null or undefined.
      */
     private static Single<Query> toLuceneQuery(JsonObject query) {
         return Try.ofNullable(query)

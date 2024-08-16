@@ -60,60 +60,58 @@ public class LuceneToOpenSearchQueryConverter {
                                                                TLCustomizationCache tlCustomizationCache,
                                                                String solutionId,
                                                                TLRedisClient tlRedisClient) {
-        return Single.create(emitter -> {
-            try {
-                // Validate parameters
-                validate(clientSchemaManager, tlCustomizationCache, solutionId, tlRedisClient);
+        return Single.fromCallable(() -> {
+            // Validate parameters
+            validate(clientSchemaManager, tlCustomizationCache, solutionId, tlRedisClient);
 
-                LOGGER.debug("LuceneToOpenSearchConverter.convertToOpenSearchQuery query : {}", query);
+            LOGGER.debug("LuceneToOpenSearchConverter.convertToOpenSearchQuery query : {}", query);
 
-                // Extract and validate the term
-                Term term = extractTerm(query);
-                validateComparisonOperator(term.getComparisonOperator());
+            // Extract and validate the term
+            Term term = extractTerm(query);
+            validateComparisonOperator(term.getComparisonOperator());
 
-                String schemaId = Optional.ofNullable(term.getSchemaId())
-                        .filter(id -> !id.isEmpty())
-                        .orElseThrow(() -> new BadRequestException("Schema ID cannot be null or empty."));
+            String schemaId = Optional.ofNullable(term.getSchemaId())
+                    .filter(id -> !id.isEmpty())
+                    .orElseThrow(() -> new BadRequestException("Schema ID cannot be null or empty."));
 
-                String queryStringQueryValue = Optional.ofNullable(term.getFtsInfo().getValue())
-                        .filter(value -> !value.isEmpty())
-                        .orElseThrow(() -> new BadRequestException("Query string value cannot be null or empty."));
+            String queryStringQueryValue = Optional.ofNullable(term.getFtsInfo().getValue())
+                    .filter(value -> !value.isEmpty())
+                    .orElseThrow(() -> new BadRequestException("Query string value cannot be null or empty."));
 
-                // Identify subType value from the Query
-                List<String> indexSubTypeValues = identifySubTypeValuesFromQuery(queryStringQueryValue);
+            // Identify subType value from the Query
+            List<String> indexSubTypeValues = identifySubTypeValuesFromQuery(queryStringQueryValue);
 
-                // Get the schema
-                Schema schema = getSchema(clientSchemaManager, tlCustomizationCache,
-                        solutionId, tlRedisClient, schemaId, indexSubTypeValues);
+            // Get the schema
+            Schema schema = getSchema(clientSchemaManager, tlCustomizationCache,
+                    solutionId, tlRedisClient, schemaId, indexSubTypeValues);
 
-                // Get the index-name vs index definition for base / customized ES Schema
-                Map<String, IndexDef> indexMap = schema.getIndexMap();
-                Objects.requireNonNull(indexMap, "LuceneToOpenSearchConverter.convertToOpenSearchQuery "
-                        + "The indexMap parameter must not be null.");
+            // Get the index-name vs index definition for base / customized ES Schema
+            Map<String, IndexDef> indexMap = schema.getIndexMap();
+            Objects.requireNonNull(indexMap, "LuceneToOpenSearchConverter.convertToOpenSearchQuery "
+                    + "The indexMap parameter must not be null.");
 
-                // Get the set of fields on which Normal & Keyword both type of index are applied
-                Set<String> fieldsWithMultipleIndexes = getFieldsWithMultipleIndexes(indexMap);
-                LOGGER.debug("LuceneToOpenSearchConverter.convertToOpenSearchQuery fieldsWithMultipleIndexes : {}",
-                        fieldsWithMultipleIndexes);
+            // Get the set of fields on which Normal & Keyword both type of index are applied
+            Set<String> fieldsWithMultipleIndexes = getFieldsWithMultipleIndexes(indexMap);
+            LOGGER.debug("LuceneToOpenSearchConverter.convertToOpenSearchQuery fieldsWithMultipleIndexes : {}",
+                    fieldsWithMultipleIndexes);
 
-                // Construct ES Query String Query from Lucene Query
-                String finalESQueryStringQuery = constructESQueryStringQuery(queryStringQueryValue,
-                        indexMap, schemaId + ".\\*", fieldsWithMultipleIndexes);
+            // Construct ES Query String Query from Lucene Query
+            String finalESQueryStringQuery = constructESQueryStringQuery(queryStringQueryValue,
+                    indexMap, schemaId + ".\\*", fieldsWithMultipleIndexes);
 
-                // Construct ES Sort Query from Lucene one
-                String finalESSortedQuery = constructESSortQuery(term.getFtsInfo().getSortFieldMap(),
-                        indexMap, fieldsWithMultipleIndexes);
+            // Construct ES Sort Query from Lucene one
+            String finalESSortedQuery = constructESSortQuery(term.getFtsInfo().getSortFieldMap(),
+                    indexMap, fieldsWithMultipleIndexes);
 
-                // Build and emit the final query object
-                QueryObject finalQueryObject = buildQueryObject(query, schemaId, finalESQueryStringQuery,
-                        finalESSortedQuery);
-                emitter.onSuccess(finalQueryObject);
-            } catch (BadRequestException e) {
-                emitter.onError(new BadRequestException("Error during Lucene to OpenSearch query translation: "
+            // Build and return the final query object
+            return buildQueryObject(query, schemaId, finalESQueryStringQuery, finalESSortedQuery);
+        }).onErrorResumeNext(e -> {
+            if (e instanceof BadRequestException) {
+                return Single.error(new BadRequestException("Error during Lucene to OpenSearch query translation: "
                         + e.getMessage(), e));
-            } catch (Exception e) {
-                emitter.onError(new InternalServerErrorException("Unexpected error during Lucene to OpenSearch "
-                        + "query translation, " + e.getMessage(), e));
+            } else {
+                return Single.error(new InternalServerErrorException("Unexpected error during Lucene to OpenSearch "
+                        + "query translation: " + e.getMessage(), e));
             }
         });
     }

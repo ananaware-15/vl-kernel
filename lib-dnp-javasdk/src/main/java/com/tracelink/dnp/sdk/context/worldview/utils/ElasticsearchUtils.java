@@ -425,6 +425,8 @@ public class ElasticsearchUtils {
      * @param   pnToSubstitute PN to substitute
      * @param   subTypeNameToSubstitute subType to substitute
      * @param  query query
+     * @param  isRegexSupported Traditional Subtype Queries allows for regexed subtype searches,
+     *                          for all parts of the query other than sorting/aggregation.
      * @param  isProviderNameSet Identifies a Gen1 vs Gen2 attribute.
      * @return updatedQuery Query content after its transformed to include PN+Sub for custom attr.
      * @throws BadRequestException If there is an internal server error.
@@ -434,6 +436,7 @@ public class ElasticsearchUtils {
                                                                   String pnToSubstitute,
                                                                   String subTypeNameToSubstitute,
                                                                   String query,
+                                                                  Boolean isRegexSupported,
                                                                   Boolean isProviderNameSet)
             throws BadRequestException {
 
@@ -443,14 +446,15 @@ public class ElasticsearchUtils {
 
         while (matcher.find()) {
             /***
-             * The regex for Gen 1 custom attributes differ from Gen 2 custom attributes.
+             * The regex for Traditional custom attributes differ from Gen 2 custom attributes.
              * When subTypeNameToSubstitute is QUERY_ALL_REGEX -> We set isProviderNameSet to true(defaulting to Gen2)
              * Which means we are throwing this error below only for Gen 2 custom attributes.
-             * Not for Gen 1 custom attributes.
+             * Not for Traditional custom attributes.
              */
-            if (subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)) {
+            if (!isRegexSupported
+                    && subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)) {
                 throw new BadRequestException("A single valid subtype is expected to be specified"
-                        + " when a custom attribute is part of the query.");
+                        + " when a custom attribute is part of sorting or aggregation query.");
             }
 
             String matchedString = matcher.group();
@@ -466,7 +470,7 @@ public class ElasticsearchUtils {
                         + "#"
                         + prefixDotRemovedMatch;
             } else {
-                //Gen 1 subtype
+                //Traditional subtype
                 attributeToSubstitute = pnToSubstitute
                         + "_"
                         + subTypeNameToSubstitute

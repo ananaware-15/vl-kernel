@@ -820,6 +820,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             dnpHeaderData.getProcessNetworkId(),
                             subTypeNameToSubstitute,
                             query,
+                            false,
                             isProviderNameSet);
 
             XContentParser parser = XContentFactory
@@ -851,7 +852,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 //Gen 2 subtype
                 custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+(_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
             } else {
-                //Gen 1 subtype
+                //Traditional subtype
                 custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
             }
 
@@ -862,6 +863,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             dnpHeaderData.getProcessNetworkId(),
                             subTypeNameToSubstitute,
                             query,
+                            false,
                             isProviderNameSet);
 
             XContentParser parser = XContentFactory
@@ -1269,6 +1271,20 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return jsonObject;
     }
 
+    /***
+     * This function evaluates if the field from the es mapping matches exactly with the field from the
+     * payload, and only then do we take the decision whether to strip off the field or not.
+     * Because we're performing this on data being written - we are extra careful here.
+     * @param subTypeNameInPayload The exact subtype name sent in the payload.
+     * @param leafFieldNameInPayload The ext_customField or ext_TLID_customField from the payload.
+     * @param absFieldWithoutLeafAttrInPayload The path at which the leafFieldNameInPayload is located in payload.
+     * @param leafFieldNameInESMapping The processnetworkid_ext_SubTypeA_ext_customField or
+     *                                 ext_TLID_SubTypeA#ext_TLID_customField from the ES Mapping.
+     * @param absFieldWithoutLeafAttrInESMapping The path at which the
+     *                                           leafFieldNameInESMapping is located in ES Mapping.
+     * @param isProviderNameSetForSubtype This is captured from redis call to the SMDM CUSTOMIZATION TABLE.
+     * @return returns true or false.
+     */
     private static Boolean doesPayloadFieldMatchWithEsMapping(String subTypeNameInPayload,
                                                               String leafFieldNameInPayload,
                                                               String absFieldWithoutLeafAttrInPayload,
@@ -1280,7 +1296,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             //Identifies Gen 2 subtypes
             separator = "#";
         } else {
-            //Identifies Gen 1 subtypes
+            //Identifies Traditional subtypes
             separator = "_";
         }
 

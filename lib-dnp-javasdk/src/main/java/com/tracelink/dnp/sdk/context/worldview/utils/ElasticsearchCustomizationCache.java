@@ -33,8 +33,9 @@ import static com.tracelink.wv.utils.util.json.JsonAttributes.PROVIDER_NAME;
 import static com.tracelink.wv.utils.util.schema.SubTypeUtils.EMPTY_STRING;
 
 /**
- * The class is a cache of Elasticsearch mappings for an application: this includes the subtype
- * as well as the baseSchema mappings.
+ * The class is a cache of:
+ * a. Elasticsearch mappings for an application: this includes the subtype
+ * as well as the baseSchema mappings
  * The class provides methods to parse Elasticsearch mappings and store them in a map for efficient
  * retrieval of stored fields for a given schemaId.
  * A. When subTypeName passed in a request is null ->
@@ -49,6 +50,16 @@ import static com.tracelink.wv.utils.util.schema.SubTypeUtils.EMPTY_STRING;
  * key of the cache entry is: baseSchemaId:subTypeName
  * value of the cache entry is: subType mapping
  * This class assumes that the cache will exist for a single app so key doesn't include the appName.
+ *
+ * b. A Boolean cache which sets the value of the cache entry to true if providername is set for the subtype.
+ * If the request made to this cache is for a BaseEntry - isProviderNameSetForSubtype is returned as false
+ * - without storing it in the cache.
+ * If the request made to this cache is for a Subtype Entry - Redis is queried and we return the actual name.
+ *
+ * For Traditional Subtype: isProviderNameSetForSubtype is false.
+ * For Gen 2 Subtype: isProviderNameSetForSubtype is true.
+ * Once a value for a subtype is set in the cache - it does not change in local cache - even if it changes in redis.
+ * This is done with the expectation that - a subtype isn't supposed to keep changing itself between Traditional/Gen 2.
  */
 public class ElasticsearchCustomizationCache {
 
@@ -363,7 +374,7 @@ public class ElasticsearchCustomizationCache {
                             contextLogger.debug("OS_SUBTYPE: isProviderNamePresentForSubType: {} for CacheKey: {}",
                                     isProviderNamePresentForSubType, subTypeCacheKey);
                             //The providerName value isn't expected to keep changing in redis across requests.
-                            //ie A subtype isn't expected to move between Gen 2 and Gen 1
+                            //ie A subtype isn't expected to move between Gen 2 and Traditional realms
                             INSTANCE.mapOfSubTypePrimaryKeyBasedOnProviderName
                                     .put(subTypeCacheKey, isProviderNamePresentForSubType);
 

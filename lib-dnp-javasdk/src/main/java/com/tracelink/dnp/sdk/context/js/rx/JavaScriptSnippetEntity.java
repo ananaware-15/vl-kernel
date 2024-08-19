@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.js.rx;
 
-import com.tracelink.dnp.sdk.polyglot.Language;
-import com.tracelink.dnp.sdk.polyglot.js.JavaScriptFileAdapter;
+import com.tracelink.dnp.polyglot.Language;
+import com.tracelink.dnp.polyglot.js.JavaScriptFileAdapter;
 
 import static java.util.Collections.singletonList;
 

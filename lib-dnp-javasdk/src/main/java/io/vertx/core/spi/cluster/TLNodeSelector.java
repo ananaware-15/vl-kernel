@@ -34,6 +34,10 @@ public class TLNodeSelector implements NodeSelector {
         selectors = new TLSelectors(clusterManager);
     }
 
+    public void init(TLSelectors selectors) {
+        this.selectors = selectors;
+    }
+
     @Override
     public void eventBusStarted() {
     }

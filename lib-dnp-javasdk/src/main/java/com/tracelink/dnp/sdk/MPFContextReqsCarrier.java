@@ -1,11 +1,11 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;

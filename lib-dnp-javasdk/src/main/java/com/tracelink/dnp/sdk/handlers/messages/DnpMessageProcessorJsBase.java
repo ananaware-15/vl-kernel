@@ -8,9 +8,9 @@ package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.polyglot.ApplicationEntityProvider;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntityProvider;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;

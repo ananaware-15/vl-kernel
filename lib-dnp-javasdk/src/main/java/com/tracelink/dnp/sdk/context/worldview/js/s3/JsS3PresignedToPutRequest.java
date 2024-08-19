@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import io.vertx.core.json.JsonObject;
 
 import java.util.Optional;

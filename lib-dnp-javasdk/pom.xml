@@ -179,6 +179,12 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
+            <artifactId>lib-dnp-polyglot</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
             <artifactId>lib-system-debug</artifactId>
             <version>1.3.0</version>
         </dependency>
@@ -832,14 +838,16 @@
             <plugin>
                 <groupId>com.tracelink.dnp.jsdoc</groupId>
                 <artifactId>jsdocs-maven-plugin</artifactId>
-                <version>1.1.0</version>
+                <version>1.2.0</version>
                 <executions>
                     <execution>
                         <id>add-typescript-definition-files</id>
                         <phase>prepare-package</phase>
                         <configuration>
                             <sources>
-                                lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/context,lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/models,lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/mpf
+                                <param>lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/context</param>
+                                <param>lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/models</param>
+                                <param>lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/mpf</param>
                             </sources>
                             <targetFile>lib-dnp-javasdk/target/index.d.ts</targetFile>
                             <intermediatePath>lib-dnp-javasdk/target/intermediate-jsdoc-files/</intermediatePath>

@@ -1975,6 +1975,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         solutionId, subtypeName, isUpdate)
                 .map(() -> true);
         contextLogger.info("usharma after validateJsonObject is complete: " + jsonObject);
+        return result;
     }
 
     /*

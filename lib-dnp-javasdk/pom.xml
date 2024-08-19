@@ -148,7 +148,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.119.0</version>
+            <version>1.120.0-integration-TL-46206-dlq-manager-message-replay-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

@@ -550,7 +550,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     String includeExcludeCustomAttrRegex;
                     if (isProviderNameSet) {
                         //Gen2 subtype:
-                        includeExcludeCustomAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+(_){1}[\\w\\d]+[\\s]*$";
+                        includeExcludeCustomAttrRegex = "\\.{1}(ext_){1}[\\w\\d\\.]+[\\s]*$";
                     } else {
                         //Gen1 subtype:
                         includeExcludeCustomAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+[\\s]*$";
@@ -685,8 +685,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             String customAttributeRegex;
             if (isProviderNameSet) {
                 //Gen 2 subtype:
-                customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+(_){1}[\\w\\d]+"
-                        + "([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+                customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d\\.]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
             } else {
                 //Traditional subtype:
                 customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";

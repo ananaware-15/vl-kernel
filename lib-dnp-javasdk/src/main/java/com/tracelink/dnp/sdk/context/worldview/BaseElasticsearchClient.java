@@ -805,7 +805,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             String custAttrRegex;
             if (isProviderNameSet) {
                 //Gen2 subtype
-                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+(_){1}[\\w\\d]+"
+                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d\\.]+"
                         + "([.]{1}(keyword|normalized){1})*[\\s]*[\"]{1}[\\s]*[:]{1}";
             } else {
                 //Gen1 subtype
@@ -850,7 +850,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             String custAttrRegex;
             if (isProviderNameSet) {
                 //Gen 2 subtype
-                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+(_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d\\.]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
             } else {
                 //Traditional subtype
                 custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";

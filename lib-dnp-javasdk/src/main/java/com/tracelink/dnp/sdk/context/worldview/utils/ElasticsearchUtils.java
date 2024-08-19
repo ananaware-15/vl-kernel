@@ -416,6 +416,38 @@ public class ElasticsearchUtils {
         return source;
     }
 
+    private static String getLastDotAndFollowingTokenFromQuery(String query) {
+        /***
+         * QsQ, Nested, Aggregation, Sorting allow a trailing .keyword or .normalized to be sent.
+         * But in this regex we want to capture the last "field" or "attribute" that is:
+         * a. Prefixed by a Dot (.)
+         * b. And may or may not be suffixed with a keyword/normalized.
+         * c. And delimiters at : or ".
+         *
+         * For example:
+         * Input is: app:baseType.ext_TL_customTypeDef.standardTypeDef.zipCode:
+         * Output is: .zipCode:
+         *
+         * Input is: app:baseType.ext_TL_customTypeDef.standardTypeDef.zipCode.keyword:
+         * Output is: .zipCode.keyword:
+         *
+         * Input is: app:baseType.ext_TL_customTypeDef.standardTypeDef.zipCode.normalized:
+         * Output is: .zipCode.normalized:
+         *
+         */
+        String regex = "\\.{1}(?!keyword|normalized)[\\d\\w]+(\\.keyword|\\.normalized)?[:\"\\s]*($)?";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(query);
+
+        String lastMatch = null;
+        while (matcher.find()) {
+            lastMatch = matcher.group();
+        }
+
+        return lastMatch.substring(1, lastMatch.length());
+
+    }
+
     /**
      * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
      *
@@ -456,35 +488,41 @@ public class ElasticsearchUtils {
                 throw new BadRequestException("A single valid subtype is expected to be specified"
                         + " when a custom attribute is part of sorting or aggregation query.");
             }
-
             String matchedString = matcher.group();
-            String prefixDotRemovedMatch = matchedString.substring(1);
-
-
-            String attributeToSubstitute;
 
             if (isProviderNameSet) {
-                //Gen 2 subtype
-                attributeToSubstitute = subTypeNameToSubstitute
+                String leafFieldWithoutPrefixDot =
+                        getLastDotAndFollowingTokenFromQuery(matchedString);
+
+                String leafFieldWithSubTypeWithoutPrefixDot = subTypeNameToSubstitute
                         .replace("\"", "")
                         + "#"
-                        + prefixDotRemovedMatch;
+                        + leafFieldWithoutPrefixDot;
+
+                String pathBeforeLeafWithSuffixDot = matchedString
+                        .substring(0, matchedString
+                                .lastIndexOf(leafFieldWithoutPrefixDot));
+
+                query = query.replace(matchedString,
+                        pathBeforeLeafWithSuffixDot
+                                + leafFieldWithSubTypeWithoutPrefixDot);
             } else {
+                String prefixDotRemovedMatch = matchedString.substring(1);
                 //Traditional subtype
-                attributeToSubstitute = pnToSubstitute
+                String attributeToSubstitute = pnToSubstitute
                         + "_"
                         + subTypeNameToSubstitute
                         .replace("\"", "")
                         + "_"
                         + prefixDotRemovedMatch;
-            }
 
-            /***
-             * The query.replace is done on 'matchedString' (not on prefixDotRemovedMatch), since
-             * the dot (.) at start of 'matchedString' protects us from scenario where we'd have
-             * ext_custAttr:34 OR ext_custAttr:35 in Query String Query.
-             */
-            query = query.replace(matchedString, "." + attributeToSubstitute);
+                /***
+                 * The query.replace is done on 'matchedString' (not on prefixDotRemovedMatch), since
+                 * the dot (.) at start of 'matchedString' protects us from scenario where we'd have
+                 * ext_custAttr:34 OR ext_custAttr:35 in Query String Query.
+                 */
+                query = query.replace(matchedString, "." + attributeToSubstitute);
+            }
         }
 
         logger.debug("OS_SUBTYPE: Query - After Substitution {}", query);

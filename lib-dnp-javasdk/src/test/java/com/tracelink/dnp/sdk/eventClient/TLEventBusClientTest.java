@@ -51,11 +51,17 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.junit.*;
+import org.junit.After;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.redisson.Redisson;
+import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
@@ -84,15 +90,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
-import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.when;
+import static org.powermock.api.mockito.PowerMockito.*;
 
 @RunWith(VertxUnitRunner.class)
 // Changes to the Base Verticle, needs initialization of redisClient to succeed,
 // For unit testing ->
 // The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
 // causing unsupported operation, we might have to look for another mock redis server
-@Ignore
+@PrepareForTest({RedisClusterManager.class})
 public class TLEventBusClientTest {
 
     private static final List<String> SYSTEM_PROPERTIES =
@@ -105,6 +110,7 @@ public class TLEventBusClientTest {
     private TLCircuitBreakerConfig tlCircuitBreakerConfig;
     private String deploymentId;
     private static RedisClient redisClient;
+    private static RedissonClient redissonClient;
 
     @BeforeClass
     public static void before() throws IOException {
@@ -120,15 +126,18 @@ public class TLEventBusClientTest {
 
         String host = redisServer.getHost();
         int port = redisServer.getBindPort();
+        System.out.println("server started on " + host + ":" + port);
 
         // Setup Vertx instance
         if (host.equals("0.0.0.0")) {
             host = "localhost";
         }
         RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
-        var redisson = Redisson.create(new Config());
-
-        ClusterManager mgr = new RedisClusterManager(redisson, redisClientConfig);
+        redisClient = mock(RedisClient.class);
+        Config config = new Config();
+        config.useSingleServer().setAddress("redis://" + host + ":" + port);
+        redissonClient = Redisson.create(config);
+        ClusterManager mgr = new RedisClusterManager(redissonClient, redisClientConfig);
 
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))

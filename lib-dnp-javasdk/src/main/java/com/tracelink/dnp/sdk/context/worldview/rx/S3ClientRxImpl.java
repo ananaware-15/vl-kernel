@@ -1890,7 +1890,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 return validateJsonObject(jsonObject,
                                         customization.get() != null
                                                 && customization.get().isPrimaryObjectType(),
-                                        getSolutionId(), subType).get();
+                                        getSolutionId(), subType, update).get();
                             }).map(isValid -> S3Utils.extractMetadataFromJsonObject(jsonObject))
                                     .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
                                             processNetworkIdExistsInSchema, currentStateExistsInSchema,

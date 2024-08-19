@@ -148,7 +148,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.118.0</version>
+            <version>1.119.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -163,6 +163,18 @@
                     <groupId>jackson-dataformat-yaml</groupId>
                 </exclusion>
             </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-sdk-common</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-ref-count</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <dependency>

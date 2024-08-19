@@ -1,17 +1,18 @@
+/*
+ *  Copyright (C) 2024. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
+ */
 package com.tracelink.dnp.sdk.config;
 
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
-import io.micrometer.core.instrument.Counter;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -24,23 +25,15 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CALLING_APP_NAME_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PRODUCER_PARTITION_COUNTER;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -141,28 +134,5 @@ public class MPFPartitionGroupInfoRetrieverTest {
         } catch(Exception e) {
             Assert.assertEquals("Failed to retrieve partitionGroupInfo for topic myTopic. Cache failed to load.", e.getMessage());
         }
-    }
-
-    @Test
-    public void incrementProducerPartitionCounterTest() throws Exception {
-        Counter counter = mock(Counter.class);
-        MetricRegistry metricRegistry = mock(MetricRegistry.class);
-        when(metricRegistry.counter(anyString(), anyList())).thenReturn(counter);
-
-        String topic = "topic";
-        String pg = "pg";
-        int partition = 5;
-        String app = "app";
-
-        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
-        Whitebox.setInternalState(MPFPartitionGroupInfoRetriever.getInstance(), "metricRegistry", metricRegistry);
-        MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, pg, partition, app);
-
-        verify(metricRegistry).counter(eq(MESSAGE_PRODUCER_PARTITION_COUNTER), eq(List.of(
-                Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
-                Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, pg),
-                Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partition)),
-                Pair.of(MESSAGE_CALLING_APP_NAME_TAG, app))));
-        verify(counter).increment();
     }
 }

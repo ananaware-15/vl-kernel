@@ -2,10 +2,10 @@ package com.tracelink.dnp.sdk.polyglot.largefileimport;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.polyglot.DnpGuestContext;
+import com.tracelink.dnp.polyglot.PolyglotContext;
+import com.tracelink.dnp.polyglot.annotations.PolyglotHostObject;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import org.graalvm.polyglot.HostAccess;
 
 @PolyglotHostObject
@@ -17,7 +17,7 @@ public class GuestContext implements DnpGuestContext {
     }
 
     @Override
-    public DnpGuestContext initialize(ReferencedObject<? extends PolyglotContext> contextRef) {
+    public DnpGuestContext initialize(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
         return this;
     }
 

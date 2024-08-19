@@ -20,6 +20,7 @@ public class ObjectPoolOptions {
     private int minIdle = 0;
     private int maxIdle = 0;
     private int maxTotal = 500;
+    private int maxWaitTimeMs = 5000;
     private long timeBetweenEvictionRunsMillis = -1;
     private long softMinEvictableIdleTimeMillis = -1;
     private int numTestsPerEvictionRun = 2;
@@ -46,6 +47,14 @@ public class ObjectPoolOptions {
 
     public void setMaxTotal(int maxTotal) {
         this.maxTotal = maxTotal;
+    }
+
+    public int getMaxWaitTimeMs() {
+        return maxWaitTimeMs;
+    }
+
+    public void setMaxWaitTimeMs(int maxWaitTimeMs) {
+        this.maxWaitTimeMs = maxWaitTimeMs;
     }
 
     public long getTimeBetweenEvictionRunsMillis() {

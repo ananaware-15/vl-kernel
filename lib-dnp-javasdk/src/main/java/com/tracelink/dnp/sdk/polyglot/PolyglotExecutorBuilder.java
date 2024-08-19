@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.common.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptExecutor;
 
 import java.util.Map;

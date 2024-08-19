@@ -9,10 +9,10 @@ import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
 import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
 import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.common.pubsub.CommonTopics;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -62,7 +62,7 @@ public class DnpBaseProcessor {
 
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
         Optional.ofNullable(messenger)
-                .ifPresent(msgr -> msgr.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange));
+                .ifPresent(msgr -> msgr.subscribe(CommonTopics.APP_CONFIG_CHANGE, this::onConfigChange));
     }
 
     /**

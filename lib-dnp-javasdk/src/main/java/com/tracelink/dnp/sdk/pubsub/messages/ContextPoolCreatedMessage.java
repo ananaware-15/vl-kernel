@@ -1,12 +1,13 @@
 package com.tracelink.dnp.sdk.pubsub.messages;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.common.pubsub.BaseMessage;
 import com.tracelink.dnp.sdk.polyglot.ContextPoolType;
+import com.tracelink.dnp.sdk.pool.ObjectPoolOptions;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
 import java.util.Map;
 
@@ -37,17 +38,17 @@ public class ContextPoolCreatedMessage extends BaseMessage {
      *
      * @param poolName     - Pool name
      * @param poolType     - Pool type
-     * @param poolConfig   - Pool configuration
+     * @param options      - Pool configuration
      * @param debugOptions - Debug options
      */
     public ContextPoolCreatedMessage(String poolName,
                                      ContextPoolType poolType,
-                                     GenericObjectPoolConfig<?> poolConfig,
+                                     ObjectPoolOptions options,
                                      Map<String, String> debugOptions) {
         this(null,
                 poolName,
                 poolType.name(),
-                JsonObject.mapFrom(poolConfig).orElse(new JsonObject()),
+                JsonObject.mapFrom(options).orElse(new JsonObject()),
                 JsonObject.mapFrom(debugOptions).orElse(new JsonObject()));
     }
 
@@ -86,10 +87,10 @@ public class ContextPoolCreatedMessage extends BaseMessage {
      *
      * @return Pool config
      */
-    public GenericObjectPoolConfig<?> getPoolConfig() {
+    public ObjectPoolOptions getPoolConfig() {
         return Try.ofNullable(getJsonObject(CONFIG_KEY))
-                .flatMap(obj -> obj.mapTo(GenericObjectPoolConfig.class))
-                .orElse((GenericObjectPoolConfig<?>) null);
+                .flatMap(obj -> obj.mapTo(ObjectPoolOptions.class))
+                .orElse((ObjectPoolOptions) null);
     }
 
     /**

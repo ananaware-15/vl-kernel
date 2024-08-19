@@ -1970,10 +1970,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             throw schemaNotFoundException(schemaId, schemaVersion);
         }
         contextLogger.info("usharma clientSchemaManager.rotCheckAndValidateData is called");
-        return clientSchemaManager.rotCheckAndValidateData(schema, JsonUtils.fromString(jsonObject.toString()),
+        var result = clientSchemaManager.rotCheckAndValidateData(schema, JsonUtils.fromString(jsonObject.toString()),
                         isPrimaryObject,
                         solutionId, subtypeName, isUpdate)
                 .map(() -> true);
+        contextLogger.info("usharma after validateJsonObject is complete: " + jsonObject);
     }
 
     /*

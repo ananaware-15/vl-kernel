@@ -1901,6 +1901,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 if (!hasAccess(keyRelative, metadataToS3, update)) {
                                     throw accessDeniedException();
                                 }
+                                contextLogger.info("usharma jsonObject to be bytes: " + jsonObject);
                                 byte[] bytes = jsonObject.toBytes().get();
                                 boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get(),
                                         rotSchemaInfo.get());

@@ -1,7 +1,7 @@
 package io.vertx.core.tracelink.impl.launcher.commands;
 
-import org.junit.Before;
-import org.junit.Ignore;
+import org.junit.AfterClass;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -18,10 +18,19 @@ import static org.junit.Assert.fail;
 @RunWith(JUnit4.class)
 public class TLExecUtilsTest {
 
-    @Before
-    public void setUp() {
+    private static final String OS_NAME = System.getProperty("os.name");
+    private static final SecurityManager INIT_SECURITY_MANAGER = System.getSecurityManager();
+
+    @BeforeClass
+    public static void beforeAll() {
         System.setProperty("os.name", "Linux Mint 19.3");
         System.setSecurityManager(new NoExitSecurityManager());
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        System.setProperty("os.name", OS_NAME);
+        System.setSecurityManager(INIT_SECURITY_MANAGER);
     }
 
     @Test
@@ -79,7 +88,6 @@ public class TLExecUtilsTest {
     }
 
     @Test
-    @Ignore
     public void testExit() {
         try {
             TLExecUtils.exit(0);
@@ -90,7 +98,6 @@ public class TLExecUtilsTest {
     }
 
     @Test
-    @Ignore
     public void testExitBecauseOfVertxInitializationIssue() {
         try {
             TLExecUtils.exitBecauseOfVertxInitializationIssue();
@@ -101,7 +108,6 @@ public class TLExecUtilsTest {
     }
 
     @Test
-    @Ignore
     public void testExitBecauseOfVertxDeploymentIssue() {
         try {
             TLExecUtils.exitBecauseOfVertxDeploymentIssue();
@@ -112,7 +118,6 @@ public class TLExecUtilsTest {
     }
 
     @Test
-    @Ignore
     public void testExitBecauseOfProcessIssue() {
         try {
             TLExecUtils.exitBecauseOfProcessIssue();
@@ -123,7 +128,6 @@ public class TLExecUtilsTest {
     }
 
     @Test
-    @Ignore
     public void testExitBecauseOfSystemConfigurationIssue() {
         try {
             TLExecUtils.exitBecauseOfSystemConfigurationIssue();

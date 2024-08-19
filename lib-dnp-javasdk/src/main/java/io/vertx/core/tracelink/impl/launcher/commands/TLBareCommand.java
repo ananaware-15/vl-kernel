@@ -11,6 +11,18 @@
 
 package io.vertx.core.tracelink.impl.launcher.commands;
 
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
+import io.opentelemetry.context.propagation.ContextPropagators;
+import io.opentelemetry.exporter.logging.LoggingSpanExporter;
+import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.resources.Resource;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
+import io.opentelemetry.semconv.resource.attributes.ResourceAttributes;
 import io.vertx.core.AsyncResult;
 import io.vertx.core.ServiceHelper;
 import io.vertx.core.Vertx;
@@ -29,6 +41,8 @@ import io.vertx.core.spi.VertxMetricsFactory;
 import io.vertx.core.spi.cluster.TLNodeSelector;
 import io.vertx.core.spi.launcher.ExecutionContext;
 import io.vertx.core.tracelink.spi.launcher.TLExecutionContext;
+import io.vertx.core.tracing.TracingOptions;
+import io.vertx.tracing.opentelemetry.OpenTelemetryOptions;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -208,19 +222,25 @@ public class TLBareCommand extends TLClasspathHandler {
 
     EventBusOptions eventBusOptions;
     MetricsOptions metricsOptions;
+    TracingOptions tracingOptions;
     VertxBuilder builder;
+
     if (optionsJson == null) {
       eventBusOptions = getEventBusOptions();
       metricsOptions = getMetricsOptions();
+      tracingOptions = getOpenTelemetryOptions();
       builder = new VertxBuilder();
     } else {
       eventBusOptions = getEventBusOptions(optionsJson.getJsonObject("eventBusOptions"));
       metricsOptions = getMetricsOptions(optionsJson.getJsonObject("metricsOptions"));
+      tracingOptions = getOpenTelemetryOptions(optionsJson.getJsonObject("tracingOptions"));
       builder = new VertxBuilder(optionsJson);
     }
     options = builder.options();
     options.setEventBusOptions(eventBusOptions);
     options.setEventBusOptions(eventBusOptions).setMetricsOptions(metricsOptions);
+    options.setTracingOptions(tracingOptions);
+
     builder.clusterNodeSelector(new TLNodeSelector());
     beforeStartingVertx(options);
     builder.init();
@@ -400,6 +420,39 @@ public class TLBareCommand extends TLClasspathHandler {
       configureFromSystemProperties.set(null);
     }
     return eventBusOptions;
+  }
+
+  private OpenTelemetryOptions getOpenTelemetryOptions() {
+    return getOpenTelemetryOptions(null);
+  }
+
+  private OpenTelemetryOptions getOpenTelemetryOptions(JsonObject jsonObject) {
+    if (jsonObject == null) {
+      // Export traces to Jaeger over OTLP
+      // Default endpoint: http://localhost:4317
+      OtlpGrpcSpanExporter jaegerOtlpExporter =
+              OtlpGrpcSpanExporter.builder()
+                      .setTimeout(30, TimeUnit.SECONDS)
+                      .build();
+
+      // TODO update serviceName to be app or module name - maybe this can be attribute instead
+      Resource serviceNameResource =
+              Resource.create(Attributes.of(ResourceAttributes.SERVICE_NAME, "kernel"));
+
+      SdkTracerProvider sdkTracerProvider = SdkTracerProvider.builder()
+              .addSpanProcessor(BatchSpanProcessor.builder(jaegerOtlpExporter).build())
+              .addSpanProcessor(SimpleSpanProcessor.create(new LoggingSpanExporter()))
+              .setResource(Resource.getDefault().merge(serviceNameResource))
+              .build();
+
+      OpenTelemetry openTelemetry = OpenTelemetrySdk.builder()
+              .setTracerProvider(sdkTracerProvider)
+              .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
+              .buildAndRegisterGlobal();
+      return new OpenTelemetryOptions(openTelemetry);
+    } else {
+      return new OpenTelemetryOptions(jsonObject);
+    }
   }
 
   private static final ThreadLocal<Logger> configureFromSystemProperties = new ThreadLocal<>();

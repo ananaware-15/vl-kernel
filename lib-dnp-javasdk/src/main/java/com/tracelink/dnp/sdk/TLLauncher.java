@@ -103,34 +103,8 @@ public class TLLauncher extends TLLauncherInternal {
 
         options.setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(clusterManager)
-                .setTracingOptions(setUpOpenTelemetryOptions())
                 .setHAEnabled(false)
                 .setQuorumSize(20);
-    }
-
-    private OpenTelemetryOptions setUpOpenTelemetryOptions() {
-        // Export traces to Jaeger over OTLP
-        // Default endpoint: http://localhost:4317
-        OtlpGrpcSpanExporter jaegerOtlpExporter =
-                OtlpGrpcSpanExporter.builder()
-                        .setTimeout(30, TimeUnit.SECONDS)
-                        .build();
-
-        // TODO update serviceName to be app or module name - maybe this can be attribute instead
-        Resource serviceNameResource =
-                Resource.create(Attributes.of(ResourceAttributes.SERVICE_NAME, "kernel"));
-
-        SdkTracerProvider sdkTracerProvider = SdkTracerProvider.builder()
-                .addSpanProcessor(BatchSpanProcessor.builder(jaegerOtlpExporter).build())
-                .addSpanProcessor(SimpleSpanProcessor.create(new LoggingSpanExporter()))
-                .setResource(Resource.getDefault().merge(serviceNameResource))
-                .build();
-
-        OpenTelemetry openTelemetry = OpenTelemetrySdk.builder()
-                .setTracerProvider(sdkTracerProvider)
-                .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
-                .buildAndRegisterGlobal();
-        return new OpenTelemetryOptions(openTelemetry);
     }
 
     @Override

@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.module.js;
 
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.PolyglotContext;
 import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
 import com.tracelink.dnp.sdk.context.JsTestBase;
@@ -9,8 +11,6 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.DataObject;
 import com.tracelink.dnp.sdk.models.moduledef.ModuleInformation;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -59,7 +59,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
                 .withVertx(vertx)
                 .withMessenger(new VerticleMessenger(vertx, moduleContext, contextLogger))
                 .withMetricRegistry(metricRegistry)
-                .withModuleContext(moduleContext)
+                .withModuleInfo(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(contextLogger)
                 .build()

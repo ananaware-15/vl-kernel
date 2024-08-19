@@ -57,26 +57,6 @@ public class TLLauncher extends TLLauncherInternal {
 
     @Override
     public void beforeStartingVertx(VertxOptions options) {
-        setVertxOptions(options);
-        RedissonClientRegistry.getProvider().getBlockingClient(new TLRedisClientConfig())
-                .flatMap(client -> {
-                    var redissonBlockingClient = (Redisson) client;
-                    if (PropertiesUtils.isLocal()) {
-                        var redisClientConfig = RedisClientConfig.getDefaultConfig();
-                        redisClientConfig.setLocal(true);
-                        this.clusterManager = new RedisClusterManager(redissonBlockingClient, redisClientConfig);
-                    } else { // run with default config
-                        this.clusterManager = new RedisClusterManager(redissonBlockingClient);
-                    }
-                    return Single.just(client);
-                })
-                .subscribe(ign -> LOGGER.info("Redis Cluster Manager initialized successfully"),
-                        ex -> LOGGER.error("Failed to initialize Redis Cluster Manager: ", ex));
-
-
-    }
-
-    private void setVertxOptions(VertxOptions options) {
         options.setEventLoopPoolSize(20);
         super.beforeStartingVertx(options);
 
@@ -105,6 +85,19 @@ public class TLLauncher extends TLLauncherInternal {
                         .setJvmMetricsEnabled(true)
                         .setEnabled(true);
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
+
+        RedissonClientRegistry.getProvider().getBlockingClient()
+                .flatMap(client -> {
+                    var redissonBlockingClient = (Redisson) client;
+                    var redisClientConfig = RedisClientConfig.getDefaultConfig();
+                    if (PropertiesUtils.isLocal()) {
+                        redisClientConfig.setLocal(true);
+                    }// run with default config
+                    this.clusterManager = new RedisClusterManager(redissonBlockingClient, redisClientConfig);
+                    return Single.just(client);
+                })
+                .subscribe(ign -> LOGGER.info("Redis Cluster Manager initialized successfully"),
+                        ex -> LOGGER.error("Failed to initialize Redis Cluster Manager: ", ex));
 
         options.setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(clusterManager)

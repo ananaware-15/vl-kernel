@@ -90,9 +90,10 @@ public class TLLauncher extends TLLauncherInternal {
                 .flatMap(client -> {
                     var redissonBlockingClient = (Redisson) client;
                     var redisClientConfig = RedisClientConfig.getDefaultConfig();
+                    // run with default config
                     if (PropertiesUtils.isLocal()) {
                         redisClientConfig.setLocal(true);
-                    }// run with default config
+                    }
                     this.clusterManager = new RedisClusterManager(redissonBlockingClient, redisClientConfig);
                     return Single.just(client);
                 })

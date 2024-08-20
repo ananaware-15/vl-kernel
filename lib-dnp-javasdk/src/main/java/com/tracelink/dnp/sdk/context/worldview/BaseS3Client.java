@@ -1951,7 +1951,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                               String solutionId,
                                               String subType,
                                               Boolean isUpdate) throws Exception {
-        contextLogger.info("usharma validateJsonObject is called");
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
         clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
@@ -1965,12 +1964,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             schema =  clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
                     ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
         }
-
         if (schema == null) {
             throw schemaNotFoundException(schemaId, schemaVersion);
         }
-        contextLogger.info("usharma clientSchemaManager.rotCheckAndValidateData "
-                + "is called with isUpdate: " + isUpdate);
         return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
                 isPrimaryObject,
                 solutionId, subtypeName, isUpdate);

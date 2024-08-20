@@ -1971,13 +1971,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
         contextLogger.info("usharma clientSchemaManager.rotCheckAndValidateData "
                 + "is called with isUpdate: " + isUpdate);
-        var jsonObjectAfterDefaultValuesFromRot =
-                clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
-                        isPrimaryObject,
-                        solutionId, subtypeName, isUpdate).get();
-        jsonObject = jsonObjectAfterDefaultValuesFromRot;
-        contextLogger.info("usharma after validateJsonObject is complete: " + jsonObject);
-        return Try.of(() -> jsonObjectAfterDefaultValuesFromRot);
+        return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
+                isPrimaryObject,
+                solutionId, subtypeName, isUpdate);
     }
 
     /*

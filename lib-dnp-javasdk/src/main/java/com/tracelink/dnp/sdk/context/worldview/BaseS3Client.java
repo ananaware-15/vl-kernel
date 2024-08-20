@@ -1946,7 +1946,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param jsonObject jsonObject
      * @return true if valid
      */
-    protected Try<Boolean> validateJsonObject(JsonObject jsonObject,
+    protected Try<JsonObject> validateJsonObject(JsonObject jsonObject,
                                               boolean isPrimaryObject,
                                               String solutionId,
                                               String subType,
@@ -1969,13 +1969,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         if (schema == null) {
             throw schemaNotFoundException(schemaId, schemaVersion);
         }
-        contextLogger.info("usharma clientSchemaManager.rotCheckAndValidateData is called");
-        var result = clientSchemaManager.rotCheckAndValidateData(schema, JsonUtils.fromString(jsonObject.toString()),
+        contextLogger.info("usharma clientSchemaManager.rotCheckAndValidateData "
+                + "is called with isUpdate: " + isUpdate);
+        var jsonObjectAfterDefaultValuesFromRot =
+                clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
                         isPrimaryObject,
-                        solutionId, subtypeName, isUpdate)
-                .map(() -> true);
+                        solutionId, subtypeName, isUpdate).get();
+        jsonObject = jsonObjectAfterDefaultValuesFromRot;
         contextLogger.info("usharma after validateJsonObject is complete: " + jsonObject);
-        return result;
+        return Try.of(() -> jsonObjectAfterDefaultValuesFromRot);
     }
 
     /*

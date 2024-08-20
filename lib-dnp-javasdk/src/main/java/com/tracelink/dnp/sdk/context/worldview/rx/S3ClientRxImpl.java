@@ -39,7 +39,6 @@ import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
@@ -1890,8 +1889,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 return validateJsonObject(jsonObject,
                                         customization.get() != null
                                                 && customization.get().isPrimaryObjectType(),
-                                        getSolutionId(), subType).get();
-                            }).map(isValid -> S3Utils.extractMetadataFromJsonObject(jsonObject))
+                                        getSolutionId(), subType, update).get();
+                            }).map(jsonObjectAfterDefaultValues -> {
+                                jsonObject.mergeIn(jsonObjectAfterDefaultValues, true);
+                                return S3Utils.extractMetadataFromJsonObject(jsonObject);
+                            })
                                     .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
                                             processNetworkIdExistsInSchema, currentStateExistsInSchema,
                                             jsonObject, objectFromStore, update, keyRelative,

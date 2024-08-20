@@ -5,8 +5,8 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;

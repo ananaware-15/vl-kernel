@@ -1,7 +1,9 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.functions.Action;
 import io.reactivex.internal.functions.Functions;
 import io.vertx.reactivex.core.Vertx;
@@ -14,6 +16,7 @@ public class VerticleMessengerBuilder {
 
     private Vertx vertx;
     private ModuleContext moduleContext;
+    private ContextLogger logger;
     private Action subCompleteCallback;
 
     public static VerticleMessengerBuilder builder() {
@@ -27,6 +30,11 @@ public class VerticleMessengerBuilder {
 
     public VerticleMessengerBuilder withModuleContext(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
+        return this;
+    }
+
+    public VerticleMessengerBuilder withLogger(ContextLogger logger) {
+        this.logger = logger;
         return this;
     }
 
@@ -53,10 +61,14 @@ public class VerticleMessengerBuilder {
                     .build();
         }
 
+        if (Objects.isNull(logger)) {
+            logger = UnitTestUtils.createUnitTestLogger(owner);
+        }
+
         if (Objects.isNull(subCompleteCallback)) {
             subCompleteCallback = Functions.EMPTY_ACTION;
         }
 
-        return new VerticleMessenger(vertx, moduleContext, subCompleteCallback);
+        return new VerticleMessenger(vertx, moduleContext, logger, subCompleteCallback);
     }
 }

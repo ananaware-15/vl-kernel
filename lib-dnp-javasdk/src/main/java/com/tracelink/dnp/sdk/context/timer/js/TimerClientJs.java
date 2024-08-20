@@ -3,14 +3,14 @@ package com.tracelink.dnp.sdk.context.timer.js;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.PolyglotContext;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;
@@ -23,15 +23,15 @@ public class TimerClientJs {
     private final TimerClientRx delegate;
     private final List<Long> timerIds = Lists.newArrayList();
     private DnpContextJs dnpContext;
-    private ReferencedObject<? extends PolyglotContext> graalContextRef;
+    private ReferenceCountedEnvelope<? extends PolyglotContext> contextRef;
 
     public TimerClientJs(TimerClientRx delegate) {
         this.delegate = delegate;
     }
 
-    public void init(DnpContextJs dnpContext, ReferencedObject<? extends PolyglotContext> graalContextRef) {
+    public void init(DnpContextJs dnpContext, ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
         this.dnpContext = dnpContext;
-        this.graalContextRef = graalContextRef;
+        this.contextRef = contextRef;
     }
 
     /**
@@ -64,7 +64,7 @@ public class TimerClientJs {
         checkContext();
 
         long id = delegate.schedulePeriodicTask(delay, ctx -> handlerAccept(ctx.log(), handler));
-        graalContextRef.retain();
+        contextRef.retain();
         timerIds.add(id);
         return id;
     }
@@ -106,7 +106,7 @@ public class TimerClientJs {
 
         long id = delegate.schedulePeriodicTask(initialDelay, periodicDelay,
                 ctx -> handlerAccept(ctx.log(), handler)).get();
-        graalContextRef.retain();
+        contextRef.retain();
         timerIds.add(id);
         return id;
     }
@@ -140,7 +140,7 @@ public class TimerClientJs {
     public long timer(long delay, Consumer<DnpContextJs> handler) {
         checkContext();
 
-        graalContextRef.retain();
+        contextRef.retain();
         AtomicLong idRef = new AtomicLong();
         long id = delegate.timer(delay, ctx -> handlerAccept(ctx.log(), handler, idRef.get()));
         idRef.set(id);
@@ -173,7 +173,7 @@ public class TimerClientJs {
     }
 
     private void checkContext() {
-        if (Objects.isNull(graalContextRef)) {
+        if (Objects.isNull(contextRef)) {
             throw new IllegalStateException("TimerClientJs not initialized");
         }
     }
@@ -183,8 +183,8 @@ public class TimerClientJs {
     }
 
     private void handlerAccept(ContextLogger logger, Consumer<DnpContextJs> handler, long timerId) {
-        if (graalContextRef.isActive()) {
-            var context = graalContextRef.data();
+        if (contextRef.isActive()) {
+            var context = contextRef.contents();
             context.enter();
             try {
                 logger = (logger instanceof ContextLoggerJs) ? logger : new ContextLoggerJs(logger);
@@ -201,7 +201,7 @@ public class TimerClientJs {
 
     private void releaseTimer(long id) {
         if (timerIds.contains(id)) {
-            graalContextRef.release();
+            contextRef.release();
             timerIds.remove(id);
         }
     }

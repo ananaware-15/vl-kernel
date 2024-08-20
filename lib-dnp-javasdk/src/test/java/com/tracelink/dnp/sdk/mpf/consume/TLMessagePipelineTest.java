@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
@@ -45,8 +46,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -105,7 +105,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NOTATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.NUMBER_OF_CONSUMERS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
@@ -253,7 +252,9 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance()).thenReturn(vertxUtils);
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
-        VerticleMessenger messenger = new VerticleMessenger(VERTX, moduleContext);
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
+
+        VerticleMessenger messenger = new VerticleMessenger(VERTX, moduleContext, contextLogger);
         healthCheckMonitor = spy(new CircuitBreakerTransitionMonitor());
         Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(true);
 
@@ -282,8 +283,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
-
-        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
         PrefixLookupManager prefixLookupManager = mock(PrefixLookupManager.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
@@ -486,7 +485,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         VerticleMessenger messenger = Try.of(() ->
                 Whitebox.getInternalState(ResourceCircuitBreakerMonitor.getInstance(), VerticleMessenger.class)).get();
-        messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        messenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
         Thread.sleep(1000); // Publish happens on its own thread so wait for the message to propagate
 
         spiedMessagePipeline.start().subscribe();
@@ -499,7 +498,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 TLCircuitBreakerType.RESOURCE,
                 CircuitBreaker.State.OPEN,
                 CircuitBreaker.State.CLOSED);
-        messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        messenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
         Thread.sleep(1000); // Publish happens on its own thread so wait for the message to propagate
 
         // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.

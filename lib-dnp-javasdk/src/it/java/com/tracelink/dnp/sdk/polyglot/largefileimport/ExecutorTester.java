@@ -2,14 +2,15 @@ package com.tracelink.dnp.sdk.polyglot.largefileimport;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
-import com.tracelink.dnp.sdk.polyglot.Language;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
-import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
-import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.polyglot.DnpGuestContext;
+import com.tracelink.dnp.polyglot.Language;
+import com.tracelink.dnp.polyglot.PolyglotContext;
+import com.tracelink.dnp.polyglot.PolyglotEngine;
+import com.tracelink.dnp.polyglot.PolyglotExecutor;
+import com.tracelink.dnp.polyglot.PolyglotSource;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
+import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
+import com.tracelink.dnp.refcount.pooled.PooledReferenceCountedObjectFactoryBuilder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
@@ -61,7 +62,7 @@ public class ExecutorTester implements LargeFileImportTester {
                 .withPath(MAIN_SOURCE_PATH)
                 .build();
 
-        GenericReferencedObjectPool<PolyglotContext> contextPool;
+        ReferenceCountedObjectFactory<PolyglotContext> contextPool;
         PolyglotEngine engine;
         switch (testType) {
             case EXECUTOR_POOL_REAL:
@@ -94,7 +95,7 @@ public class ExecutorTester implements LargeFileImportTester {
     private void runTestExecutorIteration(PolyglotExecutor executor,
                                           DnpGuestContext guestContext,
                                           PolyglotSource source,
-                                          GenericReferencedObjectPool<? extends PolyglotContext> contextPool,
+                                          ReferenceCountedObjectFactory<? extends PolyglotContext> contextPool,
                                           PolyglotEngine engine) {
         int timeout = 30000;
         String result;
@@ -128,7 +129,7 @@ public class ExecutorTester implements LargeFileImportTester {
     }
 
     @SuppressWarnings("rawtypes")
-    private GenericReferencedObjectPool<PolyglotContext> createRealPool() {
+    private ReferenceCountedObjectFactory<PolyglotContext> createRealPool() {
         GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
         poolConfig.setBlockWhenExhausted(true);
         poolConfig.setLifo(false);
@@ -147,17 +148,15 @@ public class ExecutorTester implements LargeFileImportTester {
             return createEngine();
         });
 
-        return GenericReferencedObjectPool.<PolyglotContext>builder()
+        return PooledReferenceCountedObjectFactoryBuilder.<PolyglotContext>builder()
                 .withName(name)
-                .withType(PolyglotContext.class)
-                .withLogger(LOGGER)
-                .withModuleContext(MODULE_CONTEXT)
-                .withObjectSupplier(polyglotEngine::newContext)
-                .withPoolConfig(poolConfig)
+                .withObjectFactory(polyglotEngine::newContext)
+                .withMetricRegistry(new MetricRegistry())
+                .withMaxTotal(100)
                 .build();
     }
 
-    private GenericReferencedObjectPool<PolyglotContext> createFakePool() {
+    private ReferenceCountedObjectFactory<PolyglotContext> createFakePool() {
         return new ContextObjectPool(createEngine());
     }
 
@@ -171,7 +170,7 @@ public class ExecutorTester implements LargeFileImportTester {
                 .build();
     }
 
-    private static class ContextObjectPool implements GenericReferencedObjectPool<PolyglotContext> {
+    private static class ContextObjectPool implements ReferenceCountedObjectFactory<PolyglotContext> {
 
         private final PolyglotEngine engine;
 

@@ -2,9 +2,9 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.wv.client.result.FacetedResult;
 import org.graalvm.polyglot.HostAccess;
 

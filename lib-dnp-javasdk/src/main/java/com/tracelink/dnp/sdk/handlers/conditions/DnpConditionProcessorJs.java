@@ -2,11 +2,11 @@ package com.tracelink.dnp.sdk.handlers.conditions;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.JavaScriptCondTransEntity;
 import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import io.reactivex.Single;
 
 import java.util.List;

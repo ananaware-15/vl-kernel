@@ -4,15 +4,15 @@ import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
 import com.tracelink.dnp.api.context.synchronize.Uniqueness;
 import com.tracelink.dnp.api.context.synchronize.rx.LockClientRx;
 import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsEnum;
-import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.polyglot.PolyglotContext;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsEnum;
+import com.tracelink.dnp.polyglot.docs.annotations.JsEnumValue;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
@@ -27,14 +27,14 @@ public class SynchronizationClientJs {
 
     private final SynchronizationClientRx delegate;
     private final PolyglotInterop interop;
-    private ReferencedObject<? extends PolyglotContext> contextRef;
+    private ReferenceCountedEnvelope<? extends PolyglotContext> contextRef;
 
     public SynchronizationClientJs(SynchronizationClientRx delegate, PolyglotInterop interop) {
         this.delegate = delegate;
         this.interop = interop;
     }
 
-    public void init(ReferencedObject<? extends PolyglotContext> contextRef) {
+    public void init(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
         this.contextRef = contextRef;
     }
 

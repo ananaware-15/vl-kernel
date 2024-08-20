@@ -1,5 +1,9 @@
 package com.tracelink.dnp.sdk.module.js;
 
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.PolyglotContext;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -7,10 +11,6 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.DataObject;
 import com.tracelink.dnp.sdk.models.moduledef.ModuleInformation;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -37,7 +37,7 @@ import static org.junit.Assert.assertThat;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpApplicationModuleHolderJsTest extends JsTestBase {
 
-    private ReferencedObject<PolyglotContext> context;
+    private ReferenceCountedEnvelope<PolyglotContext> context;
 
     @Before
     public void beforeEach() throws Exception {
@@ -57,9 +57,9 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
 
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(vertx)
-                .withMessenger(new VerticleMessenger(vertx, moduleContext))
+                .withMessenger(new VerticleMessenger(vertx, moduleContext, contextLogger))
                 .withMetricRegistry(metricRegistry)
-                .withModuleContext(moduleContext)
+                .withModuleInfo(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(contextLogger)
                 .build()

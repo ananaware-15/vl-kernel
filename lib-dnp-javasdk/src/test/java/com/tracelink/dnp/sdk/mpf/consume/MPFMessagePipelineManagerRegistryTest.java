@@ -21,13 +21,11 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wv.utils.util.Guid;
 import io.micrometer.core.instrument.Counter;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.mockito.ArgumentMatchers;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -47,6 +45,7 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -92,7 +91,7 @@ public class MPFMessagePipelineManagerRegistryTest {
         MetricRegistry metricRegistry = PowerMockito.mock(MetricRegistry.class);
 
         when(metricRegistry.counter(anyString(), anyList())).thenReturn(counter);
-        when(metricRegistry.counter(anyString(), ArgumentMatchers.<Pair<String, String>>any())).thenReturn(counter);
+        when(metricRegistry.counter(anyString(), anyMap())).thenReturn(counter);
         whenNew(MetricRegistry.class).withAnyArguments().thenReturn(metricRegistry);
     }
 
@@ -202,7 +201,7 @@ public class MPFMessagePipelineManagerRegistryTest {
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
 
         // Mock the fetching of runtime memory total
-        final long maxMemory = 1000l;
+        final long maxMemory = 1000L;
         final int defaultPercent = MPFMessagePipelineManagerRegistry.DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
 
         PowerMockito.mockStatic(Runtime.class);

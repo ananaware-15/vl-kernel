@@ -136,6 +136,9 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 public abstract class BaseS3Client extends BaseWorldviewClient {
 
     public static final String PARTITION_BY_OWNER_ID = "ownerid=";
+    //We release the optimistic locking lock with this below delay to make sure that the
+    //next transaction get a non-stale read of the metadata.
+    public static final int OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS = 500;
     public static final int OPTIMISTIC_LOCKING_EXPIRY_TIMEOUT = 60;
     //This prefix is to add a differentiation to the cache key for
     //s3 optimistic locking, than the one introduced in TLNK-34163

@@ -6,7 +6,7 @@
     <parent>
         <groupId>com.tracelink</groupId>
         <artifactId>vl-kernel-sdk</artifactId>
-        <version>4.47.0-SNAPSHOT</version>
+        <version>4.48.0-SNAPSHOT</version>
     </parent>
 
     <modelVersion>4.0.0</modelVersion>
@@ -26,8 +26,6 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <skipTests>true</skipTests>
-        <tracelink.coverage>0</tracelink.coverage>
     </properties>
 
     <reporting>
@@ -150,7 +148,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.120.0-CB-PR-186-DRAFT-SNAPSHOT</version>
+            <version>1.120.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -165,6 +163,24 @@
                     <groupId>jackson-dataformat-yaml</groupId>
                 </exclusion>
             </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-sdk-common</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-ref-count</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-dnp-polyglot</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <dependency>
@@ -194,7 +210,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.11.0</version>
+            <version>2.13.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -822,14 +838,16 @@
             <plugin>
                 <groupId>com.tracelink.dnp.jsdoc</groupId>
                 <artifactId>jsdocs-maven-plugin</artifactId>
-                <version>1.1.0</version>
+                <version>1.2.0</version>
                 <executions>
                     <execution>
                         <id>add-typescript-definition-files</id>
                         <phase>prepare-package</phase>
                         <configuration>
                             <sources>
-                                lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/context,lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/models,lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/mpf
+                                <param>lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/context</param>
+                                <param>lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/models</param>
+                                <param>lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/mpf</param>
                             </sources>
                             <targetFile>lib-dnp-javasdk/target/index.d.ts</targetFile>
                             <intermediatePath>lib-dnp-javasdk/target/intermediate-jsdoc-files/</intermediatePath>

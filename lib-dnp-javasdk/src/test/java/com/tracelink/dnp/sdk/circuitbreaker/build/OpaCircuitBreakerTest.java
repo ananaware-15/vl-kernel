@@ -20,7 +20,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientRequest;
 import io.vertx.reactivex.core.http.HttpClientResponse;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -28,7 +27,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -44,6 +42,7 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
@@ -177,14 +176,13 @@ public class OpaCircuitBreakerTest {
         assertThat(exs.get(1).getMessage(), is("Invalid response from OPA server, statusCode [500]"));
     }
 
-    @SuppressWarnings("rawtypes")
     private void createCircuitBreaker() {
         MetricRegistry metricRegistry = PowerMockito.mock(MetricRegistry.class);
         PowerMockito.doAnswer(inv -> inv.getArgument(1))
-                .when(metricRegistry).gauge(anyString(), any(), any(), ArgumentMatchers.<Pair>any());
+                .when(metricRegistry).gauge(anyString(), any(), any(), anyMap());
 
         Timer timer = PowerMockito.mock(Timer.class);
-        PowerMockito.doReturn(timer).when(metricRegistry).timer(anyString(), ArgumentMatchers.<Pair>any());
+        PowerMockito.doReturn(timer).when(metricRegistry).timer(anyString(), anyMap());
 
         OpaCircuitBreaker.builder()
                 .withName(getClass().getSimpleName())

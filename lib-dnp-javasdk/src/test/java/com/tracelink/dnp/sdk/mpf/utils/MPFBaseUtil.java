@@ -200,7 +200,6 @@ public class MPFBaseUtil {
     public static final String MPF_DELIMITER = ":";
     public static final String MPF_DEFAULT_DECIDER_NOTATION = ":*";
     public static final String ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD = "environment-manager:mpfErrorPayload:v1";
-    public static final String PUBLISH_DATE = "20220324";
     public static String messageProcessingId = "123456789";
     public static final String PARENT_PROCESSING_ID = "parentProcessingId-" + Guid.type1();
     public static final String STACK_ENTRY_MP_ID = "stackEntryId-" + Guid.type1();
@@ -234,7 +233,7 @@ public class MPFBaseUtil {
 
     public static RecordMetadata getMockRecordMetadata() {
         RecordMetadata recordMetadata = new RecordMetadata();
-        recordMetadata.setPartition(0);
+        recordMetadata.setPartition(PARTITION);
         recordMetadata.setOffset(0);
         recordMetadata.setTopic(TOPIC);
         recordMetadata.setTimestamp(0);

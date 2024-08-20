@@ -1,21 +1,23 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.common.pubsub.CommonTopics;
+import com.tracelink.dnp.common.pubsub.MessageHelper;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.ApplicationEntitySet;
+import com.tracelink.dnp.polyglot.CachedFileSystem;
+import com.tracelink.dnp.polyglot.ContextPoolType;
+import com.tracelink.dnp.polyglot.Language;
+import com.tracelink.dnp.polyglot.ObjectPoolOptions;
+import com.tracelink.dnp.polyglot.PolyglotSource;
+import com.tracelink.dnp.polyglot.RestrictedFileSystem;
+import com.tracelink.dnp.polyglot.pubsub.PolyglotTopics;
+import com.tracelink.dnp.polyglot.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptSnippetEntity;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntitySet;
-import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
-import com.tracelink.dnp.sdk.polyglot.ContextPoolType;
-import com.tracelink.dnp.sdk.polyglot.Language;
-import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
-import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
-import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
-import com.tracelink.dnp.sdk.pubsub.messages.MessageHelper;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
@@ -24,7 +26,6 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
-import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -85,7 +86,7 @@ public class DebugControllerImplTest {
                 .withModuleContext(moduleContext)
                 .withSubCompleteCallback(LATCH_HELPER::countDown)
                 .build(DebugControllerImplTest.class);
-        messenger.subscribe(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, DebugControllerImplTest::onDebugConfigChange);
+        messenger.subscribe(PolyglotTopics.REMOTE_DEBUG_CONFIG_CHANGE, DebugControllerImplTest::onDebugConfigChange);
     }
 
     @AfterClass
@@ -111,7 +112,7 @@ public class DebugControllerImplTest {
                 .withVertx(VertxHelper.getVertx())
                 .withMessenger(messenger)
                 .withMetricRegistry(new MetricRegistry(moduleContext))
-                .withModuleContext(moduleContext)
+                .withModuleInfo(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(logger)
                 .build()
@@ -145,14 +146,14 @@ public class DebugControllerImplTest {
         JsonObject contextOptions = JsonObject.mapFrom(jsContextOptions).get();
         JsonObject config = new JsonObject().put("jsContextOptions", contextOptions);
 
-        messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
+        messenger.publish(CommonTopics.APP_CONFIG_CHANGE, config);
         assertTrue(DEBUG_CONFIG_CHANGE_LATCH.await());
 
         assertThat(DEBUG_CONFIG_DATA.get(), is(notNullValue()));
         assertThat(DEBUG_CONFIG_DATA.get(), is(contextOptions));
 
         ArgumentCaptor<String> warnMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(logger, Mockito.atLeast(2)).warn(warnMsg.capture());
+        Mockito.verify(logger, Mockito.atLeast(1)).warn(warnMsg.capture());
 
         String expected = "JAVASCRIPT DEBUGGING ENABLED";
         String msg = warnMsg.getAllValues().stream()
@@ -176,14 +177,14 @@ public class DebugControllerImplTest {
                 .withInspect("localhost:1234")
                 .withDebugHandlers(List.of(appEntity.getName(), appEntity.getName()));
         JsonObject config = new JsonObject().put("jsContextOptions", JsonObject.mapFrom(jsContextOptions).get());
-        messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
+        messenger.publish(CommonTopics.APP_CONFIG_CHANGE, config);
         assertTrue(LATCH_HELPER.await());
 
         // Notify of new pool created
         LATCH_HELPER.reset(3);
         ContextPoolCreatedMessage message =
-                new ContextPoolCreatedMessage("testPool", ContextPoolType.DEBUG, new GenericObjectPoolConfig<>(), Map.of());
-        messenger.publish(VerticleTopic.CONTEXT_POOL_CREATED, message);
+                new ContextPoolCreatedMessage("testPool", ContextPoolType.DEBUG, new ObjectPoolOptions(), Map.of());
+        messenger.publish(PolyglotTopics.CONTEXT_POOL_CREATED, message);
         assertTrue(LATCH_HELPER.await());
 
         assertTrue(noopExecuted.get());

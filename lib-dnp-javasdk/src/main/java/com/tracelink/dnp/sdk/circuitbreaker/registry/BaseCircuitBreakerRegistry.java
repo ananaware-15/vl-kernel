@@ -22,7 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 
-import static com.tracelink.dnp.sdk.pubsub.messages.MessageHelper.getSequenceNumber;
+import static com.tracelink.dnp.common.pubsub.MessageHelper.getSequenceNumber;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INITIAL_LP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.LOGGER_OWNER_ID;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;

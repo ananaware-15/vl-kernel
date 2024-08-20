@@ -70,6 +70,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -1150,13 +1152,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                          * Since the stored field set is created from es mapping which
                          * has the custom attribute with process network id.
                          * But the payload custom attribute does not have that!
+                         *
+                         * Since we land here only if absoluteField.startsWith(basetypeName),
+                         * absoluteFieldFromPayloadWithoutLeafAttr should always contain a Dot(.)
+                         * and return a valid result
                          */
-                        if (field != null
-                                && field.startsWith(CUSTOM_ATTRIBUTE_PREFIX)) {
+                        String absoluteFieldFromPayloadWithoutLeafAttr =
+                                absoluteField.split("\\." + field)[0];
+                        if (isFieldACustomAttribute(absoluteFieldFromPayloadWithoutLeafAttr,
+                                field, isProviderNameSetForSubtype)) {
                             try {
-                                String absoluteFieldFromPayloadWithoutLeafAttr =
-                                        absoluteField.split("\\." + field)[0];
-
                                 storedFields
                                         .stream()
                                         .filter(sf -> sf.endsWith(field))
@@ -1206,13 +1211,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                      * Since the stored field set is created from es mapping which
                      * has the custom attribute with process network id.
                      * But the payload custom attribute does not have that!
+                     *
+                     * Since we land here only if absoluteField.startsWith(basetypeName),
+                     * absoluteFieldFromPayloadWithoutLeafAttr should always contain a Dot(.)
+                     * and return a valid result.
                      */
-                    if (field != null
-                            && field.startsWith(CUSTOM_ATTRIBUTE_PREFIX)) {
+                    String absoluteFieldFromPayloadWithoutLeafAttr =
+                            absoluteField.split("\\." + field)[0];
+                    if (isFieldACustomAttribute(absoluteFieldFromPayloadWithoutLeafAttr,
+                            field, isProviderNameSetForSubtype)) {
                         try {
-                            String absoluteFieldFromPayloadWithoutLeafAttr =
-                                    absoluteField.split("\\." + field)[0];
-
                             storedFields
                                     .stream()
                                     .filter(sf -> sf.endsWith(field))
@@ -1269,6 +1277,44 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                             .getRight());
                 });
         return jsonObject;
+    }
+
+    /***
+     * It returns true for all the following cases:
+     * a. Custom Attribute at the data level 1.
+     * baseSchemaId.ext_TLID_customAttr/baseSchemaId.ext_customAttr
+     *
+     * b. Custom Attribute at the standard type def.
+     * baseSchemaId.address.ext_TL_customAttr/baseSchemaId.address.ext_customAttr
+     *
+     * c. Custom/Standard Attribute at the custom type def.
+     * *** Standard attribute at customtypedef is considered custom only ***
+     * *** when isProviderNameSetForSubtype=true ***
+     * baseSchemaId.ext_TL_address.ext_TL_customAttr/baseSchemaId.ext_address.ext_customAttr
+     * baseSchemaId.ext_TL_address.zipcode
+     * @return true for all above matches. Else false.
+     */
+    private static Boolean isFieldACustomAttribute(String absoluteFieldFromPayloadWithoutLeafAttr,
+                                                   String leafFieldFromPayload,
+                                                   Boolean isProviderNameSetForSubtype) {
+        return leafFieldFromPayload != null
+                && leafFieldFromPayload.startsWith(CUSTOM_ATTRIBUTE_PREFIX)
+                || (isProviderNameSetForSubtype //evaluate isFieldPartOfCustomTypeDef only for Gen2.
+                && isFieldPartOfCustomTypeDef(absoluteFieldFromPayloadWithoutLeafAttr));
+    }
+
+    /***
+     * This will be called only for subtypes with providername set in redis(Gen 2).
+     * This will match if the path till the leaf attribute in the payload
+     * is a custom type def.
+     * @param absoluteFieldFromPayloadWithoutLeafAttr path till the leaf in payload.
+     * @return true or false.
+     */
+    private static Boolean isFieldPartOfCustomTypeDef(String absoluteFieldFromPayloadWithoutLeafAttr) {
+        String regexToMatchCustomTypeDef = "\\.(ext_){1}";
+        Pattern pattern = Pattern.compile(regexToMatchCustomTypeDef);
+        Matcher matcher = pattern.matcher(absoluteFieldFromPayloadWithoutLeafAttr);
+        return matcher.find();
     }
 
     /***

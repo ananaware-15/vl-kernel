@@ -401,19 +401,48 @@ public class ElasticsearchUtils {
     /**
      * This will remove the prefix like PN_ext_subTypeNAme from custom attributes provided in queryObject
      * from the provided source from search response
-     *
+     * Case 1: "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_subTypeA_ext_CustAttrInt": "12345"
+     * Case 2: "ext_TLID_subTypeA#ext_TLID_CustAttrInt": "12345"
+     * Case 3: "ext_TLID_subTypeA#standardAttributeFromCustomTypeDef": "12345"
      * @param source source String from search response
      * @return modified source string
      */
     public static String revertCustomAttributeSubstitution(String source) {
-        String regex = "\"((?:\\w|-)+[_#]{1})(ext_+[\\w-]+)\"\\s*:";
+        /***
+         * Regex Explanation(Goal is to match the custom attribute field and not any value):
+         * a. "          This is one of the differentiators which allows us to judge a "key" vs a "value"
+         *               from the Opensearch response - goal being not to redact anything from the value.
+         * b. (?:\w|-)+  Matches the PN_Subtype for Traditional SubType Queries or Subtype for Gen 2.
+         * c. [_#]{1}    Matches separator preceeding the custom attribute.
+         * d. (ext_)*    Custom attribute can start with a ext_ or
+         *               can also not(see case 3 - std attribute under custom typedef in Gen 2)
+         * e. [\w-]+     The actual attribute name.
+         * f. \"         This is one of the differentiators which allows us to judge a "key" vs a "value"
+         *               from the Opensearch response - goal being not to redact anything from the value.
+         * g. \s*:       The colon at the end is VERY IMPORTANT to differentiate a key from a value in
+         *               the opensearch response. (Again, we don't want to touch the value of a field)
+         * */
+        String regex = "\"((?:\\w|-)+[_#]{1})((ext_)*[\\w-]+)\"\\s*:";
         Pattern pattern = Pattern.compile(regex);
         Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {
-            source = source.replace(matcher.group(),"\"" + matcher.group()
-                    .substring(matcher.group().lastIndexOf("ext_")));
+            String matchedFieldName = matcher.group();
+            source = source.replace(matchedFieldName,"\"" + matchedFieldName
+                    .substring(getIndexOfCustomAttribute(matchedFieldName)));
         }
         return source;
+    }
+
+    private static int getIndexOfCustomAttribute(String matchedField) {
+        /***
+         * At the time of implementation:
+         * MDM allows only for ^[a-zA-Z0-9_]*$ regex in objectType/attribute names.
+         * So we can be fairly certain to depend on # to be our seperator.
+         */
+        if (matchedField.contains("#")) {
+            return matchedField.lastIndexOf("#") + 1;
+        }
+        return matchedField.lastIndexOf("ext_");
     }
 
     private static String getLastDotAndFollowingTokenFromQuery(String query) {
@@ -449,13 +478,18 @@ public class ElasticsearchUtils {
     }
 
     /**
-     * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
+     * isProviderNameSet = false:
+     *     Adds PN_ext_subTYpe_ prefix to leaf custom attribute provided in queryObject
+     * OR
+     *
+     * isProviderNameSet = true:
+     *     Adds ext_TLID_subTypeName# prefix to leaf custom attribute in queryObject
      *
      * @param logger The logger to record any errors or important information.
      * @param customAttributeRegex When a regex, include-exclude currently sends a *
      *                             While QsQ/Nested sends \\* instead.
-     * @param   pnToSubstitute PN to substitute
-     * @param   subTypeNameToSubstitute subType to substitute
+     * @param  pnToSubstitute PN to substitute
+     * @param  subTypeNameToSubstitute subType to substitute
      * @param  query query
      * @param  isRegexSupported Traditional Subtype Queries allows for regexed subtype searches,
      *                          for all parts of the query other than sorting/aggregation.

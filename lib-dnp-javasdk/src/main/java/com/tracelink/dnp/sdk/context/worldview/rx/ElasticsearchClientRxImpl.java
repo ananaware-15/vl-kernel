@@ -544,8 +544,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                      * Regex Explanation for include/exclude fields:
                      *            a. Capture the attribute name till end of the string(signified by $).
                      *            b. Custom attr are never top level: Ensure it starts with a .(Dot).
-                     *            c. To protect against customtypedef: Ensure doesn't have a .(Dot)
-                     *                                                  after the first .(Dot)
+                     *            c. To protect against customtypedef: Ensure the regex ends with a $
+                     *                                              since custom type defs have leaf attribute
+                     *                                              it won't match.
+                     *
+                     *
+                     * In Addition to above, when isProviderNameSet=true:
+                     *            We allow the regex to match a Dot (.) so that we can guard the standard attribute
+                     *            within a custom typedef use-case.
                      */
                     String includeExcludeCustomAttrRegex;
                     if (isProviderNameSet) {
@@ -681,6 +687,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
              *            Allow for an optional keyword/normalized to follow custom attribute name.
              *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
              *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
+             *
+             * In Addition to above, when isProviderNameSet=true:
+             *            We allow the regex to match a Dot (.) so that we can guard the standard attribute
+             *            within a custom typedef use-case.
              */
             String customAttributeRegex;
             if (isProviderNameSet) {

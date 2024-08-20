@@ -803,6 +803,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
              *            Allow for an optional keyword/normalized to follow custom attribute name.
              *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
              *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
+             *
+             * In Addition to above, when isProviderNameSet=true:
+             *            We allow the regex to match a Dot (.) so that we can guard the standard attribute
+             *            within a custom typedef use-case.
              */
             String custAttrRegex;
             if (isProviderNameSet) {
@@ -848,6 +852,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
              *            Allow for an optional keyword/normalized to follow custom attribute name.
              *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
              *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
+             *
+             * In Addition to above, when isProviderNameSet=true:
+             *            We allow the regex to match a Dot (.) so that we can guard the standard attribute
+             *            within a custom typedef use-case.
              */
             String custAttrRegex;
             if (isProviderNameSet) {

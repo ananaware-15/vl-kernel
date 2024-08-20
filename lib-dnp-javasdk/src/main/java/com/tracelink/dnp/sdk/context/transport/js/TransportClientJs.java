@@ -3,9 +3,9 @@ package com.tracelink.dnp.sdk.context.transport.js;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import org.graalvm.polyglot.HostAccess;
 
 public class TransportClientJs {

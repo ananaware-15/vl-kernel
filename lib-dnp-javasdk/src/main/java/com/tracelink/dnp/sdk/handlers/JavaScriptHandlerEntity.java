@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.handlers;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.polyglot.ApplicationEntity;
+import com.tracelink.dnp.polyglot.Language;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.moduledef.HandlerInfo;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
-import com.tracelink.dnp.sdk.polyglot.Language;
 
 import java.util.List;
 
@@ -24,7 +24,7 @@ public class JavaScriptHandlerEntity<T> extends ApplicationEntity<T> {
                                    HandlerInfo<?> handlerInfo,
                                    List<String> defaultExports,
                                    Class<T> responseType) {
-        super(Language.JavaScript, createName(handlerInfo), moduleContext,
+        super(Language.JavaScript, createName(handlerInfo), moduleContext.getDeployedAt(),
                 handlerInfo.getHandler(), defaultExports, responseType);
         this.loggerName = createLoggerName(handlerInfo);
     }

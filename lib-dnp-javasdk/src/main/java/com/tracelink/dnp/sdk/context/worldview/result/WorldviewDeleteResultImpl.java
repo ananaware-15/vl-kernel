@@ -2,8 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import org.apache.commons.collections4.ListUtils;
 import org.graalvm.polyglot.HostAccess;
 

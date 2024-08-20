@@ -1,18 +1,18 @@
 package com.tracelink.dnp.sdk.context.configuration.js;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.polyglot.Language;
+import com.tracelink.dnp.polyglot.PolyglotContext;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.polyglot.Language;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.After;
@@ -44,7 +44,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
 
     private MyConfig myConfig;
     private MyConfig mySubConfig;
-    private ReferencedObject<PolyglotContext> contextRef;
+    private ReferenceCountedEnvelope<PolyglotContext> contextRef;
 
     public ConfigurationClientJsTest() {
         super(scriptLocation);
@@ -213,7 +213,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
         PolyglotInterop interop = PolyglotInterop.builder()
                 .withLanguage(Language.JavaScript)
                 .withLogger(contextLogger)
-                .withContext(contextRef.data())
+                .withContext(contextRef.contents())
                 .build();
 
         JsonObject configuration = JsonObject.mapFrom(myConfig).getOrElseGet(ex -> null);

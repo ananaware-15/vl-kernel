@@ -9,7 +9,9 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -27,11 +29,13 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.LuceneToOpenSearchQueryConverter;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.util.Guid;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
@@ -425,6 +429,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 })
                 .onErrorResumeNext(error ->
                         Single.error(new BadRequestException("Search failed: " + error.getMessage())));
+    }
+
+    @Override
+    public Single<QueryObject> translate(Query query) {
+        return Single.fromCallable(() -> {
+            try {
+                return getSolutionId();
+            } catch (WvClientException e) {
+                throw new InternalServerErrorException("Failed to get solution ID", e);
+            }
+        })
+        .flatMap(solutionId ->
+                LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(
+                        query,
+                        clientSchemaManager,
+                        tlCustomizationCache,
+                        solutionId,
+                        this.redisClient.init().blockingGet()
+                )
+        );
     }
 
     private Single<SearchSourceBuilder> buildSearchSourceBuilder(ESIndexTypeEnum indexType,

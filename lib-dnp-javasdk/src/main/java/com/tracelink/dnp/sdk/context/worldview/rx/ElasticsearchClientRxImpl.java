@@ -889,7 +889,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return XContentBuilder
      */
     private XContentBuilder stringToXContentBuilder(String sourceString) {
-        contextLogger.info("sdagale: stringToXContentBuilder: after: string {}", sourceString);
         try (XContentBuilder builder = XContentFactory.jsonBuilder()) {
             JSONObject jsonObject = new JSONObject(sourceString);
 
@@ -916,8 +915,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .map(searchResponse -> {
                     Arrays.stream(searchResponse.getHits().getHits())
                             .forEach(hit -> {
-                                contextLogger.info("sdagale: stringToXContentBuilder: before: string: {}, docId: {}, " +
-                                        "id: {}", hit.getSourceAsString(), hit.docId(), hit.getId());
                                 String newSourceAsString = ElasticsearchUtils
                                         .revertCustomAttributeSubstitution(hit
                                         .getSourceAsString());

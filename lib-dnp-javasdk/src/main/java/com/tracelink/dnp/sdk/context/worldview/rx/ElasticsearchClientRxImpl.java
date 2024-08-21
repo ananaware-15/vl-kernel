@@ -874,7 +874,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .map(searchResponse -> {
                     Arrays.stream(searchResponse.getHits().getHits())
                             .forEach(hit -> {
-                                contextLogger.info("sdagale: stringToXContentBuilder: before: string: {}, docId: {}, id: {}", hit.getSourceAsString(), hit.docId(), hit.getId());
+                                contextLogger.info("sdagale: stringToXContentBuilder: before: string: {}, docId: {}, " +
+                                        "id: {}", hit.getSourceAsString(), hit.docId(), hit.getId());
                                 String newSourceAsString = ElasticsearchUtils
                                         .revertCustomAttributeSubstitution(hit
                                         .getSourceAsString());

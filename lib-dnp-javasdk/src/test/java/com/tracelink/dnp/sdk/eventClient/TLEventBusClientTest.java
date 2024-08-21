@@ -126,7 +126,6 @@ public class TLEventBusClientTest {
 
         String host = redisServer.getHost();
         int port = redisServer.getBindPort();
-        System.out.println("server started on " + host + ":" + port);
 
         // Setup Vertx instance
         if (host.equals("0.0.0.0")) {

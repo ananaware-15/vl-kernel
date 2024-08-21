@@ -91,7 +91,7 @@ public class ElasticsearchCustomizationCache {
             return cacheEntry;
         }
 
-        public Boolean getIsProviderNameSetForSubtype() {
+        public Boolean isProviderNameSetForSubtype() {
             return isProviderNameSetForSubtype;
         }
 

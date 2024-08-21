@@ -1101,7 +1101,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             storedFields, null,
                             payloadJson.getString(SCHEMA_ID),
                             payloadJson.getString(SUBTYPE),
-                            cacheEntry.getIsProviderNameSetForSubtype());
+                            cacheEntry.isProviderNameSetForSubtype());
                 })
                 .map(JsonObject::toString);
     }

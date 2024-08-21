@@ -87,15 +87,13 @@ public class TLLauncher extends TLLauncherInternal {
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
         RedissonClientRegistry.getProvider().getBlockingClient()
-                .flatMap(client -> {
-                    var redissonBlockingClient = (Redisson) client;
+                .doOnSuccess(client -> {
                     var redisClientConfig = RedisClientConfig.getDefaultConfig();
                     // run with default config
                     if (PropertiesUtils.isLocal()) {
                         redisClientConfig.setLocal(true);
                     }
-                    this.clusterManager = new RedisClusterManager(redissonBlockingClient, redisClientConfig);
-                    return Single.just(client);
+                    this.clusterManager = new RedisClusterManager(client, redisClientConfig);
                 })
                 .subscribe(ign -> LOGGER.info("Redis Cluster Manager initialized successfully"),
                         ex -> LOGGER.error("Failed to initialize Redis Cluster Manager: ", ex));

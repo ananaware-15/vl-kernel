@@ -132,7 +132,7 @@ public class ElasticsearchCustomizationCache {
     }
 
     /**
-     * Returns a Single that emits a set of stored fields for a given schemaId, appName and subTypeName.
+     * Returns a Maybe that emits a set of stored fields for a given schemaId, appName and subTypeName.
      * For Subtype: It queries Redis, fetches ES Mapping and on delta between the mapping in redis and
      * local cache, it pushes the mapping to Opensearch.
      * For BaseType: It queries local cache first, if entry isn't found, queries schema cache to load
@@ -161,7 +161,7 @@ public class ElasticsearchCustomizationCache {
     }
 
     /**
-     * Returns a Single that emits a set of stored fields for a given schemaId, appName and subTypeName.
+     * Returns a Maybe that emits a set of stored fields for a given schemaId, appName and subTypeName.
      * For Subtype: It queries Redis, fetches ES Mapping and on delta between the mapping in redis and
      * local cache, it pushes the mapping to Opensearch.
      * For BaseType: It queries local cache first, if entry isn't found, queries schema cache to load

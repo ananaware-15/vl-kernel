@@ -65,9 +65,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SUBTYPE;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(PowerMockRunner.class)
@@ -516,7 +514,7 @@ public class BaseElasticsearchClientTest {
     }
 
     @Test
-    public void testDataLevelFieldsAreCorrectlyStrippedOff() {
+    public void testBaseDataLevelFieldsAreCorrectlyStrippedOff() {
         String requestPayload = ResourceUtils.loadResource("elasticsearch/data/dnpUser3.data.json");
         Set<String> storedFields = Set.of("dnpUser.username",
                 "dnpUser.address.country",
@@ -567,5 +565,290 @@ public class BaseElasticsearchClientTest {
         assertNull(strippedOffJson.getJsonObject("dnpUser")
                 .getJsonArray("hobbies")
                 .getJsonObject(0).getString("tag"));
+    }
+
+
+    @Test
+    public void testDataLevelCustomAttributeAreCorrectlyStrippedOffWhenProviderNameSet() {
+        String requestPayload =
+                ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
+        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
+        JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
+        JsonObject strippedOffJson = BaseElasticsearchClient.stripOffAttributesFromPayload(payloadJson,
+                storedFields,
+                null,
+                payloadJson.getString(SCHEMA_ID),
+                payloadJson.getString(SUBTYPE), true);
+        contextLogger.debug(strippedOffJson.toString());
+
+        //Verify top level fields are retained.
+        assertTrue(strippedOffJson.containsKey("appName"));
+        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("dataspace"));
+        assertTrue(strippedOffJson.containsKey("ownerId"));
+        assertTrue(strippedOffJson.containsKey("id"));
+        assertTrue(strippedOffJson.containsKey("schemaId"));
+        assertTrue(strippedOffJson.containsKey("dataVersion"));
+        assertTrue(strippedOffJson.containsKey("schemaVersion"));
+        assertTrue(strippedOffJson.containsKey("objectType"));
+        assertTrue(strippedOffJson.containsKey("subType"));
+
+        assertNotNull(strippedOffJson.getString("appName"));
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getString("dataspace"));
+        assertNotNull(strippedOffJson.getString("ownerId"));
+        assertNotNull(strippedOffJson.getString("id"));
+        assertNotNull(strippedOffJson.getString("schemaId"));
+        assertNotNull(strippedOffJson.getInteger("dataVersion"));
+        assertNotNull(strippedOffJson.getInteger("schemaVersion"));
+        assertNotNull(strippedOffJson.getString("objectType"));
+        assertNotNull(strippedOffJson.getString("subType"));
+
+
+        //Verify data level 1 custom attribute are retained correctly with their value.
+        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .containsKey("ext_TLID_subTypeANested#ext_TLID_CustAttr"));
+        assertEquals("cust", strippedOffJson
+                .getJsonObject("dnpUserWithNestedType")
+                .getString("ext_TLID_subTypeANested#ext_TLID_CustAttr"));
+
+        //Verify data level 1 custom attribute are nullified correctly.
+        //The custom attribute key should be part of payload:
+        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .containsKey("ext_TLID_additionalCustomAttr"));
+
+        //But value should be nullified:
+        assertNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getString("ext_TLID_additionalCustomAttr"));
+    }
+
+    @Test
+    public void testStandardTypeDefCustomAttributeAreCorrectlyStrippedOffWhenProviderNameSet() {
+        String requestPayload =
+                ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
+        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr",
+                "dnpUserWithNestedType.phones.lines.ext_TLID_subTypeANested#ext_TLID_Phone",
+                "dnpUserWithNestedType.phones.lines.lineType");
+        JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
+        JsonObject strippedOffJson = BaseElasticsearchClient.stripOffAttributesFromPayload(payloadJson,
+                storedFields,
+                null,
+                payloadJson.getString(SCHEMA_ID),
+                payloadJson.getString(SUBTYPE),
+                true);
+
+        //Verify top level fields are retained.
+        assertTrue(strippedOffJson.containsKey("appName"));
+        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("dataspace"));
+        assertTrue(strippedOffJson.containsKey("ownerId"));
+        assertTrue(strippedOffJson.containsKey("id"));
+        assertTrue(strippedOffJson.containsKey("schemaId"));
+        assertTrue(strippedOffJson.containsKey("dataVersion"));
+        assertTrue(strippedOffJson.containsKey("schemaVersion"));
+        assertTrue(strippedOffJson.containsKey("objectType"));
+        assertTrue(strippedOffJson.containsKey("subType"));
+
+        assertNotNull(strippedOffJson.getString("appName"));
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getString("dataspace"));
+        assertNotNull(strippedOffJson.getString("ownerId"));
+        assertNotNull(strippedOffJson.getString("id"));
+        assertNotNull(strippedOffJson.getString("schemaId"));
+        assertNotNull(strippedOffJson.getInteger("dataVersion"));
+        assertNotNull(strippedOffJson.getInteger("schemaVersion"));
+        assertNotNull(strippedOffJson.getString("objectType"));
+        assertNotNull(strippedOffJson.getString("subType"));
+
+
+        //Verify data level 1 custom attribute are retained correctly with their value.
+        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .containsKey("ext_TLID_subTypeANested#ext_TLID_CustAttr"));
+        assertEquals("cust", strippedOffJson
+                .getJsonObject("dnpUserWithNestedType").getString("ext_TLID_subTypeANested#ext_TLID_CustAttr"));
+        //Verify data level 1 custom attribute are nullified correctly.
+        //The custom attribute key should be part of payload:
+        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .containsKey("ext_TLID_additionalCustomAttr"));
+        //But value should be nullified:
+        assertNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getString("ext_TLID_additionalCustomAttr"));
+
+
+
+        //Pre-checks.
+        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .containsKey("phones"));
+
+
+        //Testing Array Element 0:
+        //Custom attribute from standard type def is enhanced.
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getJsonArray("phones").getJsonObject(0)
+                .getJsonArray("lines").getJsonObject(0)
+                .getString("ext_TLID_subTypeANested#ext_TLID_Phone"));
+        //Custom attribute from custom type def retains its value.
+        assertEquals("phone1", strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getJsonArray("phones").getJsonObject(0)
+                .getJsonArray("lines").getJsonObject(0)
+                .getString("ext_TLID_subTypeANested#ext_TLID_Phone"));
+
+
+        //Testing Array Element 1:
+        //Custom attribute from standard type def is enhanced.
+        assertNotNull("phone2", strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getJsonArray("phones").getJsonObject(0)
+                .getJsonArray("lines").getJsonObject(1)
+                .getString("ext_TLID_subTypeANested#ext_TLID_Phone"));
+        //Custom attribute from standard type def retains its value.
+        assertEquals("phone2", strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getJsonArray("phones").getJsonObject(0)
+                .getJsonArray("lines").getJsonObject(1)
+                .getString("ext_TLID_subTypeANested#ext_TLID_Phone"));
+
+
+        //Ensure the other custom attribtue in standard type def not part of the stored fields is stripped off.
+        assertFalse("Custom attribute ext_TLID_Line not part of the stored fields is not enhanced",
+                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getJsonArray("phones").getJsonObject(0).getJsonArray("lines").getJsonObject(1)
+                .containsKey("ext_TLID_subTypeANested#ext_TLID_Line"));
+        assertTrue("Custom attribute ext_TLID_Line not part of the stored fields is present in payload "
+                        + "without the subtype prefix enhancement/substitution",
+                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getJsonArray("phones").getJsonObject(0).getJsonArray("lines").getJsonObject(1)
+                .containsKey("ext_TLID_Line"));
+        assertNull("Custom attribute ext_TLID_Line not part of the stored fields is present in payload "
+                + "without the subtype prefix enhancement/substitution but its value is nullified",
+                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getJsonArray("phones").getJsonObject(0).getJsonArray("lines").getJsonObject(1)
+                .getString("ext_TLID_Line"));
+
+
+
+        //Ensure that standard feilds from standard type def exist in the payload
+        assertTrue("Standard attribute lineType is part of phones.lines",
+                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                        .getJsonArray("phones")
+                        .getJsonObject(0)
+                        .getJsonArray("lines")
+                        .getJsonObject(0)
+                        .containsKey("lineType"));
+        //Ensure that standard feilds from standard type def are retain their value
+        assertEquals("a",
+                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                        .getJsonArray("phones")
+                        .getJsonObject(0)
+                        .getJsonArray("lines")
+                        .getJsonObject(0)
+                        .getString("lineType"));
+
+
+
+        //Ensure that standard fields not part of standard type def are exist as they were in original payload.
+        assertTrue("Standard attribute lineValue is not part of phones.lines",
+                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                        .getJsonArray("phones")
+                        .getJsonObject(0)
+                        .getJsonArray("lines")
+                        .getJsonObject(0)
+                        .containsKey("lineValue"));
+        //Ensure that standard fields not part of standard type def are nullified.
+        assertNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                        .getJsonArray("phones")
+                        .getJsonObject(0)
+                        .getJsonArray("lines")
+                        .getJsonObject(0)
+                        .getString("lineValue"));
+    }
+
+
+    @Test
+    public void testCustomTypeDefCustomAttributeAreCorrectlyStrippedOffWhenProviderNameSet() {
+        String requestPayload =
+                ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
+        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr",
+                "dnpUserWithNestedType.ext_TLID_membershipDetails.ext_TLID_subTypeANested#tlqeS3OrderMemberShipEndDate",
+                "dnpUserWithNestedType.ext_TLID_membershipDetails.ext_TLID_subTypeANested#ext_TLID_membershipType");
+        JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
+        JsonObject strippedOffJson = BaseElasticsearchClient
+                .stripOffAttributesFromPayload(payloadJson,
+                storedFields,
+                null,
+                payloadJson.getString(SCHEMA_ID),
+                payloadJson.getString(SUBTYPE), true);
+
+
+        //Verify top level fields are retained.
+        assertTrue(strippedOffJson.containsKey("appName"));
+        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("dataspace"));
+        assertTrue(strippedOffJson.containsKey("ownerId"));
+        assertTrue(strippedOffJson.containsKey("id"));
+        assertTrue(strippedOffJson.containsKey("schemaId"));
+        assertTrue(strippedOffJson.containsKey("dataVersion"));
+        assertTrue(strippedOffJson.containsKey("schemaVersion"));
+        assertTrue(strippedOffJson.containsKey("objectType"));
+        assertTrue(strippedOffJson.containsKey("subType"));
+
+        assertNotNull(strippedOffJson.getString("appName"));
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getString("dataspace"));
+        assertNotNull(strippedOffJson.getString("ownerId"));
+        assertNotNull(strippedOffJson.getString("id"));
+        assertNotNull(strippedOffJson.getString("schemaId"));
+        assertNotNull(strippedOffJson.getInteger("dataVersion"));
+        assertNotNull(strippedOffJson.getInteger("schemaVersion"));
+        assertNotNull(strippedOffJson.getString("objectType"));
+        assertNotNull(strippedOffJson.getString("subType"));
+
+
+        //Prechecks:
+        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .containsKey("ext_TLID_membershipDetails"));
+
+
+
+        //Verify standard attribute from custom type def is enhanced with the subtype name
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getJsonArray("ext_TLID_membershipDetails").getJsonObject(0)
+                .getString("ext_TLID_subTypeANested#tlqeS3OrderMemberShipEndDate"));
+        //Finally standard custom attribute value from custom type def is retained
+        assertEquals("start", strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getJsonArray("ext_TLID_membershipDetails").getJsonObject(0)
+                .getString("ext_TLID_subTypeANested#tlqeS3OrderMemberShipEndDate"));
+
+
+
+        //Verify custom attribute from custom type def is enhanced with the subtype name
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getJsonArray("ext_TLID_membershipDetails").getJsonObject(0)
+                .getString("ext_TLID_subTypeANested#ext_TLID_membershipType"));
+        //Finally verify custom attribute value from custom type def is retained
+        assertEquals("type1", strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .getJsonArray("ext_TLID_membershipDetails").getJsonObject(0)
+                .getString("ext_TLID_subTypeANested#ext_TLID_membershipType"));
+
+
+
+        //Field sent in payload not part of the stored fields should not be enhanced.
+        assertFalse("Custom attribute tlqeS3OrderMemberShipStartDate not part of the stored fields is not enhanced",
+                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                        .getJsonArray("ext_TLID_membershipDetails")
+                        .getJsonObject(0)
+                        .containsKey("ext_TLID_subTypeANested#tlqeS3OrderMemberShipStartDate"));
+        //Existing field sent in payload should exist
+        assertTrue("Custom attribute ext_TLID_Line not part of the stored fields is present in payload "
+                        + "without the subtype prefix enhancement/substitution",
+                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                        .getJsonArray("ext_TLID_membershipDetails")
+                        .getJsonObject(0)
+                        .containsKey("tlqeS3OrderMemberShipStartDate"));
+        //Existing field sent in payload is nullifed
+        assertNull("Custom attribute ext_TLID_Line not part of the stored fields is present in payload "
+                        + "without the subtype prefix enhancement/substitution but its value is nullified",
+                strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                        .getJsonArray("ext_TLID_membershipDetails")
+                        .getJsonObject(0)
+                        .getString("tlqeS3OrderMemberShipStartDate"));
     }
 }

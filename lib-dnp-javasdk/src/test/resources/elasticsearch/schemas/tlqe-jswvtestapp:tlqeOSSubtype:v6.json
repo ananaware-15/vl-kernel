@@ -1,0 +1,451 @@
+{
+  "es_type" : "object",
+  "schemaType" : "es",
+  "typeOfSchema" : "type",
+  "schemaId" : "masterSchema",
+  "schemaVersion" : 1,
+  "dataVersion" : 6,
+  "objectTypeSchemaVersion" : 6,
+  "objectTypeSchemaSubversion" : 1722511044537,
+  "id" : "tlqe-jswvtestapp:tlqeOSSubtype",
+  "objectType" : "tlqe-jswvtestapp:tlqeOSSubtype",
+  "definitions" : {
+    "tlqeESSubject" : {
+      "es_type" : "object",
+      "properties" : {
+        "tlqeESDifficulty" : {
+          "es_type" : "text"
+        },
+        "tlqeESSubjectName" : {
+          "es_type" : "search_as_you_type"
+        },
+        "tlqeESResult" : {
+          "es_type" : "text"
+        },
+        "tlqeESMarks" : {
+          "es_type" : "array",
+          "items" : {
+            "$ref" : "#/definitions/tlqeESMarks"
+          }
+        }
+      }
+    },
+    "tlqe-jswvtestapp:tlqeOSSubtype" : {
+      "es_type" : "object",
+      "properties" : {
+        "tlqeESSubject" : {
+          "es_type" : "array",
+          "items" : {
+            "$ref" : "#/definitions/tlqeESSubject"
+          }
+        },
+        "tlqeESEmail" : {
+          "es_type" : "text"
+        },
+        "tlqeESRollNumber" : {
+          "es_type" : "integer"
+        },
+        "tlqeESAge" : {
+          "es_type" : "integer"
+        },
+        "fkProcessNetworkId" : {
+          "es_type" : "text"
+        },
+        "tlqeESAddress" : {
+          "$ref" : "#/definitions/tlqeESAddress"
+        },
+        "tlqeESRegTime" : {
+          "es_type" : "long"
+        },
+        "tlqeESLevel" : {
+          "es_type" : "search_as_you_type"
+        },
+        "tlqeESStudentName" : {
+          "$ref" : "#/definitions/tlqeESStudentName"
+        }
+      },
+      "required" : [ "tlqeESRollNumber", "tlqeESLevel", "tlqeESStudentName", "tlqeESAddress", "tlqeESSubject" ]
+    },
+    "tlqeESAddress" : {
+      "es_type" : "object",
+      "properties" : {
+        "tlqeESCity" : {
+          "es_type" : "search_as_you_type"
+        },
+        "tlqeESCountry" : {
+          "es_type" : "search_as_you_type"
+        },
+        "tlqeESZipCode" : {
+          "es_type" : "integer"
+        }
+      }
+    },
+    "tlqeESStudentName" : {
+      "es_type" : "object",
+      "properties" : {
+        "tlqeESFname" : {
+          "es_type" : "search_as_you_type"
+        },
+        "tlqeESLname" : {
+          "es_type" : "text"
+        }
+      }
+    },
+    "tlqeESMarks" : {
+      "es_type" : "object",
+      "properties" : {
+        "tlqeESScore" : {
+          "es_type" : "integer"
+        },
+        "tlqeESLesson" : {
+          "es_type" : "search_as_you_type"
+        }
+      }
+    }
+  },
+  "properties" : {
+    "subType" : {
+      "es_type" : "keyword"
+    },
+    "id" : {
+      "es_type" : "keyword"
+    },
+    "schemaId" : {
+      "es_type" : "keyword"
+    },
+    "contextualOwnerId" : {
+      "es_type" : "keyword"
+    },
+    "appName" : {
+      "es_type" : "keyword"
+    },
+    "dataspace" : {
+      "es_type" : "keyword"
+    },
+    "schemaVersion" : {
+      "es_type" : "integer"
+    },
+    "dataVersion" : {
+      "es_type" : "integer"
+    },
+    "objectType" : {
+      "es_type" : "keyword",
+      "description" : "name of type definition"
+    },
+    "createdByUserId" : {
+      "es_type" : "keyword",
+      "description" : "userId who creates the objectType"
+    },
+    "creationDateTime" : {
+      "es_type" : "long",
+      "description" : "date created in Epoch time format"
+    },
+    "lastUpdatedByUserId" : {
+      "es_type" : "keyword",
+      "description" : "userId who updates the objectType"
+    },
+    "lastUpdatedDateTime" : {
+      "es_type" : "long",
+      "description" : "date created in Epoch time format"
+    },
+    "currentBaseState" : {
+      "es_type" : "keyword",
+      "description" : "Workflow BaseState used by Workflow API"
+    },
+    "currentSubState" : {
+      "es_type" : "keyword",
+      "description" : "WorkFlow SubState used by Workflow API"
+    },
+    "subWorkflowName" : {
+      "es_type" : "keyword",
+      "description" : "SubWorkFlow name used by Workflow API"
+    },
+    "tiebreakerId" : {
+      "es_type" : "keyword"
+    },
+    "ownerId" : {
+      "es_type" : "keyword",
+      "description" : "Owning company of application"
+    },
+    "tlqe-jswvtestapp:tlqeOSSubtype" : {
+      "$ref" : "#/definitions/tlqe-jswvtestapp:tlqeOSSubtype"
+    }
+  },
+  "required" : [ "id", "schemaId", "schemaVersion", "objectType", "tlqe-jswvtestapp:tlqeOSSubtype" ],
+  "indexes" : [ {
+    "indexName" : "indexTlqeESRollNumber",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "int",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESRollNumber" ]
+  }, {
+    "indexName" : "indextlqeESFname",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "-",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESStudentName/tlqeESFname" ]
+  }, {
+    "indexName" : "indexTlqeESLname",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESStudentName/tlqeESLname" ]
+  }, {
+    "indexName" : "indexTlqeESRegTime",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "long",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESRegTime" ]
+  }, {
+    "indexName" : "indexTlqeESAgeNormal",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "int",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESAge" ]
+  }, {
+    "indexName" : "indexTlqeESEmail",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESEmail" ]
+  }, {
+    "indexName" : "indexESFKProcessNetworkId",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/fkProcessNetworkId" ]
+  }, {
+    "indexName" : "indexTlqeESLevelKeyword",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESLevel" ]
+  }, {
+    "indexName" : "indexTlqeESLevelNormal",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESLevel" ]
+  }, {
+    "indexName" : "indexTlqeESCity",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESAddress/tlqeESCity" ]
+  }, {
+    "indexName" : "indexTlqeESCountry",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESAddress/tlqeESCountry" ]
+  }, {
+    "indexName" : "indexTlqeESZipCode",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "int",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESAddress/tlqeESZipCode" ]
+  }, {
+    "indexName" : "indexTlqeESLesson",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESSubject/*/tlqeESMarks/*/tlqeESLesson" ]
+  }, {
+    "indexName" : "indexTlqeESScore",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "int",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESSubject/*/tlqeESMarks/*/tlqeESScore" ]
+  }, {
+    "indexName" : "indexTlqeESSubjectName",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESSubject/*/tlqeESSubjectName" ]
+  }, {
+    "indexName" : "indexTlqeESResult-Keyword",
+    "unique" : true,
+    "asc" : false,
+    "fieldSeparator" : "",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESSubject/*/tlqeESResult" ]
+  }, {
+    "indexName" : "indexTlqeESDifficulty-Keyword",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "-",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESSubject/*/tlqeESDifficulty" ]
+  }, {
+    "indexName" : "indexTlqeESDifficulty -Normal",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "-",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_NORMAL",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/tlqe-jswvtestapp:tlqeOSSubtype/tlqeESSubject/*/tlqeESDifficulty" ]
+  }, {
+    "indexName" : "index-schemaId",
+    "unique" : false,
+    "asc" : true,
+    "fieldSeparator" : "_",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/schemaId" ]
+  }, {
+    "indexName" : "index-objectType",
+    "unique" : false,
+    "asc" : true,
+    "fieldSeparator" : "_",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/objectType" ]
+  }, {
+    "indexName" : "index-appName",
+    "unique" : false,
+    "asc" : true,
+    "fieldSeparator" : "_",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/appName" ]
+  }, {
+    "indexName" : "index-dataspace",
+    "unique" : false,
+    "asc" : true,
+    "fieldSeparator" : "_",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/dataspace" ]
+  }, {
+    "indexName" : "index-ownerId",
+    "unique" : false,
+    "asc" : true,
+    "fieldSeparator" : "_",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/ownerId" ]
+  }, {
+    "indexName" : "index-contextualOwnerId",
+    "unique" : false,
+    "asc" : true,
+    "fieldSeparator" : "_",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "ELASTICSEARCH_KEYWORD",
+    "isEmptyAllowed" : false,
+    "fields" : [ "/contextualOwnerId" ]
+  }, {
+      "indexName" : "index-subType",
+      "unique" : false,
+      "asc" : true,
+      "fieldSeparator" : "_",
+      "indexValues" : [ ],
+      "dataType" : "string",
+      "style" : "DNP",
+      "category" : "ELASTICSEARCH_KEYWORD",
+      "isEmptyAllowed" : false,
+      "fields" : [ "/subType" ]
+    }]
+}

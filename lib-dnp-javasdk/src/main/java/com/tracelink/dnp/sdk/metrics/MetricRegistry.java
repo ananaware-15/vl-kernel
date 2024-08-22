@@ -94,6 +94,14 @@ public class MetricRegistry implements com.tracelink.dnp.common.metrics.MetricRe
     }
 
     /**
+     * verify if meterRegistry is initialised.
+     * @return true if initialised, false otherwise.
+     */
+    public boolean isInitialised() {
+        return Objects.nonNull(this.registry);
+    }
+
+    /**
      * Tracks a monotonically increasing value.
      *
      * @param name - The name of the metric

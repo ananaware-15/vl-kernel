@@ -1051,9 +1051,10 @@ public class MPFErrorHandlingUtil {
                                 .withMessageProcessingIdentifier(message.getMessageProcessingId())
                                 .withMpfS3MessageKey(message.getS3MessageKey())
                                 .withPublishingApplication(message.getContext().getHeaders().getContext().getAppName())
-                                .withMessagePublishedTimestamp(message.getMessagePublishedTime())))
-                .withOwnerId(message.getContext().getPublishingOwnerId())
-                .withContextualOwnerId(message.getContext().getHeaders().getContextualOwner());
+                                .withMessagePublishedTimestamp(message.getMessagePublishedTime())
+                                .withOwnerIdentifier(message.getContext().getPublishingOwnerId())
+                                .withContextualOwnerIdentifier(message.getContext().getHeaders().getContextualOwner())
+                        ));
     }
 
     /**

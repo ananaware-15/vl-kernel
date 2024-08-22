@@ -1688,31 +1688,6 @@ public class WorldviewWorkflowHelper {
      * @param currentState     - current workflow state
      * @param condition        - common condition
      * @param context          - dnp context
-     * @return completable
-     */
-    public static Completable executeConditionJavaScript(String objectType,
-                                                         WorkflowState nextState,
-                                                         WorkflowState currentState,
-                                                         CommonConditionV1 condition,
-                                                         DnpContextRx context) {
-        context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Condition JS Execution.");
-        return isSubStateChanged(nextState.getSubState(), currentState.getSubState())
-                ? getConditionJavascriptSnippet(objectType, nextState, currentState, context)
-                .flatMapCompletable(response -> Completable.merge(response.getData()
-                        .getCustomTransitionConditionSnippets().stream().map(snippet ->
-                                evaluateJavascriptCondition(cloneConditionObj(condition, objectType),
-                                        context, snippet)).collect(Collectors.toList())))
-                : Completable.complete();
-    }
-
-    /**
-     * Executes the condition java script snippet for custom transition.
-     *
-     * @param objectType       - object type
-     * @param nextState        - next workflow state
-     * @param currentState     - current workflow state
-     * @param condition        - common condition
-     * @param context          - dnp context
      * @param workflowData - workflow data blob
      * @return completable
      */
@@ -1870,44 +1845,6 @@ public class WorldviewWorkflowHelper {
         } else {
             return Completable.complete();
         }
-    }
-
-    /**
-     * Gets the condition javascript snippet.
-     *
-     * @param context        - dnp context
-     * @return Single of WorkflowManagerGetTransitionConditionsResponseV1
-     */
-    private static Single<WorkflowManagerGetTransitionConditionsResponseV1> getConditionJavascriptSnippet(
-                                                                    String objectType, WorkflowState nextState,
-                                                                    WorkflowState currentState, DnpContextRx context) {
-        WorkflowManagerGetTransitionConditionsV2 request = new WorkflowManagerGetTransitionConditionsV2()
-                .withData(new GetTransitionConditionsData()
-                        .withObjectTypeFqn(objectType)
-                        .withFromState(new TransitionFromStateTypeDefinition()
-                                .withBaseStateName(currentState.getBaseState()))
-                        .withToState(new TransitionToStateTypeDefinition()
-                                .withBaseStateName(nextState.getBaseState())));
-        String solutionId = context.solution().id();
-        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
-            request.getData().setSolutionId(solutionId);
-        }
-        if (StringUtils.isNotBlank(currentState.getSubState())) {
-            request.getData().getFromState()
-                    .setSubStateName(currentState.getSubState());
-        }
-        if (StringUtils.isNotBlank(nextState.getSubState())) {
-            request.getData().getToState().setSubStateName(nextState.getSubState());
-        }
-
-        context.log().debug("TLDBWorkflowHelper: Retrieving Condition JS Snippets.");
-        return context.transport().events()
-                .send(GET_CONDITION_JS, WORKFLOW_MANAGER_APP_NAME,
-                        request, WorkflowManagerGetTransitionConditionsResponseV1.class)
-                .onErrorResumeNext(ex -> {
-                    context.log().error("Unable to retrieve condition js snippet", ex);
-                    return Single.error(ex);
-                });
     }
 
     /**

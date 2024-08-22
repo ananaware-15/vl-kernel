@@ -4,7 +4,6 @@ import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
@@ -307,7 +306,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         if (Objects.nonNull(workflowData.getSubWorkflow())) {
             return Observable.fromIterable(conditions)
                     .flatMapSingle(condition ->
-                            invokeConditionSnippet(context, condition, transaction)
+                            invokeConditionSnippet(context, condition, transaction, workflowData)
                                     .map(success -> Pair.of(condition, success)))
                     .toList()
                     .map(list -> list.stream().filter(Pair::getRight).map(Pair::getLeft)
@@ -320,21 +319,21 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
     /**
      * Invokes the javascript condition snippet.
      *
-     * @param context       - context
-     * @param condition     - condition object
-     * @param transaction   - transaction details
+     * @param context      - context
+     * @param condition    - condition object
+     * @param transaction  - transaction details
+     * @param workflowData - custom transitions with snippets
      * @return Single boolean
      */
     private Single<Boolean> invokeConditionSnippet(
-            DnpContextRx context, CommonConditionV1 condition, TLJsonObject transaction) {
+            DnpContextRx context, CommonConditionV1 condition, TLJsonObject transaction, WorkflowData workflowData) {
         return WorldviewWorkflowHelper.executeConditionJavaScript(
-                        transaction.getString(JsonAttributes.OBJECT_TYPE),
+                        WorldviewWorkflowHelper.getObjectTypeFromJson(context, transaction),
                         condition.getData().getToState(),
                         new WorkflowState()
                                 .withBaseState(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                 .withSubState(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE)),
-                        condition,
-                        context)
+                        condition, context, workflowData)
                 .andThen(Single.defer(() -> Single.just(true)))
                 .onErrorResumeNext(error -> {
                     context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",

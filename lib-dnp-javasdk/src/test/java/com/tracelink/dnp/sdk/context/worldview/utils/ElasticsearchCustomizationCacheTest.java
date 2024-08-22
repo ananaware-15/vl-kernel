@@ -1,10 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev3.ActionBatchGetSchemaDetailsSubTypesTypeDef;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
@@ -31,7 +33,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CUSTOM_ATTRIBUTE_PREFIX;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,7 +41,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 /**
- * This class contains the unit tests for the {@link ElasticsearchMappingCache} class, which is used to parse & cache Elasticsearch mappings
+ * This class contains the unit tests for the {@link ElasticsearchCustomizationCache} class, which is used to parse & cache Elasticsearch mappings
  * Order of unit-test methods execution is critical here since it depends on application cache.
  */
 @RunWith(PowerMockRunner.class)
@@ -48,7 +49,7 @@ import static org.mockito.Mockito.when;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({SchemasRepo.class, SubTypeUtils.class, ElasticsearchUtils.class})
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
-public class ElasticsearchMappingCacheTest {
+public class ElasticsearchCustomizationCacheTest {
 
     @Mock
     private ContextLogger contextLogger;
@@ -75,7 +76,7 @@ public class ElasticsearchMappingCacheTest {
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(List.of());
 
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     assertTrue(entry.getEsMapping().isEmpty());
@@ -102,7 +103,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
 
         // 1st call - This call will parse and load schema into cache and then return it.
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     Mockito.verify(schemasRepo, Mockito.times(1))
@@ -126,7 +127,7 @@ public class ElasticsearchMappingCacheTest {
                 }).blockingGet();
 
         // 2nd call - This call will get ES Mapping from local cache
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     Mockito.verify(schemasRepo, Mockito.times(1))
@@ -164,7 +165,7 @@ public class ElasticsearchMappingCacheTest {
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
 
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, null,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, null,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .test()
                 .assertError(BadRequestException.class);
@@ -184,15 +185,18 @@ public class ElasticsearchMappingCacheTest {
         Set<String> expectedSubtypeMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2", "dataVersion", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4", "objectTypeSchemaVersion", "schemaVersion", "id", "lastUpdatedByUserId", "lastUpdatedDateTime", "createdByUserId", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime").collect(Collectors.toSet());
 
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtype.mapping.json");
         String subTypeMappingWithFinalCustomFields = "{\"properties\":{\"tlqe:dnpHike\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2\":{\"index\":true,\"store\":false,\"type\":\"text\"},\"notes\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4\":{\"index\":true,\"store\":false,\"type\":\"text\"}}}}}}}";
 
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
-
-        PowerMockito.doReturn(Maybe.just(subTypeMapping))
-                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+        ObjectMapper objectMapper = new ObjectMapper();
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIZATION_TABLE-dnpHikeSubtype-response.json");
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
 
         PowerMockito.doReturn(new AcknowledgedResponse(true))
@@ -204,7 +208,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     PowerMockito.verifyStatic(ElasticsearchUtils.class, times(1));
@@ -226,7 +230,7 @@ public class ElasticsearchMappingCacheTest {
                 }).blockingGet();
 
         // To ensure that subType is not getting pushed to OS again.
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     PowerMockito.verifyStatic(ElasticsearchUtils.class, times(1));
@@ -262,14 +266,17 @@ public class ElasticsearchMappingCacheTest {
         Set<String> expectedBaseMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "dataVersion", "objectTypeSchemaVersion", "schemaVersion", "id", "lastUpdatedByUserId", "lastUpdatedDateTime", "createdByUserId", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime").collect(Collectors.toSet());
 
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtype.mapping.json");
-
 
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
-        PowerMockito.doReturn(Maybe.just(subTypeMapping))
-                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+        ObjectMapper objectMapper = new ObjectMapper();
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIZATION_TABLE-dnpHikeSubtype-response.json");
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
 
         PowerMockito.doReturn(new AcknowledgedResponse(true))
@@ -280,7 +287,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
@@ -314,14 +321,17 @@ public class ElasticsearchMappingCacheTest {
         Set<String> expectedBaseMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "dataVersion", "objectTypeSchemaVersion", "schemaVersion", "id", "lastUpdatedByUserId", "lastUpdatedDateTime", "createdByUserId", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime").collect(Collectors.toSet());
 
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtype.mapping.json");
-
 
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
-        PowerMockito.doReturn(Maybe.just(subTypeMapping))
-                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+        ObjectMapper objectMapper = new ObjectMapper();
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIZATION_TABLE-dnpHikeSubtype-response.json");
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
 
         PowerMockito.doReturn(new AcknowledgedResponse(true))
@@ -332,7 +342,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
@@ -366,7 +376,6 @@ public class ElasticsearchMappingCacheTest {
         Set<String> expectedSubtypeStoredFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "appName", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_CustomAttribute1", "ownerId", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_customAttribute3", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime", "tlqe:dnpHike.ext_membershipDetails.startDate", "tlqe:dnpHike.ext_membershipDetails.endDate").collect(Collectors.toSet());
         Set<String> expectedSubtypeMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_CustomAttribute1", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_CustomAttribute2", "dataVersion", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_customAttribute3", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_customAttribute4", "objectTypeSchemaVersion", "schemaVersion", "id", "lastUpdatedByUserId", "lastUpdatedDateTime", "createdByUserId", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime", "tlqe:dnpHike.ext_membershipDetails.endDate", "tlqe:dnpHike.ext_membershipDetails.startDate", "tlqe:dnpHike.ext_membershipDetails.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_CustomAttribute12").collect(Collectors.toSet());
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeCustom_1.mapping.json");
         String subTypeOutputMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeCustom_1_Output.mapping.json");
 
         String subTypeMappingWithFinalCustomFields = "{\"properties\":{\"tlqe:dnpHike\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2\":{\"index\":true,\"store\":false,\"type\":\"text\"},\"notes\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4\":{\"index\":true,\"store\":false,\"type\":\"text\"}}}}}}}";
@@ -375,8 +384,13 @@ public class ElasticsearchMappingCacheTest {
         PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
 
-        PowerMockito.doReturn(Maybe.just(subTypeMapping))
-                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+        ObjectMapper objectMapper = new ObjectMapper();
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIZATION_TABLE-dnpHikeSubtypeCustom_1.json");
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
 
         PowerMockito.doReturn(new AcknowledgedResponse(true))
@@ -388,7 +402,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
@@ -426,7 +440,6 @@ public class ElasticsearchMappingCacheTest {
         Set<String> expectedSubtypeStoredFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "appName", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_CustomAttribute1", "ownerId", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_customAttribute3", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime", "tlqe:dnpHike.ext_membershipDetails.std_attr_typedef.startDate").collect(Collectors.toSet());
         Set<String> expectedSubtypeMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_CustomAttribute1", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_CustomAttribute2", "dataVersion", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_customAttribute3", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_customAttribute4", "objectTypeSchemaVersion", "schemaVersion", "id", "lastUpdatedByUserId", "lastUpdatedDateTime", "createdByUserId", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime", "tlqe:dnpHike.ext_membershipDetails.std_attr_typedef.startDate", "tlqe:dnpHike.ext_membershipDetails.std_attr_typedef.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_CustomAttribute_new", "tlqe:dnpHike.ext_membershipDetails.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_CustomAttribute12", "tlqe:dnpHike.ext_membershipDetails.standrad_att_leaf").collect(Collectors.toSet());
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeCustom_2.mapping.json");
         String subTypeOutputMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeCustom_2_Output.mapping.json");
 
         String subTypeMappingWithFinalCustomFields = "{\"properties\":{\"tlqe:dnpHike\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2\":{\"index\":true,\"store\":false,\"type\":\"text\"},\"notes\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4\":{\"index\":true,\"store\":false,\"type\":\"text\"}}}}}}}";
@@ -435,8 +448,13 @@ public class ElasticsearchMappingCacheTest {
         PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
 
-        PowerMockito.doReturn(Maybe.just(subTypeMapping))
-                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+        ObjectMapper objectMapper = new ObjectMapper();
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIZATION_TABLE-dnpHikeSubtypeCustom_2.json");
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
 
         PowerMockito.doReturn(new AcknowledgedResponse(true))
@@ -448,7 +466,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
@@ -486,7 +504,6 @@ public class ElasticsearchMappingCacheTest {
         Set<String> expectedSubtypeStoredFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "appName", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_CustomAttribute1", "ownerId", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_customAttribute3", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime", "tlqe:dnpHike.ext_membershipDetails_1.startDate",  "tlqe:dnpHike.ext_membershipDetails_1.endDate").collect(Collectors.toSet());
         Set<String> expectedSubtypeMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_CustomAttribute1", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_CustomAttribute2", "dataVersion", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_customAttribute3", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_customAttribute4", "objectTypeSchemaVersion", "schemaVersion", "id", "lastUpdatedByUserId", "lastUpdatedDateTime", "createdByUserId", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime", "tlqe:dnpHike.ext_membershipDetails_1.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_CustomAttribute12", "tlqe:dnpHike.ext_membershipDetails_1.startDate",  "tlqe:dnpHike.ext_membershipDetails_1.endDate",  "tlqe:dnpHike.ext_membershipDetails_1.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_CustomAttribute12").collect(Collectors.toSet());
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeCustom_3.mapping.json");
         String subTypeOutputMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeCustom_3_Output.mapping.json");
 
         String subTypeMappingWithFinalCustomFields = "{\"properties\":{\"tlqe:dnpHike\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2\":{\"index\":true,\"store\":false,\"type\":\"text\"},\"notes\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4\":{\"index\":true,\"store\":false,\"type\":\"text\"}}}}}}}";
@@ -495,8 +512,13 @@ public class ElasticsearchMappingCacheTest {
         PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
 
-        PowerMockito.doReturn(Maybe.just(subTypeMapping))
-                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+        ObjectMapper objectMapper = new ObjectMapper();
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIZATION_TABLE-dnpHikeSubtypeCustom_3.json");
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
 
         PowerMockito.doReturn(new AcknowledgedResponse(true))
@@ -508,7 +530,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
@@ -544,21 +566,24 @@ public class ElasticsearchMappingCacheTest {
         Set<String> expectedSubtypeMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "dataVersion", "objectTypeSchemaVersion", "schemaVersion", "id", "lastUpdatedByUserId", "lastUpdatedDateTime", "createdByUserId", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime").collect(Collectors.toSet());
 
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeWithoutCustomFields.mapping.json");
-
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
 
-        PowerMockito.doReturn(Maybe.just(subTypeMapping))
-                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+        ObjectMapper objectMapper = new ObjectMapper();
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIZATION_TABLE-dnpHikeSubtypeWithoutCustomFields.json");
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
 
         when(SchemasRepo.getInstance(null, contextLogger))
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
-        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()

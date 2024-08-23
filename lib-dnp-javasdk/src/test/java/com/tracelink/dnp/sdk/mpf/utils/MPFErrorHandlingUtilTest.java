@@ -386,7 +386,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleTwrRetryableRetriesExhaustedError() {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
-        intermediateMessageV2.getMessage().setCurrentRetryCount(3);
+        intermediateMessageV2.getMessage().setCurrentRetryCount(6);
 
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)

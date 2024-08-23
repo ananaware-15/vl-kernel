@@ -2721,7 +2721,7 @@ public class WorldviewWorkflowHelper {
         if ((Objects.nonNull(workflow.getSubWorkflow())
                 && Objects.nonNull(workflow.getSubWorkflow().getCustomTransitions()))
                 || Objects.isNull(baseStateTransition)) {
-            context.log().debug("/*-+-*/ We're attempting to find the sub state transition. logging "
+            context.log().debug(" We're attempting to find the sub state transition. logging "
                     + "condition again: {}", condition);
             return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
                             .filter(subStateTransition -> {
@@ -2736,7 +2736,7 @@ public class WorldviewWorkflowHelper {
                                         && StringUtils.equals(
                                         condition.getData().getToState().getSubState(),
                                         subStateTransition.toSubState);
-                                context.log().debug("/*-+-*/ did we find something in [{}]: {}",
+                                context.log().debug(" did we find something in [{}]: {}",
                                         subStateTransition, found);
                                 return found;
                             })
@@ -2763,7 +2763,7 @@ public class WorldviewWorkflowHelper {
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
                         if (optionalCustomTransition.isPresent()) {
-                            context.log().debug("/*-+-*/ Found, setting CTPA if snippets exist");
+                            context.log().debug(" Found, setting CTPA if snippets exist");
                             if (!optionalCustomTransition.get().customTransitionActions.isEmpty()) {
                                 String ctpa = optionalCustomTransition.get().fromBaseState + ","
                                         + optionalCustomTransition.get().fromSubState + ":"
@@ -2777,19 +2777,19 @@ public class WorldviewWorkflowHelper {
                                                     TransitionPostActionStatus.BTPA_COMPLETED.value());
                                 }
                             }
-                            context.log().debug("/*-+-*/ Going to return custom transition: {}",
+                            context.log().debug(" Going to return custom transition: {}",
                                     optionalCustomTransition.get());
                             return Single.just(Pair.of(
                                     optionalCustomTransition.get()
                                             .withMessageTypeFqn(baseStateTransition.messageTypeFqn)
                                             .withMessageService(baseStateTransition.messageService), transaction));
                         } else {
-                            context.log().debug("/*-+-*/ Nope not found, just BTPA");
+                            context.log().debug(" Nope not found, just BTPA");
                             return Single.just(Pair.of(baseStateTransition, transaction));
                         }
                     });
         } else {
-            context.log().debug("/*-+-*/ No custom transition attempted whatsoever");
+            context.log().debug(" No custom transition attempted whatsoever");
             String btpa = getMessageSentForBstpaString(
                     baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
             if (StringUtils.isEmpty(btpa)) {
@@ -2805,7 +2805,7 @@ public class WorldviewWorkflowHelper {
             }
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
-            context.log().debug("/*-+-*/ Going to return base transition: {}", baseStateTransition);
+            context.log().debug(" Going to return base transition: {}", baseStateTransition);
             return Single.just(Pair.of(baseStateTransition, transaction));
         }
     }

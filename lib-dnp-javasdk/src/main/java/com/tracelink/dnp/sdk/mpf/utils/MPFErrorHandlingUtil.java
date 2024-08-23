@@ -1053,8 +1053,9 @@ public class MPFErrorHandlingUtil {
                                 .withPublishingApplication(message.getContext().getHeaders().getContext().getAppName())
                                 .withMessagePublishedTimestamp(message.getMessagePublishedTime())
                                 .withOwnerIdentifier(message.getContext().getPublishingOwnerId())
-                                .withContextualOwnerIdentifier(message.getContext().getHeaders().getContextualOwner())
-                        ));
+                                .withContextualOwnerIdentifier(message.getContext().getHeaders().getContextualOwner())))
+                .withOwnerId(message.getContext().getPublishingOwnerId())
+                .withContextualOwnerId(message.getContext().getHeaders().getContextualOwner());
     }
 
     /**

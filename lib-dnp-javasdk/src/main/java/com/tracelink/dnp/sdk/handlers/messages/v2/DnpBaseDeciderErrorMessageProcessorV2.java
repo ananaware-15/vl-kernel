@@ -45,6 +45,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDeciderProcessorV2 {
 
     protected static final String MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE = "error";
+    public static final String USE_LINEAR_BACKOFF = "mpfUseLinearBackoff";
+    protected static final String MAX_BACKOFF_IN_SECONDS = "mpfMaxBackoffInSeconds";
+    protected static final boolean DEFAULT_USE_LINEAR_BACKOFF = false;
+    public static final int DEFAULT_MAX_BACKOFF_IN_SECONDS = 43200;
 
     protected DnpBaseDeciderErrorMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder);

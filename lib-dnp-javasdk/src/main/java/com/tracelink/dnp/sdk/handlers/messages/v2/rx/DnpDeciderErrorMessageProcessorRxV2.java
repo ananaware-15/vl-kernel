@@ -108,9 +108,23 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
             SingleMessage<T> singleMessage) {
         if (errorHandler.useDefaultRetry(dnpContextRx, singleMessage)) {
             String timerName = errorHandler.createTimerName(singleMessage);
-            long waitInterval = errorHandler.calculateWaitIntervalSecs(singleMessage,
-                    singleErrorMessage.getPayload().getData().getCurrentRetryCount(),
-                    singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds());
+            boolean linearBackoffConfig = (boolean)moduleContext.getConfigMap()
+                    .getOrDefault(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF);
+            int maxBackoffInSeconds = (int) moduleContext.getConfigMap()
+                    .getOrDefault(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS);
+            long waitInterval;
+            if (linearBackoffConfig) {
+                waitInterval = errorHandler.calculateWaitIntervalSecs(singleMessage,
+                        singleErrorMessage.getPayload().getData().getCurrentRetryCount(),
+                        singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds());
+            } else {
+                waitInterval = errorHandler.calculateFibWaitIntervalSecs(singleMessage, singleErrorMessage
+                        .getPayload().getData().getCurrentRetryCount(), singleMessage.getPayloadWrapper()
+                        .getRetryConfiguration().getParkBackOffInSeconds());
+                if (waitInterval > maxBackoffInSeconds) {
+                    waitInterval = maxBackoffInSeconds;
+                }
+            }
             return new TLDefaultMpfErrorHandler(timerName, waitInterval)
                     .processMessage(dnpContextRx, singleErrorMessage)
                     .onErrorResumeNext(err -> {

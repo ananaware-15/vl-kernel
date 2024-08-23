@@ -173,13 +173,31 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
         assertThat(processors.size(), is(greaterThan(0)));
         DnpDeciderErrorMessageMessageProcessorJsV2 processor = (DnpDeciderErrorMessageMessageProcessorJsV2) processors.get(0);
 
-        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 4, 12345)
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 1, 300)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitCount(1)
                 .awaitDone(10, TimeUnit.SECONDS)
                 .assertNoErrors()
-                .assertValue(val -> val.get() == 12349);
+                .assertValue(val -> val.get() == 300);
+
+        // Test Fibonacci series
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 300)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertValue(val -> val.get() == 1500);
+
+        // Test DefaultMaxBackoff
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 50000)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertValue(val -> val.get() == 43200);
 
         String expectedTimerName = "timerName_" + message.getMessage().getMessageType().replaceAll(":", "_");
         processor.createTimerName(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()))

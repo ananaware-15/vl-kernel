@@ -81,10 +81,31 @@ function calculateWaitIntervalSecs(errorMessage, currentRetryCount, parkBackOffI
     return currentRetryCount + parkBackOffInSeconds;
 }
 
+/**
+ * Provides the calculation for the retry timer wait interval in seconds that increases based on the fibonacci series.
+ *
+ * @param {*} singleMessage - Error message to handle
+ * @param {*} currentRetryCount - current count of the message being retried
+ * @param {*} parkBackOffInSeconds - retry configuration parkBackOffInSeconds
+ */
+function calculateFibWaitIntervalSecs(errorMessage, currentRetryCount, parkBackOffInSeconds) {
+    console.log('***** In js custom error handler calculateWaitIntervalSecs()');
+    a = 0;
+    b = 1;
+    c = 0;
+    for (i =0; i < currentRetryCount; i++) {
+        c = a + b;
+        a = b;
+        b = c;
+    }
+    return parkBackOffInSeconds * a;
+}
+
 module.exports = {
   handleMessage,
   useDefaultRetry,
   preProcessErrorMessage,
   createTimerName,
-  calculateWaitIntervalSecs
+  calculateWaitIntervalSecs,
+  calculateFibWaitIntervalSecs
 };

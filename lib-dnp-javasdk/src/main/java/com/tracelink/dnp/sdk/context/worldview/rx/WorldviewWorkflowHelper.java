@@ -1964,7 +1964,7 @@ public class WorldviewWorkflowHelper {
      * @param nextState             - next state
      * @return Single of WorkflowManagerGetTransitionActionsResponseV0
      */
-    private static Single<List<SubWorkflowData.CodeSnippit>> getTransitionJavascriptSnippet(
+    public static Single<List<SubWorkflowData.CodeSnippit>> getTransitionJavascriptSnippet(
             DnpContextRx contextRx, CommonConditionV1 condition, String subWorkflowObjectType,
             WorkflowData workflowData, WorkflowState currentState, WorkflowState nextState) {
         if  (StringUtils.isEmpty(workflowData.getBaseWorkflowId())) {

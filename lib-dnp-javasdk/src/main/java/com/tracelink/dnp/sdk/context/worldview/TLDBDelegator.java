@@ -1324,6 +1324,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         com.tracelink.wv.utils.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
         Triple<String, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Triple.of(json, primaryKeyContextualOwnerIdMap, writeContext);
+        defaultLogger.info("akarande received modified json: {}", json);
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb));
     }

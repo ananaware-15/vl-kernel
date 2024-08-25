@@ -261,7 +261,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         }))
                 .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
-                        .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext, primaryKeyContextualOwnerIdMap))
+                        .flatMap(ctx -> dbRx.saveOne(ctx.getPipelineRequestContextList().get(0).getObjectFromRequest()
+                                .toString(), packContext, primaryKeyContextualOwnerIdMap))
                         .flatMap(result -> {
                             WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                             workflowTLDBAdapter.setData(result.documents());

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -18,10 +19,15 @@ import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.utils.common.exception.LuceneInternalIndexNameMissingException;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.schema.SchemaType;
+import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.DbUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -169,7 +175,7 @@ public abstract class TLDBClientBase {
                 .flatMap(ctx -> contextualOwnerIdForCreateActions(ctx,
                         dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
                         primaryKeyContextualOwnerIdMap, packContext))
-                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx,
+                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, dbRx,
                         primaryKeyContextualOwnerIdMap))
                 .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
                 .flatMap(ctx -> getAndProcessCustomizationAndROT(packContext.getSolutionId(), contextMap, packContext,
@@ -403,14 +409,15 @@ public abstract class TLDBClientBase {
     protected Single<PipelineRequestContextPack> getStoredDataFromDB(
             ContextLogger contextLogger,
             Map<String, PipelineRequestContext> primaryKeyMap,
-            PipelineRequestContextPack pipelineRequestContextPack,
             TLDBDelegator dbRx,
             Map<String, String> primaryKeyContextualOwnerIdMap) {
 
         TLDBDelegator.ReadContextPack readContextPack = genNewReadContextPack();
         contextLogger.debug("TLDBDelegator getStoredDataProcessor: there are {} keys to find from TLDB.",
                 primaryKeyMap.size());
-
+        PipelineRequestContextPack pipelineRequestContextPack = new PipelineRequestContextPack();
+        pipelineRequestContextPack.setContextLogger(getContextLogger());
+        List<PipelineRequestContext> pipelineRequestContexts = new ArrayList<>();
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_STORED_DATA_FROM_DB_TIME)
                 .record(() -> {
                     // only when there are update and delete requests, need to get data from TLDB
@@ -435,6 +442,10 @@ public abstract class TLDBClientBase {
                                             // put json node to context
                                             PipelineRequestContext pipelineRequestContext = primaryKeyMap
                                                     .get(primaryKey);
+                                            JsonNode jsonNode1 = pipelineRequestContext.getObjectFromStore();
+                                            ObjectNode objectNode = (ObjectNode) jsonNode1;
+                                            objectNode.put("isUpdated", true);
+                                            pipelineRequestContext.setObjectFromStore(objectNode);
                                             // this is data node only
                                             pipelineRequestContext.setPayloadFromStore(dataNode);
                                             // this is the whole object
@@ -482,8 +493,10 @@ public abstract class TLDBClientBase {
                                                 primaryKeyContextualOwnerIdMap.put(primaryKey,
                                                         contextualOwnerIdJsonNode.asText());
                                             }
+                                            pipelineRequestContexts.add(pipelineRequestContext);
                                         }
                                     }
+                                    pipelineRequestContextPack.setPipelineRequestContextList(pipelineRequestContexts);
                                     return Single.just(pipelineRequestContextPack);
                                 });
                     }

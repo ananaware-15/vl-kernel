@@ -462,6 +462,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         getKernelConfig(configChange.getNewConfiguration());
 
+        List<ModuleContext> previousConfigurationModuleContexts = Optional.of(configChange)
+                .map(ConfigChange::getPreviousConfiguration)
+                .map(this::getModuleContextList)
+                .orElse(Lists.newArrayList());
+
         List<ModuleContext> configurationModuleContexts = Optional.of(configChange)
                 .map(ConfigChange::getNewConfiguration)
                 .map(this::notifyAndSetNewConfigChange)
@@ -477,6 +482,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(ModuleContext::getApplicationName)
                 .collect(Collectors.toSet());
         kernelLogger.error("currentlyDeployedModule: {}", currentlyDeployedModules);
+        kernelLogger.error("Artifact in previous config: {}", previousConfigurationModuleContexts);
         kernelLogger.error("Artifacts in new config: {}", configurationModuleContexts);
         kernelLogger.error("Artifacts to undeploy: {}", modulesToUndeploy);
         kernelLogger.error("Artifacts to deploy: {}", modulesToDeploy);

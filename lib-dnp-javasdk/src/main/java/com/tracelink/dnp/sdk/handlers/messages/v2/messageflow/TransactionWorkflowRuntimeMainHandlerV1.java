@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -21,6 +22,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -273,25 +275,34 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     .getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION);
             String ctpaFromStates = ctpa.split(":")[0];
             String ctpaToStates = ctpa.split(":")[1];
-            String fromBaseState = ctpaFromStates.split(",")[0];
-            String fromSubState = ctpaFromStates.split(",")[1];
-            String toBaseState = ctpaToStates.split(",")[0];
-            String toSubState = ctpaToStates.split(",")[1];
+            String[] fromStatesArray = ctpaFromStates.split(",");
+            String fromBaseState = fromStatesArray[0];
+            String fromSubState = (fromStatesArray.length > 1) ? fromStatesArray[1] : null;
+            String[] toStateArray = ctpaToStates.split(",");
+            String toBaseState = toStateArray[0];
+            String toSubState = (toStateArray.length > 1) ? toStateArray[1] : null;
 
             return getWorkflowData(context, transaction)
                     .flatMap(workflowData -> getCustomTransitionActionSnippet(
                             context, workflowData, subWorkflowObjectType, fromBaseState,
                             fromSubState, toBaseState, toSubState)
-                            .flatMap(codeSnippit -> codeSnippit.size() == 0
-                                    ? saveCustomActionSnippitToS3(context, transaction,
-                                    deciderMessage, message)
-                                    : Single.concat(codeSnippit.stream().map(snippet ->
-                                                    executePostActionSnippit(transaction)
+                            .flatMap(codeSnippit -> {
+                                if (codeSnippit.size() == 0) {
+                                    return saveCustomActionSnippitToS3(context, transaction, deciderMessage, message);
+                                } else {
+                                    return Observable.fromIterable(codeSnippit)
+                                            .flatMap(snippet -> executePostActionSnippet(context, transaction, snippet)
+                                                    .toObservable()
                                                     .flatMap(updatedTransaction ->
-                                                            saveCustomActionSnippitToS3(context,
-                                                                    updatedTransaction, deciderMessage, message)))
-                                            .collect(Collectors.toList()))
-                                    .lastOrError()));
+                                                            saveCustomActionSnippitToS3(context, updatedTransaction,
+                                                                    deciderMessage, message)
+                                                                    .toObservable()
+                                                    )
+                                            )
+                                            .lastOrError();
+                                }
+                            })
+                    );
         }
         return saveCustomActionSnippitToS3(context, transaction, deciderMessage, message);
     }
@@ -345,11 +356,19 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     /**
      * Executes the Post Action Snippet
      *
+     * @param context context
      * @param transaction Transaction Object
+     * @param snippet SubWorkflow Data Custom Action Snippet
      * @return Updated Transaction Object
      */
-    private Single<TLJsonObject> executePostActionSnippit(TLJsonObject transaction) {
-        return Single.just(transaction);
+    private Single<TLJsonObject> executePostActionSnippet(
+            DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
+        return WorldviewWorkflowHelper.executeCustomTransitionPostActionSnippet(context, transaction, snippet)
+                .flatMap(this::validateTransactionObject);
+    }
+
+    private Single<TLJsonObject> validateTransactionObject(TLJsonObject transactionPayload) {
+        return Single.just(transactionPayload);
     }
 
     /**
@@ -364,8 +383,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLRequestMessageV2> saveCustomActionSnippitToS3(
             DnpContextRx context, TLJsonObject transaction, TLRequestMessageV2 deciderMessage,
             SingleMessage<TLJsonObject> message) {
-        transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+        if (StringUtils.equals(transaction.getJsonObject(JsonAttributes.DATA)
+                        .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS),
+                TransitionPostActionStatus.BTPA_COMPLETED.value())) {
+            transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                    TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+
+        }
         String objectId = message.getPayloadWrapper().getTransactionObjectId();
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
                 .flatMap(s3Response -> {

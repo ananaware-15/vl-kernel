@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.google.gson.JsonParser;
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
@@ -1869,6 +1870,23 @@ public class WorldviewWorkflowHelper {
                     }));
         } else {
             return Completable.complete();
+        }
+    }
+
+    public static Single<TLJsonObject> executeCustomTransitionPostActionSnippet(
+            DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
+        if (!StringUtils.isEmpty(snippet.snippit)) {
+            return context.javaScript().execute(
+                    snippet.snippit, "triggerTransition", context, transaction.toString())
+                    .flatMap(jsonString -> TLJsonObject.tlFromJson(jsonString).toSingle())
+                    .onErrorResumeNext(err -> {
+                        context.log().error("Error while executing js snippet", err);
+                        return Single.error(new BadRequestException("The event saved changes to "
+                                + "your object and transitioned, but "
+                                + "transition snippet execution failed: " + err.getMessage(), err));
+                    });
+        } else {
+            return Single.just(transaction);
         }
     }
 

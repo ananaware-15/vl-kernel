@@ -28,6 +28,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_USE_LINEAR_BACKOFF;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.MAX_BACKOFF_IN_SECONDS;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 
@@ -113,8 +117,23 @@ public class TLDefaultMpfErrorHandler implements
         final TLDeciderReturnV2 resp = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
                 .withContextVariables(message.getContextVariables());
-        long waitIntervalSecs = waitInterval.orElse(calculateWaitIntervalSecs(message,
-                message.getPayload().getData().getCurrentRetryCount(), retrialConfiguration.getParkBackOffInSeconds()));
+        boolean linearBackoffConfig = dnpContextRx.configuration()
+                .getValue(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF, Boolean.class);
+        int maxBackoffInSeconds = (int) dnpContextRx.configuration()
+                .getValue(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS, Integer.class);
+        long waitIntervalSecs;
+        if (linearBackoffConfig) {
+            waitIntervalSecs = waitInterval.orElse(calculateWaitIntervalSecs(message,
+                    message.getPayload().getData().getCurrentRetryCount(),
+                    message.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds()));
+        } else {
+            waitIntervalSecs = waitInterval.orElse(calculateFibWaitIntervalSecs(message, message
+                    .getPayload().getData().getCurrentRetryCount(), message.getPayloadWrapper()
+                    .getRetryConfiguration().getParkBackOffInSeconds()));
+            if (waitIntervalSecs > maxBackoffInSeconds) {
+                waitIntervalSecs = maxBackoffInSeconds;
+            }
+        }
         dnpContextRx.log().info("Default Error Message Handler Invoked for messageType: {} and "
                         + "messageService: {} with messageProcessingId: {} This is retry attempt {} of max "
                         + "{} with wait interval of {} seconds",

@@ -110,6 +110,9 @@
         "ext_CustAttr": {
           "es_type": "text"
         },
+        "ext_TLID_CustAttr": {
+          "es_type": "text"
+        },
         "phones": {
           "es_type": "array",
           "items": {

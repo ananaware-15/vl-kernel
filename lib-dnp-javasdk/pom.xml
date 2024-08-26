@@ -138,7 +138,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.68.0</version>
+            <version>4.69.0</version>
         </dependency>
 
         <dependency>
@@ -150,8 +150,9 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-rate-limit</artifactId>
-            <version>1.0.0</version>
+            <version>1.2.0</version>
         </dependency>
+
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>netty-nio-client</artifactId>

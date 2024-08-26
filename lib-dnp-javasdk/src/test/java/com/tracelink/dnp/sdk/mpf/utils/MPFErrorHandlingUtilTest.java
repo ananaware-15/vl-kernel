@@ -1633,8 +1633,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(MPFMessageClass.FACT.toString(), payload.getData().getDlqMessage().getMessageClass().toString());
                     assertEquals(failedMessage.getMessageProcessingId(), payload.getData().getDlqMessage().getMessageProcessingIdentifier());
                     assertEquals(failedMessage.getS3MessageKey(), payload.getData().getDlqMessage().getMpfS3MessageKey());
-                    assertEquals(OWNER_ID, payload.getOwnerId());
-                    assertEquals(CONTEXTUAL_OWNER_ID, payload.getContextualOwnerId());
+                    assertEquals(OWNER_ID, payload.getData().getDlqMessage().getOwnerIdentifier());
+                    assertEquals(CONTEXTUAL_OWNER_ID, payload.getData().getDlqMessage().getContextualOwnerIdentifier());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getPublishingApplication());
                     assertEquals((Long) testStartTime, payload.getData().getDlqMessage().getMessagePublishedTimestamp());
                     System.out.println("messageType: " + message.getMessageType());
@@ -1703,8 +1703,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(MPFMessageClass.FACT.toString(), payload.getData().getDlqMessage().getMessageClass().toString());
                     assertEquals(multiRegionFactMessage.getMessageProcessingId(), payload.getData().getDlqMessage().getMessageProcessingIdentifier());
                     assertEquals(multiRegionFactMessage.getS3MessageKey(), payload.getData().getDlqMessage().getMpfS3MessageKey());
-                    assertEquals(OWNER_ID, payload.getOwnerId());
-                    assertEquals(CONTEXTUAL_OWNER_ID, payload.getContextualOwnerId());
+                    assertEquals(OWNER_ID, payload.getData().getDlqMessage().getOwnerIdentifier());
+                    assertEquals(CONTEXTUAL_OWNER_ID, payload.getData().getDlqMessage().getContextualOwnerIdentifier());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getPublishingApplication());
                 })
                 .test()
@@ -1767,8 +1767,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(DECIDER_MESSAGE_TYPE, payload.getData().getDlqMessage().getMessageType());
                     assertEquals(DECIDER_MESSAGE_SERVICE, payload.getData().getDlqMessage().getMessageService());
                     assertEquals(MPFMessageClass.DECIDER_REQUEST.toString(), payload.getData().getDlqMessage().getMessageClass().toString());
-                    assertEquals(OWNER_ID, payload.getOwnerId());
-                    assertEquals(CONTEXTUAL_OWNER_ID, payload.getContextualOwnerId());
+                    assertEquals(OWNER_ID, payload.getData().getDlqMessage().getOwnerIdentifier());
+                    assertEquals(CONTEXTUAL_OWNER_ID, payload.getData().getDlqMessage().getContextualOwnerIdentifier());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getPublishingApplication());
                 })
                 .test()
@@ -1833,8 +1833,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(ACTIVITY_MESSAGE_SERVICE, payload.getData().getDlqMessage().getMessageService());
                     assertEquals(MPFMessageClass.ACTIVITY_REQUEST.toString(), payload.getData().getDlqMessage()
                             .getMessageClass().toString());
-                    assertEquals(OWNER_ID_2, payload.getOwnerId());
-                    assertEquals(OWNER_ID_2, payload.getContextualOwnerId());
+                    assertEquals(OWNER_ID_2, payload.getData().getDlqMessage().getOwnerIdentifier());
+                    assertEquals(OWNER_ID_2, payload.getData().getDlqMessage().getContextualOwnerIdentifier());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getPublishingApplication());
                 })
                 .test()
@@ -1896,8 +1896,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(DECIDER_MESSAGE_SERVICE, payload.getData().getDlqMessage().getMessageService());
                     assertEquals(MPFMessageClass.ERROR_RESPONSE.toString(),
                             payload.getData().getDlqMessage().getMessageClass().toString());
-                    assertEquals(OWNER_ID, payload.getOwnerId());
-                    assertEquals(CONTEXTUAL_OWNER_ID, payload.getContextualOwnerId());
+                    assertEquals(OWNER_ID, payload.getData().getDlqMessage().getOwnerIdentifier());
+                    assertEquals(CONTEXTUAL_OWNER_ID, payload.getData().getDlqMessage().getContextualOwnerIdentifier());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getPublishingApplication());
                 })
                 .test()
@@ -1957,8 +1957,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(DECIDER_MESSAGE_SERVICE, payload.getData().getDlqMessage().getMessageService());
                     assertEquals(MPFMessageClass.ERROR_RESPONSE.toString(),
                             payload.getData().getDlqMessage().getMessageClass().toString());
-                    assertEquals(OWNER_ID, payload.getOwnerId());
-                    assertEquals(CONTEXTUAL_OWNER_ID, payload.getContextualOwnerId());
+                    assertEquals(OWNER_ID, payload.getData().getDlqMessage().getOwnerIdentifier());
+                    assertEquals(CONTEXTUAL_OWNER_ID, payload.getData().getDlqMessage().getContextualOwnerIdentifier());
                     assertEquals(APP_NAME, payload.getData().getDlqMessage().getPublishingApplication());
                 })
                 .test()

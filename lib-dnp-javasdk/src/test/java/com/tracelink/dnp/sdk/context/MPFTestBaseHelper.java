@@ -41,6 +41,8 @@ import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.Meta
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.CachedFileSystem;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
@@ -67,8 +69,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -497,7 +497,7 @@ public class MPFTestBaseHelper {
                 .withVertx(mock(Vertx.class))
                 .withMessenger(new VerticleMessenger(VERTX, moduleContext, logger))
                 .withMetricRegistry(new MetricRegistry(moduleContext))
-                .withModuleContext(moduleContext)
+                .withModuleInfo(moduleContext)
                 .withFileSystem(mock(CachedFileSystem.class))
                 .withLogger(logger)
                 .build()

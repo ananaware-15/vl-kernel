@@ -1,13 +1,13 @@
 package com.tracelink.dnp.sdk.context.logging.js;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
-import com.tracelink.dnp.sdk.polyglot.js.JavaScriptError;
+import com.tracelink.dnp.sdk.models.js.JsError;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;
@@ -249,7 +249,7 @@ public class ContextLoggerJs implements ContextLogger {
                     @JsParameter(type = String.class,
                             name = "message",
                             description = "The message to log"),
-                    @JsParameter(type = JavaScriptError.class,
+                    @JsParameter(type = JsError.class,
                             name = "error",
                             description = "The Error to log")
             },
@@ -280,7 +280,7 @@ public class ContextLoggerJs implements ContextLogger {
                     @JsParameter(type = LogMessageSupplier.class,
                             name = "messageSupplier",
                             description = "Log message supplier"),
-                    @JsParameter(type = JavaScriptError.class,
+                    @JsParameter(type = JsError.class,
                             name = "error",
                             description = "The Error to log")
             },
@@ -370,7 +370,7 @@ public class ContextLoggerJs implements ContextLogger {
                     @JsParameter(type = String.class,
                             name = "message",
                             description = "The message to log"),
-                    @JsParameter(type = JavaScriptError.class,
+                    @JsParameter(type = JsError.class,
                             name = "error",
                             description = "The Error to log")
             },
@@ -401,7 +401,7 @@ public class ContextLoggerJs implements ContextLogger {
                     @JsParameter(type = LogMessageSupplier.class,
                             name = "messageSupplier",
                             description = "Log message supplier"),
-                    @JsParameter(type = JavaScriptError.class,
+                    @JsParameter(type = JsError.class,
                             name = "error",
                             description = "The Error to log")
             },
@@ -491,7 +491,7 @@ public class ContextLoggerJs implements ContextLogger {
                     @JsParameter(type = String.class,
                             name = "message",
                             description = "The message to log"),
-                    @JsParameter(type = JavaScriptError.class,
+                    @JsParameter(type = JsError.class,
                             name = "error",
                             description = "The Error to log")
             },
@@ -522,7 +522,7 @@ public class ContextLoggerJs implements ContextLogger {
                     @JsParameter(type = LogMessageSupplier.class,
                             name = "messageSupplier",
                             description = "Log message supplier"),
-                    @JsParameter(type = JavaScriptError.class,
+                    @JsParameter(type = JsError.class,
                             name = "error",
                             description = "The Error to log")
             },
@@ -612,7 +612,7 @@ public class ContextLoggerJs implements ContextLogger {
                     @JsParameter(type = String.class,
                             name = "message",
                             description = "The message to log"),
-                    @JsParameter(type = JavaScriptError.class,
+                    @JsParameter(type = JsError.class,
                             name = "error",
                             description = "The Error to log")
             },
@@ -643,7 +643,7 @@ public class ContextLoggerJs implements ContextLogger {
                     @JsParameter(type = LogMessageSupplier.class,
                             name = "messageSupplier",
                             description = "Log message supplier"),
-                    @JsParameter(type = JavaScriptError.class,
+                    @JsParameter(type = JsError.class,
                             name = "error",
                             description = "The Error to log")
             },
@@ -733,7 +733,7 @@ public class ContextLoggerJs implements ContextLogger {
                     @JsParameter(type = String.class,
                             name = "message",
                             description = "The message to log"),
-                    @JsParameter(type = JavaScriptError.class,
+                    @JsParameter(type = JsError.class,
                             name = "error",
                             description = "The Error to log")
             },

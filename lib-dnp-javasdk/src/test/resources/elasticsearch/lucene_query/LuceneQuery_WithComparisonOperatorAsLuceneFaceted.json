@@ -1,0 +1,28 @@
+{
+  "predicates": [
+    {
+      "type": "PREDICATE",
+      "logicalOperator": "TRUE",
+      "clauses": [
+        {
+          "type": "TERM",
+          "comparisonOperator": "LUCENE_FACETED",
+          "schemaId": "tlqe-tldbtestapp:tlqeTLDBTestCompany",
+          "ftsInfo": {
+            "value": "index-companyId:123 and Hi and (index-field1:search_value1 or index-field2:search_value2) and index-subType:subType_value",
+            "sortField": {
+              "sortFieldMap": {
+                "index-networkNodeId1": "DESCENDING",
+                "index-networkNodeId2": "DESCENDING"
+              }
+            },
+            "pageIndex": 1
+          }
+        }
+      ]
+    }
+  ],
+  "maximumResults": 100,
+  "pagingInfo": "",
+  "keyFormat": "PRIMARY_KEY"
+}

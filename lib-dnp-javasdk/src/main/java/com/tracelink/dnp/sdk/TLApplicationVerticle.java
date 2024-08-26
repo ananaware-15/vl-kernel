@@ -4,6 +4,9 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.CachedFileSystem;
+import com.tracelink.dnp.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
@@ -25,9 +28,6 @@ import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
-import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -161,7 +161,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .withVertx(vertx)
                 .withMessenger(getMessenger())
                 .withMetricRegistry(getMetricRegistry())
-                .withModuleContext(moduleContext)
+                .withModuleInfo(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(baseLogger)
                 .build()
@@ -414,7 +414,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(Map::keySet)
                 .doOnSuccess(schemas -> {
                     baseLogger.info("Loaded {} schemas for application '{}'", schemas.size(), appName);
-                    schemas.forEach(name -> baseLogger.info("-- Schema name : {}", name));
+                    baseLogger.info("-- Schema names : {}", schemas);
                 })
                 .doOnError(ex -> baseLogger.error("Failed to find schemas for application '" + appName + "'", ex))
                 .ignoreElement()

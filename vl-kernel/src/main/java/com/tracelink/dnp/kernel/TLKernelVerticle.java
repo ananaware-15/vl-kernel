@@ -457,8 +457,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Completable handleConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
-        kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
-        kernelLogger.info("onConfigChange : prev : {}", configChange.getPreviousConfiguration().toString());
+        kernelLogger.error("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
+        kernelLogger.error("onConfigChange : prev : {}", configChange.getPreviousConfiguration().toString());
 
         getKernelConfig(configChange.getNewConfiguration());
 
@@ -476,11 +476,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Set<String> affectedApps = Streams.concat(modulesToDeploy.stream(), modulesToUndeploy.stream())
                 .map(ModuleContext::getApplicationName)
                 .collect(Collectors.toSet());
-
-        kernelLogger.info("Artifacts in new config: {}", configurationModuleContexts);
-        kernelLogger.info("Artifacts to undeploy: {}", modulesToUndeploy);
-        kernelLogger.info("Artifacts to deploy: {}", modulesToDeploy);
-        kernelLogger.info("Affected applications: {}", affectedApps);
+        kernelLogger.error("currentlyDeployedModule: {}", currentlyDeployedModules);
+        kernelLogger.error("Artifacts in new config: {}", configurationModuleContexts);
+        kernelLogger.error("Artifacts to undeploy: {}", modulesToUndeploy);
+        kernelLogger.error("Artifacts to deploy: {}", modulesToDeploy);
+        kernelLogger.error("Affected applications: {}", affectedApps);
 
         var undeployWork = createUndeployWork(modulesToUndeploy)
                 .doOnSuccess(list -> kernelLogger.info("Undeployed all verticles from the list: size: {}",

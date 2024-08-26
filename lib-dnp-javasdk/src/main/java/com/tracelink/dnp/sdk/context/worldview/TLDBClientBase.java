@@ -166,7 +166,8 @@ public abstract class TLDBClientBase {
      */
     protected Single<PipelineRequestContextPack> requestProcessorChain(
             Map<FactGenerator.Action, List<String>> dataMap, TLDBDelegator.WriteContextPack packContext,
-            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap) {
+            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap,
+            Map<String,String> idToOperationMap) {
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
         Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
         ContextLogger contextLogger = packContext.getContextLogger();
@@ -175,8 +176,8 @@ public abstract class TLDBClientBase {
                 .flatMap(ctx -> contextualOwnerIdForCreateActions(ctx,
                         dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
                         primaryKeyContextualOwnerIdMap, packContext))
-                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, dbRx,
-                        primaryKeyContextualOwnerIdMap))
+                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap,ctx, dbRx,
+                        primaryKeyContextualOwnerIdMap,idToOperationMap))
                 .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
                 .flatMap(ctx -> getAndProcessCustomizationAndROT(packContext.getSolutionId(), contextMap, packContext,
                         ctx, dbRx))
@@ -190,6 +191,12 @@ public abstract class TLDBClientBase {
                     markFailureToMetric(dataMap);
                     return TLDBDelegator.toSingleDnpException(e);
                 });
+    }
+
+    protected Single<PipelineRequestContextPack> requestProcessorChain(
+            Map<FactGenerator.Action, List<String>> dataMap, TLDBDelegator.WriteContextPack packContext,
+            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap) {
+        return requestProcessorChain(dataMap, packContext, dbRx, primaryKeyContextualOwnerIdMap, null);
     }
 
     protected Single<PipelineRequestContextPack> contextualOwnerIdForCreateActions(
@@ -409,15 +416,24 @@ public abstract class TLDBClientBase {
     protected Single<PipelineRequestContextPack> getStoredDataFromDB(
             ContextLogger contextLogger,
             Map<String, PipelineRequestContext> primaryKeyMap,
+            PipelineRequestContextPack pipelineRequestContextPack,
             TLDBDelegator dbRx,
             Map<String, String> primaryKeyContextualOwnerIdMap) {
+        return getStoredDataFromDB(contextLogger,primaryKeyMap,pipelineRequestContextPack,dbRx,
+                primaryKeyContextualOwnerIdMap, null);
+    }
+
+    protected Single<PipelineRequestContextPack> getStoredDataFromDB(
+            ContextLogger contextLogger,
+            Map<String, PipelineRequestContext> primaryKeyMap,
+            PipelineRequestContextPack pipelineRequestContextPack,
+            TLDBDelegator dbRx,
+            Map<String, String> primaryKeyContextualOwnerIdMap,
+            Map<String,String> idToOperationMap) {
 
         TLDBDelegator.ReadContextPack readContextPack = genNewReadContextPack();
         contextLogger.debug("TLDBDelegator getStoredDataProcessor: there are {} keys to find from TLDB.",
                 primaryKeyMap.size());
-        PipelineRequestContextPack pipelineRequestContextPack = new PipelineRequestContextPack();
-        pipelineRequestContextPack.setContextLogger(getContextLogger());
-        List<PipelineRequestContext> pipelineRequestContexts = new ArrayList<>();
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_STORED_DATA_FROM_DB_TIME)
                 .record(() -> {
                     // only when there are update and delete requests, need to get data from TLDB
@@ -442,10 +458,6 @@ public abstract class TLDBClientBase {
                                             // put json node to context
                                             PipelineRequestContext pipelineRequestContext = primaryKeyMap
                                                     .get(primaryKey);
-                                            JsonNode jsonNode1 = pipelineRequestContext.getObjectFromStore();
-                                            ObjectNode objectNode = (ObjectNode) jsonNode1;
-                                            objectNode.put("isUpdated", true);
-                                            pipelineRequestContext.setObjectFromStore(objectNode);
                                             // this is data node only
                                             pipelineRequestContext.setPayloadFromStore(dataNode);
                                             // this is the whole object
@@ -454,6 +466,12 @@ public abstract class TLDBClientBase {
                                             // Check if the action is "UPDATE"
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.UPDATE)) {
+                                                if (idToOperationMap != null) {
+                                                    String id = pipelineRequestContext.getObjectFromRequest().get("id")
+                                                            .asText();
+                                                    contextLogger.info("id from pipelineRequestContext: {}", id);
+                                                    idToOperationMap.put(id, "update");
+                                                }
                                                 // Extract the stored and requested subtypes
                                                 String storedSubType = ProcessChainUtils.extractSubType(jsonNode);
                                                 String requestedSubType = ProcessChainUtils
@@ -493,10 +511,8 @@ public abstract class TLDBClientBase {
                                                 primaryKeyContextualOwnerIdMap.put(primaryKey,
                                                         contextualOwnerIdJsonNode.asText());
                                             }
-                                            pipelineRequestContexts.add(pipelineRequestContext);
                                         }
                                     }
-                                    pipelineRequestContextPack.setPipelineRequestContextList(pipelineRequestContexts);
                                     return Single.just(pipelineRequestContextPack);
                                 });
                     }

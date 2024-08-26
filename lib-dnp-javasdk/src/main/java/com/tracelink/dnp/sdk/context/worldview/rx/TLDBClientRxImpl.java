@@ -246,6 +246,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         AtomicReference<String> subWorkflowId = new AtomicReference<>("");
         WorkflowData workflowData = new WorkflowData();
+        Map<String,String> idToOperationMap = new HashMap<>(); //map of doc id and operation (create/update/delete)
 
         return JsonObject.fromJson(modifiedJson).toSingle()
                 .flatMapCompletable(jsonObject -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(dnpContext,
@@ -260,9 +261,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     workflowData);
                         }))
                 .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
-                        .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
-                        .flatMap(ctx -> dbRx.saveOne(ctx.getPipelineRequestContextList().get(0).getObjectFromRequest()
-                                .toString(), packContext, primaryKeyContextualOwnerIdMap))
+                        .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                                idToOperationMap))
+                        .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext, primaryKeyContextualOwnerIdMap,
+                                idToOperationMap))
                         .flatMap(result -> {
                             WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                             workflowTLDBAdapter.setData(result.documents());

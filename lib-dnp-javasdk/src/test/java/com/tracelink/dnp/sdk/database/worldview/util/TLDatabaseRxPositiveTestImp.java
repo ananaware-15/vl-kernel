@@ -139,6 +139,11 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     }
 
     @Override
+    public Single<WorldviewBatchWriteResult> saveMany(TLDBWriteBatch writeBatch, WriteContext context, Map<String, String> idToOperationMap) {
+        return Single.just(MOCKING_BATCH_WRITE_RESULT);
+    }
+
+    @Override
     public Single<ReadResult> getMany(List<String> list, ReadContext readContext) {
         return Single.just(MOCKING_MULTIPLE_READ_RESULT);
     }

@@ -26,7 +26,7 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_MAX_RETRY_COUNT", 6);
     // Default for the delay to accumulate to one day is 64800 sec/(1+2+4+8)~=12343 sec.
     private static final long DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS =
-            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS", 300);
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS", 150);
     private static final List<String> MPF_RETRYABLE_EXCEPTIONS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MPF_RETRYABLE_EXCEPTIONS", new ArrayList<>());
     private static final String MPF_NON_RETRYABLE_EXCEPTIONS =

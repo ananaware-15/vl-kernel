@@ -118,7 +118,7 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
                         singleErrorMessage.getPayload().getData().getCurrentRetryCount(),
                         singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds());
             } else {
-                waitInterval = errorHandler.calculateFibWaitIntervalSecs(singleMessage, singleErrorMessage
+                waitInterval = errorHandler.calculateExpWaitIntervalSecs(singleMessage, singleErrorMessage
                         .getPayload().getData().getCurrentRetryCount(), singleMessage.getPayloadWrapper()
                         .getRetryConfiguration().getParkBackOffInSeconds());
                 if (waitInterval > maxBackoffInSeconds) {

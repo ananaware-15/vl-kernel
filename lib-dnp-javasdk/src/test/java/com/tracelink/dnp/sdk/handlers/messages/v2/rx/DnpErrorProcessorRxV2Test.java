@@ -152,7 +152,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     private ArgumentCaptor<Message> messageCaptor;
     private static TestScheduler testScheduler;
     private static final String CUSTOM_TIMER_NAME = "CUSTOM_TIMER_NAME";
-    private static final long CUSTOM_WAIT_INTERVAL = 300;
+    private static final long CUSTOM_WAIT_INTERVAL = 150;
     private ContextLogger logger;
 
     @BeforeClass
@@ -1242,7 +1242,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         verify(tlDefaultMpfErrorHandler).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verifyNew(TLDefaultMpfErrorHandler.class).withArguments(anyString(), eq(new Long(DEFAULT_MAX_BACKOFF_IN_SECONDS)));
         verify(customErrorDecider).createTimerName(any(SingleMessage.class));
-        verify(customErrorDecider).calculateFibWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
+        verify(customErrorDecider).calculateExpWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
         verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(customErrorDecider).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(logger, times(2)).error(anyString(), any(Exception.class));
@@ -1258,7 +1258,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         .withCurrentRetryCount(6)
                         .withInitiatingPayload(com.tracelink.dnp.utils.parser.Json.encode(new MessagePayload().withId("id")).get()))).get());
         TLDefaultMpfErrorHandler tlDefaultMpfErrorHandler = spy(new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME,
-                new Long(300)));
+                new Long(150)));
         whenNew(TLDefaultMpfErrorHandler.class).withArguments(eq(CUSTOM_TIMER_NAME), anyLong())
                 .thenReturn(tlDefaultMpfErrorHandler);
 
@@ -1269,9 +1269,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(tlDefaultMpfErrorHandler).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
-        verifyNew(TLDefaultMpfErrorHandler.class).withArguments(anyString(), eq(new Long(2400)));
+        verifyNew(TLDefaultMpfErrorHandler.class).withArguments(anyString(), eq(new Long(4800)));
         verify(customErrorDecider).createTimerName(any(SingleMessage.class));
-        verify(customErrorDecider).calculateFibWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
+        verify(customErrorDecider).calculateExpWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
         verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(customErrorDecider).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(logger, times(2)).error(anyString(), any(Exception.class));
@@ -1317,7 +1317,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         verify(tlDefaultMpfErrorHandler).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(customErrorDecider).createTimerName(any(SingleMessage.class));
-        verify(customErrorDecider).calculateFibWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
+        verify(customErrorDecider).calculateExpWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
         verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(customErrorDecider, never()).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(logger, never()).error(anyString(), any(Exception.class));
@@ -1366,7 +1366,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         verify(tlDefaultMpfErrorHandler).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(customErrorDecider).createTimerName(any(SingleMessage.class));
-        verify(customErrorDecider).calculateFibWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
+        verify(customErrorDecider).calculateExpWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
         verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(customErrorDecider).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(logger, times(3)).error(anyString(), any(Exception.class));

@@ -48,7 +48,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
 
     // JavaScript calculate wait interval function name
     private static final String WAIT_INTERVAL_SEC_FUNCTION = "calculateWaitIntervalSecs";
-    private static final String WAIT_INTERVAL_FIB_SEC_FUNCTION = "calculateFibWaitIntervalSecs";
+    private static final String WAIT_INTERVAL_EXP_SEC_FUNCTION = "calculateExpWaitIntervalSecs";
 
     private final JavaScriptHandlerEntity<TLDeciderReturnV2> entity;
 
@@ -226,7 +226,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 .getOrDefault(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF);
         int maxBackoffInSeconds = (int) moduleContext.getConfigMap()
                 .getOrDefault(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS);
-        String functionName = linearBackoffConfig ? WAIT_INTERVAL_SEC_FUNCTION : WAIT_INTERVAL_FIB_SEC_FUNCTION;
+        String functionName = linearBackoffConfig ? WAIT_INTERVAL_SEC_FUNCTION : WAIT_INTERVAL_EXP_SEC_FUNCTION;
         return coordinator.executeEntityUndecoded(entity, context, 0, functionName,
                         payloadWrapper, currentRetryCount, parkBackOffInSeconds)
                 .doOnSuccess(response -> context.log().debug("Value returned from " + functionName

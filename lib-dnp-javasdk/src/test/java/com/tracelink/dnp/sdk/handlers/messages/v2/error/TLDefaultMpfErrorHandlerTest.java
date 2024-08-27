@@ -101,7 +101,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
     public void defaultHandlerSuccess() {
         MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
                 .withMaxRetryCount(3)
-                .withParkBackOffInSeconds(200);
+                .withParkBackOffInSeconds(150);
         Map<String, Object> props = Maps.newHashMap();
         props.put("key", "value");
         GenericTLObject genericTLObject = new GenericTLObject(props);
@@ -317,14 +317,6 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
     }
 
     private long calculateWaitInterval(int currentRetryCount, long parkBackOffInSeconds){
-        int a = 0;
-        int b = 1;
-        int c;
-        for (int i =0; i < currentRetryCount; i++) {
-            c = a + b;
-            a = b;
-            b = c;
-        }
-        return parkBackOffInSeconds * a;
+        return Math.round(Math.pow(2, currentRetryCount-1) * parkBackOffInSeconds);
     }
 }

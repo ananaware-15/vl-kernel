@@ -127,7 +127,7 @@ public class TLDefaultMpfErrorHandler implements
                     message.getPayload().getData().getCurrentRetryCount(),
                     message.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds()));
         } else {
-            waitIntervalSecs = waitInterval.orElse(calculateFibWaitIntervalSecs(message, message
+            waitIntervalSecs = waitInterval.orElse(calculateExpWaitIntervalSecs(message, message
                     .getPayload().getData().getCurrentRetryCount(), message.getPayloadWrapper()
                     .getRetryConfiguration().getParkBackOffInSeconds()));
             if (waitIntervalSecs > maxBackoffInSeconds) {

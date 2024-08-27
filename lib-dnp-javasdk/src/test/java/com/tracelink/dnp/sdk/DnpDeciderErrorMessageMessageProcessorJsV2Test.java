@@ -173,22 +173,22 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
         assertThat(processors.size(), is(greaterThan(0)));
         DnpDeciderErrorMessageMessageProcessorJsV2 processor = (DnpDeciderErrorMessageMessageProcessorJsV2) processors.get(0);
 
-        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 1, 300)
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 1, 150)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitCount(1)
                 .awaitDone(10, TimeUnit.SECONDS)
                 .assertNoErrors()
-                .assertValue(val -> val.get() == 300);
+                .assertValue(val -> val.get() == 150);
 
         // Test Fibonacci series
-        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 300)
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 150)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitCount(1)
                 .awaitDone(10, TimeUnit.SECONDS)
                 .assertNoErrors()
-                .assertValue(val -> val.get() == 1500);
+                .assertValue(val -> val.get() == 2400);
 
         // Test DefaultMaxBackoff
         processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 50000)

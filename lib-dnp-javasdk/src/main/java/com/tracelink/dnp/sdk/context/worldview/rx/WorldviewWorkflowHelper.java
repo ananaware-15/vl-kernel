@@ -19,7 +19,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.MPFVersion;
@@ -48,10 +47,8 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.DnpUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
-import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -696,12 +693,13 @@ public class WorldviewWorkflowHelper {
      * @param redisClient              redis client
      * @param subWorkflowObjectType    Base object type if there is no sub object type
      * @param workflowData             workflow data blob
+     * @param s3ClientOwner            Changes object workflow operations slightly
      * @return Status of the transition and write result
      */
     public static Single<Boolean> processTransition(
             CommonConditionV1 condition, boolean bypassWorkflow, DnpContextRx context,
             WorkflowWorldviewAdapter workflowWorldviewAdapter, RedisClient redisClient, String subWorkflowObjectType,
-            WorkflowData workflowData) {
+            WorkflowData workflowData, S3ClientOwner s3ClientOwner) {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
         context.log().debug("WORKFLOW: Should process transition: " + !skipWorkflow);
         if (skipWorkflow && Objects.nonNull(condition)) {
@@ -710,7 +708,7 @@ public class WorldviewWorkflowHelper {
         } else if (!skipWorkflow) {
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
             return startTransition(condition, context, redisClient, subWorkflowObjectType,
-                    GlobalConstants.WorkflowType.INTERACTIVE.toString(), workflowData)
+                    GlobalConstants.WorkflowType.INTERACTIVE.toString(), workflowData, s3ClientOwner)
                     .flatMap(result ->
                             handlePotentialTransactionWorkflow(condition, context, workflowWorldviewAdapter)
                                     .andThen(Single.defer(() -> Single.just(result))));
@@ -802,7 +800,7 @@ public class WorldviewWorkflowHelper {
                                                             .getString(JsonAttributes.ID)),
                                             bulkOperationHelper.isBypassWorkflow(),
                                             context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient(),
-                                            objectType, bulkOperationHelper.getWorkflowDataMap().get(objectType))
+                                            objectType, bulkOperationHelper.getWorkflowDataMap().get(objectType), null)
                                     .onErrorResumeNext(err -> {
                                         bulkOperationHelper.getErrorList()
                                                 .add(JsonObject.fromJson(modifiedJson).get()
@@ -863,15 +861,18 @@ public class WorldviewWorkflowHelper {
      * @param redisClient            redis client
      * @param subWorkflowObjectType  Base object type if there is no sub object type
      * @param workflowProcessingType workflow processing type (Interactive or message flow)
-     * @param workflowData workflow data blob
+     * @param workflowData           workflow data blob
+     * @param s3ClientOwner          Changes object workflow operations slightly
      * @return Status of the transition and write result
      */
     public static Single<Boolean> startTransition(
             CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType,
-            String workflowProcessingType, WorkflowData workflowData) {
+            String workflowProcessingType, WorkflowData workflowData, S3ClientOwner s3ClientOwner) {
         Timer.Sample timerMeasure = Timer.start();
         return invokeTransitionMessage(condition, context)
-                .andThen(executeTransitionActionJavaScript(condition, context, subWorkflowObjectType, workflowData))
+                .andThen(S3ClientOwner.TRACELINK_TWF.equals(s3ClientOwner)
+                        ? Completable.complete()
+                        : executeTransitionActionJavaScript(condition, context, subWorkflowObjectType, workflowData))
                 .andThen(invokeTransitionHandler(condition, context, redisClient))
                 .doOnEvent((response, potentialError) -> {
                     incrementWorkflowProcessCounter(context, condition.getData().getObjectType(),

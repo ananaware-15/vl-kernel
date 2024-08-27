@@ -1247,7 +1247,7 @@ public class WorldviewWorkflowHelperTest {
         adapter.setData(transactionWorkflow);
 
         WorldviewWorkflowHelper.processTransition(condition, false, context, adapter, redisClient, "",
-                null)
+                null, null)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
@@ -1263,7 +1263,7 @@ public class WorldviewWorkflowHelperTest {
         WorkflowS3Adapter adapter = s3Client.createWorkflowWorldviewAdapter(S3TypeEnum.STATIC);
 
         WorldviewWorkflowHelper.processTransition(null, true, context, adapter, redisClient, "",
-                null)
+                null, null)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()

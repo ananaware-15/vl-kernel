@@ -4,14 +4,13 @@ import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -29,7 +28,6 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
@@ -269,7 +267,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLRequestMessageV2> handleCtpaOperations(
             SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction,
             DnpContextRx context, TransactionProcessStatus processStatus, TransitionPostActionStatus tpaStatus) {
-        if (!checkIfCtpaIsEmptyAndBtpaIsCompleted(transaction)) {
+        if (checkIfCtpaIsNotEmptyAndBtpaIsCompleted(transaction)) {
             String subWorkflowObjectType = WorldviewWorkflowHelper.getObjectTypeFromJson(context, transaction);
             String ctpa = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION);
@@ -314,8 +312,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param transaction transaction Object
      * @return true if CTPA is empty and BTPA status is marked as BTPA_COMPLETED; else false
      */
-    private boolean checkIfCtpaIsEmptyAndBtpaIsCompleted(TLJsonObject transaction) {
-        return StringUtils.isEmpty(transaction.getJsonObject(
+    private boolean checkIfCtpaIsNotEmptyAndBtpaIsCompleted(TLJsonObject transaction) {
+        return StringUtils.isNotEmpty(transaction.getJsonObject(
                 JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION))
                 && StringUtils.equals(transaction.getJsonObject(JsonAttributes.DATA)
@@ -364,13 +362,12 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLJsonObject> executePostActionSnippet(
             DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
         return WorldviewWorkflowHelper.executeCustomTransitionPostActionSnippet(context, transaction, snippet)
-                .flatMap(updatedTransaction -> WorldviewWorkflowHelper.validateJsonObject(
+                .flatMap(updatedTransaction -> ((S3ClientRxImpl) context.worldview().s3()).validateJsonObject(
                         updatedTransaction,
                         true,
                         context.solution().id(),
                         updatedTransaction.getString(JsonAttributes.SUB_TYPE),
-                        false,
-                        redisClient)
+                        false)
                         .toSingle()
                         .flatMap(validatedObject -> TLJsonObject.tlFromJson(validatedObject.toString()).toSingle())
                 );

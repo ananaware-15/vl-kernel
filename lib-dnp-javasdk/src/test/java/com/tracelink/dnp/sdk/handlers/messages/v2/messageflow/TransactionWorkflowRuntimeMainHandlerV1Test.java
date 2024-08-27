@@ -328,6 +328,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.put(JsonAttributes.DATA, data);
         existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.put(JsonAttributes.SCHEMA_ID, "schemaId");
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
@@ -360,6 +361,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.put(JsonAttributes.DATA, data);
         existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.put(JsonAttributes.SCHEMA_ID, "schemaId");
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
@@ -426,7 +428,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .assertValue(response -> Objects.nonNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                         .get()
                         .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
-                .assertValue(response -> StringUtils.equals(TransitionPostActionStatus.BTPA_COMPLETED.value(), TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                .assertValue(response -> StringUtils.equals(TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value(), TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                         .get()
                         .getJsonObject(JsonAttributes.DATA)
                         .getValue(JsonAttributes.TRANSITION_POST_ACTION_STATUS).toString()))

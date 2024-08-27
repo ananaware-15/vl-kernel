@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.google.gson.JsonParser;
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
@@ -20,6 +19,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.MPFVersion;
@@ -48,7 +48,10 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -140,11 +143,14 @@ public class WorldviewWorkflowHelper {
             + "be removed and only if the process status is PAUSED";
     public static final String TRANSACTION_WORKFLOW_CREATE_FAILED = "New Transaction Workflows must be set to "
             + "PENDING_START or SUBMITTED";
+    public static final String SCHEMA_VERSION = "schemaVersion";
 
     public enum S3WriteOperation {
         CREATE,
         UPDATE
     }
+
+    public static ClientSchemaManager clientSchemaManager;
 
 
     /**
@@ -1873,21 +1879,116 @@ public class WorldviewWorkflowHelper {
         }
     }
 
+    /**
+     * Executes the custom action snippet
+     * @param context context
+     * @param transaction transaction
+     * @param snippet snippet
+     * @return TLJsonObject
+     */
     public static Single<TLJsonObject> executeCustomTransitionPostActionSnippet(
             DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
         if (!StringUtils.isEmpty(snippet.snippit)) {
             return context.javaScript().execute(
                     snippet.snippit, "triggerTransition", context, transaction.toString())
-                    .flatMap(jsonString -> TLJsonObject.tlFromJson(jsonString).toSingle())
+                    .flatMap(jsonString -> TLJsonObject.tlFromJson(jsonString).toSingle()
+                            .flatMap(jsonObject -> TLJsonObject.tlMapFrom(jsonObject).toSingle())
                     .onErrorResumeNext(err -> {
                         context.log().error("Error while executing js snippet", err);
                         return Single.error(new BadRequestException("The event saved changes to "
                                 + "your object and transitioned, but "
                                 + "transition snippet execution failed: " + err.getMessage(), err));
-                    });
+                    }));
         } else {
             return Single.just(transaction);
         }
+    }
+
+    /**
+     * Get schemaId from jsonObject
+     *
+     * @param jsonObject jsonObject
+     * @return schemaId
+     * @throws BadRequestException if schemaId is not found
+     */
+    public static String getSchemaIdFromJsonObject(JsonObject jsonObject) throws BadRequestException {
+        if (jsonObject == null || !jsonObject.containsKey(SCHEMA_ID)) {
+            throw new BadRequestException("jsonObject or schemaId in jsonObject is null");
+        }
+
+        String schemaId = jsonObject.getString(SCHEMA_ID);
+        if (!StringUtils.isBlank(schemaId)) {
+            return schemaId;
+        } else {
+            throw new BadRequestException("schemaId is blank");
+        }
+    }
+
+    /**
+     * Get schemaVersion in jsonObject
+     *
+     * @param jsonObject jsonObject
+     * @return schemaVersion
+     * @throws BadRequestException if schemaVersion is not found
+     */
+    public static int getSchemaVersionFromJsonObject(JsonObject jsonObject) throws BadRequestException {
+        if (jsonObject == null || !jsonObject.containsKey(SCHEMA_VERSION)) {
+            throw new BadRequestException("jsonObject or schemaVersion in jsonObject is null");
+        }
+
+        Integer schemaVersion = MapUtils.getInteger(jsonObject.getMap(), SCHEMA_VERSION);
+        if (schemaVersion == null) {
+            throw new BadRequestException("schemaVersion is blank");
+        }
+        return schemaVersion;
+    }
+
+    /**
+     * Returns NotFoundException
+     * @param schemaId schemaId
+     * @param schemaVersion schemaVersion
+     * @return NotFoundException
+     */
+    public static NotFoundException schemaNotFoundException(String schemaId, int schemaVersion) {
+        return new NotFoundException(String.format("Schema not found, schemaId:%s, schemaVersion:%d",
+                schemaId, schemaVersion));
+    }
+
+    /**
+     * Validates JSON Object
+     * @param jsonObject jsonObject
+     * @param isPrimaryObject isPrimaryObject
+     * @param solutionId solutionId
+     * @param subType subType
+     * @param isUpdate isUpdate
+     * @param redisClient redisClient
+     * @return Validated JsonObject
+     * @throws Exception exception
+     */
+    public static Try<JsonObject> validateJsonObject(JsonObject jsonObject,
+                                                 boolean isPrimaryObject,
+                                                 String solutionId,
+                                                 String subType,
+                                                 Boolean isUpdate, RedisClient redisClient) throws Exception {
+        String schemaId = getSchemaIdFromJsonObject(jsonObject);
+        int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+        clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
+        String owningAppName = schemaId.split(":")[0];
+        String subtypeName = subType;
+        Schema schema;
+        if (!StringUtils.isEmpty(subType)) {
+            subtypeName = owningAppName + ":" + subType;
+            schema =  clientSchemaManager.getSchema(subtypeName);
+        } else {
+            schema =  clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
+                    ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
+        }
+        if (schema == null) {
+            throw schemaNotFoundException(schemaId, schemaVersion);
+        }
+        return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
+                isPrimaryObject,
+                solutionId, subtypeName, isUpdate);
     }
 
     /**

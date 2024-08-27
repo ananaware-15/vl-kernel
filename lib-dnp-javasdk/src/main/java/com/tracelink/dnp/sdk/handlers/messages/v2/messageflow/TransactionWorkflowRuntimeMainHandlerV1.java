@@ -364,11 +364,16 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLJsonObject> executePostActionSnippet(
             DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
         return WorldviewWorkflowHelper.executeCustomTransitionPostActionSnippet(context, transaction, snippet)
-                .flatMap(this::validateTransactionObject);
-    }
-
-    private Single<TLJsonObject> validateTransactionObject(TLJsonObject transactionPayload) {
-        return Single.just(transactionPayload);
+                .flatMap(updatedTransaction -> WorldviewWorkflowHelper.validateJsonObject(
+                        updatedTransaction,
+                        true,
+                        context.solution().id(),
+                        updatedTransaction.getString(JsonAttributes.SUB_TYPE),
+                        false,
+                        redisClient)
+                        .toSingle()
+                        .flatMap(validatedObject -> TLJsonObject.tlFromJson(validatedObject.toString()).toSingle())
+                );
     }
 
     /**
@@ -388,7 +393,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 TransitionPostActionStatus.BTPA_COMPLETED.value())) {
             transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                     TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
-
         }
         String objectId = message.getPayloadWrapper().getTransactionObjectId();
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)

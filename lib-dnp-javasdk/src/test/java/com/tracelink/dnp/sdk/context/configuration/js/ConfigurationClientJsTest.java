@@ -2,14 +2,14 @@ package com.tracelink.dnp.sdk.context.configuration.js;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.polyglot.Language;
+import com.tracelink.dnp.polyglot.PolyglotContext;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
 import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.polyglot.Language;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;

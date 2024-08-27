@@ -2,9 +2,9 @@ package com.tracelink.dnp.sdk.context.headers.membership.accessrole;
 
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import org.graalvm.polyglot.HostAccess;
 
 @JsClass(displayName = "Permission", description = "Permission information")

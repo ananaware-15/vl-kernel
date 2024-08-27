@@ -1,14 +1,14 @@
 package com.tracelink.dnp.sdk.context.metric.js;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Clock;
 import io.micrometer.core.instrument.Counter;

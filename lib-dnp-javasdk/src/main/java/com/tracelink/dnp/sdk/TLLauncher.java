@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 
+import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
@@ -10,17 +11,18 @@ import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
 import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.impl.logging.LoggerFactory;
 import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
-
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class TLLauncher extends TLLauncherInternal {
     private static final AtomicBoolean SHUTDOWN_IN_PROGRESS = new AtomicBoolean(false);
     private RedisClusterManager clusterManager;
+    private static final Logger LOGGER = LoggerFactory.getLogger(TLLauncher.class);
 
     /**
      * Main entrypoint for program
@@ -57,8 +59,9 @@ public class TLLauncher extends TLLauncherInternal {
         /*
         We need to set the metrics factory explicitly to the one
         from micrometer library (io.vertx.micrometer.impl.VertxMetricsFactoryImpl).
-        Otherwise if there is for example an application that has the DropWizard and Micrometer libraries available
-        Vertex loads factories from both libraries and picks the first one. Which happens to be the DropWizard one.
+        Otherwise, if there is for example an application that has the DropWizard and Micrometer libraries
+        available, Vertex loads factories from both libraries and picks the first one.
+        Which happens to be the DropWizard one.
         Causing the io.vertx.micrometer.backends.BackendRegistries not loading the default registry.
         */
         VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions();
@@ -79,13 +82,17 @@ public class TLLauncher extends TLLauncherInternal {
                         .setEnabled(true);
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
-        if (PropertiesUtils.isLocal()) {
-            var redisClientConfig = RedisClientConfig.getDefaultConfig();
-            redisClientConfig.setLocal(true);
-            this.clusterManager = new RedisClusterManager(redisClientConfig);
-        } else { // run with default config
-            this.clusterManager = new RedisClusterManager();
-        }
+        RedissonClientRegistry.getProvider().getBlockingClient()
+                .doOnSuccess(client -> {
+                    var redisClientConfig = RedisClientConfig.getDefaultConfig();
+                    // run with default config
+                    if (PropertiesUtils.isLocal()) {
+                        redisClientConfig.setLocal(true);
+                    }
+                    this.clusterManager = new RedisClusterManager(client, redisClientConfig);
+                })
+                .subscribe(ign -> LOGGER.info("Redis Cluster Manager initialized successfully"),
+                        ex -> LOGGER.error("Failed to initialize Redis Cluster Manager: ", ex));
 
         options.setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(clusterManager)

@@ -414,7 +414,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(Map::keySet)
                 .doOnSuccess(schemas -> {
                     baseLogger.info("Loaded {} schemas for application '{}'", schemas.size(), appName);
-                    schemas.forEach(name -> baseLogger.info("-- Schema name : {}", name));
+                    baseLogger.info("-- Schema names : {}", schemas);
                 })
                 .doOnError(ex -> baseLogger.error("Failed to find schemas for application '" + appName + "'", ex))
                 .ignoreElement()

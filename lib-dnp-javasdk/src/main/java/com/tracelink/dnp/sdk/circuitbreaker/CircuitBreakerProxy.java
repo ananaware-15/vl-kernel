@@ -65,19 +65,22 @@ public class CircuitBreakerProxy implements InvocationHandler {
             circuitBreaker = getCircuitBreaker(targetInterface);
         }
 
+        Timer.Sample sample = metricRegistry.isInitialised()
+                ? Timer.start()
+                : null;
         Class<?> returnType = method.getReturnType();
         if (returnType.isAssignableFrom(Single.class)) {
-            return executeSingle(method, args)
+            return executeSingle(method, args, sample)
                     .onErrorResumeNext(ex -> Single.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Maybe.class)) {
-            return executeMaybe(method, args)
+            return executeMaybe(method, args, sample)
                     .onErrorResumeNext(ex -> {
                         return Maybe.error(mapException(ex));
                     });
 
         } else if (returnType.isAssignableFrom(Completable.class)) {
-            return executeCompletable(method, args)
+            return executeCompletable(method, args, sample)
                     .onErrorResumeNext(ex -> Completable.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Try.class)) {
@@ -89,7 +92,6 @@ public class CircuitBreakerProxy implements InvocationHandler {
                 }
             });
 
-            Timer.Sample sample = Timer.start();
             return io.vavr.control.Try.of(supplier)
                     .map(Try::success)
                     .recover(ex -> Try.failure(mapException(ex)))
@@ -104,8 +106,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
         }
     }
 
-    private Single<?> executeSingle(Method method, Object[] args) {
-        Timer.Sample sample = Timer.start();
+    private Single<?> executeSingle(Method method, Object[] args, Timer.Sample sample) {
         return circuitBreaker.executeSingle(() -> {
             try {
                 return (Single<?>) method.invoke(target, args);
@@ -115,8 +116,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
         }).doOnEvent((ign, ex) -> recordTime(method, sample, ex));
     }
 
-    private Maybe<?> executeMaybe(Method method, Object[] args) {
-        Timer.Sample sample = Timer.start();
+    private Maybe<?> executeMaybe(Method method, Object[] args, Timer.Sample sample) {
         return circuitBreaker.executeMaybe(() -> {
             try {
                 return (Maybe<?>) method.invoke(target, args);
@@ -126,8 +126,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
         }).doOnEvent((ign, ex) -> recordTime(method, sample, ex));
     }
 
-    private Completable executeCompletable(Method method, Object[] args) {
-        Timer.Sample sample = Timer.start();
+    private Completable executeCompletable(Method method, Object[] args, Timer.Sample sample) {
         return circuitBreaker.executeCompletable(() -> {
             try {
                 return (Completable) method.invoke(target, args);
@@ -138,13 +137,15 @@ public class CircuitBreakerProxy implements InvocationHandler {
     }
 
     private void recordTime(Method method, Timer.Sample sample, Throwable ex) {
-        String methodName = method.getName();
-        Map<String, String> tags = Map.of(
-                "target", target.getClass().getName(),
-                "method", methodName,
-                "isSuccess", String.valueOf(Objects.isNull(ex)));
-        Timer timer = metricRegistry.timer(metricPrefix + methodName.toLowerCase(), tags);
-        sample.stop(timer);
+        if (metricRegistry.isInitialised()) {
+            String methodName = method.getName();
+            Map<String, String> tags = Map.of(
+                    "target", target.getClass().getName(),
+                    "method", methodName,
+                    "isSuccess", String.valueOf(Objects.isNull(ex)));
+            Timer timer = metricRegistry.timer(metricPrefix + methodName.toLowerCase(), tags);
+            sample.stop(timer);
+        }
     }
 
     private Throwable mapException(Throwable ex) {

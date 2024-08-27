@@ -113,9 +113,37 @@ public class ElasticsearchUtils {
                                                                 Single<TLRedisClient> rcl,
                                                                 ESIndexTypeEnum indexType,
                                                                 RestHighLevelClient restHighLevelClient) {
-        return ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
+        return ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
                 subTypeName, solutionId, contextLogger, rcl, indexType, restHighLevelClient)
                 .map(localCacheEntry -> localCacheEntry.getMappingFieldsSet());
+    }
+
+    /**
+     * Retrieves the Elasticsearch mapping stored field set for a given schema Id, subTypeName and application name.
+     * Additionally also provides details about the providerName set for a given subtype in redis.
+     *
+     * @param appName       The Name of the application
+     * @param baseSchemaId  schemaId sent in the request
+     * @param solutionId    solutionId from the application running on this kernel
+     * @param subTypeName   Subtype sent in the request
+     * @param cl Instance to log messages
+     * @param rl Redis Client to query SMDM Customization Table
+     * @param index The index type for which this ES request is being processed.
+     * @param es ES client to later push the mapping to opensearch.
+     * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
+     */
+    public static
+            Maybe<ElasticsearchCustomizationCache
+            .ElasticsearchCustomizationCacheBundledEntry> getElasticsearchCustomizationCacheEntry(String appName,
+                                                                                              String baseSchemaId,
+                                                                                              String subTypeName,
+                                                                                              String solutionId,
+                                                                                              ContextLogger cl,
+                                                                                              Single<TLRedisClient> rl,
+                                                                                              ESIndexTypeEnum index,
+                                                                                              RestHighLevelClient es) {
+        return ElasticsearchCustomizationCache.getElasticsearchCustomizationEntry(appName, baseSchemaId, subTypeName,
+                solutionId, cl, rl, index, es);
     }
 
 
@@ -373,31 +401,99 @@ public class ElasticsearchUtils {
     /**
      * This will remove the prefix like PN_ext_subTypeNAme from custom attributes provided in queryObject
      * from the provided source from search response
-     *
+     * Case 1: "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_subTypeA_ext_CustAttrInt": "12345"
+     * Case 2: "ext_TLID_subTypeA#ext_TLID_CustAttrInt": "12345"
+     * Case 3: "ext_TLID_subTypeA#standardAttributeFromCustomTypeDef": "12345"
      * @param source source String from search response
      * @return modified source string
      */
     public static String revertCustomAttributeSubstitution(String source) {
-        String regex = "\"((?:\\w|-)+_)(ext_+[\\w-]+)\"\\s*:";
+        /***
+         * Regex Explanation(Goal is to match the custom attribute field and not any value):
+         * a. "          This is one of the differentiators which allows us to judge a "key" vs a "value"
+         *               from the Opensearch response - goal being not to redact anything from the value.
+         * b. (?:\w|-)+  Matches the PN_Subtype for Traditional SubType Queries or Subtype for Gen 2.
+         * c. [_#]{1}    Matches separator preceeding the custom attribute.
+         * d. (ext_)*    Custom attribute can start with a ext_ or
+         *               can also not(see case 3 - std attribute under custom typedef in Gen 2)
+         * e. [\w-]+     The actual attribute name.
+         * f. \"         This is one of the differentiators which allows us to judge a "key" vs a "value"
+         *               from the Opensearch response - goal being not to redact anything from the value.
+         * g. \s*:       The colon at the end is VERY IMPORTANT to differentiate a key from a value in
+         *               the opensearch response. (Again, we don't want to touch the value of a field)
+         * */
+        String regex = "\"((?:\\w|-)+[_#]{1})((ext_)*[\\w-]+)\"\\s*:";
         Pattern pattern = Pattern.compile(regex);
         Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {
-            source = source.replace(matcher.group(),"\"" + matcher.group()
-                    .substring(matcher.group().lastIndexOf("ext_")));
+            String matchedFieldName = matcher.group();
+            source = source.replace(matchedFieldName,"\"" + matchedFieldName
+                    .substring(getIndexOfCustomAttribute(matchedFieldName)));
         }
         return source;
     }
 
+    private static int getIndexOfCustomAttribute(String matchedField) {
+        /***
+         * At the time of implementation:
+         * MDM allows only for ^[a-zA-Z0-9_]*$ regex in objectType/attribute names.
+         * So we can be fairly certain to depend on # to be our seperator.
+         */
+        if (matchedField.contains("#")) {
+            return matchedField.lastIndexOf("#") + 1;
+        }
+        return matchedField.lastIndexOf("ext_");
+    }
+
+    private static String getLastDotAndFollowingTokenFromQuery(String query) {
+        /***
+         * QsQ, Nested, Aggregation, Sorting allow a trailing .keyword or .normalized to be sent.
+         * But in this regex we want to capture the last "field" or "attribute" that is:
+         * a. Prefixed by a Dot (.)
+         * b. And may or may not be suffixed with a keyword/normalized.
+         * c. And delimiters at : or ".
+         *
+         * For example:
+         * Input is: app:baseType.ext_TL_customTypeDef.standardTypeDef.zipCode:
+         * Output is: .zipCode:
+         *
+         * Input is: app:baseType.ext_TL_customTypeDef.standardTypeDef.zipCode.keyword:
+         * Output is: .zipCode.keyword:
+         *
+         * Input is: app:baseType.ext_TL_customTypeDef.standardTypeDef.zipCode.normalized:
+         * Output is: .zipCode.normalized:
+         *
+         */
+        String regex = "\\.{1}(?!keyword|normalized)[\\d\\w]+(\\.keyword|\\.normalized)?[:\"\\s]*($)?";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(query);
+
+        String lastMatch = null;
+        while (matcher.find()) {
+            lastMatch = matcher.group();
+        }
+
+        return lastMatch.substring(1, lastMatch.length());
+
+    }
+
     /**
-     * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
+     * isProviderNameSet = false:
+     *     Adds PN_ext_subTYpe_ prefix to leaf custom attribute provided in queryObject
+     * OR
+     *
+     * isProviderNameSet = true:
+     *     Adds ext_TLID_subTypeName# prefix to leaf custom attribute in queryObject
      *
      * @param logger The logger to record any errors or important information.
      * @param customAttributeRegex When a regex, include-exclude currently sends a *
      *                             While QsQ/Nested sends \\* instead.
-     * @param   pnToSubstitute PN to substitute
-     * @param   subTypeNameToSubstitute subType to substitute
+     * @param  pnToSubstitute PN to substitute
+     * @param  subTypeNameToSubstitute subType to substitute
      * @param  query query
-     * @param  isRegexSupported Currently Sorting and Aggregation does not accept regex.
+     * @param  isRegexSupported Traditional Subtype Queries allows for regexed subtype searches,
+     *                          for all parts of the query other than sorting/aggregation.
+     * @param  isProviderNameSet Identifies a Gen1 vs Gen2 attribute.
      * @return updatedQuery Query content after its transformed to include PN+Sub for custom attr.
      * @throws BadRequestException If there is an internal server error.
      */
@@ -406,36 +502,61 @@ public class ElasticsearchUtils {
                                                                   String pnToSubstitute,
                                                                   String subTypeNameToSubstitute,
                                                                   String query,
-                                                                  boolean isRegexSupported) throws BadRequestException {
+                                                                  Boolean isRegexSupported,
+                                                                  Boolean isProviderNameSet)
+            throws BadRequestException {
 
         logger.debug("OS_SUBTYPE: Query - Before Substitution {}", query);
         Pattern pattern = Pattern.compile(customAttributeRegex);
         Matcher matcher = pattern.matcher(query);
 
         while (matcher.find()) {
+            /***
+             * The regex for Traditional custom attributes differ from Gen 2 custom attributes.
+             * When subTypeNameToSubstitute is QUERY_ALL_REGEX -> We set isProviderNameSet to true(defaulting to Gen2)
+             * Which means we are throwing this error below only for Gen 2 custom attributes.
+             * Not for Traditional custom attributes.
+             */
             if (!isRegexSupported
                     && subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)) {
                 throw new BadRequestException("A single valid subtype is expected to be specified"
-                        + " when a custom attribute"
-                        + " is part of sorting or aggregation query.");
+                        + " when a custom attribute is part of sorting or aggregation query.");
             }
-
             String matchedString = matcher.group();
-            String prefixDotRemovedMatch = matchedString.substring(1);
 
+            if (isProviderNameSet) {
+                String leafFieldWithoutPrefixDot =
+                        getLastDotAndFollowingTokenFromQuery(matchedString);
 
-            String attributeToSubstitute = pnToSubstitute
-                    + "_"
-                    + subTypeNameToSubstitute.replace("\"", "")
-                    + "_"
-                    + prefixDotRemovedMatch;
+                String leafFieldWithSubTypeWithoutPrefixDot = subTypeNameToSubstitute
+                        .replace("\"", "")
+                        + "#"
+                        + leafFieldWithoutPrefixDot;
 
-            /***
-             * The query.replace is done on 'matchedString' (not on prefixDotRemovedMatch), since
-             * the dot (.) at start of 'matchedString' protects us from scenario where we'd have
-             * ext_custAttr:34 OR ext_custAttr:35 in Query String Query.
-             */
-            query = query.replace(matchedString, "." + attributeToSubstitute);
+                String pathBeforeLeafWithSuffixDot = matchedString
+                        .substring(0, matchedString
+                                .lastIndexOf(leafFieldWithoutPrefixDot));
+
+                query = query.replace(matchedString,
+                        pathBeforeLeafWithSuffixDot
+                                + leafFieldWithSubTypeWithoutPrefixDot);
+            } else {
+                String prefixDotRemovedMatch = matchedString.substring(1);
+                //Traditional subtype
+                String attributeToSubstitute = pnToSubstitute
+                        + "_"
+                        + subTypeNameToSubstitute
+                        .replace("\"", "")
+                        + "_"
+                        + prefixDotRemovedMatch;
+
+                /***
+                 * The query.replace is done on 'matchedString' (not on prefixDotRemovedMatch), since
+                 * the dot (.) at start of 'matchedString' protects us from scenario where we'd have
+                 * ext_custAttr:34 OR ext_custAttr:35 in Query String Query.
+                 */
+                query = query.replace(matchedString, "." + attributeToSubstitute);
+            }
         }
 
         logger.debug("OS_SUBTYPE: Query - After Substitution {}", query);

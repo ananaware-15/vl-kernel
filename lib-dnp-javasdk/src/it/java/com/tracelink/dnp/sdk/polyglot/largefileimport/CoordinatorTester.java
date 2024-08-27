@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.polyglot.largefileimport;
 
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
-import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
-import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.ApplicationEntity;
+import com.tracelink.dnp.polyglot.DnpGuestContext;
+import com.tracelink.dnp.polyglot.Language;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 
 import java.util.List;

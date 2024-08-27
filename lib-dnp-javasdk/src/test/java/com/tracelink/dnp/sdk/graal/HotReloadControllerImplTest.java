@@ -5,15 +5,15 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.PolyglotContext;
+import com.tracelink.dnp.polyglot.PolyglotSource;
+import com.tracelink.dnp.polyglot.RestrictedFileSystem;
+import com.tracelink.dnp.polyglot.pubsub.PolyglotTopics;
+import com.tracelink.dnp.polyglot.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
-import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
-import com.tracelink.dnp.sdk.pubsub.SdkTopics;
-import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -118,7 +118,7 @@ public class HotReloadControllerImplTest {
                 .withLogger(logger)
                 .withMessenger(messenger)
                 .withMetricRegistry(metricRegistry)
-                .withModuleContext(moduleContext)
+                .withModuleInfo(moduleContext)
                 .withVertx(VertxHelper.getVertx())
                 .build()
                 .get();
@@ -131,7 +131,7 @@ public class HotReloadControllerImplTest {
                 .get();
         controller.enable(true);
 
-        subId = messenger.subscribe(SdkTopics.FILE_CONTENTS_CHANGE, data ->
+        subId = messenger.subscribe(PolyglotTopics.FILE_CONTENTS_CHANGE, data ->
                 Completable.fromAction(() -> {
                     FileContentsChangeMessage message = FileContentsChangeMessage.fromData(data);
                     fileContentsChange.getAndIncrement();

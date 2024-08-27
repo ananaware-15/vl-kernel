@@ -12,8 +12,8 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey
 import com.tracelink.dnp.api.context.worldview.elasticsearch.TypeAheadQuery;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.util.json.JsonUtils;

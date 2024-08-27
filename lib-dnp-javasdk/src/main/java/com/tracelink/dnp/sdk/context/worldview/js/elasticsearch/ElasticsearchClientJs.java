@@ -3,13 +3,15 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
-import com.tracelink.dnp.sdk.polyglot.js.Promise;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.polyglot.js.Promise;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -335,5 +337,45 @@ public class ElasticsearchClientJs {
                                 toDocumentCreationUTCTimestampInMS)
                         .map(JsSearchResponse::fromElasticsearchResponse));
         return jsJava.toAsyncElasticsearchSearchResult(result);
+    }
+
+    /**
+     * Translate query to queryObject
+     *
+     * @param query Query object
+     * @return queryObject response for search action
+     * @throws BadRequestException BadRequestException
+     */
+    @JsFunction(description = "Translate query to queryObject",
+            parameters = {
+                    @JsParameter(
+                            type = Query.class,
+                            name = "query",
+                            description = "The query."
+                    )
+            },
+            returnType = @JsReturnType(type = Promise.class,
+                    genericType = JsQueryObject.class,
+                    description = "QueryObject"))
+    @HostAccess.Export
+    public Value translate(TLJsonObject query) throws BadRequestException {
+        var result = toLuceneQuery(query)
+                .map(delegate::translate)
+                .blockingGet();
+
+        return jsJava.toAsyncObject(result);
+    }
+
+    /**
+     * Translates a JSON object representing a query into a {@link Query} object.
+     *
+     * @param query The JSON object representing the query.
+     * @return A Single that emits the translated {@link Query} object.
+     */
+    private static Single<Query> toLuceneQuery(TLJsonObject query) {
+        return Try.ofNullable(query)
+                .mapException(ex -> new BadRequestException("Query cannot be null or undefined"))
+                .flatMap(obj -> obj.mapTo(Query.class))
+                .toSingle();
     }
 }

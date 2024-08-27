@@ -8,11 +8,11 @@ package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import org.graalvm.polyglot.HostAccess;
 
 /**

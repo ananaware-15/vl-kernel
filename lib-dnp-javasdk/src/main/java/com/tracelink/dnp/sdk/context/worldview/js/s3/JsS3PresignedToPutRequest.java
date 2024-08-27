@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 
 import java.util.Optional;
 

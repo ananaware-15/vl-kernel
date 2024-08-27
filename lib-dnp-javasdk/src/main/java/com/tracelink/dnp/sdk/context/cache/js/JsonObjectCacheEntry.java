@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
 import org.graalvm.polyglot.Value;
 
 import java.util.Map;

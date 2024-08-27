@@ -2,12 +2,12 @@ package com.tracelink.dnp.sdk.polyglot.largefileimport;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
-import com.tracelink.dnp.sdk.polyglot.Language;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
-import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
-import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
+import com.tracelink.dnp.polyglot.DnpGuestContext;
+import com.tracelink.dnp.polyglot.Language;
+import com.tracelink.dnp.polyglot.PolyglotContext;
+import com.tracelink.dnp.polyglot.PolyglotEngine;
+import com.tracelink.dnp.polyglot.PolyglotExecutor;
+import com.tracelink.dnp.polyglot.PolyglotSource;
 import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
 import com.tracelink.dnp.refcount.pooled.PooledReferenceCountedObjectFactoryBuilder;

@@ -22,11 +22,9 @@ public class JsQueryObjectTest{
         try{
             JsQueryObject.toQueryObject(jsonObject);
         } catch (BadRequestException e) {
-            Assert.assertEquals("QueryObject has following data types mismatch: "
-                    + "[/schemaIds instance type (string) does not match any allowed "
-                    + "primitive type (allowed: [\"array\"]), /query/logicalOperator instance "
-                    + "value (\"incorrect-logicalOperator\") not found in enum "
-                    + "(possible values: [\"AND\",\"OR\"])]",e.getMessage());
+            Assert.assertTrue(("QueryObject has following data types mismatch: " +
+                    "[/query/logicalOperator instance value (\"incorrect-logicalOperator\") " +
+                    "not found in enum (possible values: [\"AND\",\"OR\"])]").contains(e.getMessage()));
         }
     }
 

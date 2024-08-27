@@ -1341,7 +1341,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
         defaultLogger.info("akarande received modified json: {}", json);
         if (idToOperationMap != null) {
             defaultLogger.info("akarande: saveOne received idToOperationMap: {}", idToOperationMap);
-
         }
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsyncWithMap(TLDatabaseRx, params,idToOperationMap, this::saveOneWithDb));

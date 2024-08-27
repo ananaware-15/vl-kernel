@@ -490,6 +490,12 @@ public abstract class TLDBClientBase {
 
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.DELETE)) {
+                                                if (idToOperationMap != null) {
+                                                    String id = pipelineRequestContext.getObjectFromRequest().get("id")
+                                                            .asText();
+                                                    contextLogger.info("id from pipelineRequestContext: {}", id);
+                                                    idToOperationMap.put(id, "delete");
+                                                }
                                                 int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
                                                 if (schemaVersion == -1) {
                                                     throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,

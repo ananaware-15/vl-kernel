@@ -173,7 +173,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.120.0-integration-TL-28912-vertx-4.5.9-SNAPSHOT</version>
+            <version>1.122.0-integration-TL-28912-vertx-4.5.9-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

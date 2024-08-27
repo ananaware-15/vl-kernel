@@ -375,7 +375,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.64.0-integration-TL-28912-vertx-4.5.9-SNAPSHOT</version>
+            <version>5.65.0-integration-TL-28912-vertx-4.5.9-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

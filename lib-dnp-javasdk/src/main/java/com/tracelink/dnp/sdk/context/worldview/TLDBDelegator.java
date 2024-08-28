@@ -1357,11 +1357,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .flatMap(TLDatabaseRx -> chainAsyncWithMap(TLDatabaseRx, params,idToOperationMap, this::saveOneWithDb));
     }
 
-    public Single<WriteResult> saveOne(String json, WriteContextPack contextPack,
-                                       Map<String, String> primaryKeyContextualOwnerIdMap) {
-        return saveOne(json, contextPack, primaryKeyContextualOwnerIdMap, null);
-    }
-
     /**
      * Delete one record from LogicalDB.
      * The record should be in DB.

@@ -558,9 +558,10 @@ public class TLDBDelegatorTest {
 
         String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",key);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        Map<String, String> idToOperationMap = new HashMap<>();
         String keyToExpect = WvUtils.getEffectiveKey(jsonToSave);
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
-                delegator.saveOne(jsonToSave, contextPack, primaryKeyContextualOwnerIdMap);
+                delegator.saveOne(jsonToSave, contextPack, primaryKeyContextualOwnerIdMap,idToOperationMap);
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),

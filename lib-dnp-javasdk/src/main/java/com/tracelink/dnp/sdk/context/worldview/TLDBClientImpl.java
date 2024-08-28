@@ -197,7 +197,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                         idToOperationMap))
-                .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext(writeContext), primaryKeyContextualOwnerIdMap)));
+                .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext(writeContext), primaryKeyContextualOwnerIdMap,
+                        idToOperationMap)));
     }
 
     @Override

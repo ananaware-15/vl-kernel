@@ -412,16 +412,6 @@ public abstract class TLDBClientBase {
             Map<String, PipelineRequestContext> primaryKeyMap,
             PipelineRequestContextPack pipelineRequestContextPack,
             TLDBDelegator dbRx,
-            Map<String, String> primaryKeyContextualOwnerIdMap) {
-        return getStoredDataFromDB(contextLogger,primaryKeyMap,pipelineRequestContextPack,dbRx,
-                primaryKeyContextualOwnerIdMap, null);
-    }
-
-    protected Single<PipelineRequestContextPack> getStoredDataFromDB(
-            ContextLogger contextLogger,
-            Map<String, PipelineRequestContext> primaryKeyMap,
-            PipelineRequestContextPack pipelineRequestContextPack,
-            TLDBDelegator dbRx,
             Map<String, String> primaryKeyContextualOwnerIdMap,
             Map<String,String> idToOperationMap) {
 

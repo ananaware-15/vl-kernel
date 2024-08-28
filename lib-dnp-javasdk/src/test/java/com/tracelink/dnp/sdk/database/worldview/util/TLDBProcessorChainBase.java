@@ -37,7 +37,7 @@ public class TLDBProcessorChainBase extends TLDBClientImpl {
                 .flatMap(ctx -> contextualOwnerIdForCreateActions(ctx,
                         dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
                         primaryKeyContextualOwnerIdMap, packContext))
-                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx, primaryKeyContextualOwnerIdMap,idToOperationMap))
                 .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
                 .flatMap(ctx -> getAndProcessCustomizationAndROT(packContext.getSolutionId(), contextMap, packContext,
                         ctx, dbRx))

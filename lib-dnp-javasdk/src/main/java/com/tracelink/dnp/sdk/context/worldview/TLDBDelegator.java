@@ -1094,6 +1094,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
             case VALIDATION_ERROR:
                 dnpException = new ValidationException(code.name(), ex);
                 break;
+            case NOT_FOUND_ERROR:
+                try {
+                    ObjectMapper mapper = com.tracelink.dnp.utils.parser.Json.IMPL.getMapper();
+                    JsonNode readTreeNode = mapper.readTree(ex.getMessage());
+                    String errMsg = mapper.writeValueAsString(readTreeNode.get("errorInfo").get("errMsg"));
+                    String unescapedJson = mapper.readValue(errMsg, String.class);
+                    dnpException = new ValidationException(unescapedJson, ex);
+                } catch (Exception e) {
+                    dnpException = new ValidationException(ex.getMessage(), ex);
+                }
+                break;
             case FORBIDDEN:
                 dnpException = new ForbiddenException(code.name(), ex);
                 break;

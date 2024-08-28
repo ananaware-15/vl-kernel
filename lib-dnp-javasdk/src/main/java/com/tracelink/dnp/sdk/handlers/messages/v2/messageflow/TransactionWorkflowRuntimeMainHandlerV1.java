@@ -215,30 +215,34 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLRequestMessageV2> handleBtpaOperations(
             SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction,
             DnpContextRx context, TransactionProcessStatus processStatus, TransitionPostActionStatus tpaStatus) {
-        if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
-                message.getPayloadWrapper().getMessageType())
-                || shouldReprocessBtpa(processStatus, tpaStatus)) {
-            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
-            String[] serviceAndType = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION).split("\\|");
-            deciderMessage.setMessageService(serviceAndType[0]);
-            deciderMessage.setMessageType(serviceAndType[1]);
-            return Single.just(deciderMessage);
+        if (tpaStatus == TransitionPostActionStatus.PENDING) {
+            if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
+                    message.getPayloadWrapper().getMessageType())
+                    || shouldReprocessBtpa(processStatus, tpaStatus)) {
+                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
+                String[] serviceAndType = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION).split("\\|");
+                deciderMessage.setMessageService(serviceAndType[0]);
+                deciderMessage.setMessageType(serviceAndType[1]);
+                return Single.just(deciderMessage);
+            } else {
+                transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                        TransitionPostActionStatus.BTPA_COMPLETED.value());
+                String objectId = message.getPayloadWrapper().getTransactionObjectId();
+                context.log().debug("Writing transaction workflow to "
+                        + objectId + " btpa with transaction: " + transaction);
+                return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
+                        .flatMap(s3Response -> {
+                            JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
+                                    transaction);
+                            return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                                    List.of(elasticSearchJson.toString()));
+                        })
+                        .flatMap(esResponse -> Single.just(deciderMessage));
+            }
         } else {
-            transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                    TransitionPostActionStatus.BTPA_COMPLETED.value());
-            String objectId = message.getPayloadWrapper().getTransactionObjectId();
-            context.log().debug("Writing transaction workflow to "
-                    + objectId + " btpa with transaction: " + transaction);
-            return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
-                    .flatMap(s3Response -> {
-                        JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
-                                transaction);
-                        return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                List.of(elasticSearchJson.toString()));
-                    })
-                    .flatMap(esResponse -> Single.just(deciderMessage));
+            return Single.just(deciderMessage);
         }
     }
 

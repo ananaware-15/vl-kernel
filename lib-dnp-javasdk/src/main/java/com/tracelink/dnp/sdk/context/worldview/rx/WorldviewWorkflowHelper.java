@@ -34,11 +34,6 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.Wo
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.ActionGetTransitionActionsRequestData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.GetTransitionConditionsData;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionFromStateTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionToStateTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
@@ -1696,31 +1691,6 @@ public class WorldviewWorkflowHelper {
      * @param currentState     - current workflow state
      * @param condition        - common condition
      * @param context          - dnp context
-     * @return completable
-     */
-    public static Completable executeConditionJavaScript(String objectType,
-                                                         WorkflowState nextState,
-                                                         WorkflowState currentState,
-                                                         CommonConditionV1 condition,
-                                                         DnpContextRx context) {
-        context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Condition JS Execution.");
-        return isSubStateChanged(nextState.getSubState(), currentState.getSubState())
-                ? getConditionJavascriptSnippet(objectType, nextState, currentState, context)
-                .flatMapCompletable(response -> Completable.merge(response.getData()
-                        .getCustomTransitionConditionSnippets().stream().map(snippet ->
-                                evaluateJavascriptCondition(cloneConditionObj(condition, objectType),
-                                        context, snippet)).collect(Collectors.toList())))
-                : Completable.complete();
-    }
-
-    /**
-     * Executes the condition java script snippet for custom transition.
-     *
-     * @param objectType       - object type
-     * @param nextState        - next workflow state
-     * @param currentState     - current workflow state
-     * @param condition        - common condition
-     * @param context          - dnp context
      * @param workflowData - workflow data blob
      * @return completable
      */
@@ -1903,44 +1873,6 @@ public class WorldviewWorkflowHelper {
         } else {
             return Single.just(transaction);
         }
-    }
-
-    /**
-     * Gets the condition javascript snippet.
-     *
-     * @param context        - dnp context
-     * @return Single of WorkflowManagerGetTransitionConditionsResponseV1
-     */
-    private static Single<WorkflowManagerGetTransitionConditionsResponseV1> getConditionJavascriptSnippet(
-                                                                    String objectType, WorkflowState nextState,
-                                                                    WorkflowState currentState, DnpContextRx context) {
-        WorkflowManagerGetTransitionConditionsV2 request = new WorkflowManagerGetTransitionConditionsV2()
-                .withData(new GetTransitionConditionsData()
-                        .withObjectTypeFqn(objectType)
-                        .withFromState(new TransitionFromStateTypeDefinition()
-                                .withBaseStateName(currentState.getBaseState()))
-                        .withToState(new TransitionToStateTypeDefinition()
-                                .withBaseStateName(nextState.getBaseState())));
-        String solutionId = context.solution().id();
-        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
-            request.getData().setSolutionId(solutionId);
-        }
-        if (StringUtils.isNotBlank(currentState.getSubState())) {
-            request.getData().getFromState()
-                    .setSubStateName(currentState.getSubState());
-        }
-        if (StringUtils.isNotBlank(nextState.getSubState())) {
-            request.getData().getToState().setSubStateName(nextState.getSubState());
-        }
-
-        context.log().debug("TLDBWorkflowHelper: Retrieving Condition JS Snippets.");
-        return context.transport().events()
-                .send(GET_CONDITION_JS, WORKFLOW_MANAGER_APP_NAME,
-                        request, WorkflowManagerGetTransitionConditionsResponseV1.class)
-                .onErrorResumeNext(ex -> {
-                    context.log().error("Unable to retrieve condition js snippet", ex);
-                    return Single.error(ex);
-                });
     }
 
     /**
@@ -2800,7 +2732,7 @@ public class WorldviewWorkflowHelper {
     public static Single<Pair<WorkflowData.Transition, JsonObject>> findPerformedTransition(
             DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow, JsonObject transaction) {
         return findBaseStateTransition(context, condition, workflow)
-                .flatMap(transition -> findSubStateTransition(condition, workflow, transaction, transition));
+                .flatMap(transition -> findSubStateTransition(context, condition, workflow, transaction, transition));
     }
 
     /**
@@ -2809,6 +2741,7 @@ public class WorldviewWorkflowHelper {
      * If a Base transition post action (BTPA) exists, populate it on the Transaction so
      * the main handler can send that request after this handler returns a response to it.
      *
+     * @param context             DNP Context
      * @param condition           From and To state
      * @param workflow            Whole workflow
      * @param transaction         current state information
@@ -2816,24 +2749,30 @@ public class WorldviewWorkflowHelper {
      * @return Substate transition object if it exists. If not, returns the base transition that was passed in.
      */
     private static Single<Pair<WorkflowData.Transition, JsonObject>> findSubStateTransition(
-            CommonConditionV1 condition, WorkflowData workflow, JsonObject transaction,
+            DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow, JsonObject transaction,
             WorkflowData.Transition baseStateTransition) {
         if ((Objects.nonNull(workflow.getSubWorkflow())
                 && Objects.nonNull(workflow.getSubWorkflow().getCustomTransitions()))
                 || Objects.isNull(baseStateTransition)) {
+            context.log().debug(" We're attempting to find the sub state transition. logging "
+                    + "condition again: {}", condition);
             return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
-                            .filter(subStateTransition ->
-                                    StringUtils.equals(condition.getData().getFromState().getBaseState(),
-                                            subStateTransition.fromBaseState)
-                                            && StringUtils.equals(
-                                            condition.getData().getToState().getBaseState(),
-                                            subStateTransition.toBaseState)
-                                            && StringUtils.equals(
-                                            condition.getData().getFromState().getSubState(),
-                                            subStateTransition.fromSubState)
-                                            && StringUtils.equals(
-                                            condition.getData().getToState().getSubState(),
-                                            subStateTransition.toSubState))
+                            .filter(subStateTransition -> {
+                                boolean found = StringUtils.equals(condition.getData().getFromState().getBaseState(),
+                                        subStateTransition.fromBaseState)
+                                        && StringUtils.equals(
+                                        condition.getData().getToState().getBaseState(),
+                                        subStateTransition.toBaseState)
+                                        && StringUtils.equals(
+                                        condition.getData().getFromState().getSubState(),
+                                        subStateTransition.fromSubState)
+                                        && StringUtils.equals(
+                                        condition.getData().getToState().getSubState(),
+                                        subStateTransition.toSubState);
+                                context.log().debug(" did we find something in [{}]: {}",
+                                        subStateTransition, found);
+                                return found;
+                            })
                             .findAny())
                     .flatMap(optionalCustomTransition -> {
                         transaction.getJsonObject(JsonAttributes.DATA)
@@ -2857,21 +2796,33 @@ public class WorldviewWorkflowHelper {
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
                         if (optionalCustomTransition.isPresent()) {
-                            String ctpa = optionalCustomTransition.get().fromBaseState + ","
-                                    + optionalCustomTransition.get().fromSubState + ":"
-                                    + optionalCustomTransition.get().toBaseState + ","
-                                    + optionalCustomTransition.get().toSubState;
-                            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                                    .put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION, ctpa);
+                            context.log().debug(" Found, setting CTPA if snippets exist");
+                            if (!optionalCustomTransition.get().customTransitionActions.isEmpty()) {
+                                String ctpa = optionalCustomTransition.get().fromBaseState + ","
+                                        + optionalCustomTransition.get().fromSubState + ":"
+                                        + optionalCustomTransition.get().toBaseState + ","
+                                        + optionalCustomTransition.get().toSubState;
+                                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                        .put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION, ctpa);
+                                if (StringUtils.isEmpty(btpa)) {
+                                    transaction.getJsonObject(JsonAttributes.DATA)
+                                            .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                                    TransitionPostActionStatus.BTPA_COMPLETED.value());
+                                }
+                            }
+                            context.log().debug(" Going to return custom transition: {}",
+                                    optionalCustomTransition.get());
                             return Single.just(Pair.of(
                                     optionalCustomTransition.get()
                                             .withMessageTypeFqn(baseStateTransition.messageTypeFqn)
                                             .withMessageService(baseStateTransition.messageService), transaction));
                         } else {
+                            context.log().debug(" Nope not found, just BTPA");
                             return Single.just(Pair.of(baseStateTransition, transaction));
                         }
                     });
         } else {
+            context.log().debug(" No custom transition attempted whatsoever");
             String btpa = getMessageSentForBstpaString(
                     baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
             if (StringUtils.isEmpty(btpa)) {
@@ -2887,6 +2838,7 @@ public class WorldviewWorkflowHelper {
             }
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
+            context.log().debug(" Going to return base transition: {}", baseStateTransition);
             return Single.just(Pair.of(baseStateTransition, transaction));
         }
     }
@@ -2913,6 +2865,7 @@ public class WorldviewWorkflowHelper {
                         context.log().debug("No base state transition found. Checking for sub state transition");
                         return new WorkflowData.Transition();
                     } else {
+                        context.log().debug("Found a base state transition: {}", transition.get());
                         return transition.get();
                     }
                 });

@@ -170,7 +170,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
             return handleBtpaOperations(message, deciderMessage, transaction, context, processStatus, tpaStatus)
                     .flatMap(deciderMessageResponse -> handleCtpaOperations(
-                            message, deciderMessageResponse, transaction, context, processStatus, tpaStatus));
+                            message, deciderMessageResponse, transaction, context));
         } else if (!TransactionProcessStatus.ACTIVE.equals(processStatus)
                 && !TransactionProcessStatus.SUBMITTED.equals(processStatus)) {
             //TODO TL-30219 Error handling for invalid responses of some kind
@@ -265,8 +265,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param tpaStatus      Transaction Post Action status from request
      */
     private Single<TLRequestMessageV2> handleCtpaOperations(
-            SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction,
-            DnpContextRx context, TransactionProcessStatus processStatus, TransitionPostActionStatus tpaStatus) {
+            SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage,
+            TLJsonObject transaction, DnpContextRx context) {
         if (checkIfCtpaIsNotEmptyAndBtpaIsCompleted(transaction)) {
             String subWorkflowObjectType = WorldviewWorkflowHelper.getObjectTypeFromJson(context, transaction);
             String ctpa = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
@@ -279,7 +279,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             String[] toStateArray = ctpaToStates.split(",");
             String toBaseState = toStateArray[0];
             String toSubState = (toStateArray.length > 1) ? toStateArray[1] : null;
-
             return getWorkflowData(context, transaction)
                     .flatMap(workflowData -> getCustomTransitionActionSnippet(
                             context, workflowData, subWorkflowObjectType, fromBaseState,

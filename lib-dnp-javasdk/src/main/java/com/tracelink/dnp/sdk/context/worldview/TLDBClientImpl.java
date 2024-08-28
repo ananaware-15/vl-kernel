@@ -149,7 +149,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(modifiedJson))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,idToOperationMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.insertOne(modifiedJson, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -194,7 +195,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,idToOperationMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext(writeContext), primaryKeyContextualOwnerIdMap)));
     }
 
@@ -204,7 +206,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.DELETE, List.of(key))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,idToOperationMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.deleteOne(key, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -216,7 +219,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, modifiedJsons)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,idToOperationMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.insertMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -228,7 +232,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,idToOperationMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -238,7 +243,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.DELETE, keys)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,idToOperationMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap)));
     }
 

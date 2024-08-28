@@ -346,7 +346,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.64.0-integration-TL-47974-default-values-for-tldb-SNAPSHOT</version>
+            <version>5.65.0-CB-PR-300-DRAFT-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

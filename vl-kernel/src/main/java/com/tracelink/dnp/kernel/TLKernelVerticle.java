@@ -352,7 +352,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } else {
             JsonObject jo = new JsonObject();
             jo.put("jarlist", name);
-            kernelLogger.error("setting PreviousConfiguration in sendReload: {}", configChangeItem.getNewConfiguration().toString());
+            kernelLogger.error("setting PreviousConfiguration in sendReload: {}",
+                    configChangeItem.getNewConfiguration().toString());
             kernelLogger.error("setting new in sendReload: {}",jo.toString());
             configChangeItem.setPreviousConfiguration(configChangeItem.getNewConfiguration());
             configChangeItem.setNewConfiguration(jo);
@@ -451,7 +452,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private void onConfigChange(ConfigChange configChange) {
         if (!configChange.getNewConfiguration().isEmpty() && !this.isShutdown.get()) {
             try {
-                kernelLogger.error("calling from onConfigChange method: {}", configChange.getNewConfiguration().toString());
+                kernelLogger.error("calling from onConfigChange method: {}",
+                        configChange.getNewConfiguration().toString());
                 configChangeQueue.put(configChange);
             } catch (InterruptedException ex) {
                 kernelLogger.warn("onConfigChange : Failed to queue config change " + configChange.toJson(), ex);

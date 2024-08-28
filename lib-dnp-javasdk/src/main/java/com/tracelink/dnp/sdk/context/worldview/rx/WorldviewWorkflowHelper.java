@@ -2781,20 +2781,20 @@ public class WorldviewWorkflowHelper {
                         String btpa = getMessageSentForBstpaString(
                                 baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
 
-                        if (StringUtils.isEmpty(btpa)) {
+                        if (StringUtils.isNotEmpty(btpa)) {
+                            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                    .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
+                            transaction.getJsonObject(JsonAttributes.DATA)
+                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                            TransitionPostActionStatus.PENDING.value());
+                        } else if (!StringUtils.equals(condition.getData().getFromState().getBaseState(),
+                                condition.getData().getToState().getBaseState())) {
                             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                     .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
                             transaction.getJsonObject(JsonAttributes.DATA)
                                     .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                                             TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
-                        } else {
-                            transaction.getJsonObject(JsonAttributes.DATA)
-                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
-                                            TransitionPostActionStatus.PENDING.value());
                         }
-
-                        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                                .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
                         if (optionalCustomTransition.isPresent()) {
                             context.log().debug(" Found, setting CTPA if snippets exist");
                             if (!optionalCustomTransition.get().customTransitionActions.isEmpty()) {

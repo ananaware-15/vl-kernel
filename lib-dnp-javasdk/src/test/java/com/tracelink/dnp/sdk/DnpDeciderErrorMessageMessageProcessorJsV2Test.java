@@ -181,7 +181,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
                 .assertNoErrors()
                 .assertValue(val -> val.get() == 150);
 
-        // Test Fibonacci series
+        // Test Exponential backoff
         processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 150)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()

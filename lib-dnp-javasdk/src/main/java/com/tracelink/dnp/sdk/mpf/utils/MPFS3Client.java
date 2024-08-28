@@ -36,6 +36,7 @@ import io.netty.channel.ChannelOption;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.io.IOUtils;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -52,6 +53,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectAttributes;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
@@ -98,6 +100,8 @@ public class MPFS3Client {
     public static final String VERSION_ID_NOT_FOUND_FOR_KEY_RELATIVE = "versionId: %s not found for keyRelative: %s";
     public static final String CONTENT_LENGTH = "Content-Length";
     public static final String CONTENT_TYPE = "Content-Type";
+    public static final String S3_THROTTLING_ERROR_CODE = "SlowDown";
+
     private final S3AsyncClient s3AsyncClient;
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
@@ -443,6 +447,15 @@ public class MPFS3Client {
                 String excMessage =
                         String.format("Got back status %s when attempted to read the pre-signed url object."
                                 + " Message - %s", statusCode, body);
+                if (statusCode == 503) {
+                    return Single.error(S3Exception.builder()
+                            .statusCode(statusCode)
+                            .message(excMessage)
+                            .awsErrorDetails(AwsErrorDetails.builder()
+                                    .errorCode(S3_THROTTLING_ERROR_CODE)
+                                    .build())
+                            .build());
+                }
                 return Single.error(new BadRequestException(excMessage));
             }
 

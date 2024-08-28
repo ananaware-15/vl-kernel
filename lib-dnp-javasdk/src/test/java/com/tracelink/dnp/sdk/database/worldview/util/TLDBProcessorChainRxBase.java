@@ -27,7 +27,7 @@ public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
     public Single<PipelineRequestContextPack> requestProcessorChain(
             Map<FactGenerator.Action, List<String>> dataMap,
             TLDBDelegator.WriteContextPack packContext, TLDBDelegator dbRx,
-            Map<String, String> primaryKeyContextualOwnerIdMap) {
+            Map<String, String> primaryKeyContextualOwnerIdMap, Map<String,String> idToOperationMap) {
 
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
         Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();

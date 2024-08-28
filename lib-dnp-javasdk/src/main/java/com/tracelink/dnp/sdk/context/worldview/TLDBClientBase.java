@@ -193,12 +193,6 @@ public abstract class TLDBClientBase {
                 });
     }
 
-    protected Single<PipelineRequestContextPack> requestProcessorChain(
-            Map<FactGenerator.Action, List<String>> dataMap, TLDBDelegator.WriteContextPack packContext,
-            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap) {
-        return requestProcessorChain(dataMap, packContext, dbRx, primaryKeyContextualOwnerIdMap, null);
-    }
-
     protected Single<PipelineRequestContextPack> contextualOwnerIdForCreateActions(
             PipelineRequestContextPack ctx, List<String> jsons,
             Map<String, String> primaryKeyContextualOwnerIdMap,

@@ -352,9 +352,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } else {
             JsonObject jo = new JsonObject();
             jo.put("jarlist", name);
-            kernelLogger.error("setting PreviousConfiguration in sendReload: {}",
-                    configChangeItem.getNewConfiguration().toString());
-            kernelLogger.error("setting new in sendReload: {}",jo.toString());
             configChangeItem.setPreviousConfiguration(configChangeItem.getNewConfiguration());
             configChangeItem.setNewConfiguration(jo);
             onConfigChange(configChangeItem);
@@ -420,7 +417,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 try {
                     ConfigChange configChange = configChangeQueue.pollFirst(30, TimeUnit.SECONDS);
                     kernelLogger.info("onConfigChange : size of queue {}",configChangeQueue.size());
-                    kernelLogger.info("onConfigChange in setupConfigChange method: {}",configChange.toString());
                     if (configChange != null) {
                         kernelLogger.info("onConfigChange : accepted configuration change {}",
                                 configChange.getNewConfiguration().toString());
@@ -436,9 +432,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                             if (configChangeQueue.isEmpty()) {
                                                 // Resubmit to the queue
                                                 onConfigChange(configChange);
-                                            } else {
-                                                kernelLogger.info("onConfigChange : configChangeQueue is not empty, "
-                                                                + "skipping configChange", ex);
                                             }
                                         });
                     }
@@ -452,8 +445,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private void onConfigChange(ConfigChange configChange) {
         if (!configChange.getNewConfiguration().isEmpty() && !this.isShutdown.get()) {
             try {
-                kernelLogger.error("calling from onConfigChange method: {}",
-                        configChange.getNewConfiguration().toString());
                 configChangeQueue.put(configChange);
             } catch (InterruptedException ex) {
                 kernelLogger.warn("onConfigChange : Failed to queue config change " + configChange.toJson(), ex);

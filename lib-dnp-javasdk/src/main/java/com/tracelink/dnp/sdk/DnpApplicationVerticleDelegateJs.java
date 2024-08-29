@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.polyglot.ApplicationEntitySet;
 import com.tracelink.dnp.sdk.appregister.ConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
@@ -26,7 +27,6 @@ import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntitySet;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;

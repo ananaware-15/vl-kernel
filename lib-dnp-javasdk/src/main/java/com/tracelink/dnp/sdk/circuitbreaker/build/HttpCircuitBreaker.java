@@ -13,6 +13,8 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientRequest;
 
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 abstract class HttpCircuitBreaker extends TLCircuitBreaker {
@@ -41,7 +43,8 @@ abstract class HttpCircuitBreaker extends TLCircuitBreaker {
         Vertx vertx = VertxUtils.getInstance().getVertx().orElse(Vertx.vertx());
         HttpClient httpClient = vertx.createHttpClient();
         ExponentialRetryRx retry = ResourceCircuitBreakerMonitor.retryBuilder().build();
-        Timer.Sample startup = Timer.start();
+        var metrics = this.getMetrics();
+        Timer.Sample startup = Objects.nonNull(metrics) ? Timer.start() : null;
 
         //noinspection ResultOfMethodCallIgnored
         httpClient.rxRequest(healthCheckRequestOptions)
@@ -59,7 +62,7 @@ abstract class HttpCircuitBreaker extends TLCircuitBreaker {
                     // Server is up and running, transition circuit breaker to closed state
                     getLogger().info("{} server operational, closing circuit breaker", name);
                     this.circuitBreaker.transitionToClosedState();
-                    this.getMetrics().recordStartup(startup);
+                    Optional.ofNullable(metrics).ifPresent(ign -> metrics.recordStartup(startup));
                 })
                 .doOnError(ex -> {
                     // Server not yet operational

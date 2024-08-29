@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context.js;
 
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Value;

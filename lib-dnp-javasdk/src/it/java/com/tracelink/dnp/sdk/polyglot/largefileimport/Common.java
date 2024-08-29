@@ -3,8 +3,8 @@ package com.tracelink.dnp.sdk.polyglot.largefileimport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
-import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
+import com.tracelink.dnp.polyglot.CachedFileSystem;
+import com.tracelink.dnp.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.reactivex.core.Vertx;
 

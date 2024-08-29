@@ -2,12 +2,12 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.common.pubsub.CommonTopics;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.ApplicationEntitySet;
+import com.tracelink.dnp.polyglot.ContextPoolType;
+import com.tracelink.dnp.polyglot.pubsub.PolyglotTopics;
+import com.tracelink.dnp.polyglot.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntitySet;
-import com.tracelink.dnp.sdk.polyglot.ContextPoolType;
-import com.tracelink.dnp.sdk.pubsub.SdkTopics;
-import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -34,8 +34,9 @@ public class DebugControllerImpl {
         this.appEntities = builder.appEntities;
         this.messenger = builder.messenger;
         this.appConfigSubId = messenger.subscribe(CommonTopics.APP_CONFIG_CHANGE, this::onConfigChange);
-        this.poolCreateSubId = messenger.subscribe(SdkTopics.CONTEXT_POOL_CREATED, this::onPoolCreate);
-        this.invalCacheSubId = messenger.subscribe(SdkTopics.FILE_CACHED_INVALIDATED, this::onFileCacheInvalidated);
+        this.poolCreateSubId = messenger.subscribe(PolyglotTopics.CONTEXT_POOL_CREATED, this::onPoolCreate);
+        this.invalCacheSubId =
+                messenger.subscribe(PolyglotTopics.FILE_CACHED_INVALIDATED, this::onFileCacheInvalidated);
 
         processConfigChange(builder.config);
     }
@@ -70,7 +71,7 @@ public class DebugControllerImpl {
                             contextOptions.getInspect(), contextOptions.getInspectPath(), contextOptions.getHandlers());
                 }
 
-                messenger.publish(SdkTopics.REMOTE_DEBUG_CONFIG_CHANGE, options);
+                messenger.publish(PolyglotTopics.REMOTE_DEBUG_CONFIG_CHANGE, options);
             });
         }
     }

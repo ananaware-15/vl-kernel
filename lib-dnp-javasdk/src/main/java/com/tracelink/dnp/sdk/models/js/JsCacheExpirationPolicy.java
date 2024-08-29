@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.models.js;
 
 import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
-import com.tracelink.dnp.sdk.annotations.js.JsEnum;
-import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
+import com.tracelink.dnp.polyglot.docs.annotations.JsEnum;
+import com.tracelink.dnp.polyglot.docs.annotations.JsEnumValue;
 import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.Arrays;

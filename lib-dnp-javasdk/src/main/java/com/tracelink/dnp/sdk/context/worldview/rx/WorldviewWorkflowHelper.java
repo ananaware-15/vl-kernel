@@ -2750,6 +2750,8 @@ public class WorldviewWorkflowHelper {
     private static Single<Pair<WorkflowData.Transition, JsonObject>> findSubStateTransition(
             DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow, JsonObject transaction,
             WorkflowData.Transition baseStateTransition) {
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .remove(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION);
         if ((Objects.nonNull(workflow.getSubWorkflow())
                 && Objects.nonNull(workflow.getSubWorkflow().getCustomTransitions()))
                 || Objects.isNull(baseStateTransition)) {
@@ -2779,7 +2781,6 @@ public class WorldviewWorkflowHelper {
                                         TransitionPostActionStatus.PENDING.value());
                         String btpa = getMessageSentForBstpaString(
                                 baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
-
                         if (StringUtils.isNotEmpty(btpa)) {
                             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                     .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
@@ -2808,6 +2809,10 @@ public class WorldviewWorkflowHelper {
                                             .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                                                     TransitionPostActionStatus.BTPA_COMPLETED.value());
                                 }
+                            } else if (StringUtils.isEmpty(btpa)) {
+                                transaction.getJsonObject(JsonAttributes.DATA)
+                                        .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                                TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
                             }
                             context.log().debug(" Going to return custom transition: {}",
                                     optionalCustomTransition.get());

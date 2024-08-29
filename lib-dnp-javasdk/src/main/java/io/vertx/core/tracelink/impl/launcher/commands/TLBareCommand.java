@@ -449,7 +449,7 @@ public class TLBareCommand extends TLClasspathHandler {
               .setTracerProvider(sdkTracerProvider)
               .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
               .buildAndRegisterGlobal();
-      return new OpenTelemetryOptions(openTelemetry);
+      return new OpenTelemetryOptions(openTelemetry); // automatically sets tracing factory
     } else {
       return new OpenTelemetryOptions(jsonObject);
     }

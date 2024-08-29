@@ -842,9 +842,11 @@ public class MessageClientBase {
                     message.setTotalMessageSize(Math.max(0, estimatedPresignedUrlSize));
                     // New message should have fresh context variables and published time.
                     message.setContextVariables(new HashMap<>());
-                    message.setMessagePublishedTime(MessageUtils.getTimeNow());
+
+                    long currentTime = MessageUtils.getTimeNow();
+                    message.setMessagePublishedTime(currentTime);
                     // Adding current time to indicating a message replay.
-                    message.getMessageReplayTimes().add(MessageUtils.getTimeNow());
+                    message.getMessageReplayTimes().add(currentTime);
                     // track the replayed message in its parents child list.
                     return updateParentMessageForReplay(message, currentRegion);
                 });

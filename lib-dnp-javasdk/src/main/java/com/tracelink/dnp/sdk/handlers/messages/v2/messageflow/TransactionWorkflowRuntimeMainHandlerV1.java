@@ -365,12 +365,12 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLJsonObject> executePostActionSnippet(
             DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
         return WorldviewWorkflowHelper.executeCustomTransitionPostActionSnippet(context, transaction, snippet)
-                .flatMap(updatedTransaction -> ((S3ClientRxImpl) context.worldview().s3()).validateJsonObject(
+                .flatMap(updatedTransaction -> WorldviewWorkflowHelper.validateJsonObject(
                         updatedTransaction,
                         true,
                         context.solution().id(),
                         updatedTransaction.getString(JsonAttributes.SUB_TYPE),
-                        false)
+                        false, redisClient)
                         .toSingle()
                         .flatMap(validatedObject -> TLJsonObject.tlFromJson(validatedObject.toString()).toSingle())
                 );

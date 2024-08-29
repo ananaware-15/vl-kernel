@@ -10,7 +10,6 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.sdk.polyglot.largefileimport.Common.ROOT;
 
-
 public class MainIT {
 
     private static final Path SOURCE_DIR =

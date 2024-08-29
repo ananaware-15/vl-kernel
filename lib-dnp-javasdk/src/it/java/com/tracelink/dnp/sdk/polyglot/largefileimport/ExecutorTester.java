@@ -13,7 +13,6 @@ import com.tracelink.dnp.refcount.ReferenceCountedObjectFactory;
 import com.tracelink.dnp.refcount.pooled.PooledReferenceCountedObjectFactoryBuilder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
 import java.lang.reflect.Method;
 import java.util.Map;
@@ -23,7 +22,6 @@ import static com.tracelink.dnp.sdk.polyglot.largefileimport.Common.FILE_SYSTEM;
 import static com.tracelink.dnp.sdk.polyglot.largefileimport.Common.LOGGER;
 import static com.tracelink.dnp.sdk.polyglot.largefileimport.Common.MAIN_SOURCE_PATH;
 import static com.tracelink.dnp.sdk.polyglot.largefileimport.Common.METRIC_REGISTRY;
-import static com.tracelink.dnp.sdk.polyglot.largefileimport.Common.MODULE_CONTEXT;
 import static com.tracelink.dnp.sdk.polyglot.largefileimport.Common.VERTX;
 import static com.tracelink.dnp.sdk.polyglot.largefileimport.Common.baseline;
 import static com.tracelink.dnp.sdk.polyglot.largefileimport.Common.diff;
@@ -128,16 +126,7 @@ public class ExecutorTester implements LargeFileImportTester {
         assert result != null;
     }
 
-    @SuppressWarnings("rawtypes")
     private ReferenceCountedObjectFactory<PolyglotContext> createRealPool() {
-        GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
-        poolConfig.setBlockWhenExhausted(true);
-        poolConfig.setLifo(false);
-        poolConfig.setFairness(true);
-        poolConfig.setMinIdle(0);
-        poolConfig.setMaxIdle(0);
-        poolConfig.setMaxTotal(100);
-
         String name = "standard";
         PolyglotEngine polyglotEngine = engines.compute(name, (key, existing) -> {
             if (Objects.nonNull(existing)) {
@@ -151,7 +140,7 @@ public class ExecutorTester implements LargeFileImportTester {
         return PooledReferenceCountedObjectFactoryBuilder.<PolyglotContext>builder()
                 .withName(name)
                 .withObjectFactory(polyglotEngine::newContext)
-                .withMetricRegistry(new MetricRegistry())
+                .withMetricRegistry(METRIC_REGISTRY)
                 .withMaxTotal(100)
                 .build();
     }
@@ -179,69 +168,24 @@ public class ExecutorTester implements LargeFileImportTester {
         }
 
         @Override
-        public String name() {
+        public String getName() {
             return "standard";
         }
 
         @Override
-        public Try<Void> preparePool() {
-            return Try.success(null);
-        }
-
-        @Override
-        public Try<ReferencedObject<PolyglotContext>> borrowObject() {
-            return borrowObject(LOGGER);
-        }
-
-        @Override
-        public Try<ReferencedObject<PolyglotContext>> borrowObject(ContextLogger logger) {
+        public Try<ReferenceCountedEnvelope<PolyglotContext>> createObject(ContextLogger logger) {
             PolyglotContext context = engine.newContext(logger);
-            return Try.success(new ReferencedContext(context));
+            return Try.success(new ReferenceCountedEnvelope<>(context, this));
+        }
+
+        @Override
+        public void destroyObject(ReferenceCountedEnvelope<PolyglotContext> envelope) {
+            // No-op for this example
         }
 
         @Override
         public Map<String, Object> getStats() {
             return Map.of();
-        }
-
-        @Override
-        public void close() {
-        }
-    }
-
-    private static class ReferencedContext implements ReferencedObject<PolyglotContext> {
-
-        private PolyglotContext context;
-
-        ReferencedContext(PolyglotContext context) {
-            this.context = context;
-        }
-
-        @Override
-        public PolyglotContext data() {
-            return context;
-        }
-
-        @Override
-        public int retain() {
-            return 0;
-        }
-
-        @Override
-        public boolean release() {
-            forceRelease(false);
-            return true;
-        }
-
-        @Override
-        public void forceRelease(boolean cancelIfExecuting) {
-            context.close(cancelIfExecuting);
-            context = null;
-        }
-
-        @Override
-        public boolean isActive() {
-            return context != null;
         }
     }
 }

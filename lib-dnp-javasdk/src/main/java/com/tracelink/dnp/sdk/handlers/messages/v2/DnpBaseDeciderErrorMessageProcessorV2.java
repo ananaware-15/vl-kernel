@@ -48,7 +48,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
     public static final String USE_LINEAR_BACKOFF = "mpfUseLinearBackoff";
     public static final String MAX_BACKOFF_IN_SECONDS = "mpfMaxBackoffInSeconds";
     public static final boolean DEFAULT_USE_LINEAR_BACKOFF = false;
-    public static final int DEFAULT_MAX_BACKOFF_IN_SECONDS = 43200;
+    public static final long DEFAULT_MAX_BACKOFF_IN_SECONDS = 43200; // 12 hours
 
     protected DnpBaseDeciderErrorMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder);

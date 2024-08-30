@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
@@ -117,23 +118,8 @@ public class TLDefaultMpfErrorHandler implements
         final TLDeciderReturnV2 resp = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
                 .withContextVariables(message.getContextVariables());
-        boolean linearBackoffConfig = dnpContextRx.configuration()
-                .getValue(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF, Boolean.class);
-        int maxBackoffInSeconds = (int) dnpContextRx.configuration()
-                .getValue(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS, Integer.class);
-        long waitIntervalSecs;
-        if (linearBackoffConfig) {
-            waitIntervalSecs = waitInterval.orElse(calculateWaitIntervalSecs(message,
-                    message.getPayload().getData().getCurrentRetryCount(),
-                    message.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds()));
-        } else {
-            waitIntervalSecs = waitInterval.orElse(calculateExpWaitIntervalSecs(message, message
-                    .getPayload().getData().getCurrentRetryCount(), message.getPayloadWrapper()
-                    .getRetryConfiguration().getParkBackOffInSeconds()));
-            if (waitIntervalSecs > maxBackoffInSeconds) {
-                waitIntervalSecs = maxBackoffInSeconds;
-            }
-        }
+        long waitIntervalSecs = waitInterval.orElse(MPFErrorHandlingUtil.calculateWaitIntervalSecs(dnpContextRx,
+                this, message));
         dnpContextRx.log().info("Default Error Message Handler Invoked for messageType: {} and "
                         + "messageService: {} with messageProcessingId: {} This is retry attempt {} of max "
                         + "{} with wait interval of {} seconds",

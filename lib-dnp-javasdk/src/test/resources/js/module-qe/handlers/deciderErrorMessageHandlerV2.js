@@ -78,26 +78,14 @@ function createTimerName(errorMessage) {
  */
 function calculateWaitIntervalSecs(errorMessage, currentRetryCount, parkBackOffInSeconds) {
     console.log('***** In js custom error handler calculateWaitIntervalSecs()');
-    return currentRetryCount + parkBackOffInSeconds;
-}
-
-/**
- * Provides the calculation for the retry timer wait interval in seconds that increases exponentially.
- *
- * @param {*} singleMessage - Error message to handle
- * @param {*} currentRetryCount - current count of the message being retried
- * @param {*} parkBackOffInSeconds - retry configuration parkBackOffInSeconds
- */
-function calculateExpWaitIntervalSecs(errorMessage, currentRetryCount, parkBackOffInSeconds) {
-    console.log('***** In js custom error handler calculateWaitIntervalSecs()');
     return Math.round(Math.pow(2, currentRetryCount-1) * parkBackOffInSeconds);
 }
+
 
 module.exports = {
   handleMessage,
   useDefaultRetry,
   preProcessErrorMessage,
   createTimerName,
-  calculateWaitIntervalSecs,
-  calculateExpWaitIntervalSecs
+  calculateWaitIntervalSecs
 };

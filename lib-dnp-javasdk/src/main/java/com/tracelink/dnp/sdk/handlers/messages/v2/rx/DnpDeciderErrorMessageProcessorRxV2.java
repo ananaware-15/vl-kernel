@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProc
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -108,23 +109,8 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
             SingleMessage<T> singleMessage) {
         if (errorHandler.useDefaultRetry(dnpContextRx, singleMessage)) {
             String timerName = errorHandler.createTimerName(singleMessage);
-            boolean linearBackoffConfig = (boolean)moduleContext.getConfigMap()
-                    .getOrDefault(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF);
-            int maxBackoffInSeconds = (int) moduleContext.getConfigMap()
-                    .getOrDefault(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS);
-            long waitInterval;
-            if (linearBackoffConfig) {
-                waitInterval = errorHandler.calculateWaitIntervalSecs(singleMessage,
-                        singleErrorMessage.getPayload().getData().getCurrentRetryCount(),
-                        singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds());
-            } else {
-                waitInterval = errorHandler.calculateExpWaitIntervalSecs(singleMessage, singleErrorMessage
-                        .getPayload().getData().getCurrentRetryCount(), singleMessage.getPayloadWrapper()
-                        .getRetryConfiguration().getParkBackOffInSeconds());
-                if (waitInterval > maxBackoffInSeconds) {
-                    waitInterval = maxBackoffInSeconds;
-                }
-            }
+            long waitInterval = MPFErrorHandlingUtil.calculateWaitIntervalSecs(dnpContextRx,
+                    errorHandler, singleErrorMessage);
             return new TLDefaultMpfErrorHandler(timerName, waitInterval)
                     .processMessage(dnpContextRx, singleErrorMessage)
                     .onErrorResumeNext(err -> {

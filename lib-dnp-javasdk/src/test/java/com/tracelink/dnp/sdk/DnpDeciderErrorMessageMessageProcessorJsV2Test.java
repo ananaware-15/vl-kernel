@@ -49,6 +49,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static org.hamcrest.Matchers.greaterThan;
@@ -191,6 +192,26 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
                 .assertValue(val -> val.get() == 2400);
 
         // Test DefaultMaxBackoff
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 50000)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertValue(val -> val.get() == 43200);
+
+        // Test Linear backoff
+        moduleContext.getConfigMap().put(USE_LINEAR_BACKOFF, true);
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 150)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertValue(val -> val.get() == 1500);
+
+        // Test DefaultMaxBackoff linear
+        moduleContext.getConfigMap().put(USE_LINEAR_BACKOFF, true);
         processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 50000)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()

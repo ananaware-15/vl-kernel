@@ -88,7 +88,6 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
-import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN_2;
@@ -1280,6 +1279,35 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void errorNegativeRetryFallThroughTest() throws Exception {
+        mpfIntermediateMessage.getMessage().setPayload(com.tracelink.dnp.utils.parser.Json.encode(new EnvironmentManagerMpfErrorPayloadV2()
+                .withData(new Data()
+                        .withMessageProcessingStartedTime(Instant.now().getEpochSecond())
+                        .withMessageProcessingId(message.getMessageProcessingId())
+                        .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
+                        .withCurrentRetryCount(-1)
+                        .withInitiatingPayload(com.tracelink.dnp.utils.parser.Json.encode(new MessagePayload().withId("id")).get()))).get());
+        TLDefaultMpfErrorHandler tlDefaultMpfErrorHandler = spy(new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME,
+                new Long(150)));
+        whenNew(TLDefaultMpfErrorHandler.class).withArguments(eq(CUSTOM_TIMER_NAME), anyLong())
+                .thenReturn(tlDefaultMpfErrorHandler);
+
+        customDeciderErrorMessageProcessorRxV2
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(tlDefaultMpfErrorHandler).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verifyNew(TLDefaultMpfErrorHandler.class).withArguments(anyString(), eq(new Long(150)));
+        verify(customErrorDecider).createTimerName(any(SingleMessage.class));
+        verify(customErrorDecider).calculateWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
+        verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(customErrorDecider).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(logger, times(2)).error(anyString(), any(Exception.class));
+    }
+
+    @Test
     public void errorLinearBackoffFallThroughTest() throws Exception {
         when(configurationClient.getValue(anyString(), anyBoolean(), any(Class.class))).thenReturn(true);
         TLDefaultMpfErrorHandler tlDefaultMpfErrorHandler = spy(new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME,
@@ -1419,6 +1447,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         @Override
         public long calculateWaitIntervalSecs(SingleMessage<TLObject> errorMessage, int currentRetryCount, long parkBackOffInSeconds) {
+            currentRetryCount = currentRetryCount > 0 ? currentRetryCount : 1;
             return Math.round(Math.pow(2, currentRetryCount-1) * parkBackOffInSeconds);
         }
     }

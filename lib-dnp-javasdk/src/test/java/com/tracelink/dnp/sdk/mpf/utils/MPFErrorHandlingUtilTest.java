@@ -2119,6 +2119,20 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME, CUSTOM_WAIT_INTERVAL), singleMessage);
         assertEquals(Math.round(Math.pow(2, payloadV2.getData().getCurrentRetryCount()-1) * CUSTOM_WAIT_INTERVAL), waitInterval);
 
+        // Negative currentRetry
+        payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data().withCurrentRetryCount(-1)
+                .withInitiatingMessageService("app:init-msg-srv:v1")
+                .withInitiatingMessageType("app:init-msg-type:v1")
+                .withErrorCode("404")
+                .withInitiatingPayload(io.vertx.core.json.Json.encode(genericTLObject)));
+        message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(true));
+        message.withPayload(io.vertx.core.json.Json.encode(payloadV2));
+        singleMessage = new SingleMessageImpl<>(intermediateMessageV2, payloadV2);
+        waitInterval = MPFErrorHandlingUtil.calculateWaitIntervalSecs(context,
+                new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME, CUSTOM_WAIT_INTERVAL), singleMessage);
+        assertEquals(Math.round(Math.pow(2, 0) * CUSTOM_WAIT_INTERVAL), waitInterval);
+
         // Linear backoff
         when(configurationClient.getValue(anyString(), anyBoolean(), any(Class.class))).thenReturn(true);
         waitInterval = MPFErrorHandlingUtil.calculateWaitIntervalSecs(context,

@@ -226,7 +226,11 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
         long maxBackoffInSeconds = (long) moduleContext.getConfigMap()
                 .getOrDefault(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS);
         if (linearBackoffConfig) {
-            return Single.just(Optional.of(currentRetryCount * 2 * parkBackOffInSeconds));
+            long waitInterval = currentRetryCount * 2 * parkBackOffInSeconds;
+            if (waitInterval > maxBackoffInSeconds) {
+                waitInterval = maxBackoffInSeconds;
+            }
+            return Single.just(Optional.of(waitInterval));
         }
         return coordinator.executeEntityUndecoded(entity, context, 0, WAIT_INTERVAL_SEC_FUNCTION,
                         payloadWrapper, currentRetryCount, parkBackOffInSeconds)

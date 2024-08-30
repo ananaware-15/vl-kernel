@@ -46,6 +46,9 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformationBuilder;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -89,11 +92,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.annotation.Annotation;
-import java.util.Date;
-import java.util.Map;
-import java.util.NoSuchElementException;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -127,6 +126,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final String prefix;
     private final ModuleCircuitBreakerRegistry circuitBreakerRegistry;
     private final RateLimitClient rateLimitClient;
+    private final TLOpenTelemetryClientVertxImpl openTelemetryClient; // TODO change to interface
     protected final MetricRegistry metricRegistry;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
@@ -167,6 +167,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.eventUtils = new EventUtils(ctxBuilder);
 
         this.rateLimitClient = RateLimitClientRegistry.getProvider().getClient();
+        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx);
         setAnnotationInformation(builder.getScanRecord());
     }
 
@@ -496,19 +497,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
         Timer.Sample sample = Timer.start();
 
-        VertxTracer<Span, Span> tracer = ((VertxInternal) vertx).tracer();
-
-        defaultLogger.info("Setting up Tracer for OTLP");
-        OpenTelemetry openTelemetry = GlobalOpenTelemetry.get();
-        Tracer globalTracer = openTelemetry.getTracer(moduleContext.getModuleName());
-
-        Span handlerSpan = globalTracer.spanBuilder(topic).startSpan();
-        handlerSpan.setAttribute("moduleName", moduleContext.getModuleName());
-        handlerSpan.setAttribute("appName", moduleContext.getApplicationName());
-        handlerSpan.setAttribute("applicationId", moduleContext.getApplicationId());
-        handlerSpan.setAttribute("provider", moduleContext.getProvider());
-        handlerSpan.setAttribute("prefix", moduleContext.getPrefix());
-        handlerSpan.setAttribute("manifestId", moduleContext.getManifestId());
+        var span = buildAndInitiateSpan(topic);
 
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
@@ -523,7 +512,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
                 .flatMapCompletable(this::replyOnSuccess)
                 .doOnEvent(ex -> {
-                    handlerSpan.end();
+                    // handlerSpan.end();
                     sample.stop(getEventTimer(METRIC_EVENT_PROCESS_PREFIX, topic, ex));
                 });
     }
@@ -588,6 +577,28 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         .withPayload(contextPayload.getRight())
                         .build())
                 .toMaybe();
+    }
+
+    private Object buildAndInitiateSpan(String topic) {
+        ProcessEventOperationInformation processEventOperationInformation = new OperationInformationBuilder()
+                .withSpanOperationType(OperationInformationBuilder.SpanOperationType.PROCESS_EVENT)
+                .withOperationIdentifier(topic)
+                .withModuleName(moduleContext.getModuleName())
+                .withApplicationName(moduleContext.getApplicationName())
+                .withApplicationId(moduleContext.getApplicationId())
+                .withDeploymentId(moduleContext.getDeploymentName())
+                .withManifestId(moduleContext.getManifestId())
+                .withOwnerId("")              // TODO extract from request
+                .withContextualOwnerId("")    // TODO ""
+                .withLicensePlate("")         // TODO ""
+                .withHeaders(new HashMap<>()) // TODO ""
+                .build()
+                .map(ProcessEventOperationInformation.class::cast)
+                .getOrElseGet(ex -> {
+                    defaultLogger.error("Failed to create ProcessEventOperationInformation");
+                    return null;
+                });
+        return openTelemetryClient.receiveRequest(processEventOperationInformation);
     }
 
     protected Single<DnpIntermediateRequest<V>> buildResponse(DnpIntermediateRequest<String> input, V payload) {

@@ -1,23 +1,23 @@
 package com.tracelink.dnp.sdk.tracing.operation.impl;
 
-import com.tracelink.dnp.sdk.tracing.operation.Operation;
-import com.tracelink.dnp.sdk.tracing.operation.OperationBuilder;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformationBuilder;
 
-public class ProcessEventOperation extends Operation {
+public class ProcessEventOperationInformation extends OperationInformation {
 
     private String eventPrefix;
 
     /**
      * Create a new ProcessEventOperation.
      */
-    public ProcessEventOperation(OperationBuilder operationBuilder) {
+    public ProcessEventOperationInformation(OperationInformationBuilder operationBuilder) {
         super(operationBuilder);
         this.eventPrefix = operationBuilder.getOperationIdentifier();
     }
 
     /** Getters and Setters */
 
-    public ProcessEventOperation withEventPrefix(String eventPrefix) {
+    public ProcessEventOperationInformation withEventPrefix(String eventPrefix) {
         this.eventPrefix = eventPrefix;
         return this;
     }

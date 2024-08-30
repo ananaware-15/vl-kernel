@@ -43,6 +43,7 @@ import io.vertx.core.spi.launcher.ExecutionContext;
 import io.vertx.core.tracelink.spi.launcher.TLExecutionContext;
 import io.vertx.core.tracing.TracingOptions;
 import io.vertx.tracing.opentelemetry.OpenTelemetryOptions;
+import io.vertx.tracing.opentelemetry.TLOpenTelemetryVertxTracer;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -228,8 +229,10 @@ public class TLBareCommand extends TLClasspathHandler {
     if (optionsJson == null) {
       eventBusOptions = getEventBusOptions();
       metricsOptions = getMetricsOptions();
-      tracingOptions = getOpenTelemetryOptions();
-      builder = new VertxBuilder();
+
+      OpenTelemetry openTelemetry = getOpenTelemetry();
+      tracingOptions = getOpenTelemetryOptions(openTelemetry);
+      builder = new VertxBuilder().tracer(new TLOpenTelemetryVertxTracer(openTelemetry));
     } else {
       eventBusOptions = getEventBusOptions(optionsJson.getJsonObject("eventBusOptions"));
       metricsOptions = getMetricsOptions(optionsJson.getJsonObject("metricsOptions"));
@@ -422,37 +425,40 @@ public class TLBareCommand extends TLClasspathHandler {
     return eventBusOptions;
   }
 
-  private OpenTelemetryOptions getOpenTelemetryOptions() {
-    return getOpenTelemetryOptions(null);
+  private OpenTelemetryOptions getOpenTelemetryOptions(OpenTelemetry openTelemetry) {
+    return new OpenTelemetryOptions(openTelemetry);
   }
 
   private OpenTelemetryOptions getOpenTelemetryOptions(JsonObject jsonObject) {
     if (jsonObject == null) {
-      // Export traces to Jaeger over OTLP
-      // Default endpoint: http://localhost:4317
-      OtlpGrpcSpanExporter jaegerOtlpExporter =
-              OtlpGrpcSpanExporter.builder()
-                      .setTimeout(30, TimeUnit.SECONDS)
-                      .build();
-
-      // TODO update serviceName to be app or module name - maybe this can be attribute instead
-      Resource serviceNameResource =
-              Resource.create(Attributes.of(ResourceAttributes.SERVICE_NAME, "kernel"));
-
-      SdkTracerProvider sdkTracerProvider = SdkTracerProvider.builder()
-              .addSpanProcessor(BatchSpanProcessor.builder(jaegerOtlpExporter).build())
-              .addSpanProcessor(SimpleSpanProcessor.create(new LoggingSpanExporter()))
-              .setResource(Resource.getDefault().merge(serviceNameResource))
-              .build();
-
-      OpenTelemetry openTelemetry = OpenTelemetrySdk.builder()
-              .setTracerProvider(sdkTracerProvider)
-              .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
-              .buildAndRegisterGlobal();
-      return new OpenTelemetryOptions(openTelemetry); // automatically sets tracing factory
+      return new OpenTelemetryOptions(getOpenTelemetry());
     } else {
       return new OpenTelemetryOptions(jsonObject);
     }
+  }
+
+  private OpenTelemetry getOpenTelemetry() {
+    // Export traces to Jaeger over OTLP
+    // Default endpoint: http://localhost:4317
+    OtlpGrpcSpanExporter jaegerOtlpExporter =
+            OtlpGrpcSpanExporter.builder()
+                    .setTimeout(30, TimeUnit.SECONDS)
+                    .build();
+
+    // TODO update serviceName to be app or module name - maybe this can be attribute instead
+    Resource serviceNameResource =
+            Resource.create(Attributes.of(ResourceAttributes.SERVICE_NAME, "kernel"));
+
+    SdkTracerProvider sdkTracerProvider = SdkTracerProvider.builder()
+            .addSpanProcessor(BatchSpanProcessor.builder(jaegerOtlpExporter).build())
+            .addSpanProcessor(SimpleSpanProcessor.create(new LoggingSpanExporter()))
+            .setResource(Resource.getDefault().merge(serviceNameResource))
+            .build();
+
+    return OpenTelemetrySdk.builder()
+            .setTracerProvider(sdkTracerProvider)
+            .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
+            .buildAndRegisterGlobal();
   }
 
   private static final ThreadLocal<Logger> configureFromSystemProperties = new ThreadLocal<>();

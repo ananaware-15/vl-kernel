@@ -37,7 +37,7 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
-import com.tracelink.wv.utils.util.schema.SchemaUtils;
+
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -199,8 +199,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             .map(objType -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, objType))
                             .flatMap(subWorkflowObjectType ->
                                     WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
-                                            dnpContext,
-                                            workflowTLDBAdapter, redisClient, subWorkflowObjectType, workflowData))
+                                            dnpContext, workflowTLDBAdapter, redisClient, subWorkflowObjectType,
+                                            workflowData, null))
                             .map(pair -> result);
                 });
     }
@@ -271,7 +271,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     .flatMap(subWorkflowObjectType -> WorldviewWorkflowHelper
                                             .processTransition(condition, bypassWorkflow, dnpContext,
                                                     workflowTLDBAdapter, redisClient, subWorkflowObjectType,
-                                                    workflowData))
+                                                    workflowData, null))
                                     .map(pair -> result);
                         }));
     }

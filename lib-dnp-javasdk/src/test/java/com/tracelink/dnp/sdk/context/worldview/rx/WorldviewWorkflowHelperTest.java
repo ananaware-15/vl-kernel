@@ -1247,7 +1247,7 @@ public class WorldviewWorkflowHelperTest {
         adapter.setData(transactionWorkflow);
 
         WorldviewWorkflowHelper.processTransition(condition, false, context, adapter, redisClient, "",
-                null)
+                null, null)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
@@ -1263,7 +1263,7 @@ public class WorldviewWorkflowHelperTest {
         WorkflowS3Adapter adapter = s3Client.createWorkflowWorldviewAdapter(S3TypeEnum.STATIC);
 
         WorldviewWorkflowHelper.processTransition(null, true, context, adapter, redisClient, "",
-                null)
+                null, null)
                 .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
@@ -1338,7 +1338,8 @@ public class WorldviewWorkflowHelperTest {
                 new SubWorkflowData.SubState("infinity", "beyond", "")));
         subWorkflow.setCustomTransitions(List.of(new SubWorkflowData.CustomTransition(
                 "imma test", "beyond", "", "describ", "only1",
-                "whatever", "infinity", new ArrayList<>(), new ArrayList<>(), "owner")));
+                "whatever", "infinity", List.of(new SubWorkflowData.CodeSnippit()),
+                List.of(new SubWorkflowData.CodeSnippit()), "owner")));
         workflow.setSubWorkflow(subWorkflow);
 
         return workflow;

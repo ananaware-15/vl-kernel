@@ -475,7 +475,7 @@ public abstract class TLDBClientBase {
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.DELETE)) {
                                                 if (idToOperationMap != null) {
-                                                    String id = pipelineRequestContext.getObjectFromRequest().get("id")
+                                                    String id = pipelineRequestContext.getObjectFromStore().get("id")
                                                             .asText();
                                                     contextLogger.info("id from pipelineRequestContext: {}", id);
                                                     idToOperationMap.put(id, "delete");

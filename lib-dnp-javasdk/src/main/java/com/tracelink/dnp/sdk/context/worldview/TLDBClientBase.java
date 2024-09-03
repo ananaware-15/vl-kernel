@@ -452,7 +452,8 @@ public abstract class TLDBClientBase {
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.UPDATE)) {
                                                 if (idToOperationMap != null) {
-                                                    String id = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.ID)
+                                                    String id = pipelineRequestContext.getObjectFromRequest()
+                                                            .get(JsonAttributes.ID)
                                                             .asText();
                                                     contextLogger.debug("id from pipelineRequestContext: {}", id);
                                                     idToOperationMap.put(id, "update");
@@ -476,7 +477,8 @@ public abstract class TLDBClientBase {
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.DELETE)) {
                                                 if (idToOperationMap != null) {
-                                                    String id = pipelineRequestContext.getObjectFromStore().get(JsonAttributes.ID)
+                                                    String id = pipelineRequestContext.getObjectFromStore()
+                                                            .get(JsonAttributes.ID)
                                                             .asText();
                                                     contextLogger.debug("id from pipelineRequestContext: {}", id);
                                                     idToOperationMap.put(id, "delete");

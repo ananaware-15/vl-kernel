@@ -434,25 +434,10 @@ public class MPFS3Client {
      * @return the contentLength of the copied file.
      */
     public Single<Long> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey, String ownerId) {
-        return Single.fromCallable(() -> {
-            contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
-            HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
-            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
-                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-            return response.get();
-        }).flatMap(httpResponse -> {
+        return readPresignedUrl(sourcePresignedUrl).flatMap(httpResponse -> {
             int statusCode = httpResponse.statusCode();
+            String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
             if (statusCode != 200) {
-                String body = "";
-                try (InputStream stream = httpResponse.body()) {
-                    body = IOUtils.toString(stream, StandardCharsets.UTF_8);
-                } catch (Exception e) {
-                    contextLogger.error("Failed to read response body", e);
-                    body = "Failed to read response body";
-                }
-                contextLogger.error("Failed to copy presigned URL to S3. Status code: {}, headers: {}, body: {},"
-                                + " uri: {}",
-                        httpResponse.statusCode(), httpResponse.headers().map(), body, httpResponse.uri());
                 String excMessage =
                         String.format("Got back status %s when attempted to read the pre-signed url object."
                                 + " Message - %s", statusCode, body);
@@ -480,6 +465,23 @@ public class MPFS3Client {
                     contentType.orElse(""),
                     metadata)
                     .map(ign -> contentLength).toSingle();
+        });
+    }
+
+    /**
+     * Reads a pre-signed URL and returns the HTTP response as an input stream.
+     * Only visible for unit testing.
+     *
+     * @param sourcePresignedUrl The pre-signed URL to read from.
+     * @return A Single containing the HTTP response as an input stream.
+     */
+    Single<HttpResponse<InputStream>> readPresignedUrl(String sourcePresignedUrl) {
+        return Single.fromCallable(() -> {
+            contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
+            HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
+            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
+                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+            return response.get();
         });
     }
 

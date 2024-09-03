@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -18,11 +19,17 @@ import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.utils.common.exception.LuceneInternalIndexNameMissingException;
+import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.schema.SchemaType;
+import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.DbUtils;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -160,7 +167,8 @@ public abstract class TLDBClientBase {
      */
     protected Single<PipelineRequestContextPack> requestProcessorChain(
             Map<FactGenerator.Action, List<String>> dataMap, TLDBDelegator.WriteContextPack packContext,
-            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap) {
+            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap,
+            Map<String,String> idToOperationMap) {
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
         Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
         ContextLogger contextLogger = packContext.getContextLogger();
@@ -169,8 +177,8 @@ public abstract class TLDBClientBase {
                 .flatMap(ctx -> contextualOwnerIdForCreateActions(ctx,
                         dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
                         primaryKeyContextualOwnerIdMap, packContext))
-                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx,
-                        primaryKeyContextualOwnerIdMap))
+                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap,ctx, dbRx,
+                        primaryKeyContextualOwnerIdMap,idToOperationMap))
                 .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
                 .flatMap(ctx -> getAndProcessCustomizationAndROT(packContext.getSolutionId(), contextMap, packContext,
                         ctx, dbRx))
@@ -405,12 +413,12 @@ public abstract class TLDBClientBase {
             Map<String, PipelineRequestContext> primaryKeyMap,
             PipelineRequestContextPack pipelineRequestContextPack,
             TLDBDelegator dbRx,
-            Map<String, String> primaryKeyContextualOwnerIdMap) {
+            Map<String, String> primaryKeyContextualOwnerIdMap,
+            Map<String,String> idToOperationMap) {
 
         TLDBDelegator.ReadContextPack readContextPack = genNewReadContextPack();
         contextLogger.debug("TLDBDelegator getStoredDataProcessor: there are {} keys to find from TLDB.",
                 primaryKeyMap.size());
-
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_STORED_DATA_FROM_DB_TIME)
                 .record(() -> {
                     // only when there are update and delete requests, need to get data from TLDB
@@ -443,6 +451,13 @@ public abstract class TLDBClientBase {
                                             // Check if the action is "UPDATE"
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.UPDATE)) {
+                                                if (idToOperationMap != null) {
+                                                    String id = pipelineRequestContext.getObjectFromRequest()
+                                                            .get(JsonAttributes.ID)
+                                                            .asText();
+                                                    contextLogger.debug("id from pipelineRequestContext: {}", id);
+                                                    idToOperationMap.put(id, "update");
+                                                }
                                                 // Extract the stored and requested subtypes
                                                 String storedSubType = ProcessChainUtils.extractSubType(jsonNode);
                                                 String requestedSubType = ProcessChainUtils
@@ -461,6 +476,13 @@ public abstract class TLDBClientBase {
 
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.DELETE)) {
+                                                if (idToOperationMap != null) {
+                                                    String id = pipelineRequestContext.getObjectFromStore()
+                                                            .get(JsonAttributes.ID)
+                                                            .asText();
+                                                    contextLogger.debug("id from pipelineRequestContext: {}", id);
+                                                    idToOperationMap.put(id, "delete");
+                                                }
                                                 int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
                                                 if (schemaVersion == -1) {
                                                     throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,

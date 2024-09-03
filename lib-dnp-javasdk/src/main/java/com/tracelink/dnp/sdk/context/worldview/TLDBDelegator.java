@@ -402,7 +402,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         WriteOptions writeOptions = new WriteOptions();
         writeOptions.setCreateIfNotExist(true);
         writeOptions.setSkipVerChk(params.getRight().isSkipVerChk());
-        defaultLogger.info("SaveOneWithDbInternal called with idToOPerationMap: {}",idToOPerationMap);
+        defaultLogger.debug("SaveOneWithDbInternal called with idToOPerationMap: {}",idToOPerationMap);
         return Single.fromCallable(() -> {
             WriteDataWrapper dataWrapper = WriteDataWrapper.createForObjectList(SAVE, List.of(params.getLeft()),
                     defaultLogger);
@@ -1349,9 +1349,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         com.tracelink.wv.utils.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
         Triple<String, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Triple.of(json, primaryKeyContextualOwnerIdMap, writeContext);
-        defaultLogger.info("akarande received modified json: {}", json);
+        defaultLogger.debug("saveOne received modified json: {}", json);
         if (idToOperationMap != null) {
-            defaultLogger.info("akarande: saveOne received idToOperationMap: {}", idToOperationMap);
+            defaultLogger.debug("saveOne received idToOperationMap: {}", idToOperationMap);
         }
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsyncWithMap(TLDatabaseRx, params,idToOperationMap, this::saveOneWithDb));

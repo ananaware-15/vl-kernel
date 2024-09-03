@@ -29,6 +29,7 @@ import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.DbUtils;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -451,9 +452,9 @@ public abstract class TLDBClientBase {
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.UPDATE)) {
                                                 if (idToOperationMap != null) {
-                                                    String id = pipelineRequestContext.getObjectFromRequest().get("id")
+                                                    String id = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.ID)
                                                             .asText();
-                                                    contextLogger.info("id from pipelineRequestContext: {}", id);
+                                                    contextLogger.debug("id from pipelineRequestContext: {}", id);
                                                     idToOperationMap.put(id, "update");
                                                 }
                                                 // Extract the stored and requested subtypes
@@ -475,9 +476,9 @@ public abstract class TLDBClientBase {
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.DELETE)) {
                                                 if (idToOperationMap != null) {
-                                                    String id = pipelineRequestContext.getObjectFromStore().get("id")
+                                                    String id = pipelineRequestContext.getObjectFromStore().get(JsonAttributes.ID)
                                                             .asText();
-                                                    contextLogger.info("id from pipelineRequestContext: {}", id);
+                                                    contextLogger.debug("id from pipelineRequestContext: {}", id);
                                                     idToOperationMap.put(id, "delete");
                                                 }
                                                 int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);

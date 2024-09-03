@@ -215,7 +215,7 @@ public class TLDBClientPositiveTest {
 
     @Test
     public void saveOnePositiveTest() {
-        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any(),anyMap());
         WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
         WriteResult actualResult = client.saveOne(TLDBTestUtils.getRegularJson(), mockWriteContext()).get();
         assertEquals(expectedResult, actualResult);

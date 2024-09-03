@@ -120,7 +120,7 @@ public class TLConfigRetriever {
         }
 
         ConfigRetrieverOptions options = new ConfigRetrieverOptions()
-                .setScanPeriod(2000)
+                .setScanPeriod(15000)
                 .addStore(store);
         ConfigRetriever retriever = ConfigRetriever.create(vertx, options);
         Optional.ofNullable(this.onChangeHandler).ifPresent(retriever::listen);

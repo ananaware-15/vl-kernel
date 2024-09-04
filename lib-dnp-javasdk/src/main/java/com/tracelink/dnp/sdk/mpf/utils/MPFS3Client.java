@@ -436,8 +436,8 @@ public class MPFS3Client {
     public Single<Long> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey, String ownerId) {
         return readPresignedUrl(sourcePresignedUrl).flatMap(httpResponse -> {
             int statusCode = httpResponse.statusCode();
-            String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
             if (statusCode != 200) {
+                String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
                 String excMessage =
                         String.format("Got back status %s when attempted to read the pre-signed url object."
                                 + " Message - %s", statusCode, body);

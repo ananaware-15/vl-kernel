@@ -415,7 +415,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         configChangeExecutor.submit(() -> {
             while (!this.isShutdown.get()) {
                 try {
-                    ConfigChange configChange = configChangeQueue.pollFirst(60, TimeUnit.SECONDS);
+                    ConfigChange configChange = configChangeQueue.pollFirst(30, TimeUnit.SECONDS);
                     kernelLogger.info("onConfigChange : size of queue {}",configChangeQueue.size());
                     if (configChange != null) {
                         kernelLogger.info("onConfigChange : accepted configuration change {}",

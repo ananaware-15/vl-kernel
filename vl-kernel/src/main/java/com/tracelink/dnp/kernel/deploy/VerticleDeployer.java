@@ -121,7 +121,8 @@ public class VerticleDeployer {
                 .flatMapSingle(this::vertxDeployVerticle)
                 .map(dd -> Pair.of(dd, isoGroup))
                 .doOnSuccess(res -> logger.info("Finished deploying"))
-                .doOnError(e -> logger.error("Error in deploying verticle", e));
+                .doOnError(e -> logger.error("Error in deploying verticle", e))
+                .onErrorResumeNext(e -> Single.just(Pair.of(deploymentData, isoGroup)));
     }
 
     private Single<DeploymentData> expandJarToTmpDir(DeploymentData dd) {

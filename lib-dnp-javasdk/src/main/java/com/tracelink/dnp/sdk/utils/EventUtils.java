@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
@@ -483,8 +484,15 @@ public class EventUtils {
             EventClientRx eventClientRx = new EventClientRxImpl(builder);
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId,
                     dataspace, eventClientRx, logger, s3SolutionIdFallback)
-                    .onErrorResumeNext(ex ->
-                            Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
+                    .onErrorResumeNext(ex -> {
+                        String msg = String.format(
+                                "Failed to get solution ID for app [%s], ownerId [%s], processNetworkId [%s]",
+                                appName, ownerId, processNetworkId);
+                        Throwable throwable = (ex instanceof ServiceTemporaryUnavailableException)
+                                ? new ServiceTemporaryUnavailableException(msg, ex)
+                                : new SolutionIdLookupException(msg, ex);
+                        return Single.error(throwable);
+                    })
                     .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClientRx,
                             logger, s3SolutionIdFallback))
                     .toMaybe();
@@ -492,7 +500,14 @@ public class EventUtils {
             EventClient eventClient = new EventClientImpl(builder);
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, dataspace, eventClient,
                     logger, s3SolutionIdFallback)
-                    .mapException(ex -> new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex))
+                    .mapException(ex -> {
+                        String msg = String.format(
+                                "Failed to get solution ID for app [%s], ownerId [%s], processNetworkId [%s]",
+                                appName, ownerId, processNetworkId);
+                        return (ex instanceof ServiceTemporaryUnavailableException)
+                                ? new ServiceTemporaryUnavailableException(msg, ex)
+                                : new SolutionIdLookupException(msg, ex);
+                    })
                     .toMaybe()
                     .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClient,
                             logger, s3SolutionIdFallback));

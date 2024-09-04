@@ -200,7 +200,7 @@ public class VerticleDeployer {
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(messageHandlerRegistry))
                 .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.getDeploymentOptions())
-                        .doOnEvent((s,Ex) -> dd.withDeployedVerticle(verticle))) //TODO add comment (chandan)
+                        .doOnEvent((success, exception) -> dd.withDeployedVerticle(verticle))) //TODO add comment
                 .doOnSuccess(id -> {
                     if (holder != null) {
                         holder.setDeploymentId(id);

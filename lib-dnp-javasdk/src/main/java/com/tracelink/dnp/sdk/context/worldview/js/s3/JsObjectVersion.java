@@ -80,6 +80,7 @@ public class JsObjectVersion {
         return etag;
     }
 
+    @JsonProperty("eTag")
     public void setEtag(String etag) {
         this.etag = etag;
     }

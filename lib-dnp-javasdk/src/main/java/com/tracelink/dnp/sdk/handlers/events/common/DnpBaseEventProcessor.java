@@ -47,7 +47,7 @@ import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
-import com.tracelink.dnp.sdk.tracing.operation.OperationInformationBuilder;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
@@ -67,23 +67,16 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
-import io.opentelemetry.api.GlobalOpenTelemetry;
-import io.opentelemetry.api.OpenTelemetry;
-import io.opentelemetry.api.trace.Span;
-import io.opentelemetry.api.trace.Tracer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
-import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.jackson.JacksonCodec;
-import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -500,7 +493,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
         Timer.Sample sample = Timer.start();
 
+        AtomicReference<ProcessEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -509,15 +504,18 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 failedExtraction(request, topic, e))
                 .toSingle()
                 // Initiate event processing span immediately after the request is deserialized
-                .doOnSuccess(im -> buildAndInitiateSpan(im, topic).onSuccess(operationRef::set))
+                .doOnSuccess(im -> {
+                    operationInfoRef.set(buildSpanOperation(im, topic));
+                    initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                })
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> validateRequest(im, topic))
                 .flatMap(im -> invokeHandler(im, topic, replyTopic))
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
                 .flatMapCompletable(this::replyOnSuccess)
                 .doOnEvent(ex -> {
-                    if (operationRef.get() != null) { // end span
-                        openTelemetryClient.
+                    if (operationRef.get() != null) {
+                        endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                     sample.stop(getEventTimer(METRIC_EVENT_PROCESS_PREFIX, topic, ex));
                 });
@@ -585,10 +583,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toMaybe();
     }
 
-    private Try<TLOperation> buildAndInitiateSpan(DnpIntermediateRequest<String> request, String topic) {
+    private ProcessEventOperationInformation buildSpanOperation(DnpIntermediateRequest<String> request, String topic) {
         HeadersInternalRequestHeaderV2 headers = request.headers();
-        return new OperationInformationBuilder()
-                .withSpanOperationType(OperationInformationBuilder.SpanOperationType.PROCESS_EVENT)
+        return new ProcessEventOperationInformation()
+                .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_EVENT)
                 .withOperationIdentifier(topic)
                 .withModuleName(moduleContext.getModuleName())
                 .withApplicationName(moduleContext.getApplicationName())
@@ -597,17 +595,26 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withManifestId(moduleContext.getManifestId())
                 .withOwnerId(headers.getContext().getOwnerId())
                 .withContextualOwnerId(headers.getContextualOwner())
-                .withLicensePlate(headers.getLicensePlate())
-                .build()
-                .map(ProcessEventOperationInformation.class::cast)
-                .map(openTelemetryClient::receiveRequest)
+                .withLicensePlate(headers.getLicensePlate());
+    }
+
+    private Try<TLOperation> initiateSpan(ProcessEventOperationInformation processEventOperationInformation) {
+        return openTelemetryClient.receiveRequest(processEventOperationInformation)
                 .recover(ex -> {
-                    defaultLogger.warn("Failed to build and initiate span. Proceeding with request processing.", ex);
+                    defaultLogger.warn("Failed to initiate span. Proceeding with request processing.", ex);
                     return null;
                 });
     }
 
-    private Try<Void> endSpan()
+    private Try<Void> endSpan(TLOperation operation,
+                              ProcessEventOperationInformation processEventOperationInformation,
+                              Throwable exception) {
+        return openTelemetryClient.sendResponse(operation, processEventOperationInformation, exception)
+                .recover(ex -> {
+                    defaultLogger.warn("Failed to end span. Proceeding with request processing.");
+                    return null;
+                });
+    }
 
     protected Single<DnpIntermediateRequest<V>> buildResponse(DnpIntermediateRequest<String> input, V payload) {
         return Single.fromCallable(() -> DnpIntermediateRequest.<V>builder()

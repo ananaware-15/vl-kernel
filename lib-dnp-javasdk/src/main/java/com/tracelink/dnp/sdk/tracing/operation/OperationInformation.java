@@ -4,35 +4,24 @@ import java.util.Map;
 
 public abstract class OperationInformation {
 
-    private final OperationInformationBuilder.SpanOperationType spanOperationType;
-    private final String operationIdentifier; // ex. event prefix, message prefix, etc.
-    private final String moduleName;
-    private final String applicationName;
-    private final String applicationId;
-    private final String deploymentId;
-    private final String manifestId;
-    private final String ownerId;
-    private final String contextualOwnerId;
-    private final String licensePlate;
-    private final Map<String, String> headers;
+    protected SpanOperationType spanOperationType;
+    protected String operationIdentifier; // ex. event prefix, message prefix, etc.
+    protected String moduleName;
+    protected String applicationName;
+    protected String applicationId;
+    protected String deploymentId;
+    protected String manifestId;
+    protected String ownerId;
+    protected String contextualOwnerId;
+    protected String licensePlate;
+    protected Map<String, String> headers;
 
-    protected OperationInformation(OperationInformationBuilder operationBuilder) {
-        this.spanOperationType = operationBuilder.getSpanOperationType();
-        this.operationIdentifier = operationBuilder.getOperationIdentifier();
-        this.moduleName = operationBuilder.getModuleName();
-        this.applicationName = operationBuilder.getApplicationName();
-        this.applicationId = operationBuilder.getApplicationId();
-        this.deploymentId = operationBuilder.getDeploymentId();
-        this.manifestId = operationBuilder.getManifestId();
-        this.ownerId = operationBuilder.getOwnerId();
-        this.contextualOwnerId = operationBuilder.getContextualOwnerId();
-        this.licensePlate = operationBuilder.getLicensePlate();
-        this.headers = operationBuilder.getHeaders();
+    public OperationInformation() {
     }
 
     /** Getters */
 
-    public OperationInformationBuilder.SpanOperationType getSpanOperationType() {
+    public SpanOperationType getSpanOperationType() {
         return spanOperationType;
     }
 
@@ -74,5 +63,14 @@ public abstract class OperationInformation {
 
     public Map<String, String> getHeaders() {
         return headers;
+    }
+
+    /**
+     * Type of operation the span corresponds to.
+     */
+    public enum SpanOperationType {
+        SEND_EVENT,
+        PROCESS_EVENT,
+        PROCESS_MESSAGE
     }
 }

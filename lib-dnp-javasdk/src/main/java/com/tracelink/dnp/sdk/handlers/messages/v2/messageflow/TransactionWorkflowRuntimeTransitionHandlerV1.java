@@ -18,6 +18,7 @@ import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
+import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -29,6 +30,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -608,7 +610,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 fkPartnerNetworkNodeId = senderNetworkNodeId;
                 transaction.getJsonObject(JsonAttributes.DATA).put(PARTNER_NETWORK_NODE_ID, fkPartnerNetworkNodeId);
             } else if (StringUtils.isEmpty(fkPartnerNetworkNodeId)
-                    && !context.headers().message().processNetworkMemberships().isEmpty()) {
+                    && !Optional.ofNullable(context.headers().message().processNetworkMemberships())
+                    .orElse(new TLCollectionImpl<>(new ArrayList<>())).isEmpty()) {
                 fkPartnerNetworkNodeId = context.headers().message().processNetworkMemberships().get(0)
                         .processNetworkOwnerNetworkNodeId();
                 transaction.getJsonObject(JsonAttributes.DATA).put(PARTNER_NETWORK_NODE_ID, fkPartnerNetworkNodeId);

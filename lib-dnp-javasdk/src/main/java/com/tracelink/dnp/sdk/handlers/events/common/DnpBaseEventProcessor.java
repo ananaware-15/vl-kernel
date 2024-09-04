@@ -74,6 +74,7 @@ import io.opentelemetry.api.trace.Tracer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.reactivex.schedulers.Schedulers;
@@ -87,6 +88,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import io.vertx.tracing.opentelemetry.TLOperation;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -95,6 +97,7 @@ import java.lang.annotation.Annotation;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -497,8 +500,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
         Timer.Sample sample = Timer.start();
 
-        var span = buildAndInitiateSpan(topic);
-
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -506,13 +508,17 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 ? extends MaybeSource<? extends DnpIntermediateRequest<String>>>) e ->
                                 failedExtraction(request, topic, e))
                 .toSingle()
+                // Initiate event processing span immediately after the request is deserialized
+                .doOnSuccess(im -> buildAndInitiateSpan(im, topic).onSuccess(operationRef::set))
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> validateRequest(im, topic))
                 .flatMap(im -> invokeHandler(im, topic, replyTopic))
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
                 .flatMapCompletable(this::replyOnSuccess)
                 .doOnEvent(ex -> {
-                    // handlerSpan.end();
+                    if (operationRef.get() != null) { // end span
+                        openTelemetryClient.
+                    }
                     sample.stop(getEventTimer(METRIC_EVENT_PROCESS_PREFIX, topic, ex));
                 });
     }
@@ -579,8 +585,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toMaybe();
     }
 
-    private Object buildAndInitiateSpan(String topic) {
-        ProcessEventOperationInformation processEventOperationInformation = new OperationInformationBuilder()
+    private Try<TLOperation> buildAndInitiateSpan(DnpIntermediateRequest<String> request, String topic) {
+        HeadersInternalRequestHeaderV2 headers = request.headers();
+        return new OperationInformationBuilder()
                 .withSpanOperationType(OperationInformationBuilder.SpanOperationType.PROCESS_EVENT)
                 .withOperationIdentifier(topic)
                 .withModuleName(moduleContext.getModuleName())
@@ -588,18 +595,19 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withApplicationId(moduleContext.getApplicationId())
                 .withDeploymentId(moduleContext.getDeploymentName())
                 .withManifestId(moduleContext.getManifestId())
-                .withOwnerId("")              // TODO extract from request
-                .withContextualOwnerId("")    // TODO ""
-                .withLicensePlate("")         // TODO ""
-                .withHeaders(new HashMap<>()) // TODO ""
+                .withOwnerId(headers.getContext().getOwnerId())
+                .withContextualOwnerId(headers.getContextualOwner())
+                .withLicensePlate(headers.getLicensePlate())
                 .build()
                 .map(ProcessEventOperationInformation.class::cast)
-                .getOrElseGet(ex -> {
-                    defaultLogger.error("Failed to create ProcessEventOperationInformation");
+                .map(openTelemetryClient::receiveRequest)
+                .recover(ex -> {
+                    defaultLogger.warn("Failed to build and initiate span. Proceeding with request processing.", ex);
                     return null;
                 });
-        return openTelemetryClient.receiveRequest(processEventOperationInformation);
     }
+
+    private Try<Void> endSpan()
 
     protected Single<DnpIntermediateRequest<V>> buildResponse(DnpIntermediateRequest<String> input, V payload) {
         return Single.fromCallable(() -> DnpIntermediateRequest.<V>builder()

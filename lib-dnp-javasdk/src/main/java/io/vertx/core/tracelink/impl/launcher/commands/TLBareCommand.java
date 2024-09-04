@@ -232,7 +232,7 @@ public class TLBareCommand extends TLClasspathHandler {
 
       OpenTelemetry openTelemetry = getOpenTelemetry();
       tracingOptions = getOpenTelemetryOptions(openTelemetry);
-      builder = new VertxBuilder().tracer(new TLOpenTelemetryVertxTracer(openTelemetry));
+      builder = new VertxBuilder().tracer(new TLOpenTelemetryVertxTracer(openTelemetry, log));
     } else {
       eventBusOptions = getEventBusOptions(optionsJson.getJsonObject("eventBusOptions"));
       metricsOptions = getMetricsOptions(optionsJson.getJsonObject("metricsOptions"));

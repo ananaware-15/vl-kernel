@@ -8,10 +8,12 @@ import io.vertx.core.spi.tracing.TagExtractor;
 import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.tracing.opentelemetry.TLOperation;
 
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
     private final Vertx vertx;
+    private final VertxTracer<TLOperation, TLOperation> tracer;
 
     private static final ProcessEventOperationTagExtractor PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE
             = new ProcessEventOperationTagExtractor();
@@ -21,31 +23,52 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      *
      * @param vertx - Vert.x instance
      */
+    @SuppressWarnings("unchecked")
     public TLOpenTelemetryClientVertxImpl(Vertx vertx) {
         this.vertx = vertx;
+        this.tracer = ((VertxInternal) vertx).tracer();
     }
 
     /**
      * Notify OpenTelemetry via Vert.x that a request has been received and is being processed.
      * Under the hood, this triggers the creation of a Span in OpenTelemetry.
      *
-     * @param operation - Process Event Operation
-     * @return an object representing the operation
+     * @param operationInformation - the Process Event operation info
+     * @return an object (TLOperation) representing the operation
      */
-    public Object receiveRequest(ProcessEventOperationInformation operation) {
-        VertxTracer tracer = ((VertxInternal) vertx).tracer(); // in example was VertxTracer<Span, Span>...
+    public TLOperation receiveRequest(ProcessEventOperationInformation operationInformation) {
         return tracer.receiveRequest(
                 ((VertxInternal) vertx).getContext(),
                 SpanKind.RPC,
                 TracingPolicy.PROPAGATE,
-                operation,
-                operation.getOperationIdentifier(),
-                operation.getHeaders().entrySet(),
+                operationInformation,
+                operationInformation.getOperationIdentifier(),
+                operationInformation.getHeaders().entrySet(),
                 PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE);
     }
 
     /**
-     * Forced to do this bc the vertx devs had to try to get all fancy instead of just writing normal code
+     * Notify OpenTelemetry via Vert.x that a previously received request has been processed, thus ending the span.
+     * If the event processing failed, the exception can be passed in to be included in the span.
+     *
+     * @param operation             - the operation object, previously returned by <code>receiveRequest()</code>,
+     *                                containing the span
+     * @param operationInformation  - the Process Event operation info
+     * @param failure               - optional throwable if the operation failed
+     */
+    public void sendResponse(TLOperation operation,
+                             ProcessEventOperationInformation operationInformation,
+                             Throwable failure) {
+        tracer.sendResponse(
+                ((VertxInternal) vertx).getContext(),
+                operationInformation,
+                operation,
+                failure,
+                PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE);
+    }
+
+    /**
+     * Process Event Operation custom tag extractor
      */
     static class ProcessEventOperationTagExtractor implements TagExtractor<ProcessEventOperationInformation> {
         @Override

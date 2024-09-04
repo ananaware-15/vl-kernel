@@ -36,6 +36,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
      * Create a new TLOpenTelemetryVertxTracer.
      *
      * @param openTelemetry - OpenTelemetry instance
+     * @param logger        - context logger
      */
     public TLOpenTelemetryVertxTracer(final OpenTelemetry openTelemetry, Logger logger) {
         this.tracer = openTelemetry.getTracer("io.vertx");

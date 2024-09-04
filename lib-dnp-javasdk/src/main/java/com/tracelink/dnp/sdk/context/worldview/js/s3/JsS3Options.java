@@ -6,10 +6,10 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @JsClass(displayName = "S3Options", description = "")
 public class JsS3Options {
@@ -26,9 +26,7 @@ public class JsS3Options {
      * @return a S3Options object.
      */
     public static S3Options toS3Options(TLJsonObject json) {
-        return Optional.ofNullable(json)
-                .map(obj -> obj.mapTo(S3Options.class).getOrElseGet(ex -> null))
-                .orElse(null);
+        return Try.ofNullable(json).flatMap(obj -> obj.mapTo(S3Options.class)).getOrElseGet(ex -> null);
     }
 
     @JsProperty(type = GenericTLObject.class,

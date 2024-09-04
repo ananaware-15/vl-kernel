@@ -24,7 +24,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     /**
      * Create a TLOpenTelemetryClientVertxImpl.
      *
-     * @param vertx - Vert.x instance
+     * @param vertx  - Vert.x instance
+     * @param logger - context logger
      */
     @SuppressWarnings("unchecked")
     public TLOpenTelemetryClientVertxImpl(Vertx vertx, ContextLogger logger) {

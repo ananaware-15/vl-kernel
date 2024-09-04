@@ -25,8 +25,8 @@ import java.util.function.BiConsumer;
  * Primarily based on <code>io.vertx.tracing.opentelemetry.OpenTelemetryTracer</code>.
  */
 public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOperation> {
-    private static final TextMapGetter<Iterable<Map.Entry<String, String>>> getter = new HeadersPropagatorGetter();
-    private static final TextMapSetter<BiConsumer<String, String>> setter = new HeadersPropagatorSetter();
+    private static final TextMapGetter<Iterable<Map.Entry<String, String>>> GETTER = new HeadersPropagatorGetter();
+    private static final TextMapSetter<BiConsumer<String, String>> SETTER = new HeadersPropagatorSetter();
 
     private final Tracer tracer;
     private final ContextPropagators propagators;
@@ -64,7 +64,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             otelCtx = io.opentelemetry.context.Context.root();
         }
 
-        otelCtx = propagators.getTextMapPropagator().extract(otelCtx, headers, getter);
+        otelCtx = propagators.getTextMapPropagator().extract(otelCtx, headers, GETTER);
 
         // If no span, and policy is PROPAGATE, then don't create the span
         if (Span.fromContextOrNull(otelCtx) == null && TracingPolicy.PROPAGATE.equals(policy)) {
@@ -154,7 +154,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         Span span = reportTagsAndStart(spanBuilder, request, tagExtractor, true);
 
         otelCtx = otelCtx.with(span);
-        propagators.getTextMapPropagator().inject(otelCtx, headers, setter);
+        propagators.getTextMapPropagator().inject(otelCtx, headers, SETTER);
 
         return new TLOperation(span, Scope.noop());
     }

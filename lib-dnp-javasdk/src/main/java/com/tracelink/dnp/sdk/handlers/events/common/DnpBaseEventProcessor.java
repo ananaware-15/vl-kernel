@@ -163,7 +163,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.eventUtils = new EventUtils(ctxBuilder);
 
         this.rateLimitClient = RateLimitClientRegistry.getProvider().getClient();
-        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx);
+        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx, defaultLogger);
         setAnnotationInformation(builder.getScanRecord());
     }
 

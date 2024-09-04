@@ -179,6 +179,28 @@ function testLocaleAndLanguageKeysOnlyTranslateSuccess(context, event) {
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
+function testConditionalMessageHubTemplate(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+    let k1 = "i18n.solution.template.xtt-link-actions.INBOUND_FAILURE.body.i18n";
+    console.log('** Performing Translation: ');
+    keys = [k1];
+    const gqlOutput = '{\"id\":\"transactions/date=20240826/transactionType=ARTEMIS_B2B_SAMPLE/2fe15577-0498-4fa9-a6c5-a4ca8c6a9a35/xttLinkActionsB2bMessage.json\",\"objectType\":\"xtt-link-actions:xttLinkActionsB2bMessage\",\"subType\":null,\"xttLinkActionsB2bMessageExchangedByB2bConnection\":[{\"to\":{\"data\":{\"connectionName\":\"KENCO_LA_TEST1\",\"choreographyType\":\"OTHER\",\"connectionType\":null}}}],\"xttLinkActionsB2bMessageRecipientNetworkNode\":[],\"xttLinkActionsb2bMessageSenderNetworkNode\":[{\"to\":{\"data\":{\"name\":\"KenCo\"}}}],\"xttLinkActionsB2bMessageRelatesToB2bTransactionTypeMaster\":[{\"to\":{\"data\":{\"b2bTransactionTypeName\":\"ARTEMIS_B2B_SAMPLE\",\"displayName\":null}}}],\"xttLinkActionsB2bMessageReceivedByApplication\":[],\"xttLinkActionsB2bMessageSentByApplication\":[{\"to\":{\"data\":{\"applicationDisplayName\":\"Extensible Tracelink Transfer Link Actions\"}}}],\"data\":{\"b2bTransactionStartTimestamp\":1724698974398,\"direction\":\"INBOUND\",\"customerFormatFileName\":\"KenCo inbound ARTEMIS_B2B_SAMPLE\",\"customerFormatFileSize\":43,\"b2bTransactionInformation\":{\"b2bTransactionResponse\":{\"b2bResultCode\":\"FAILURE\",\"errorResponse\":{\"errorMessageText\":\"Could not get transformVersion for networkNodeId ffae05b7-6605-491d-b593-8e0295b4f8ec, b2bConnectionId 173c60f8-8606-496d-859e-e3c3efee4db9, b2bTransactionTypeMasterId 62eab326-7492-4d5d-947e-ecf6f696e0a1, and direction INBOUND.\"}}}}}';
+    const documentPayloadObj = JSON.parse(gqlOutput);
+    const translationResult = context.translate().translate('1111', 'en-US', '', documentPayloadObj, keys);
+    console.log('* translationResult * ' + translationResult)
+    return {
+        [k1]: translationResult[k1],
+        result: translationResult
+    }
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
 function testLocaleAndLanguagePayloadSubstitutionTranslateSuccess(context, event) {
     console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
     console.log('** Hello from handleEvent: ' + event.message);

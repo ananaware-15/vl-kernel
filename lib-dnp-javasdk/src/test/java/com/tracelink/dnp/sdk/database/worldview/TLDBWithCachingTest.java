@@ -359,9 +359,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String, String> idToOperationMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveOneSingle =
-                tldbDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack, primaryKeyContextualOwnerIdMap);
+                tldbDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap);
 
         com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult batch = saveOneSingle.blockingGet();
     }
@@ -611,8 +612,9 @@ public class TLDBWithCachingTest implements QueryBuilder {
         contextPack.setWriteContext(writeContext);
 
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        Map<String, String> idToOperationMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult
-                    = tldbDelegator.saveOne(user, contextPack, primaryKeyContextualOwnerIdMap);
+                    = tldbDelegator.saveOne(user, contextPack, primaryKeyContextualOwnerIdMap,idToOperationMap);
 
         com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult out[]
                 = new com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult[] {null};

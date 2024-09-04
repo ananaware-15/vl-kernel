@@ -1620,6 +1620,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         // Verify that context variables and published time are reset
         assertTrue(replayedMessage.getContextVariables().isEmpty());
         assertNotEquals(replayedMessage.getMessagePublishedTime(), message.getMessagePublishedTime());
+        assertFalse(replayedMessage.getMessageReplayTimes().isEmpty());
+        assertEquals(replayedMessage.getMessagePublishedTime(), replayedMessage.getMessageReplayTimes().get(0).longValue());
 
         if (message.getMessageClass().isResponse) {
             // For responses, verify that we are replaying the original request.
@@ -1645,10 +1647,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
             }
 
         } else {
-            // Verify that the fact or request message was replayed "as-is" except for totalMessageSize and published time.
+            // Verify that the fact or request message was replayed "as-is" except for totalMessageSize and published time and messageReplayedTimes.
             assertEquals(Json.encode(message.withTotalMessageSize(0)),
                     Json.encode(replayedMessage.withTotalMessageSize(0)
-                            .withMessagePublishedTime(0))); // quick and dirty deep equals
+                            .withMessagePublishedTime(0)
+                            .withMessageReplayTimes(List.of()))); // quick and dirty deep equals
         }
 
         // verify that the request child list is updated

@@ -1,11 +1,14 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Clause;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
@@ -20,12 +23,16 @@ import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -35,17 +42,17 @@ import static org.powermock.api.mockito.PowerMockito.when;
 
 public class WvClientRxTest {
     @Mock
-    protected DnpContextRx context;
+    private DnpContextRx context;
 
     @Mock
-    protected ContextLogger contextLogger;
+    private ContextLogger contextLogger;
 
-    protected GenericTLObject entryObject;
+    private GenericTLObject entryObject;
 
     @Mock
-    protected TLDBClientRx tldbClientRx;
+    private TLDBClientRx tldbClientRx;
 
-    protected WvClientRx wvClientRx;
+    private WvClientRx wvClientRx;
 
     @Before
     public void beforeEach() {
@@ -59,9 +66,8 @@ public class WvClientRxTest {
 
         tldbClientRx = mock(TLDBClientRx.class);
         when(worldviewClientRx.tldb()).thenReturn(tldbClientRx);
-
-
     }
+
     @Test
     public void testRead() {
         wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.READ);
@@ -109,19 +115,57 @@ public class WvClientRxTest {
     @Test
     public void testQuery() {
         wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.QUERY);
+        String schemaId = "my-app:query-foo";
+        List<Clause> terms = Lists.newArrayList(
+                Filters.equal(schemaId, "index-foo", "foo"),
+                Filters.equal(schemaId, "index-bar", "bar"));
+        Query query = Filters.query(Filters.and(terms));
+
+        entryObject = Json.convertValue(query, GenericTLObject.class).orElse(new GenericTLObject());
+
         ReadResult readResult = mock(ReadResult.class);
         ReadResultEntry readResultEntry = mock(ReadResultEntry.class);
-        Query query = new Query();
-        entryObject = Json.convertValue(query, GenericTLObject.class).orElse(new GenericTLObject());
         String entryJson = Json.encode(entryObject).get();
         when(readResultEntry.payload()).thenReturn(Optional.of(entryJson));
         when(readResult.documents()).thenReturn(List.of(readResultEntry));
         when(tldbClientRx.query(any(), any(ReadContext.class)))
                 .thenReturn(Single.just(readResult));
 
-        wvClientRx.query(entryObject, "testSchemaId")
+        wvClientRx.query(entryObject, schemaId + ":v1")
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testQuerySchemaCheckFail() {
+        wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.QUERY);
+        String schemaId = "my-app:query-foo";
+        List<Clause> terms = Lists.newArrayList(
+                Filters.equal(schemaId, "index-foo", "foo"),
+                Filters.equal(schemaId, "index-bar", "bar"));
+        Query query = Filters.query(Filters.and(terms));
+
+        entryObject = Json.convertValue(query, GenericTLObject.class).orElse(new GenericTLObject());
+
+        ReadResult readResult = mock(ReadResult.class);
+        ReadResultEntry readResultEntry = mock(ReadResultEntry.class);
+        String entryJson = Json.encode(entryObject).get();
+        when(readResultEntry.payload()).thenReturn(Optional.of(entryJson));
+        when(readResult.documents()).thenReturn(List.of(readResultEntry));
+        when(tldbClientRx.query(any(), any(ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        String expectedErrorMsg = "schemaId and the event do not match";
+        wvClientRx.query(entryObject, "my-app:query-bar:v1")
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().contains(expectedErrorMsg));
+
+        ArgumentCaptor<String> logMsgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Throwable> logErrCaptor = ArgumentCaptor.forClass(Throwable.class);
+        Mockito.verify(contextLogger).error(logMsgCaptor.capture(), logErrCaptor.capture());
+        assertThat(logMsgCaptor.getValue(), containsString(expectedErrorMsg));
+        assertThat(logErrCaptor.getValue().getMessage(), containsString(expectedErrorMsg));
     }
 
     @Test

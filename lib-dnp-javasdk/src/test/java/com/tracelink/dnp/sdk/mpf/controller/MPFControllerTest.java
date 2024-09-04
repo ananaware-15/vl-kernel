@@ -1155,6 +1155,32 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void processTransactionWorkflowErrorMessageSuccess_v2() {
+        try {
+            mockErrorAdapterV2();
+            doReturn("transactionWorkflowMessageService").when(adapterErrorV2).getMessageService();
+        } catch (Exception e) {
+            Assert.fail("Failed to mock error adapter. Error: " + e.getMessage());
+        }
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
+        when(adapterErrorV2.getMessageClass()).thenReturn(MPFMessageClass.ERROR_RESPONSE);
+        when(adapterErrorV2.getDefaultMessageHandlerOwner()).thenReturn(OWNER_ID_2);
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordErrorMessageV2(), adapterErrorV2)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(adapterErrorV2, atLeastOnce()).getDefaultMessageHandlerOwner();
+        verify(adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterErrorV2).uploadMessagesToS3(anyList());
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
     public void processErrorMessageHandlerFallBackSuccess_v2() {
         try {
             mockErrorAdapterV2();

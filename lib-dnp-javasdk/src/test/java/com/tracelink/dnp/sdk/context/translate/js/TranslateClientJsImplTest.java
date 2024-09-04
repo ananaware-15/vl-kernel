@@ -43,7 +43,10 @@ import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -196,6 +199,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
         assertThat(forEachMsgs, containsInAnyOrder(expected));
     }
 
+
     @Test
     public void testMissingLanguageKeyAndMissingDefaultV2() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
@@ -325,6 +329,40 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitCount(1)
+                .assertNoErrors();
+    }
+
+
+    // Unfortunately, there's seemingly no way to test TL-48816 as the hypothesis is that
+    // the java.lang.reflect.InaccessibleObjectException is somehow related to multiple
+    // class loaders used by vertx.
+    @Test
+    public void testConditionalMessageHubTemplate_TL_48816() throws InterruptedException {
+        String hashValue = "template.xtt-link-actions.INBOUND_FAILURE.body";
+        String k1 = String.format(SOLUTION_KEY_FORMAT, hashValue);
+        String redisResourceKeyData = "{\"isProtected\":false,\"localizedValues\":[{\"language\":\"en-US\",\"value\":\"{{xttLinkActionsB2bMessageSentByApplication.[0].to.data.applicationDisplayName}} encountered an error trying to deliver a B2B Message you sent: \\\"{{data.b2bTransactionInformation.b2bTransactionResponse.errorResponse.errorMessageText}}\\\"\\n\\n{{#if 0}}Link Action name : {{Link_Action_Name}}{{/if}}B2B Connection Name: {{xttLinkActionsB2bMessageExchangedByB2bConnection.[0].to.data.connectionName}}{{#if 0}}B2B Connection Type: {{xttLinkActionsB2bMessageExchangedByB2bConnection.[0].to.data.connectionType}}{{/if}}\\nMessage type: {{#if xttLinkActionsB2bMessageRelatesToB2bTransactionTypeMaster.[0].to.data.displayName}}{{xttLinkActionsB2bMessageRelatesToB2bTransactionTypeMaster.[0].to.data.displayName}}{{else}}{{xttLinkActionsB2bMessageRelatesToB2bTransactionTypeMaster.[0].to.data.b2bTransactionTypeName}}{{/if}}\\nMessage recipient: {{#if xttLinkActionsB2bMessageRecipientNetworkNode.[0].to.data.name}}{{xttLinkActionsB2bMessageRecipientNetworkNode.[0].to.data.name}}{{else}}unknown{{/if}}\\nMessage sent on: {{now}}\\n\\nPlease use link below to view the failed transaction\"}],\"resourceKey\":\"i18n.solution.template.xtt-link-actions.INBOUND_FAILURE.body.i18n\",\"defaultLanguage\":\"en-US\",\"resourceType\":\"text/plain\"}";
+        String lang = EN_LANG;
+
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(hashValue, redisResourceKeyData));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+        final String funcName = "testConditionalMessageHubTemplate";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(x -> {
+                            var translation = x.getString(k1);
+                            assertNotNull(translation);
+                            assertFalse(translation.contains("{{"));
+                            assertTrue(translation.contains("Message type: ARTEMIS_B2B_SAMPLE"));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .await()
                 .assertNoErrors();
     }
 

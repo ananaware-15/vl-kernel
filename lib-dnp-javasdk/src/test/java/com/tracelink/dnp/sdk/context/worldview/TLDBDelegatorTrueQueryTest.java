@@ -225,10 +225,11 @@ public class TLDBDelegatorTrueQueryTest {
         when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
-        when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
+        when(internalTLDB.saveMany(any(), any(),anyMap())).thenReturn(Single.just(mockBatchWriteResult));
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        Map<String, String> idToOperationMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveSingle =
-                spiedDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack, primaryKeyContextualOwnerIdMap);
+                spiedDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack, primaryKeyContextualOwnerIdMap,idToOperationMap);
 
         //com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult writeResult = saveSingle.blockingGet();
         TestObserver<WriteResult> writeResult = saveSingle.test().assertNoErrors();

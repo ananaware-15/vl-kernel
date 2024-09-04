@@ -35,6 +35,7 @@ public class JsPutObjectResponse {
         return etag;
     }
 
+    @JsonProperty("eTag")
     public void setEtag(String etag) {
         this.etag = etag;
     }

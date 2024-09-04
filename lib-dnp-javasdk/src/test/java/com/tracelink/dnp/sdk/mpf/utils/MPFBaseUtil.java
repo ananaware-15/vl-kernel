@@ -548,7 +548,7 @@ public class MPFBaseUtil {
                                 .withMessageProcessingStartedTime(Instant.now().getEpochSecond())
                                 .withMessageProcessingId(message.getMessageProcessingId())
                                 .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
-                                .withCurrentRetryCount(3)
+                                .withCurrentRetryCount(1)
                                 .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get())
                 .withRetrialConfiguration(new MessageRetrialConfiguration()
                         .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds())

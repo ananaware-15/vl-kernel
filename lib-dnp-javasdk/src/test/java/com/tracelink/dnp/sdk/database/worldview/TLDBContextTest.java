@@ -127,7 +127,7 @@ public class TLDBContextTest {
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
-                        any(TLDBDelegator.class), anyMap());
+                        any(TLDBDelegator.class), anyMap(),anyMap());
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
@@ -196,7 +196,7 @@ public class TLDBContextTest {
 
         AtomicReference<com.tracelink.wv.utils.common.model.context.WriteContext> context = new AtomicReference<>();
         WorldviewBatchWriteResult writeResult = TLDatabaseRxPositiveTestImp.MOCKING_SINGLE_BATCH_WRITE_RESULT;
-        when(tlDatabaseRx.saveMany(any(), any(com.tracelink.wv.utils.common.model.context.WriteContext.class)))
+        when(tlDatabaseRx.saveMany(any(), any(com.tracelink.wv.utils.common.model.context.WriteContext.class),anyMap()))
                 .thenAnswer(
                         invocationOnMock -> {
                             context.getAndSet((invocationOnMock.getArgument(1)));

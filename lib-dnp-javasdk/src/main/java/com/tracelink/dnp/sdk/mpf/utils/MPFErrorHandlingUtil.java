@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -33,9 +34,11 @@ import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.DlqMessage
 import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.MpfDlqManagerIndexDlqMessageTypeDefV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -594,20 +597,24 @@ public class MPFErrorHandlingUtil {
                         return Single.error(err);
                     } else {
                         messageV2.getMessage().setCurrentRetryCount(currentRetryCount);
-                        long waitIntervalSecs = messageV2.getMessage().getRetrialConfiguration()
-                                .getParkBackOffInSeconds() * 2 * currentRetryCount;
-                        messageV2.getContextLogger().error("Encountered error while processing"
-                                + " message with key: "
-                                + message.getS3MessageKey()
-                                + ". Will submit an MPF timer to replay the message for retry number "
-                                + currentRetryCount + " with wait interval " + waitIntervalSecs + " seconds.");
-                        // Create timer message for replay
-                        return isForwardingOutboundMessage(messageV2.getMessage())
-                                ? updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper)
-                                .flatMap(updatedMessage -> createTimerMessageForOutboundRequestReplay(messageV2,
-                                        waitIntervalSecs, disableTranslate))
-                                : createTimerMessageForOutboundRequestReplay(messageV2,
-                                waitIntervalSecs, disableTranslate);
+                        SingleMessage<TLObject> singleMessage = new SingleMessageImpl<>(messageV2, messageV2.getDecodedPayload());
+                        TLDefaultMpfErrorHandler errorHandler = new TLDefaultMpfErrorHandler();
+                        return MessageUtils.getSingleErrorMessage(singleMessage, messageV2)
+                                .flatMap(singleErrorMessage -> {
+                                    long waitIntervalSecs = calculateWaitIntervalSecs(
+                                            (DnpContextRx) messageV2.getContext(), errorHandler, singleErrorMessage);
+                                    messageV2.getContextLogger().error("Encountered error while processing"
+                                            + " message with key: " + message.getS3MessageKey()
+                                            + ". Will submit an MPF timer to replay the message for retry number "
+                                            + currentRetryCount + " with wait interval "
+                                            + waitIntervalSecs + " seconds.");
+                                    return isForwardingOutboundMessage(messageV2.getMessage())
+                                            ? updateMessagePayloadForOutboundRequestRetry(messageV2,
+                                            message, mpfS3Helper).flatMap(updatedMessage ->
+                                            createTimerMessageForOutboundRequestReplay(messageV2, waitIntervalSecs,
+                                                    disableTranslate)) : createTimerMessageForOutboundRequestReplay(
+                                                            messageV2, waitIntervalSecs, disableTranslate);
+                                });
                     }
                 });
     }

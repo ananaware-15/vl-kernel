@@ -599,21 +599,31 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
     private Single<TLJsonObject> handleB2bPartnerInteractions(DnpContextRx context, TLJsonObject transaction) {
         if (!StringUtils.equals(TransactionProcessStatus.ACTIVE.value(), transaction
                 .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.TRANSACTION_DETAILS))) {
+            context.log().debug("Attempting to populate b2b transaction partner");
             TLJsonObject b2bTransaction = transaction.getJsonObject(JsonAttributes.DATA)
                     .getJsonObject(B2B_TRANSACTION);
             String fkPartnerNetworkNodeId = transaction.getJsonObject(JsonAttributes.DATA)
                     .getString(PARTNER_NETWORK_NODE_ID);
             String senderNetworkNodeId = Objects.nonNull(b2bTransaction)
                     ? b2bTransaction.getString(SENDER_NETWORK_NODE_ID) : null;
+            context.log().debug("B2b partner data: fkPartnerNetworkNodeId=[{}], senderNetworkNodeId=[{}]",
+                    fkPartnerNetworkNodeId, senderNetworkNodeId);
             if (Objects.nonNull(b2bTransaction) && StringUtils.isEmpty(fkPartnerNetworkNodeId)
                     && !StringUtils.equals(context.headers().message().contextualOwner(), senderNetworkNodeId)) {
                 fkPartnerNetworkNodeId = senderNetworkNodeId;
+                context.log().debug("Setting fkPartnerNetworkNodeId on transaction (from b2b): {}",
+                        fkPartnerNetworkNodeId);
                 transaction.getJsonObject(JsonAttributes.DATA).put(PARTNER_NETWORK_NODE_ID, fkPartnerNetworkNodeId);
             } else if (StringUtils.isEmpty(fkPartnerNetworkNodeId)
                     && !Optional.ofNullable(context.headers().message().processNetworkMemberships())
-                    .orElse(new TLCollectionImpl<>(new ArrayList<>())).isEmpty()) {
+                    .orElse(new TLCollectionImpl<>(new ArrayList<>())).isEmpty()
+                    && !StringUtils.equals(context.headers().message().contextualOwner(),
+                    context.headers().message().processNetworkMemberships().get(0)
+                            .processNetworkOwnerNetworkNodeId())) {
                 fkPartnerNetworkNodeId = context.headers().message().processNetworkMemberships().get(0)
                         .processNetworkOwnerNetworkNodeId();
+                context.log().debug("Setting fkPartnerNetworkNodeId on transaction (from membership): {}",
+                        fkPartnerNetworkNodeId);
                 transaction.getJsonObject(JsonAttributes.DATA).put(PARTNER_NETWORK_NODE_ID, fkPartnerNetworkNodeId);
             }
         }

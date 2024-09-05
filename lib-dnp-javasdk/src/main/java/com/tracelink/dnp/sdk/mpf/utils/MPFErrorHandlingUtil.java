@@ -597,12 +597,13 @@ public class MPFErrorHandlingUtil {
                         return Single.error(err);
                     } else {
                         messageV2.getMessage().setCurrentRetryCount(currentRetryCount);
-                        SingleMessage<TLObject> singleMessage = new SingleMessageImpl<>(messageV2, messageV2.getDecodedPayload());
+                        SingleMessage<TLObject> singleMessage = new SingleMessageImpl<>(messageV2,
+                                messageV2.getDecodedPayload());
                         TLDefaultMpfErrorHandler errorHandler = new TLDefaultMpfErrorHandler();
                         return MessageUtils.getSingleErrorMessage(singleMessage, messageV2)
                                 .flatMap(singleErrorMessage -> {
                                     long waitIntervalSecs = calculateWaitIntervalSecs(
-                                            (DnpContextRx) messageV2.getContext(), errorHandler, singleErrorMessage);
+                                            messageV2.getContext(), errorHandler, singleErrorMessage);
                                     messageV2.getContextLogger().error("Encountered error while processing"
                                             + " message with key: " + message.getS3MessageKey()
                                             + ". Will submit an MPF timer to replay the message for retry number "
@@ -1105,18 +1106,27 @@ public class MPFErrorHandlingUtil {
     /**
      * Determines wait interval for retries based on current retry and the backoff configuration.
      *
-     * @param dnpContextRx          Context to get the appConfig
+     * @param context          Context to get the appConfig
      * @param errorHandler          Handler to calculate interval
      * @param singleErrorMessage    Message in error
      * @return                      long value of the wait interval in seconds.
      */
-    public static long calculateWaitIntervalSecs(DnpContextRx dnpContextRx, TLErrorMessageHandlerRxV2 errorHandler,
+    public static long calculateWaitIntervalSecs(TLContext context, TLErrorMessageHandlerRxV2 errorHandler,
                                                  SingleMessage<EnvironmentManagerMpfErrorPayloadV2>
                                                          singleErrorMessage) {
-        boolean linearBackoffConfig = dnpContextRx.configuration()
-                .getValue(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF, Boolean.class);
-        long maxBackoffInSeconds = dnpContextRx.configuration()
-                .getValue(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS, Long.class);
+        boolean linearBackoffConfig = DEFAULT_USE_LINEAR_BACKOFF;
+        long maxBackoffInSeconds = DEFAULT_MAX_BACKOFF_IN_SECONDS;
+        if (context instanceof DnpContextRx) {
+            linearBackoffConfig = ((DnpContextRx)context).configuration()
+                    .getValue(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF, Boolean.class);
+            maxBackoffInSeconds = ((DnpContextRx)context).configuration()
+                    .getValue(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS, Long.class);
+        } else if (context instanceof DnpContextJs) {
+            linearBackoffConfig = (boolean)((DnpContextJs)context).configuration().getConfigMap()
+                    .getOrDefault(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF);
+            maxBackoffInSeconds = (long)((DnpContextJs)context).configuration().getConfigMap()
+                    .getOrDefault(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS);
+        }
         long waitInterval;
         if (linearBackoffConfig) {
             waitInterval = singleErrorMessage.getPayload().getData().getCurrentRetryCount()

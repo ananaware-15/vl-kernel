@@ -235,7 +235,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
     }
 
     @SuppressWarnings("unused")
-    private static class MyConfig {
+    public static class MyConfig {
         private String strValue;
         private int numValue;
         private boolean boolValue;

@@ -37,7 +37,7 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
-import com.tracelink.wv.utils.util.schema.SchemaUtils;
+
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -186,9 +186,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             workflowData);
                 })
                 .flatMap(writeJson -> {
+                    Map<String, String> idToOperationMap = new HashMap<>();
                     return getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(writeJson))
                             .flatMap(map -> requestProcessorChain(map, packContext, dbRx,
-                                    primaryKeyContextualOwnerIdMap))
+                                    primaryKeyContextualOwnerIdMap,idToOperationMap))
                             .flatMap(ctx -> dbRx.insertOne(writeJson, packContext, primaryKeyContextualOwnerIdMap));
                 })
                 .flatMap(result -> {
@@ -199,8 +200,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             .map(objType -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, objType))
                             .flatMap(subWorkflowObjectType ->
                                     WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
-                                            dnpContext,
-                                            workflowTLDBAdapter, redisClient, subWorkflowObjectType, workflowData))
+                                            dnpContext, workflowTLDBAdapter, redisClient, subWorkflowObjectType,
+                                            workflowData, null))
                             .map(pair -> result);
                 });
     }
@@ -246,6 +247,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         AtomicReference<String> subWorkflowId = new AtomicReference<>("");
         WorkflowData workflowData = new WorkflowData();
+        Map<String,String> idToOperationMap = new HashMap<>(); //map of doc id and operation (create/update/delete)
 
         return JsonObject.fromJson(modifiedJson).toSingle()
                 .flatMapCompletable(jsonObject -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(dnpContext,
@@ -260,8 +262,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     workflowData);
                         }))
                 .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
-                        .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
-                        .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext, primaryKeyContextualOwnerIdMap))
+                        .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                                idToOperationMap))
+                        .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext, primaryKeyContextualOwnerIdMap,
+                                idToOperationMap))
                         .flatMap(result -> {
                             WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                             workflowTLDBAdapter.setData(result.documents());
@@ -271,7 +275,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     .flatMap(subWorkflowObjectType -> WorldviewWorkflowHelper
                                             .processTransition(condition, bypassWorkflow, dnpContext,
                                                     workflowTLDBAdapter, redisClient, subWorkflowObjectType,
-                                                    workflowData))
+                                                    workflowData, null))
                                     .map(pair -> result);
                         }));
     }
@@ -309,9 +313,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     public Single<DeleteResult> deleteOne(String key, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String, String> idToOperationMap = new HashMap<>();
         return getDataMapWithActonType(FactGenerator.Action.DELETE, List.of(key))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.deleteOne(key, packContext, primaryKeyContextualOwnerIdMap));
     }
 
@@ -340,11 +345,12 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         Collections.synchronizedList(new ArrayList<>()), redisClient,
                         new HashMap<>());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String, String> idToOperationMap = new HashMap<>();
         return WorldviewWorkflowHelper
                 .beginMultipleTransitions(dnpContext, bulkOperationHelper)
                 .flatMap(writeJson -> getDataMapWithActonType(FactGenerator.Action.CREATE, writeJson)
-                        .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                        .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                                idToOperationMap))
                         .flatMap(ctx -> dbRx.insertMany(writeJson, packContext, primaryKeyContextualOwnerIdMap)))
                 .flatMap(result -> {
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
@@ -377,10 +383,12 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         Collections.synchronizedList(new ArrayList<>()), redisClient, new HashMap<>())
                         .withTldbClient(this);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        Map<String,String> idToOperationMap = new HashMap<>();
 
         return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
                 .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap))
                 .flatMap(result -> {
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
@@ -395,8 +403,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     public Single<DeleteResult> deleteMany(List<String> keys, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        Map<String, String> idToOperationMap = new HashMap<>();
         return getDataMapWithActonType(FactGenerator.Action.DELETE, keys)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap));
     }
 
@@ -424,9 +434,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         Collections.synchronizedList(new ArrayList<>()), redisClient,
                         new HashMap<>()).withTldbClient(this);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String, String> idToOperationMap = new HashMap<>();
         return WorldviewWorkflowHelper.bulkProcessWorkflowsForBatchWrite(dnpContext, bulkOperationHelper)
-                .flatMap(newMap -> requestProcessorChain(newMap, packContext, dbRx, primaryKeyContextualOwnerIdMap)
+                .flatMap(newMap -> requestProcessorChain(newMap, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap)
                         .map(ctx -> Pair.of(ctx, newMap)))
                 .flatMap(pair -> {
                     if (bypassWorkflow) {

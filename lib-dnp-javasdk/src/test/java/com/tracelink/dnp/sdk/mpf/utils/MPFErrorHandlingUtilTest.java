@@ -2137,7 +2137,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleMessage = new SingleMessageImpl<>(intermediateMessageV2, payloadV2);
         // Exponential backoff
         long waitInterval = MPFErrorHandlingUtil.calculateWaitIntervalSecs(context,
-                new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME, CUSTOM_WAIT_INTERVAL), singleMessage);
+                new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME, CUSTOM_WAIT_INTERVAL),
+                singleMessage.getPayload().getData().getCurrentRetryCount(),
+                singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds(), singleMessage);
         assertEquals(Math.round(Math.pow(2, payloadV2.getData().getCurrentRetryCount()-1) * CUSTOM_WAIT_INTERVAL), waitInterval);
 
         // Negative currentRetry
@@ -2151,13 +2153,15 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         message.withPayload(io.vertx.core.json.Json.encode(payloadV2));
         singleMessage = new SingleMessageImpl<>(intermediateMessageV2, payloadV2);
         waitInterval = MPFErrorHandlingUtil.calculateWaitIntervalSecs(context,
-                new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME, CUSTOM_WAIT_INTERVAL), singleMessage);
+                new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME, CUSTOM_WAIT_INTERVAL), singleMessage.getPayload().getData().getCurrentRetryCount(),
+                singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds(), singleMessage);
         assertEquals(Math.round(Math.pow(2, 0) * CUSTOM_WAIT_INTERVAL), waitInterval);
 
         // Linear backoff
         when(configurationClient.getValue(anyString(), anyBoolean(), any(Class.class))).thenReturn(true);
         waitInterval = MPFErrorHandlingUtil.calculateWaitIntervalSecs(context,
-                new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME, CUSTOM_WAIT_INTERVAL), singleMessage);
+                new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME, CUSTOM_WAIT_INTERVAL), singleMessage.getPayload().getData().getCurrentRetryCount(),
+                singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds(), singleMessage);
         assertEquals(2 * payloadV2.getData().getCurrentRetryCount() * CUSTOM_WAIT_INTERVAL, waitInterval);
     }
 

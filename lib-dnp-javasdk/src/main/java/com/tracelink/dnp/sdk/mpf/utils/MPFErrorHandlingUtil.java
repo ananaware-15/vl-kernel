@@ -600,22 +600,22 @@ public class MPFErrorHandlingUtil {
                         SingleMessage<TLObject> singleMessage = new SingleMessageImpl<>(messageV2,
                                 messageV2.getDecodedPayload());
                         TLDefaultMpfErrorHandler errorHandler = new TLDefaultMpfErrorHandler();
-                        return MessageUtils.getSingleErrorMessage(singleMessage, messageV2)
-                                .flatMap(singleErrorMessage -> {
-                                    long waitIntervalSecs = calculateWaitIntervalSecs(
-                                            messageV2.getContext(), errorHandler, singleErrorMessage);
-                                    messageV2.getContextLogger().error("Encountered error while processing"
-                                            + " message with key: " + message.getS3MessageKey()
-                                            + ". Will submit an MPF timer to replay the message for retry number "
-                                            + currentRetryCount + " with wait interval "
-                                            + waitIntervalSecs + " seconds.");
-                                    return isForwardingOutboundMessage(messageV2.getMessage())
-                                            ? updateMessagePayloadForOutboundRequestRetry(messageV2,
-                                            message, mpfS3Helper).flatMap(updatedMessage ->
-                                            createTimerMessageForOutboundRequestReplay(messageV2, waitIntervalSecs,
-                                                    disableTranslate)) : createTimerMessageForOutboundRequestReplay(
-                                                            messageV2, waitIntervalSecs, disableTranslate);
-                                });
+                        long waitIntervalSecs = calculateWaitIntervalSecs(
+                                messageV2.getContext(), errorHandler,
+                                message.getCurrentRetryCount(),
+                                messageV2.getMessage().getRetrialConfiguration().getParkBackOffInSeconds(),
+                                singleMessage);
+                        messageV2.getContextLogger().error("Encountered error while processing"
+                                + " message with key: " + message.getS3MessageKey()
+                                + ". Will submit an MPF timer to replay the message for retry number "
+                                + currentRetryCount + " with wait interval "
+                                + waitIntervalSecs + " seconds.");
+                        return isForwardingOutboundMessage(messageV2.getMessage())
+                                ? updateMessagePayloadForOutboundRequestRetry(messageV2,
+                                message, mpfS3Helper).flatMap(updatedMessage ->
+                                createTimerMessageForOutboundRequestReplay(messageV2, waitIntervalSecs,
+                                        disableTranslate)) : createTimerMessageForOutboundRequestReplay(
+                                messageV2, waitIntervalSecs, disableTranslate);
                     }
                 });
     }
@@ -1108,12 +1108,14 @@ public class MPFErrorHandlingUtil {
      *
      * @param context          Context to get the appConfig
      * @param errorHandler          Handler to calculate interval
-     * @param singleErrorMessage    Message in error
+     * @param currentRetryCount     current retry to use for calculating wait time.
+     * @param parkBackoffInSeconds  backoff to use for calculating wait time
+     * @param singleMessage         error message or message that failed
      * @return                      long value of the wait interval in seconds.
      */
     public static long calculateWaitIntervalSecs(TLContext context, TLErrorMessageHandlerRxV2 errorHandler,
-                                                 SingleMessage<EnvironmentManagerMpfErrorPayloadV2>
-                                                         singleErrorMessage) {
+                                                 int currentRetryCount, long parkBackoffInSeconds,
+                                                 SingleMessage singleMessage) {
         boolean linearBackoffConfig = DEFAULT_USE_LINEAR_BACKOFF;
         long maxBackoffInSeconds = DEFAULT_MAX_BACKOFF_IN_SECONDS;
         if (context instanceof DnpContextRx) {
@@ -1129,12 +1131,10 @@ public class MPFErrorHandlingUtil {
         }
         long waitInterval;
         if (linearBackoffConfig) {
-            waitInterval = singleErrorMessage.getPayload().getData().getCurrentRetryCount()
-                    * 2 * singleErrorMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds();
+            waitInterval = currentRetryCount * 2 * parkBackoffInSeconds;
         } else {
-            waitInterval = errorHandler.calculateWaitIntervalSecs(singleErrorMessage, singleErrorMessage
-                    .getPayload().getData().getCurrentRetryCount(), singleErrorMessage.getPayloadWrapper()
-                    .getRetryConfiguration().getParkBackOffInSeconds());
+            waitInterval = errorHandler.calculateWaitIntervalSecs(singleMessage, currentRetryCount,
+                    parkBackoffInSeconds);
         }
         if (waitInterval > maxBackoffInSeconds) {
             waitInterval = maxBackoffInSeconds;

@@ -88,6 +88,8 @@ import java.util.Objects;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.MAX_BACKOFF_IN_SECONDS;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpErrorProcessorRxV2Test.CUSTOM_TIMER_NAME;
 import static com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpErrorProcessorRxV2Test.CUSTOM_WAIT_INTERVAL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
@@ -2171,20 +2173,10 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withLogger(contextLogger)
                 .withContext(ContextPoolHelper.borrowContext().contents())
                 .build();
-
-        ConfigurationClientJsTest.MyConfig mySubConfig = new ConfigurationClientJsTest.MyConfig(
-                "mySubStrValue",
-                23,
-                true,
-                "SuperFunTime",
-                Arrays.asList(1010, 2020));
-        ConfigurationClientJsTest.MyConfig myConfig = new ConfigurationClientJsTest.MyConfig(
-                "myStrValue",
-                42,
-                false,
-                mySubConfig,
-                Arrays.asList("value1", "value2", "value3"));
-        JsonObject configuration = JsonObject.mapFrom(myConfig).getOrElseGet(ex -> null);
+        Map<String, Object> theConfig = new HashMap<>();
+        theConfig.put(MAX_BACKOFF_IN_SECONDS, 100);
+        theConfig.put(USE_LINEAR_BACKOFF, false);
+        JsonObject configuration = JsonObject.mapFrom(theConfig).getOrElseGet(ex -> null);
         ConfigurationClientJs configClient = new ConfigurationClientJs(new ConfigurationClientImpl(configuration), interop);
 
         DnpContextJs spy = Mockito.spy(contextJs);

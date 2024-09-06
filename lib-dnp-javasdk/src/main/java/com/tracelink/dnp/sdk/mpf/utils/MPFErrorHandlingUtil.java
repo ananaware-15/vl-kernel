@@ -1126,8 +1126,8 @@ public class MPFErrorHandlingUtil {
         } else if (context instanceof DnpContextJs) {
             linearBackoffConfig = (boolean)((DnpContextJs)context).configuration().getConfigMap()
                     .getOrDefault(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF);
-            maxBackoffInSeconds = (long)((DnpContextJs)context).configuration().getConfigMap()
-                    .getOrDefault(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS);
+            maxBackoffInSeconds = ((Number)((DnpContextJs)context).configuration().getConfigMap()
+                    .getOrDefault(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS)).longValue();
         }
         long waitInterval;
         if (linearBackoffConfig) {

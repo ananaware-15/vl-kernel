@@ -186,7 +186,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         for (int idx = 0; idx < len; idx++) {
             String name = tagExtractor.name(obj, idx);
             String value = tagExtractor.value(obj, idx);
-            switch (name) { // TODO EXTEND THIS TO ADD OTHER ATTRIBUTES
+            switch (name) {
                 case "peer.address":
                     builder.put("network.peer.address", value);
                     builder.put(name, value);
@@ -234,6 +234,36 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                     break;
                 case "http.query":
                     builder.put("url.query", value);
+                    break;
+                case "spanOperationType":
+                    builder.put("opus.spanOperationType", value);
+                    break;
+                case "operationIdentifier":
+                    builder.put("opus.operationIdentifier", value);
+                    break;
+                case "moduleName":
+                    builder.put("opus.moduleName", value);
+                    break;
+                case "applicationName":
+                    builder.put("opus.applicationName", value);
+                    break;
+                case "applicationId":
+                    builder.put("opus.applicationId", value);
+                    break;
+                case "manifestId":
+                    builder.put("opus.manifestId", value);
+                    break;
+                case "ownerId":
+                    builder.put("opus.ownerId", value);
+                    break;
+                case "contextualOwnerId":
+                    builder.put("opus.contextualOwnerId", value);
+                    break;
+                case "licensePlate":
+                    builder.put("opus.licensePlate", value);
+                    break;
+                case "eventPrefix":
+                    builder.put("opus.eventPrefix", value);
                     break;
                 default:
                     builder.put(name, value);

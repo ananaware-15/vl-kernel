@@ -30,7 +30,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     @SuppressWarnings("unchecked")
     public TLOpenTelemetryClientVertxImpl(Vertx vertx, ContextLogger logger) {
         this.vertx = vertx;
-        this.tracer = ((VertxInternal) vertx).tracer();
+        this.tracer = ((VertxInternal) vertx.getDelegate()).tracer();
         this.logger = logger;
     }
 

@@ -29,10 +29,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.verify;
-import static org.powermock.api.mockito.PowerMockito.*;
 import static org.mockito.Mockito.never;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.verifyNew;
 
 
 @RunWith(PowerMockRunner.class)
@@ -49,17 +52,10 @@ public class VerticleDeployerTest {
     @Mock
     private TLLoaderManager loaderManager;
 
-    @Mock
-    private ModuleContext moduleContext;
-
-    @Mock
     private ContextLogger logger;
 
     private VerticleDeployer deployer;
 
-    @Mock
-    private DeploymentData mockDeploymentData;
-    //private ContextLogger logger;
 
     @Before
     public void beforeEach() {
@@ -67,10 +63,6 @@ public class VerticleDeployerTest {
 
         DeploymentData deploymentData = new DeploymentData()
                 .withModuleContext(genModuleContext());
-
-        when(moduleContext.getManifestId()).thenReturn("manifest-id");
-        when(moduleContext.getModuleName()).thenReturn("module-name");
-        when(mockDeploymentData.getArtifactName()).thenReturn("artifact-name");
 
         deployer = new VerticleDeployer(vertx, deploymentConfig, logger, loaderManager, deploymentData);
     }
@@ -131,7 +123,6 @@ public class VerticleDeployerTest {
                 .assertNoErrors()
                 .assertValue(pair -> pair.getLeft().equals(successfulDeploymentData) && pair.getRight() != null);
 
-        // Verify the logger interactions
         verify(mockLogger).info(contains("Finished deploying"));
         verify(mockLogger, never()).error(anyString(), any(Throwable.class));
     }
@@ -158,7 +149,6 @@ public class VerticleDeployerTest {
                 .assertValue(pair -> pair.getLeft().equals(deploymentData) && pair.getRight() != null)
                 .assertComplete();
 
-        // Verify the logger interactions for error handling
         verify(mockLogger).error(contains("Error in deploying verticle"), any(RuntimeException.class));
     }
 

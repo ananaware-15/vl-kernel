@@ -416,7 +416,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
             while (!this.isShutdown.get()) {
                 try {
                     ConfigChange configChange = configChangeQueue.pollFirst(30, TimeUnit.SECONDS);
-                    kernelLogger.info("onConfigChange : size of queue {}",configChangeQueue.size());
                     if (configChange != null) {
                         kernelLogger.info("onConfigChange : accepted configuration change {}",
                                 configChange.getNewConfiguration().toString());
@@ -458,15 +457,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Completable handleConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
-        kernelLogger.error("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
-        kernelLogger.error("onConfigChange : prev : {}", configChange.getPreviousConfiguration().toString());
+        kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
+        kernelLogger.info("onConfigChange : prev : {}", configChange.getPreviousConfiguration().toString());
 
         getKernelConfig(configChange.getNewConfiguration());
-
-        List<ModuleContext> previousConfigurationModuleContexts = Optional.of(configChange)
-                .map(ConfigChange::getPreviousConfiguration)
-                .map(this::getModuleContextList)
-                .orElse(Lists.newArrayList());
 
         List<ModuleContext> configurationModuleContexts = Optional.of(configChange)
                 .map(ConfigChange::getNewConfiguration)
@@ -482,12 +476,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Set<String> affectedApps = Streams.concat(modulesToDeploy.stream(), modulesToUndeploy.stream())
                 .map(ModuleContext::getApplicationName)
                 .collect(Collectors.toSet());
-        kernelLogger.error("currentlyDeployedModule: {}", currentlyDeployedModules);
-        kernelLogger.error("Artifact in previous config: {}", previousConfigurationModuleContexts);
-        kernelLogger.error("Artifacts in new config: {}", configurationModuleContexts);
-        kernelLogger.error("Artifacts to undeploy: {}", modulesToUndeploy);
-        kernelLogger.error("Artifacts to deploy: {}", modulesToDeploy);
-        kernelLogger.error("Affected applications: {}", affectedApps);
+        kernelLogger.info("currentlyDeployedModule: {}", currentlyDeployedModules);
+        kernelLogger.info("Artifacts in new config: {}", configurationModuleContexts);
+        kernelLogger.info("Artifacts to undeploy: {}", modulesToUndeploy);
+        kernelLogger.info("Artifacts to deploy: {}", modulesToDeploy);
+        kernelLogger.info("Affected applications: {}", affectedApps);
 
         var undeployWork = createUndeployWork(modulesToUndeploy)
                 .doOnSuccess(list -> kernelLogger.info("Undeployed all verticles from the list: size: {}",

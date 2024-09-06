@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsEnum;
-import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsEnum;
+import com.tracelink.dnp.polyglot.docs.annotations.JsEnumValue;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 
 import java.util.LinkedHashMap;

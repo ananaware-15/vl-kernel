@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.module.js;
 
+import com.tracelink.dnp.polyglot.ApplicationEntity;
+import com.tracelink.dnp.polyglot.Language;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
-import com.tracelink.dnp.sdk.polyglot.Language;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
@@ -19,7 +19,7 @@ public class JavaScriptAppModuleEntity extends ApplicationEntity<String> {
     public JavaScriptAppModuleEntity(ModuleContext moduleContext,
                                      String moduleFilename,
                                      List<String> defaultExports) {
-        super(Language.JavaScript, createName(moduleFilename), moduleContext, moduleFilename,
+        super(Language.JavaScript, createName(moduleFilename), moduleContext.getDeployedAt(), moduleFilename,
                 defaultExports, String.class);
     }
 

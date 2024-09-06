@@ -13,6 +13,8 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.regions.Region;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 
@@ -293,22 +295,23 @@ public class AwsHub implements SchemaRepoObserver {
      */
     private void refreshSchemasHelper(ClientSchemaManager clientSchemaManager, List<String> schemas) {
 
-        if (schemas.size() > 0) {
-            List<String> finalSchemas = schemas;
+        if (CollectionUtils.isEmpty(schemas)) {
+            logger.warn("No app schemas found to validate. Skipping registry.");
+        } else {
             clientSchemaManager.toRegistryInfoList(schemas)
                     .flatMap((schemasInfo -> Try.run(() -> clientSchemaManager.loadSchema(schemasInfo))))
                     .onSuccess(() -> {
-                        logger.info("Loaded schemas into ClientSchemaManager : " + finalSchemas.size());
-                        clientSchemaManager.getAllSchemas()
-                                .forEach(schema -> logger.info("id:" + schema.getSchemaId()
-                                        + ", version:" + schema.getSchemaVersion()));
+                        var formattedSchemas = clientSchemaManager.getAllSchemas().stream()
+                                .map(schema -> String.format("id: %s, version: %s",
+                                        schema.getSchemaId(), schema.getSchemaVersion()))
+                                .collect(Collectors.toList());
+                        logger.info("Loaded schemas into ClientSchemaManager: Size {}, Schemas: {}",
+                                schemas.size(), formattedSchemas);
                     })
                     .onFailure(throwable -> logger.error("Failed to initialize ClientSchemaManager", throwable))
                     .get();
             //Calling the get at the end to propagate the failure of the Try if the above logic fails.
             //Normally is should be chained with other Trys.
-        } else {
-            logger.warn("No app schemas found to validate. Skipping registry.");
         }
     }
 

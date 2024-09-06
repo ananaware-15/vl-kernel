@@ -49,6 +49,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static org.hamcrest.Matchers.greaterThan;
@@ -173,13 +174,51 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
         assertThat(processors.size(), is(greaterThan(0)));
         DnpDeciderErrorMessageMessageProcessorJsV2 processor = (DnpDeciderErrorMessageMessageProcessorJsV2) processors.get(0);
 
-        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 4, 12345)
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 1, 150)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitCount(1)
                 .awaitDone(10, TimeUnit.SECONDS)
                 .assertNoErrors()
-                .assertValue(val -> val.get() == 12349);
+                .assertValue(val -> val.get() == 150);
+
+        // Test Exponential backoff
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 150)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertValue(val -> val.get() == 2400);
+
+        // Test DefaultMaxBackoff
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 50000)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertValue(val -> val.get() == 43200);
+
+        // Test Linear backoff
+        moduleContext.getConfigMap().put(USE_LINEAR_BACKOFF, true);
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 150)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertValue(val -> val.get() == 1500);
+
+        // Test DefaultMaxBackoff linear
+        moduleContext.getConfigMap().put(USE_LINEAR_BACKOFF, true);
+        processor.calculateWaitIntervalSecs(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()), 5, 50000)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertValue(val -> val.get() == 43200);
 
         String expectedTimerName = "timerName_" + message.getMessage().getMessageType().replaceAll(":", "_");
         processor.createTimerName(dnpContextJs, new SingleMessageImplJs(message, message.getDecodedPayload()))

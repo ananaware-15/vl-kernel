@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.translate;
 
+import com.github.jknack.handlebars.Context;
 import com.github.jknack.handlebars.Handlebars;
 import com.github.jknack.handlebars.helper.ConditionalHelpers;
 import com.github.jknack.handlebars.helper.StringHelpers;
@@ -11,10 +12,10 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev2.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev2.LocalizedValueTypeDefinition;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -483,9 +484,16 @@ public class TranslateClientImpl implements TranslateClient {
         return key;
     }
 
+
+    // TL-48816 null values in payload maps cause the MapValueResolver to fall through to the
+    // JavaBeanValueResolver which tries to call setAccessible on PolyglotMap objects resulting
+    // in a InaccessibleObjectException. Since we only accept payloads as maps, we have no need
+    // to use JavaBeanValueResolver which is installed by default.
     private Try<String> applyTemplate(Handlebars handleBars,String value, Map<String, Object> payload) {
         return Try.of(() -> handleBars.compileInline(value))
-                .mapTry(template -> template.apply(payload))
+                .mapTry(template -> template.apply(Context.newBuilder(payload)
+                                .resolver(MapValueResolverWithNullHandling.INSTANCE)
+                                .build()))
                 .onFailure(err -> logger
                         .error("Warning Payload Substitution failed: ", err));
     }

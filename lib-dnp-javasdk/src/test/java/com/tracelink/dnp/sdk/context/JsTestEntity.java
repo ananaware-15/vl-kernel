@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptSnippetEntity;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.apache.commons.io.FileUtils;

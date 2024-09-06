@@ -78,6 +78,11 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     }
 
     @Override
+    public Single<WorldviewBatchWriteResult> saveMany(TLDBWriteBatch writeBatch, WriteContext context, Map<String, String> idToOperationMap) {
+        return Single.error(new InternalServerErrorException(SAVE_MANY_ERROR_MSG));
+    }
+
+    @Override
     public Single<ReadResult> getMany(List<String> list, ReadContext readContext) {
         return Single.error(new InternalServerErrorException(GET_MANY_ERROR_MSG));
     }

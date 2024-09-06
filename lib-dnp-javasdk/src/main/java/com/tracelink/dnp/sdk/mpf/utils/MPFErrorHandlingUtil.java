@@ -21,8 +21,10 @@ import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
@@ -65,6 +67,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_USE_LINEAR_BACKOFF;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.MAX_BACKOFF_IN_SECONDS;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
@@ -1051,7 +1057,9 @@ public class MPFErrorHandlingUtil {
                                 .withMessageProcessingIdentifier(message.getMessageProcessingId())
                                 .withMpfS3MessageKey(message.getS3MessageKey())
                                 .withPublishingApplication(message.getContext().getHeaders().getContext().getAppName())
-                                .withMessagePublishedTimestamp(message.getMessagePublishedTime())))
+                                .withMessagePublishedTimestamp(message.getMessagePublishedTime())
+                                .withOwnerIdentifier(message.getContext().getPublishingOwnerId())
+                                .withContextualOwnerIdentifier(message.getContext().getHeaders().getContextualOwner())))
                 .withOwnerId(message.getContext().getPublishingOwnerId())
                 .withContextualOwnerId(message.getContext().getHeaders().getContextualOwner());
     }
@@ -1085,5 +1093,35 @@ public class MPFErrorHandlingUtil {
             }
         }
         return messageError;
+    }
+
+    /**
+     * Determines wait interval for retries based on current retry and the backoff configuration.
+     *
+     * @param dnpContextRx          Context to get the appConfig
+     * @param errorHandler          Handler to calculate interval
+     * @param singleErrorMessage    Message in error
+     * @return                      long value of the wait interval in seconds.
+     */
+    public static long calculateWaitIntervalSecs(DnpContextRx dnpContextRx, TLErrorMessageHandlerRxV2 errorHandler,
+                                                 SingleMessage<EnvironmentManagerMpfErrorPayloadV2>
+                                                         singleErrorMessage) {
+        boolean linearBackoffConfig = dnpContextRx.configuration()
+                .getValue(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF, Boolean.class);
+        long maxBackoffInSeconds = dnpContextRx.configuration()
+                .getValue(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS, Long.class);
+        long waitInterval;
+        if (linearBackoffConfig) {
+            waitInterval = singleErrorMessage.getPayload().getData().getCurrentRetryCount()
+                    * 2 * singleErrorMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds();
+        } else {
+            waitInterval = errorHandler.calculateWaitIntervalSecs(singleErrorMessage, singleErrorMessage
+                    .getPayload().getData().getCurrentRetryCount(), singleErrorMessage.getPayloadWrapper()
+                    .getRetryConfiguration().getParkBackOffInSeconds());
+        }
+        if (waitInterval > maxBackoffInSeconds) {
+            waitInterval = maxBackoffInSeconds;
+        }
+        return waitInterval;
     }
 }

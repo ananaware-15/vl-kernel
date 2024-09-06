@@ -553,18 +553,19 @@ public class TLDBDelegatorTest {
         when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
-        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.utils.common.model.context.WriteContext.class)))
+        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.utils.common.model.context.WriteContext.class),anyMap()))
                 .thenReturn(Single.just(mockBatchWriteResult));
 
         String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",key);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        Map<String, String> idToOperationMap = new HashMap<>();
         String keyToExpect = WvUtils.getEffectiveKey(jsonToSave);
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
-                delegator.saveOne(jsonToSave, contextPack, primaryKeyContextualOwnerIdMap);
+                delegator.saveOne(jsonToSave, contextPack, primaryKeyContextualOwnerIdMap,idToOperationMap);
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
-                any( com.tracelink.wv.utils.common.model.context.WriteContext.class));
+                any( com.tracelink.wv.utils.common.model.context.WriteContext.class),anyMap());
 
     }
 

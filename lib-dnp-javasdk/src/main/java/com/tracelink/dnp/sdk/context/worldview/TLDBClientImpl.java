@@ -147,8 +147,10 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(modifiedJson))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.insertOne(modifiedJson, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -191,19 +193,22 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
-                .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext(writeContext), primaryKeyContextualOwnerIdMap)));
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
+                .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext(writeContext), primaryKeyContextualOwnerIdMap,
+                        idToOperationMap)));
     }
 
     @Override
     public Try<DeleteResult> deleteOne(String key, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.DELETE, List.of(key))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.deleteOne(key, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -213,9 +218,10 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, modifiedJsons)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.insertMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -225,9 +231,10 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -235,9 +242,10 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     public Try<DeleteResult> deleteMany(List<String> keys, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.DELETE, keys)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -247,11 +255,11 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(
                 Single.just(packContext)
                         .flatMap(map -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx,
-                                primaryKeyContextualOwnerIdMap))
+                                primaryKeyContextualOwnerIdMap,idToOperationMap))
                         .flatMap(ctx -> dbRx.batchWrite(batch, packContext, primaryKeyContextualOwnerIdMap)));
     }
 

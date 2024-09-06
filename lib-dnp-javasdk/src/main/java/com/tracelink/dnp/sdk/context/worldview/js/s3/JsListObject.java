@@ -74,6 +74,7 @@ public class JsListObject {
         return etag;
     }
 
+    @JsonProperty("eTag")
     public void setEtag(String etag) {
         this.etag = etag;
     }

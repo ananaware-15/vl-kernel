@@ -17,7 +17,7 @@ public abstract class OperationInformation {
     protected String ownerId;
     protected String contextualOwnerId;
     protected String licensePlate;
-    protected Map<String, String> headers;
+    protected Iterable<Map.Entry<String, String>> headers;
 
     /**
      * Create a new OperationInformation.
@@ -120,7 +120,7 @@ public abstract class OperationInformation {
      *
      * @return headers
      */
-    public Map<String, String> getHeaders() {
+    public Iterable<Map.Entry<String, String>> getHeaders() {
         return headers;
     }
 

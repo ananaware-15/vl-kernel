@@ -599,7 +599,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withManifestId(moduleContext.getManifestId())
                 .withOwnerId(headers.getContext().getOwnerId())
                 .withContextualOwnerId(headers.getContextualOwner())
-                .withLicensePlate(headers.getLicensePlate());
+                .withLicensePlate(headers.getLicensePlate())
+                .withHeaders(request.event().headers());
     }
 
     private Try<TLOperation> initiateSpan(ProcessEventOperationInformation processEventOperationInformation) {

@@ -49,7 +49,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                         TracingPolicy.PROPAGATE,
                         operationInformation,
                         operationInformation.getOperationIdentifier(),
-                        operationInformation.getHeaders().entrySet(),
+                        operationInformation.getHeaders(),
                         PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE))
                 .onFailure(ex -> logger.error("Failed to initiate span", ex));
     }

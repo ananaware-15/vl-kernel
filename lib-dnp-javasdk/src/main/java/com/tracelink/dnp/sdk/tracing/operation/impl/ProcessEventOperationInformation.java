@@ -155,7 +155,7 @@ public class ProcessEventOperationInformation extends OperationInformation {
      * @param headers - headers
      * @return operation information
      */
-    public ProcessEventOperationInformation withHeaders(Map<String, String> headers) {
+    public ProcessEventOperationInformation withHeaders(Iterable<Map.Entry<String, String>> headers) {
         this.headers = headers;
         return this;
     }

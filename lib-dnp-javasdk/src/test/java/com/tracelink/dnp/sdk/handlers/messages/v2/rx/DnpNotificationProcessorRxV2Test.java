@@ -34,7 +34,6 @@ import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -1198,8 +1197,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     public void transientExceptionFailureTestOld() {
         when(notificationMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MPFRetryableException("Expected")));
-        mpfIntermediateMessage.withDecodedPayload(com.tracelink.dnp.utils.parser.Json.decodeValue(createMockErrorMessage(logger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
-
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
@@ -1241,8 +1238,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
         when(notificationMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new RetryableException("Expected")));
-        //mpfIntermediateMessage.withDecodedPayload(com.tracelink.dnp.utils.parser.Json.decodeValue(createMockErrorMessage(logger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
-
         List<PresignedUrlTestClass> mockPresignedUrlPayloads =
                 MPFBaseUtil.createMockTlObjectsWithPresignedUrls(EnvironmentUtils.getMessageRetries() + 1);
         PowerMockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),

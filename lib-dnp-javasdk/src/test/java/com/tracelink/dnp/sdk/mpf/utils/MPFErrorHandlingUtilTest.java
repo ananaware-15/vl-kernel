@@ -40,7 +40,6 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
-import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJsTest;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -79,7 +78,6 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -363,7 +361,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testHandleTwrRetryableRequestErrorNoCaller() {
         intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
         intermediateMessageV2.getMessage().setStack(Collections.emptyList());
-        intermediateMessageV2.withDecodedPayload(Json.decodeValue(createMockErrorMessage(contextLogger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
                 .test()
@@ -381,7 +378,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withMaxRetryCount(3)
                 .withParkBackOffInSeconds(10));
         responseIntermediateMessageV2.getMessage().setStack(Collections.emptyList());
-        responseIntermediateMessageV2.withDecodedPayload(Json.decodeValue(createMockErrorMessage(contextLogger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseIntermediateMessageV2.getMessage().getStack(),
                         moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
                 .test()
@@ -874,7 +870,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 createMockOutboundAppS3MessagePayload(multiRegionResponse), context.log())
                 .withCurrentRetryCount(currentRetryCount);
         responseIntermediateMessageV2.setMessage(failedMessage);
-        responseIntermediateMessageV2.withDecodedPayload(Json.decodeValue(createMockErrorMessage(contextLogger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
@@ -921,7 +916,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(currentRetryCount);
         responseIntermediateMessageV2.setMessage(failedMessage);
         responseIntermediateMessageV2.setContext(null);
-        responseIntermediateMessageV2.withDecodedPayload(Json.decodeValue(createMockErrorMessage(contextLogger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
@@ -967,7 +961,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 createMockOutboundPresignedFilePayload(multiRegionResponse, mpfS3Helper), context.log())
                 .withCurrentRetryCount(currentRetryCount);
         responseIntermediateMessageV2.setMessage(failedMessage);
-        responseIntermediateMessageV2.withDecodedPayload(Json.decodeValue(createMockErrorMessage(contextLogger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
@@ -1204,7 +1197,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>()).
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
-        responseIntermediateMessageV2.withDecodedPayload(Json.decodeValue(createMockErrorMessage(contextLogger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
@@ -1243,7 +1235,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
         responseIntermediateMessageV2.setContext(contextJs);
-        responseIntermediateMessageV2.withDecodedPayload(Json.decodeValue(createMockErrorMessage(contextLogger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         setupContextJs();
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
@@ -1317,7 +1308,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>()).
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
-        responseIntermediateMessageV2.withDecodedPayload(Json.decodeValue(createMockErrorMessage(contextLogger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
@@ -1359,7 +1349,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>()).
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
-        responseIntermediateMessageV2.withDecodedPayload(Json.decodeValue(createMockErrorMessage(contextLogger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         setupContextJs();
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
@@ -1431,7 +1420,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         Message response = createMockDeciderResponseMessage(context.log(),
                 new MPFBaseUtil.MessagePayload().withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
                 .withRetrialConfiguration(mockRetrialConfig);
-        Message failedMessage = createMockErrorMessage(context.log())
+        Message failedMessage = createMockActivityMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
                 .withCurrentRetryCount(currentRetryCount).withStack(null).
                 withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
@@ -1451,9 +1441,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         ((Message) value.get(0)).getPayload()).getData().getParkBackOffInSeconds())
                 .assertValue(value -> StringUtils.isBlank(MPFBaseUtil.decodeOutboundPresignedS3MessageFile(
                         ((Message) value.get(0)).getPayload())))
-                .assertValue(value -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(
+                .assertValue(value -> ACTIVITY_MESSAGE_TYPE.equals(
                         MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getMessageType()))
-                .assertValue(value -> DECIDER_MESSAGE_SERVICE.equals(
+                .assertValue(value -> ACTIVITY_MESSAGE_SERVICE.equals(
                         MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getMessageService()))
                 .assertValue(value -> currentRetryCount + 1 ==
                         MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getCurrentRetryCount())
@@ -1564,7 +1554,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
         parentDeciderMessage.getStack().clear();
         responseIntermediateMessageV2.getMessage().setRetrialConfiguration(mockRetrialConfig);
-        responseIntermediateMessageV2.withDecodedPayload(Json.decodeValue(createMockErrorMessage(contextLogger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
                         moduleContext, true, new RetryableException("Expected"),
@@ -1602,7 +1591,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         parentDeciderMessage.getStack().clear();
         responseIntermediateMessageV2.setContext(contextJs);
         responseIntermediateMessageV2.getMessage().setRetrialConfiguration(mockRetrialConfig);
-        responseIntermediateMessageV2.withDecodedPayload(Json.decodeValue(createMockErrorMessage(contextLogger).getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get());
         setupContextJs();
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),

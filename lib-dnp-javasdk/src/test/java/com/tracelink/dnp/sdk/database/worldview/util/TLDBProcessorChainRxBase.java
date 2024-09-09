@@ -27,7 +27,7 @@ public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
     public Single<PipelineRequestContextPack> requestProcessorChain(
             Map<FactGenerator.Action, List<String>> dataMap,
             TLDBDelegator.WriteContextPack packContext, TLDBDelegator dbRx,
-            Map<String, String> primaryKeyContextualOwnerIdMap) {
+            Map<String, String> primaryKeyContextualOwnerIdMap, Map<String,String> idToOperationMap) {
 
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
         Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
@@ -37,7 +37,7 @@ public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
                 .flatMap(ctx -> contextualOwnerIdForCreateActions(ctx,
                         dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
                         primaryKeyContextualOwnerIdMap, packContext))
-                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx, primaryKeyContextualOwnerIdMap,idToOperationMap))
                 .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
                 .flatMap(ctx -> getAndProcessCustomizationAndROT(packContext.getSolutionId(), contextMap, packContext,
                         ctx, dbRx))

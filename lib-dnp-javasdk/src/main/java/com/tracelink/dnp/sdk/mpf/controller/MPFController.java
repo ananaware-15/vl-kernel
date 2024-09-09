@@ -480,7 +480,7 @@ public class MPFController {
                         messageService);
                 messageAdapter.setSkipMessage(true);
             }
-        } else if (!StringUtils.isEmpty(messageService)
+        } else if (!StringUtils.isEmpty(messageService) && MPFMessageClass.ERROR_RESPONSE != messageClass
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
                 && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {
             messageAdapter.getMessageLogger()

@@ -202,7 +202,7 @@ public class TLDBClientRxNegativeTest {
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
-                        any(TLDBDelegator.class), anyMap());
+                        any(TLDBDelegator.class), anyMap(), anyMap());
 
         doReturn(headers).when(dnpContext).headers();
         doReturn(eventHeaders).when(headers).event();
@@ -437,7 +437,7 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void saveOneTransitionFailedNegativeTest() {
-        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any(),anyMap());
 
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));

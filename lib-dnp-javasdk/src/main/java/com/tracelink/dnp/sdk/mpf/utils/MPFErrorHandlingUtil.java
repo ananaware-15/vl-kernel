@@ -602,7 +602,7 @@ public class MPFErrorHandlingUtil {
                         TLDefaultMpfErrorHandler errorHandler = new TLDefaultMpfErrorHandler();
                         long waitIntervalSecs = calculateWaitIntervalSecs(
                                 messageV2.getContext(), errorHandler,
-                                message.getCurrentRetryCount(),
+                                currentRetryCount,
                                 messageV2.getMessage().getRetrialConfiguration().getParkBackOffInSeconds(),
                                 singleMessage);
                         messageV2.getContextLogger().error("Encountered error while processing"

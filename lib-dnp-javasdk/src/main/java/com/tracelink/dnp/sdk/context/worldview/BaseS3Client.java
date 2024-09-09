@@ -770,7 +770,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .sourceBucket(sourceBucket)
                 .sourceKey(sourceKey)
                 .destinationBucket(destinationBucket)
-                .destinationBucket(destinationKey);
+                .destinationKey(destinationKey);
 
         if (StringUtils.isNotEmpty(sourceVersionId)) {
             copyObjectRequest.sourceVersionId(sourceVersionId);

@@ -5,17 +5,17 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
-import com.tracelink.dnp.polyglot.js.Promise;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.polyglot.js.Promise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsArrayBuffer;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
-import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 
-@SuppressWarnings("unused")
+@SuppressWarnings({"unused", "MismatchedJavadocCode"})
 public class S3ClientJs {
 
     private final S3ClientRx delegate;
@@ -63,7 +63,7 @@ public class S3ClientJs {
                     genericType = Boolean.class,
                     description = "True if object exists; false otherwise"))
     @HostAccess.Export
-    public Value doesObjectExist(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value doesObjectExist(String s3Type, String keyRelative, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.doesObjectExist(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options));
         return jsJava.toAsyncBoolean(result);
@@ -116,7 +116,7 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = Promise.class, genericType = JsHeadObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value headObject(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value headObject(String s3Type, String keyRelative, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.headObject(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .map(JsHeadObjectResponse::fromAwsResponse)
@@ -201,7 +201,7 @@ public class S3ClientJs {
                     description = "An object containing the tags of the object in S3;"
                             + " empty if object is not found"))
     @HostAccess.Export
-    public Value getTags(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value getTags(String s3Type, String keyRelative, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getTags(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .defaultIfEmpty(Maps.newHashMap())
@@ -233,7 +233,7 @@ public class S3ClientJs {
                     description = "An object containing the metadata fields and data of the object in S3 as a String;"
                             + " empty if object is not found"))
     @HostAccess.Export
-    public Value getMetadata(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value getMetadata(String s3Type, String keyRelative, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getMetadata(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .defaultIfEmpty(Maps.newHashMap())
@@ -323,7 +323,7 @@ public class S3ClientJs {
                     description = "An object containing the metadata fields and data of the object in S3 as a String;"
                             + " empty if object is not found"))
     @HostAccess.Export
-    public Value getModeledObject(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value getModeledObject(String s3Type, String keyRelative, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getModeledObject(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .map(com.tracelink.dnp.utils.parser.JsonObject::getMap)
@@ -350,7 +350,7 @@ public class S3ClientJs {
                             + " empty if object is not found"))
     @HostAccess.Export
     public Value getModeledObject(String id) {
-        return getModeledObject(id, (JsonObject) null);
+        return getModeledObject(id, (TLJsonObject) null);
     }
 
     /**
@@ -374,7 +374,7 @@ public class S3ClientJs {
                     description = "An object containing the metadata fields and data of the object in S3 as a String;"
                             + " empty if object is not found"))
     @HostAccess.Export
-    public Value getModeledObject(String id, JsonObject s3Options) {
+    public Value getModeledObject(String id, TLJsonObject s3Options) {
         var result = delegate.getModeledObject(id, JsS3Options.toS3Options(s3Options))
                 .map(com.tracelink.dnp.utils.parser.JsonObject::getMap)
                 .defaultIfEmpty(Maps.newHashMap())
@@ -436,7 +436,7 @@ public class S3ClientJs {
                     description = "An ArrayBuffer of the object from S3;"
                             + " empty if object is not found"))
     @HostAccess.Export
-    public Value getUnmodeledObjectAsBytes(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value getUnmodeledObjectAsBytes(String s3Type, String keyRelative, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .map(ByteBuffer::wrap)
@@ -499,7 +499,7 @@ public class S3ClientJs {
                     description = "String representation of the object in S3;"
                             + " empty string if the object is not found"))
     @HostAccess.Export
-    public Value getString(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value getString(String s3Type, String keyRelative, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .map(String::new)
@@ -531,7 +531,7 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = Promise.class, genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value putModeledObject(String s3Type, String keyRelative, JsonObject data) {
+    public Value putModeledObject(String s3Type, String keyRelative, TLJsonObject data) {
         return putModeledObject(s3Type, keyRelative, data, null);
     }
 
@@ -563,12 +563,12 @@ public class S3ClientJs {
                     genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value putModeledObject(String s3Type, String keyRelative, JsonObject data, JsonObject s3Options) {
+    public Value putModeledObject(String s3Type, String keyRelative, TLJsonObject data, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.putModeledObject(
                 s3TypeEnum,
                 keyRelative,
-                com.tracelink.dnp.utils.parser.JsonObject.of(data.getMap()),
+                data,
                 JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
         return jsJava.toAsyncObject(result);
@@ -629,7 +629,7 @@ public class S3ClientJs {
                     genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value putUnmodeledObjectAsBytes(String s3Type, String keyRelative, byte[] data, JsonObject s3Options) {
+    public Value putUnmodeledObjectAsBytes(String s3Type, String keyRelative, byte[] data, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.putUnmodeledObjectAsBytes(
                 s3TypeEnum,
@@ -690,7 +690,7 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = Promise.class, genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value updateModeledObject(String s3Type, String keyRelative, JsonObject data) {
+    public Value updateModeledObject(String s3Type, String keyRelative, TLJsonObject data) {
         return updateModeledObject(s3Type, keyRelative, data, null);
     }
 
@@ -722,12 +722,9 @@ public class S3ClientJs {
                     genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value updateModeledObject(String s3Type, String keyRelative, JsonObject data, JsonObject s3Options) {
+    public Value updateModeledObject(String s3Type, String keyRelative, TLJsonObject data, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.updateModeledObject(s3TypeEnum,
-                keyRelative,
-                com.tracelink.dnp.utils.parser.JsonObject.of(data.getMap()),
-                JsS3Options.toS3Options(s3Options)
+        var result = delegate.updateModeledObject(s3TypeEnum, keyRelative, data, JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
         return jsJava.toAsyncObject(result);
     }
@@ -789,7 +786,7 @@ public class S3ClientJs {
                     genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value updateUnmodeledObjectAsBytes(String s3Type, String keyRelative, byte[] data, JsonObject s3Options) {
+    public Value updateUnmodeledObjectAsBytes(String s3Type, String keyRelative, byte[] data, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.updateUnmodeledObjectAsBytes(s3TypeEnum,
                 keyRelative,
@@ -883,7 +880,7 @@ public class S3ClientJs {
                     genericType = JsListObjectsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value listObjects(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value listObjects(String s3Type, String keyRelative, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.listObjects(s3TypeEnum,
                 keyRelative,
@@ -958,7 +955,7 @@ public class S3ClientJs {
     public Value listNextBatchOfObjects(String s3Type,
                                         String keyRelative,
                                         String continuationToken,
-                                        JsonObject s3Options) {
+                                        TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.listNextBatchOfObjects(s3TypeEnum,
                 keyRelative,
@@ -1022,7 +1019,7 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = Promise.class, genericType = JsListObjectVersionsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value listObjectVersions(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value listObjectVersions(String s3Type, String keyRelative, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.listObjectVersions(s3TypeEnum,
                 keyRelative,
@@ -1110,7 +1107,7 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = Promise.class, genericType = JsDeleteObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value deleteObjectV2(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value deleteObjectV2(String s3Type, String keyRelative, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.deleteObjectV2(
                 s3TypeEnum,
@@ -1167,7 +1164,7 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = Promise.class, genericType = JsDeleteObjectsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value deleteObjectsV2(String s3Type, List<String> keyRelatives, JsonObject s3Options) {
+    public Value deleteObjectsV2(String s3Type, List<String> keyRelatives, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.deleteObjectsV2(
                 s3TypeEnum,
@@ -1233,7 +1230,7 @@ public class S3ClientJs {
             String s3Type,
             String keyRelative,
             int signatureDurationInMinutes,
-            JsonObject s3Options) {
+            TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         S3Options s3OptionsJava = JsS3Options.toS3Options(s3Options);
         var result = delegate.getPresignedUrl(s3TypeEnum, keyRelative, signatureDurationInMinutes, s3OptionsJava);
@@ -1332,7 +1329,7 @@ public class S3ClientJs {
                     genericType = JsPutPresignedObjectBytesResponse.class,
                     description = "A JSON response that contains status code and http header"))
     @HostAccess.Export
-    public Value putPresignedObjectBytes(String presignedUrl, byte[] data, JsonObject urlParams) {
+    public Value putPresignedObjectBytes(String presignedUrl, byte[] data, TLJsonObject urlParams) {
         var result = delegate.putPresignedObjectBytes(
                 presignedUrl,
                 data,
@@ -1440,7 +1437,7 @@ public class S3ClientJs {
                     @JsParameter(type = GenericTLObject.class,
                             isArray = true,
                             name = "parts",
-                            description = "Collection of JsonObject objects"),
+                            description = "Collection of objects"),
                     @JsParameter(type = Integer.class,
                             name = "uploadId",
                             description = "Upload ID identifying the multipart upload whose part is being uploaded. "
@@ -1531,7 +1528,7 @@ public class S3ClientJs {
                     genericType = String.class,
                     description = "The presigned url"))
     @HostAccess.Export
-    public Value generatePresignedUrl(String requestType, JsonObject request) {
+    public Value generatePresignedUrl(String requestType, TLJsonObject request) {
 
         S3PresignedRequest presignedRequest = null;
         JsS3PresignedRequestType.S3PresignedRequestType s3PresignedRequestType =
@@ -1566,7 +1563,7 @@ public class S3ClientJs {
                     genericType = String.class,
                     description = "The presigned url"))
     @HostAccess.Export
-    public Value generatePresignedUrlV2(String requestType, JsonObject request) {
+    public Value generatePresignedUrlV2(String requestType, TLJsonObject request) {
 
         S3PresignedRequest presignedRequest = null;
         JsS3PresignedRequestType.S3PresignedRequestType s3PresignedRequestType =
@@ -1615,7 +1612,7 @@ public class S3ClientJs {
                     description = "The S3 equivalent of PutObjectResponse"))
     @HostAccess.Export
     public Value copyObject(String sourceS3Type, String sourceKeyRelative,
-                            String destinationS3Type, String destinationKeyRelative, JsonObject s3Options) {
+                            String destinationS3Type, String destinationKeyRelative, TLJsonObject s3Options) {
 
         S3TypeEnum sourceS3TypeEnum = JsS3Type.convert(sourceS3Type);
         S3TypeEnum destinationS3TypeEnum = JsS3Type.convert(destinationS3Type);
@@ -1770,7 +1767,7 @@ public class S3ClientJs {
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value putUnmodeledObjectAsBase64Encoded(String s3Type, String keyRelative, String base64Encoded,
-                                                   JsonObject s3Options) {
+                                                   TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
 
         var result = delegate.putUnmodeledObjectAsBase64Encoded(
@@ -1849,7 +1846,7 @@ public class S3ClientJs {
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value updateUnmodeledObjectAsBase64Encoded(String s3Type, String keyRelative, String base64Encoded,
-                                                      JsonObject s3Options) {
+                                                      TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.updateUnmodeledObjectAsBase64Encoded(s3TypeEnum,
                 keyRelative,
@@ -1918,11 +1915,10 @@ public class S3ClientJs {
                     description = "A base64 encoded string of the object from S3;"
                             + " empty if object is not found"))
     @HostAccess.Export
-    public Value getUnmodeledObjectAsBase64Encoded(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value getUnmodeledObjectAsBase64Encoded(String s3Type, String keyRelative, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getUnmodeledObjectAsBase64Encoded(s3TypeEnum, keyRelative,
                         JsS3Options.toS3Options(s3Options))
-                .map(res -> res.toString())
                 .defaultIfEmpty("")
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
         return jsJava.toAsyncString(result);
@@ -1952,7 +1948,6 @@ public class S3ClientJs {
     public Value getUnmodeledObjectAsBase64Encoded(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.getUnmodeledObjectAsBase64Encoded(s3TypeEnum, keyRelative,null)
-                .map(res -> res.toString())
                 .defaultIfEmpty("")
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
         return jsJava.toAsyncString(result);
@@ -1975,8 +1970,7 @@ public class S3ClientJs {
                     description = "A base64 encoded string of the pre-signed url; empty if object is not found"))
     @HostAccess.Export
     public Value getPresignedObjectAsBase64Encoded(String presignedUrl) {
-        var result = delegate.getPresignedObjectAsBase64Encoded(presignedUrl)
-                .map(res -> res.toString());
+        var result = delegate.getPresignedObjectAsBase64Encoded(presignedUrl);
         return jsJava.toAsyncString(result);
     }
 
@@ -2001,7 +1995,7 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = Promise.class, genericType = JsDeleteObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value deleteModeledObject(String id, JsonObject s3Options) {
+    public Value deleteModeledObject(String id, TLJsonObject s3Options) {
         var result = delegate.deleteModeledObject(
                 id,
                 JsS3Options.toS3Options(s3Options)
@@ -2053,7 +2047,7 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = Promise.class, genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value upsertModeledObject(String s3Type, String keyRelative, JsonObject data) {
+    public Value upsertModeledObject(String s3Type, String keyRelative, TLJsonObject data) {
         return upsertModeledObject(s3Type, keyRelative, data, null);
     }
 
@@ -2085,16 +2079,10 @@ public class S3ClientJs {
                     genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value upsertModeledObject(String s3Type, String keyRelative, JsonObject data, JsonObject s3Options) {
+    public Value upsertModeledObject(String s3Type, String keyRelative, TLJsonObject data, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.upsertModeledObject(
-                s3TypeEnum,
-                keyRelative,
-                com.tracelink.dnp.utils.parser.JsonObject.of(data.getMap()),
-                JsS3Options.toS3Options(s3Options)
+        var result = delegate.upsertModeledObject(s3TypeEnum, keyRelative, data, JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
         return jsJava.toAsyncObject(result);
     }
-
-
 }

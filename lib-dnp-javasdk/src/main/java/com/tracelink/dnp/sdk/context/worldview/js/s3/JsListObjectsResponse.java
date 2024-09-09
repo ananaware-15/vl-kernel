@@ -57,6 +57,7 @@ public class JsListObjectsResponse {
         return isTruncated;
     }
 
+    @JsonProperty("isTruncated")
     public void setTruncated(Boolean truncated) {
         isTruncated = truncated;
     }

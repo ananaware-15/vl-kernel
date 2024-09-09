@@ -221,17 +221,34 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      */
     public Single<Optional<Long>> calculateWaitIntervalSecs(DnpContextJs context, MPFMessageJs payloadWrapper,
                                                    int currentRetryCount, long parkBackOffInSeconds) {
+        boolean linearBackoffConfig = (boolean)moduleContext.getConfigMap()
+                .getOrDefault(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF);
+        long maxBackoffInSeconds = (long) moduleContext.getConfigMap()
+                .getOrDefault(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS);
+        if (linearBackoffConfig) {
+            long waitInterval = currentRetryCount * 2 * parkBackOffInSeconds;
+            if (waitInterval > maxBackoffInSeconds) {
+                waitInterval = maxBackoffInSeconds;
+            }
+            return Single.just(Optional.of(waitInterval));
+        }
         return coordinator.executeEntityUndecoded(entity, context, 0, WAIT_INTERVAL_SEC_FUNCTION,
                         payloadWrapper, currentRetryCount, parkBackOffInSeconds)
-                .doOnSuccess(response -> context.log().debug("Value returned from calculateWaitIntervalSecs "
-                        + "override: {}", response))
-                .map(stringResponse -> Optional.of(Long.valueOf(stringResponse)))
+                .doOnSuccess(response -> context.log().debug("Value returned from " + WAIT_INTERVAL_SEC_FUNCTION
+                        + " override: {}", response))
+                .map(stringResponse -> {
+                    if (Long.valueOf(stringResponse) > Long.valueOf(maxBackoffInSeconds)) {
+                        return Optional.of((long) maxBackoffInSeconds);
+                    } else {
+                        return Optional.of(Long.valueOf(stringResponse));
+                    }
+                })
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
-                        context.log().debug("calculateWaitIntervalSecs override is not provided "
+                        context.log().debug(WAIT_INTERVAL_SEC_FUNCTION + " override is not provided "
                                 + "or has a wrong return type. Using default method. Exception: ", ex);
                     } else {
-                        context.log().error("Error invoking calculateWaitIntervalSecs override: ", ex);
+                        context.log().error("Error invoking " + WAIT_INTERVAL_SEC_FUNCTION + " override: ", ex);
                     }
                     return Optional.empty();
                 });

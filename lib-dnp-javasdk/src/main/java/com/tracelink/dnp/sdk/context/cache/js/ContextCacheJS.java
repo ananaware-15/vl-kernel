@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
 import com.google.common.cache.Cache;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
@@ -84,6 +85,7 @@ public class ContextCacheJS<K> implements SdkContextCache<K, CacheEntry<?>> {
      * @param key   - Cache key
      * @param value - Value to associate with key
      */
+    @SuppressWarnings("unchecked")
     @JsFunction(description = "Put a value into the cache",
             parameters = {
                     @JsParameter(type = JsAny.class,
@@ -100,9 +102,13 @@ public class ContextCacheJS<K> implements SdkContextCache<K, CacheEntry<?>> {
                 .map(val -> val.as(Object.class))
                 .getOrElseGet(ex -> null);
         if (valObj instanceof JsonObject) {
-            cache.put(key, new JsonObjectCacheEntry((JsonObject) valObj, interop));
+            TLJsonObject tlJsonObject = TLJsonObject.of(((JsonObject) valObj).getMap());
+            cache.put(key, new JsonObjectCacheEntry(tlJsonObject, interop));
+        } else if (valObj instanceof TLJsonObject) {
+            cache.put(key, new JsonObjectCacheEntry((TLJsonObject) valObj, interop));
         } else if (valObj instanceof Map) {
-            cache.put(key, new JsonObjectCacheEntry(JsonObject.mapFrom(valObj), interop));
+            TLJsonObject obj = TLJsonObject.of((Map<String, Object>) valObj);
+            cache.put(key, new JsonObjectCacheEntry(obj, interop));
         } else {
             cache.put(key, new CacheEntry<>(value));
         }

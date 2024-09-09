@@ -121,7 +121,10 @@ public class VerticleDeployer {
                 .flatMapSingle(this::vertxDeployVerticle)
                 .map(dd -> Pair.of(dd, isoGroup))
                 .doOnSuccess(res -> logger.info("Finished deploying"))
-                .doOnError(e -> logger.error("Error in deploying verticle", e));
+                .onErrorResumeNext(e -> {
+                    logger.error("Error in deploying verticle", e);
+                    return Single.just(Pair.of(deploymentData, isoGroup));  // Fallback logic
+                });
     }
 
     private Single<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
@@ -199,7 +202,7 @@ public class VerticleDeployer {
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(messageHandlerRegistry))
                 .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.getDeploymentOptions())
-                        .doOnSuccess(s -> dd.withDeployedVerticle(verticle)))
+                        .doOnEvent((success, exception) -> dd.withDeployedVerticle(verticle)))
                 .doOnSuccess(id -> {
                     if (holder != null) {
                         holder.setDeploymentId(id);

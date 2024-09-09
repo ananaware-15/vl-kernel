@@ -78,8 +78,9 @@ function createTimerName(errorMessage) {
  */
 function calculateWaitIntervalSecs(errorMessage, currentRetryCount, parkBackOffInSeconds) {
     console.log('***** In js custom error handler calculateWaitIntervalSecs()');
-    return currentRetryCount + parkBackOffInSeconds;
+    return Math.round(Math.pow(2, currentRetryCount-1) * parkBackOffInSeconds);
 }
+
 
 module.exports = {
   handleMessage,

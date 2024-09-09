@@ -44,6 +44,7 @@ public class LuceneToOpenSearchQueryConverter {
 
     private static final ContextLogger LOGGER = DnpLoggerFactory
             .builder().createLogger(LuceneToOpenSearchQueryConverter.class);
+    public static final String TO = "TO";
 
     /**
      * Converts a Lucene query to an OpenSearch query.
@@ -419,30 +420,72 @@ public class LuceneToOpenSearchQueryConverter {
         return finalQueryStringQuery;
     }
 
-    private static String handleMultiFieldSearchTerms(String modifiedQueryString,
-                                                      String multiFieldSearchFieldName) {
-        String[] tokens = modifiedQueryString.split("\\s+(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)");
-        StringBuilder sb = new StringBuilder();
+    private static String handleMultiFieldSearchTerms(String modifiedQueryString, String multiFieldSearchFieldName)
+            throws BadRequestException {
+        String[] tokens = splitQueryString(modifiedQueryString);
+        StringBuilder result = new StringBuilder();
 
-        multiFieldSearchFieldName = multiFieldSearchFieldName.replace(":", "\\:");
+        multiFieldSearchFieldName = escapeFieldName(multiFieldSearchFieldName);
+        boolean insideRangeQuery = false;
+        String prevTrimmedToken = null;
 
         for (String token : tokens) {
-            if (isStandaloneSearchTerm(token)) {
-                sb.append(multiFieldSearchFieldName).append(":").append(token).append(" ");
-            } else {
-                sb.append(token).append(" ");
+            String trimmedToken = token.trim();
+
+            if (trimmedToken.isEmpty()) {
+                continue;
             }
+
+            insideRangeQuery = insideRangeQuery && isContinuationOfRangeQuery(trimmedToken, prevTrimmedToken);
+
+            if (isStartOfRangeQuery(trimmedToken)) {
+                insideRangeQuery = true;
+                result.append(trimmedToken).append(" ");
+            } else if (insideRangeQuery) {
+                result.append(trimmedToken).append(" ");
+                if (TO.equals(prevTrimmedToken) && !trimmedToken.endsWith("]")) {
+                    throw new BadRequestException("incomplete range query");
+                }
+
+                if (TO.equals(prevTrimmedToken) && trimmedToken.endsWith("]")) {
+                    insideRangeQuery = false;
+                }
+            } else if (isStandaloneSearchTerm(trimmedToken)) {
+                result.append(multiFieldSearchFieldName).append(":").append(trimmedToken).append(" ");
+            } else {
+                result.append(trimmedToken).append(" ");
+            }
+
+            prevTrimmedToken = trimmedToken;
         }
 
-        return sb.toString().trim();
+        return result.toString().trim();
     }
 
-    // To check if a token is a standalone search term
+    private static String[] splitQueryString(String queryString) {
+        return queryString.split("\\s+(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)");
+    }
+
+    private static String escapeFieldName(String fieldName) {
+        return fieldName.replace(":", "\\:");
+    }
+
+    private static boolean isContinuationOfRangeQuery(String currentToken, String previousToken) {
+        return TO.equals(currentToken) || TO.equals(previousToken);
+    }
+
+    private static boolean isStartOfRangeQuery(String token) {
+        String[] split = token.split(":");
+        return token.contains("[") && isFieldWithColon(token)
+                && token.split(":")[split.length - 1].startsWith("[");
+    }
+
     private static boolean isStandaloneSearchTerm(String token) {
-        // Check if the token is not a field-value pair (doesn't contain a colon followed by a non-quoted value)
-        // and is not a logical operator
-        return !isFieldWithColon(token)
-                && !Arrays.asList("and", "or", "not").contains(token.toLowerCase());
+        return !isFieldWithColon(token) && !isLogicalOperator(token);
+    }
+
+    private static boolean isLogicalOperator(String token) {
+        return Arrays.asList("and", "or", "not").contains(token.toLowerCase());
     }
 
     // To check if the token is a field with a colon followed by a value or quoted value

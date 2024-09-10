@@ -44,7 +44,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     public Try<TLOperation> receiveRequest(ProcessEventOperationInformation operationInformation) {
         return Try.of(() ->
                 tracer.receiveRequest(
-                        ((VertxInternal) vertx).getContext(),
+                        vertx.getDelegate().getOrCreateContext(),
                         SpanKind.RPC,
                         TracingPolicy.PROPAGATE,
                         operationInformation,
@@ -69,7 +69,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                   Throwable failure) {
         return Try.run(() ->
             tracer.sendResponse(
-                    ((VertxInternal) vertx).getContext(),
+                    vertx.getDelegate().getOrCreateContext(),
                     operationInformation,
                     operation,
                     failure,

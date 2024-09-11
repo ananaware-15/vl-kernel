@@ -1,12 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.utils.ResourceUtils;
-
 import org.junit.Assert;
 import org.junit.Test;
-
-import io.vertx.core.json.JsonObject;
 
 /**
  * This file to test functions of JsQueryObject class.
@@ -20,7 +18,7 @@ public class JsQueryObjectTest {
     public void testInValidQueryObjectSchemaIdsType() {
         String inputQueryObjectJson = ResourceUtils
                 .loadResource("data/open-search/InValidQueryObjectSchemaIdsType.data.json");
-        JsonObject jsonObject = new JsonObject(inputQueryObjectJson);
+        TLJsonObject jsonObject = TLJsonObject.tlFromJson(inputQueryObjectJson).get();
         try{
             JsQueryObject.toQueryObject(jsonObject);
         } catch (BadRequestException e) {
@@ -38,7 +36,7 @@ public class JsQueryObjectTest {
     public void testInValidQueryObjectSchemaIdType() throws BadRequestException {
         String inputQueryObjectJson = ResourceUtils
                 .loadResource("data/open-search/InValidQueryObjectSchemaIdType.data.json");
-        JsonObject jsonObject = new JsonObject(inputQueryObjectJson);
+        TLJsonObject jsonObject = TLJsonObject.tlFromJson(inputQueryObjectJson).get();
         JsQueryObject.toQueryObject(jsonObject);
 
 

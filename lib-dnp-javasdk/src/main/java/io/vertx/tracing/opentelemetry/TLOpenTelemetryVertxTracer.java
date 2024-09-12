@@ -58,7 +58,8 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         logger.info("TLOpenTelemetryVertxTracer: Receiving request...");
 
         if (TracingPolicy.IGNORE.equals(policy)) {
-            logger.info("TLOpenTelemetryVertxTracer: Tracing policy is set to IGNORE, not creating span."); // TODO change to debug
+            logger.info("TLOpenTelemetryVertxTracer: Tracing policy is set to IGNORE, not creating span.");
+            // TODO change above to debug
             return null;
         }
 

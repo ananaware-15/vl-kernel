@@ -19,6 +19,7 @@ import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
 
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 
 /**
@@ -67,6 +68,16 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         if ((otelCtx = VertxContextStorageProvider.VertxContextStorage.INSTANCE.current()) == null) {
             otelCtx = io.opentelemetry.context.Context.root();
         }
+
+        headers.forEach(entry -> {
+            if ("traceparent".equals(entry.getKey())) {
+                logger.info("Detected traceparent: " + entry.getValue()); // TODO change to debug
+            } else if ("tracestate".equals(entry.getKey())) {
+                logger.info("Detected tracestate: " + entry.getValue()); // TODO change to debug
+            } else {
+                logger.info("Detected header: " + entry.getKey() + ":" + entry.getValue()); // TODO remove
+            }
+        });
 
         logger.info("TLOpenTelemetryVertxTracer: Extracting OTel context..."); // TODO change to debug
         otelCtx = propagators.getTextMapPropagator().extract(otelCtx, headers, GETTER);

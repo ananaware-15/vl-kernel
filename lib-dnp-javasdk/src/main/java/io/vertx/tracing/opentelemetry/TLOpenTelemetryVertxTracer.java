@@ -1,5 +1,6 @@
 package io.vertx.tracing.opentelemetry;
 
+import com.tracelink.dnp.utils.functional.Try;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
@@ -57,6 +58,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         logger.info("TLOpenTelemetryVertxTracer: Receiving request...");
 
         if (TracingPolicy.IGNORE.equals(policy)) {
+            logger.info("TLOpenTelemetryVertxTracer: Tracing policy is set to IGNORE, not creating span."); // TODO change to debug
             return null;
         }
 
@@ -65,11 +67,13 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             otelCtx = io.opentelemetry.context.Context.root();
         }
 
+        logger.info("TLOpenTelemetryVertxTracer: Extracting OTel context..."); // TODO change to debug
         otelCtx = propagators.getTextMapPropagator().extract(otelCtx, headers, GETTER);
 
         // If no span, and policy is PROPAGATE, then don't create the span
         if (Span.fromContextOrNull(otelCtx) == null && TracingPolicy.PROPAGATE.equals(policy)) {
-            return null;
+            logger.info("TLOpenTelemetryVertxTracer: Parent not detected, not creating span."); // TODO change to debug
+            // return null; TODO uncomment, we are proceeding here for easy testing
         }
 
         io.opentelemetry.api.trace.SpanKind spanKind = SpanKind.RPC.equals(kind)
@@ -81,7 +85,10 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 .setParent(otelCtx)
                 .setSpanKind(spanKind);
 
+        logger.info("TLOpenTelemetryVertxTracer: Creating span..."); // TODO change to debug
         Span span = reportTagsAndStart(spanBuilder, request, tagExtractor, false);
+
+        logger.info("TLOpenTelemetryVertxTracer: Creating scope..."); // TODO change to debug
         Scope scope = VertxContextStorageProvider.VertxContextStorage.INSTANCE
                 .attach(context, span.storeInContext(otelCtx));
 

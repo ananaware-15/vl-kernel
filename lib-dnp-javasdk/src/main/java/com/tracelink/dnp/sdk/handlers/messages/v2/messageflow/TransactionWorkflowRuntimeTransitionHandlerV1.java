@@ -18,6 +18,7 @@ import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
+import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -29,6 +30,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,6 +42,7 @@ import io.reactivex.Single;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.MULTIPLE_STARTING_STATES;
@@ -53,6 +56,8 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransactionWorkflowRuntimeHandlerRx
         <SingleMessage<TLJsonObject>> {
 
+    public static final String SENDER_NETWORK_NODE_ID = "senderNetworkNodeId";
+    public static final String B2B_TRANSACTION = "b2bTransaction";
     private RedisClient redisClient;
 
     /**
@@ -70,7 +75,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
     public Single<TLDeciderReturnV2> processMessage(
             DnpContextRx context, SingleMessage<TLJsonObject> message) {
         context.log().debug("TRANSACTION WORKFLOW RUNTIME transition handler this time");
-        return Single.just(message.getPayload())
+        return handleB2bPartnerInteractions(context, message.getPayload())
                 .flatMap(transaction -> {
                     if (StringUtils.isNotEmpty(transaction.getString(JsonAttributes.ID))) {
                         String id = WorldviewWorkflowHelper
@@ -581,6 +586,48 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         + " - Terminating message flow.", cacheKey);
         return Single.error(new NotFoundException("No workflow version found in cache for message flow: "
                 + cacheKey));
+    }
+
+    /**
+     * B2b has some technical limitations in terms of setting up their objects correctly, so TWR will specifically
+     * facilitate these objects so they can be properly maintained through the lifecycle of a TWF.
+     *
+     * @param context     DNP Context
+     * @param transaction Transaction to augment
+     * @return augmented transaction
+     */
+    private Single<TLJsonObject> handleB2bPartnerInteractions(DnpContextRx context, TLJsonObject transaction) {
+        if (!StringUtils.equals(TransactionProcessStatus.ACTIVE.value(), transaction
+                .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.TRANSACTION_DETAILS))) {
+            context.log().debug("Attempting to populate b2b transaction partner");
+            TLJsonObject b2bTransaction = transaction.getJsonObject(JsonAttributes.DATA)
+                    .getJsonObject(B2B_TRANSACTION);
+            String fkPartnerNetworkNodeId = transaction.getJsonObject(JsonAttributes.DATA)
+                    .getString(PARTNER_NETWORK_NODE_ID);
+            String senderNetworkNodeId = Objects.nonNull(b2bTransaction)
+                    ? b2bTransaction.getString(SENDER_NETWORK_NODE_ID) : null;
+            context.log().debug("B2b partner data: fkPartnerNetworkNodeId=[{}], senderNetworkNodeId=[{}]",
+                    fkPartnerNetworkNodeId, senderNetworkNodeId);
+            if (Objects.nonNull(b2bTransaction) && StringUtils.isEmpty(fkPartnerNetworkNodeId)
+                    && !StringUtils.equals(context.headers().message().contextualOwner(), senderNetworkNodeId)) {
+                fkPartnerNetworkNodeId = senderNetworkNodeId;
+                context.log().debug("Setting fkPartnerNetworkNodeId on transaction (from b2b): {}",
+                        fkPartnerNetworkNodeId);
+                transaction.getJsonObject(JsonAttributes.DATA).put(PARTNER_NETWORK_NODE_ID, fkPartnerNetworkNodeId);
+            } else if (StringUtils.isEmpty(fkPartnerNetworkNodeId)
+                    && !Optional.ofNullable(context.headers().message().processNetworkMemberships())
+                    .orElse(new TLCollectionImpl<>(new ArrayList<>())).isEmpty()
+                    && !StringUtils.equals(context.headers().message().contextualOwner(),
+                    context.headers().message().processNetworkMemberships().get(0)
+                            .processNetworkOwnerNetworkNodeId())) {
+                fkPartnerNetworkNodeId = context.headers().message().processNetworkMemberships().get(0)
+                        .processNetworkOwnerNetworkNodeId();
+                context.log().debug("Setting fkPartnerNetworkNodeId on transaction (from membership): {}",
+                        fkPartnerNetworkNodeId);
+                transaction.getJsonObject(JsonAttributes.DATA).put(PARTNER_NETWORK_NODE_ID, fkPartnerNetworkNodeId);
+            }
+        }
+        return Single.just(transaction);
     }
 
     /**

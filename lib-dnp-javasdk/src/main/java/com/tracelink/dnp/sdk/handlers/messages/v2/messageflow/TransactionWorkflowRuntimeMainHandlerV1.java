@@ -401,6 +401,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         if (StringUtils.equals(transaction.getJsonObject(JsonAttributes.DATA)
                         .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS),
                 TransitionPostActionStatus.BTPA_COMPLETED.value())) {
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
             transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                     TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
             deciderMessage.setPayload(transaction);

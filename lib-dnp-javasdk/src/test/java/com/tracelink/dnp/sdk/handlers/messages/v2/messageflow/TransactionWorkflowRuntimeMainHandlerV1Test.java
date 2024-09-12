@@ -602,8 +602,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                         .getValue(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID)))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()));
 
-        verify(context.javaScript(), times(1))
-                .execute(anyString(), anyString(), any(DnpContextRx.class), anyString());
         verify(context.worldview().s3(), times(1))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), eq(transformablePayload));
         verify(context.worldview().elasticsearch(), times(1))

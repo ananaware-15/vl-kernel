@@ -115,7 +115,8 @@ public class TLDefaultMpfErrorHandler implements
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
                 .withContextVariables(message.getContextVariables());
         long waitIntervalSecs = waitInterval.orElse(MPFErrorHandlingUtil.calculateWaitIntervalSecs(dnpContextRx,
-                this, message));
+                this,message.getPayload().getData().getCurrentRetryCount(),
+                retrialConfiguration.getParkBackOffInSeconds(), message));
         dnpContextRx.log().info("Default Error Message Handler Invoked for messageType: {} and "
                         + "messageService: {} with messageProcessingId: {} This is retry attempt {} of max "
                         + "{} with wait interval of {} seconds",

@@ -270,8 +270,8 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 case "licensePlate":
                     builder.put("opus.licensePlate", value);
                     break;
-                case "eventPrefix":
-                    builder.put("opus.eventPrefix", value);
+                case "eventTopic":
+                    builder.put("opus.eventTopic", value);
                     break;
                 default:
                     builder.put(name, value);

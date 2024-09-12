@@ -108,7 +108,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 8:
                     return "licensePlate";
                 case 9:
-                    return "eventPrefix";
+                    return "eventTopic";
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
             }
@@ -136,7 +136,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 8:
                     return operation.getLicensePlate();
                 case 9:
-                    return operation.getEventPrefix();
+                    return operation.getEventTopic();
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
             }

@@ -10,7 +10,7 @@ import java.util.Map;
  */
 public class ProcessEventOperationInformation extends OperationInformation {
 
-    private String eventPrefix;
+    private String eventTopic;
 
     /**
      * Create a new ProcessEventOperation.
@@ -20,13 +20,13 @@ public class ProcessEventOperationInformation extends OperationInformation {
     }
 
     /**
-     * Add an event prefix.
+     * Add an event topic.
      *
-     * @param eventPrefix - event prefix
+     * @param eventTopic - event topic
      * @return operation information
      */
-    public ProcessEventOperationInformation withEventPrefix(String eventPrefix) {
-        this.eventPrefix = eventPrefix;
+    public ProcessEventOperationInformation withEventTopic(String eventTopic) {
+        this.eventTopic = eventTopic;
         return this;
     }
 
@@ -35,8 +35,8 @@ public class ProcessEventOperationInformation extends OperationInformation {
      *
      * @return event prefix
      */
-    public String getEventPrefix() {
-        return eventPrefix;
+    public String getEventTopic() {
+        return eventTopic;
     }
 
     /**

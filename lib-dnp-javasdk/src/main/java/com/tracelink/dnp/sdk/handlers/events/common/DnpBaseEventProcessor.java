@@ -591,6 +591,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         HeadersInternalRequestHeaderV2 headers = request.headers();
         return new ProcessEventOperationInformation()
                 .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_EVENT)
+                .withEventTopic(topic)
                 .withOperationIdentifier(topic)
                 .withModuleName(moduleContext.getModuleName())
                 .withApplicationName(moduleContext.getApplicationName())

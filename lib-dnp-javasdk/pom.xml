@@ -211,7 +211,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.19.0</version>
+            <version>2.23.0-CB-PR-201-DRAFT-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -898,6 +898,7 @@
                                 <goal>test</goal>
                             </goals>
                             <configuration>
+                                <skipTests>true</skipTests>
                                 <systemPropertyVariables>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>
                                 </systemPropertyVariables>

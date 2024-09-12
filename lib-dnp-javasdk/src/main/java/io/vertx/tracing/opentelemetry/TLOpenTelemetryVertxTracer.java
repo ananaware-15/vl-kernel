@@ -284,8 +284,12 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 case "eventTopic":
                     builder.put("opus.eventTopic", value);
                     break;
+                case "targetEventPrefix":
+                    builder.put("opus.targetEventPrefix", value);
+                    break;
                 default:
                     builder.put(name, value);
+                    break;
             }
         }
         return builder.build();

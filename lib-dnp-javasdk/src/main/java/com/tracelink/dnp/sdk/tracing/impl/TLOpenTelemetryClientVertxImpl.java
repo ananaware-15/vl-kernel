@@ -3,14 +3,18 @@ package com.tracelink.dnp.sdk.tracing.impl;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.tracing.TLOpenTelemetryClient;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.spi.tracing.SpanKind;
 import io.vertx.core.spi.tracing.TagExtractor;
 import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
+import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.tracing.opentelemetry.TLOperation;
+
+import java.util.function.BiConsumer;
 
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
@@ -20,6 +24,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
     private static final ProcessEventOperationTagExtractor PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE
             = new ProcessEventOperationTagExtractor();
+    private static final SendEventOperationTagExtractor SEND_EVENT_TAG_EXTRACTOR_INSTANCE
+            = new SendEventOperationTagExtractor();
 
     /**
      * Create a TLOpenTelemetryClientVertxImpl.
@@ -43,15 +49,15 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      */
     public Try<TLOperation> receiveRequest(ProcessEventOperationInformation operationInformation) {
         return Try.of(() ->
-                tracer.receiveRequest(
-                        vertx.getDelegate().getOrCreateContext(),
-                        SpanKind.RPC,
-                        TracingPolicy.PROPAGATE,
-                        operationInformation,
-                        operationInformation.getOperationIdentifier(),
-                        operationInformation.getHeaders(),
-                        PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE))
-                .onFailure(ex -> logger.error("Failed to initiate span", ex));
+                        tracer.receiveRequest(
+                                vertx.getDelegate().getOrCreateContext(),
+                                SpanKind.RPC,
+                                TracingPolicy.PROPAGATE,
+                                operationInformation,
+                                operationInformation.getOperationIdentifier(),
+                                operationInformation.getHeaders(),
+                                PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE))
+                .onFailure(ex -> logger.error("Failed to initiate span for event processing", ex));
     }
 
     /**
@@ -68,13 +74,27 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                   ProcessEventOperationInformation operationInformation,
                                   Throwable failure) {
         return Try.run(() ->
-            tracer.sendResponse(
-                    vertx.getDelegate().getOrCreateContext(),
-                    operationInformation,
-                    operation,
-                    failure,
-                    PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE))
-                .onFailure(ex -> logger.error("Failed to end span", ex));
+                        tracer.sendResponse(
+                                vertx.getDelegate().getOrCreateContext(),
+                                operationInformation,
+                                operation,
+                                failure,
+                                PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE))
+                .onFailure(ex -> logger.error("Failed to end span for event processing", ex));
+    }
+
+    public Try<TLOperation> sendRequest(SendEventOperationInformation operationInformation) {
+        MultiMap headers = (MultiMap) operationInformation.getHeaders();
+        return Try.of(() ->
+                        tracer.sendRequest(
+                                vertx.getDelegate().getOrCreateContext(),
+                                SpanKind.RPC,
+                                TracingPolicy.PROPAGATE,
+                                operationInformation,
+                                operationInformation.getOperationIdentifier(),
+                                headers::set,
+                                SEND_EVENT_TAG_EXTRACTOR_INSTANCE))
+                .onFailure(ex -> logger.error("Failed to initiate span for event sending", ex));
     }
 
     /**
@@ -137,6 +157,72 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                     return operation.getLicensePlate();
                 case 9:
                     return operation.getEventTopic();
+                default:
+                    throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+    }
+
+    /**
+     * Send Event Operation custom tag extractor
+     */
+    static class SendEventOperationTagExtractor implements TagExtractor<SendEventOperationInformation> {
+        @Override
+        public int len(SendEventOperationInformation operation) {
+            return 10;
+        }
+
+        @Override
+        public String name(SendEventOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return "spanOperationType";
+                case 1:
+                    return "operationIdentifier";
+                case 2:
+                    return "moduleName";
+                case 3:
+                    return "applicationName";
+                case 4:
+                    return "applicationId";
+                case 5:
+                    return "manifestId";
+                case 6:
+                    return "ownerId";
+                case 7:
+                    return "contextualOwnerId";
+                case 8:
+                    return "licensePlate";
+                case 9:
+                    return "targetEventPrefix";
+                default:
+                    throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+
+        @Override
+        public String value(SendEventOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return operation.getSpanOperationType().toString();
+                case 1:
+                    return operation.getOperationIdentifier();
+                case 2:
+                    return operation.getModuleName();
+                case 3:
+                    return operation.getApplicationName();
+                case 4:
+                    return operation.getApplicationId();
+                case 5:
+                    return operation.getManifestId();
+                case 6:
+                    return operation.getOwnerId();
+                case 7:
+                    return operation.getContextualOwnerId();
+                case 8:
+                    return operation.getLicensePlate();
+                case 9:
+                    return operation.getTargetEventPrefix();
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
             }

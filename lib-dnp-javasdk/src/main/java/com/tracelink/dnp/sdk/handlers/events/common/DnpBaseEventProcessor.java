@@ -617,7 +617,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                               Throwable exception) {
         return openTelemetryClient.sendResponse(operation, processEventOperationInformation, exception)
                 .recover(ex -> {
-                    defaultLogger.warn("Failed to end span. Proceeding with request processing.");
+                    defaultLogger.warn("Failed to end span. Proceeding with request processing.", ex);
                     return null;
                 });
     }

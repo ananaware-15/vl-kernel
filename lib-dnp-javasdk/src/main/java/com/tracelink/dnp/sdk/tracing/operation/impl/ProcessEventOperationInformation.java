@@ -31,9 +31,9 @@ public class ProcessEventOperationInformation extends OperationInformation {
     }
 
     /**
-     * Get the event prefix.
+     * Get the event topic.
      *
-     * @return event prefix
+     * @return event topic
      */
     public String getEventTopic() {
         return eventTopic;

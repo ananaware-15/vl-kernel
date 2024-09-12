@@ -210,11 +210,14 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param context        DNP Context
      * @param processStatus  Process status on the request
      * @param tpaStatus      Transaction Post Action status from request
+     * @return TLRequestMessageV2
      */
-    private Single<TLRequestMessageV2> handleBtpaOperations(
+    public Single<TLRequestMessageV2> handleBtpaOperations(
             SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction,
             DnpContextRx context, TransactionProcessStatus processStatus, TransitionPostActionStatus tpaStatus) {
-        if (tpaStatus == TransitionPostActionStatus.PENDING) {
+        if (StringUtils.isNotEmpty(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))
+                && tpaStatus == TransitionPostActionStatus.PENDING) {
             if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
                     message.getPayloadWrapper().getMessageType())
                     || shouldReprocessBtpa(processStatus, tpaStatus)) {
@@ -264,10 +267,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param deciderMessage Outgoing response
      * @param transaction    Current state information
      * @param context        DNP Context
-     * @param processStatus  Process status on the request
-     * @param tpaStatus      Transaction Post Action status from request
+     * @return TLRequestMessage
      */
-    private Single<TLRequestMessageV2> handleCtpaOperations(
+    public Single<TLRequestMessageV2> handleCtpaOperations(
             SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage,
             TLJsonObject transaction, DnpContextRx context) {
         if (checkIfCtpaIsNotEmptyAndBtpaIsCompleted(transaction)) {
@@ -286,25 +288,42 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     .flatMap(workflowData -> getCustomTransitionActionSnippet(
                             context, workflowData, subWorkflowObjectType, fromBaseState,
                             fromSubState, toBaseState, toSubState)
-                            .flatMap(codeSnippit -> {
-                                if (codeSnippit.size() == 0) {
+                            .flatMap(codeSnippet -> {
+                                if (codeSnippet.size() == 0) {
                                     return saveCustomActionSnippitToS3(context, transaction, deciderMessage, message);
                                 } else {
-                                    return Observable.fromIterable(codeSnippit)
+                                    return Observable.fromIterable(codeSnippet)
                                             .flatMap(snippet -> executePostActionSnippet(context, transaction, snippet)
                                                     .toObservable()
-                                                    .flatMap(updatedTransaction ->
-                                                            saveCustomActionSnippitToS3(context, updatedTransaction,
-                                                                    deciderMessage, message)
-                                                                    .toObservable()
-                                                    )
-                                            )
-                                            .lastOrError();
+                                                    .flatMap(updatedTransaction -> {
+                                                        if (checkForPauseCTPAResponse(updatedTransaction)) {
+                                                            return pauseTransactionWorkflow(context,
+                                                                    updatedTransaction,
+                                                                    TransactionProcessStatus.PAUSED,
+                                                                    message).toObservable();
+                                                        }
+                                                        return saveCustomActionSnippitToS3(context,
+                                                                updatedTransaction,
+                                                                deciderMessage,
+                                                                message).toObservable();
+                                                    })).lastOrError();
                                 }
                             })
                     );
         }
         return saveCustomActionSnippitToS3(context, transaction, deciderMessage, message);
+    }
+
+    /**
+     * Checks the updated transaction for a paused status.
+     *
+     * @param updatedTransaction Transaction json object returned from a completed CTPA.
+     * @return true if the transaction now has a process status of PAUSED. False otherwise.
+     */
+    private boolean checkForPauseCTPAResponse(TLJsonObject updatedTransaction) {
+        String processStatus = updatedTransaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.PROCESS_STATUS);
+        return StringUtils.equals(processStatus, TransactionProcessStatus.PAUSED.value());
     }
 
     /**

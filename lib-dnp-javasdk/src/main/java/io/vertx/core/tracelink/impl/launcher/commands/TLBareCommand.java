@@ -442,6 +442,7 @@ public class TLBareCommand extends TLClasspathHandler {
     // Default endpoint: http://localhost:4317
     OtlpGrpcSpanExporter jaegerOtlpExporter =
             OtlpGrpcSpanExporter.builder()
+                    .setEndpoint("http://opentelemetry-collector.dockprivileged.svc:4317")
                     .setTimeout(30, TimeUnit.SECONDS)
                     .build();
 

@@ -559,8 +559,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
         existing.put(JsonAttributes.SCHEMA_ID, "testSchema");
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
+        existing.getJsonObject(JsonAttributes.DATA)
+                .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.BTPA_COMPLETED.value());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
-                TransactionProcessStatus.SUBMITTED.value());
+                TransactionProcessStatus.PAUSED.value());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
                 "aNewService|aNewType");
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION,
@@ -574,6 +576,12 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID,
                 mpfIntermediateMessage.getMessage().getMessageProcessingId());
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        transformablePayload.getJsonObject(JsonAttributes.DATA)
+                .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.BTPA_COMPLETED.value());
+        when(WorldviewWorkflowHelper.executeCustomTransitionPostActionSnippet(any(DnpContextRx.class), any(TLJsonObject.class), any(SubWorkflowData.CodeSnippit.class)))
+                .thenReturn(Single.just(transformablePayload));
+        when(WorldviewWorkflowHelper.getTransitionJavascriptSnippet(any(),any(),any(),any(),any(),any()))
+                .thenReturn(Single.just(List.of(new SubWorkflowData.CodeSnippit("I am a snippet. Please don't execute me, I have a family.", List.of()))));
         handler.processMessage(context, payload)
                 .test()
                 .assertNoErrors()
@@ -584,11 +592,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                             payloadJson.getString(JsonAttributes.ID));
                 })
                 .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
-                .assertValue(response -> StringUtils.equals(
-                        "aNewType", response.getRequestList().get(0).getMessageType()))
-                .assertValue(response -> StringUtils.equals(
-                        "aNewService", response.getRequestList().get(0).getMessageService()))
-                .assertValue(response -> StringUtils.equals(TransitionPostActionStatus.PENDING.value(), TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                .assertValue(response -> StringUtils.equals(TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value(), TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                         .get()
                         .getJsonObject(JsonAttributes.DATA)
                         .getValue(JsonAttributes.TRANSITION_POST_ACTION_STATUS).toString()))
@@ -642,7 +646,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                             payloadJson.getString(JsonAttributes.ID));
                 })
                 .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
-                //The message type nad service may actually be the ones on the BTPA????
                 .assertValue(response -> StringUtils.equals(
                         "aNewType", response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> StringUtils.equals(

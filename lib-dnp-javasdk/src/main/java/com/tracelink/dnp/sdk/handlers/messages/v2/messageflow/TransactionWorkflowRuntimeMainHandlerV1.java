@@ -403,6 +403,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 TransitionPostActionStatus.BTPA_COMPLETED.value())) {
             transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                     TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+            deciderMessage.setPayload(transaction);
         }
         String objectId = message.getPayloadWrapper().getTransactionObjectId();
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)

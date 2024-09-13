@@ -146,9 +146,10 @@ public class EventClientBase {
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
         return createEvent(eventName, appName, data, overrideHeadersMap)
-                .doOnSuccess(event -> {
+                .map(event -> { // using map() instead of doOnSuccess() to ensure injected trace headers are sent
                     operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    return event;
                 })
                 .flatMap(this::sendMsg)
                 .flatMap(response -> Json.decodeValue(response.getRight(), clazz)
@@ -186,9 +187,10 @@ public class EventClientBase {
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
         return createEvent(eventName, appName, data, headerV2, overrideHeadersMap)
-                .doOnSuccess(event -> {
+                .map(event -> {
                     operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    return event;
                 })
                 .flatMap(this::sendMsg)
                 .flatMap(response -> Json.decodeValue(response.getRight(), clazz).toSingle())
@@ -210,9 +212,10 @@ public class EventClientBase {
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
         return createEvent(eventName, appName, data, overrideHeadersMap)
-                .doOnSuccess(event -> {
+                .map(event -> {
                     operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    return event;
                 })
                 .flatMap(this::sendMsg)
                 .map(Pair::getRight)
@@ -235,9 +238,10 @@ public class EventClientBase {
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
         return createEvent(eventName, appName, data, overridesHeadersMap)
-                .doOnSuccess(event -> {
+                .map(event -> {
                     operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    return event;
                 })
                 .flatMap(this::sendMsg)
                 .doOnEvent((decodedResponse, ex) -> {

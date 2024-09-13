@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.tracing.operation.impl;
 
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 
 import java.util.Map;
@@ -150,13 +151,25 @@ public class SendEventOperationInformation extends OperationInformation {
     }
 
     /**
-     * Add headers.
+     * Add Vert.x headers.
      *
-     * @param headers - headers
+     * @param vertxHeaders - Vert.x headers
      * @return operation information
      */
-    public SendEventOperationInformation withHeaders(Iterable<Map.Entry<String, String>> headers) {
-        this.headers = headers;
+    public SendEventOperationInformation withVertxHeaders(Iterable<Map.Entry<String, String>> vertxHeaders) {
+        this.vertxHeaders = vertxHeaders;
+        return this;
+    }
+
+    /**
+     * Add internal request headers in Opus flavor.
+     *
+     * @param internalRequestHeaders - internal request headers
+     * @return operation information
+     */
+    public SendEventOperationInformation withInternalRequestHeaders(
+            HeadersInternalRequestHeaderV2 internalRequestHeaders) {
+        this.internalRequestHeaders = internalRequestHeaders;
         return this;
     }
 }

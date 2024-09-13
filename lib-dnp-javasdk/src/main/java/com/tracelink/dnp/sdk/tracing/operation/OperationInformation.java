@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.tracing.operation;
 
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+
 import java.util.Map;
 
 /**
@@ -17,7 +19,8 @@ public abstract class OperationInformation {
     protected String ownerId;
     protected String contextualOwnerId;
     protected String licensePlate;
-    protected Iterable<Map.Entry<String, String>> headers;
+    protected Iterable<Map.Entry<String, String>> vertxHeaders;
+    protected HeadersInternalRequestHeaderV2 internalRequestHeaders;
 
     /**
      * Create a new OperationInformation.
@@ -116,12 +119,21 @@ public abstract class OperationInformation {
     }
 
     /**
-     * Get the headers.
+     * Get the Vert.x headers.
      *
-     * @return headers
+     * @return Vert.x headers
      */
-    public Iterable<Map.Entry<String, String>> getHeaders() {
-        return headers;
+    public Iterable<Map.Entry<String, String>> getVertxHeaders() {
+        return vertxHeaders;
+    }
+
+    /**
+     * Get the internal request headers in Opus flavor.
+     *
+     * @return internal request headers
+     */
+    public HeadersInternalRequestHeaderV2 getInternalRequestHeaders() {
+        return internalRequestHeaders;
     }
 
     /**

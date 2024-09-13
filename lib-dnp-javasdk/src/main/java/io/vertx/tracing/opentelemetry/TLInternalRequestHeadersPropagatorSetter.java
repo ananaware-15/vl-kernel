@@ -4,7 +4,7 @@ import io.opentelemetry.context.propagation.TextMapSetter;
 
 import java.util.function.BiConsumer;
 
-public class TLHeadersPropagatorSetter implements TextMapSetter<BiConsumer<String, String>> {
+public class TLInternalRequestHeadersPropagatorSetter implements TextMapSetter<BiConsumer<String, String>> {
 
     @Override
     public void set(final BiConsumer<String, String> carrier, final String key, final String value) {

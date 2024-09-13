@@ -10,11 +10,9 @@ import io.vertx.core.spi.tracing.SpanKind;
 import io.vertx.core.spi.tracing.TagExtractor;
 import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
-import io.vertx.reactivex.core.MultiMap;
+import io.vertx.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.tracing.opentelemetry.TLOperation;
-
-import java.util.function.BiConsumer;
 
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
@@ -22,6 +20,9 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     private final VertxTracer<TLOperation, TLOperation> tracer;
     private final ContextLogger logger;
 
+    private static final String INTERNAL_HEADER_KEY = "headerJson";
+    private static final String TRACE_PARENT_KEY = "traceparent";
+    private static final String TRACE_STATE_KEY = "tracestate";
     private static final ProcessEventOperationTagExtractor PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE
             = new ProcessEventOperationTagExtractor();
     private static final SendEventOperationTagExtractor SEND_EVENT_TAG_EXTRACTOR_INSTANCE
@@ -55,7 +56,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                 TracingPolicy.PROPAGATE,
                                 operationInformation,
                                 operationInformation.getOperationIdentifier(),
-                                operationInformation.getHeaders(),
+                                operationInformation.getVertxHeaders(),
                                 PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE))
                 .onFailure(ex -> logger.error("Failed to initiate span for event processing", ex));
     }
@@ -83,8 +84,14 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 .onFailure(ex -> logger.error("Failed to end span for event processing", ex));
     }
 
+    /**
+     * Notify OpenTelemetry via Vert.x that a request has been sent and is being processed.
+     *
+     * @param operationInformation - the Send Event operation info
+     * @return Try containing an object (TLOperation) representing the operation
+     */
     public Try<TLOperation> sendRequest(SendEventOperationInformation operationInformation) {
-        MultiMap headers = (MultiMap) operationInformation.getHeaders();
+        MultiMap headers = (MultiMap) operationInformation.getVertxHeaders();
         return Try.of(() ->
                         tracer.sendRequest(
                                 vertx.getDelegate().getOrCreateContext(),
@@ -95,6 +102,29 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                 headers::set,
                                 SEND_EVENT_TAG_EXTRACTOR_INSTANCE))
                 .onFailure(ex -> logger.error("Failed to initiate span for event sending", ex));
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that a response has been returned for a previously sent request,
+     * thus ending the span. If the event processing failed, the exception can be passed in to be included in the span.
+     *
+     * @param operation             - the operation object, previously returned by <code>receiveRequest()</code>,
+     *                                containing the span
+     * @param operationInformation  - the Process Event operation info
+     * @param failure               - optional throwable if the operation failed
+     * @return Try containing the success value of the operation
+     */
+    public Try<Void> receiveResponse(TLOperation operation,
+                                     SendEventOperationInformation operationInformation,
+                                     Throwable failure) {
+        return Try.run(() ->
+                        tracer.receiveResponse(
+                                vertx.getDelegate().getOrCreateContext(),
+                                operationInformation,
+                                operation,
+                                failure,
+                                SEND_EVENT_TAG_EXTRACTOR_INSTANCE))
+                .onFailure(ex -> logger.error("Failed to end span for event processing", ex));
     }
 
     /**

@@ -30,6 +30,9 @@ import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -47,8 +50,10 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.JsonObject;
+import io.vertx.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
+import io.vertx.tracing.opentelemetry.TLOperation;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -56,6 +61,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class EventClientBase {
 
@@ -88,6 +94,7 @@ public class EventClientBase {
     private final PrefixLookupManager prefixLookupManager;
     private final ModuleContext moduleContext;
     private final MetricRegistry metricRegistry;
+    private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
 
     protected EventClientBase(DnpContextBuilder builder) {
         this.vertx = builder.getVertx();
@@ -103,6 +110,7 @@ public class EventClientBase {
             ModuleCollection.addItems(moduleContext, registry);
         }
         this.metricRegistry = registry;
+        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx, logger);
     }
 
     protected EventClientBase(EventClientBase client, HeadersImpl headers, ContextLogger logger) {
@@ -113,6 +121,7 @@ public class EventClientBase {
         this.prefixLookupManager = client.prefixLookupManager;
         this.moduleContext = client.moduleContext;
         this.metricRegistry = client.metricRegistry;
+        this.openTelemetryClient = client.openTelemetryClient;
     }
 
     protected Single<String> getAppName(String topic) {
@@ -133,11 +142,23 @@ public class EventClientBase {
 
     protected <T extends TLObject, V extends TLObject> Single<Pair<HeadersInternalResponseHeaderV2, V>> sendRx(
             String eventName, String appName, T data, Class<V> clazz, Map<String, String> overrideHeadersMap) {
+        AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+
         return createEvent(eventName, appName, data, overrideHeadersMap)
+                .doOnSuccess(event -> {
+                    operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
+                    initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                })
                 .flatMap(this::sendMsg)
                 .flatMap(response -> Json.decodeValue(response.getRight(), clazz)
                         .map(responseClazz -> Pair.of(response.getLeft(), responseClazz))
                         .toSingle())
+                .doOnEvent((decodedResponse, ex) -> {
+                    if (operationRef.get() != null) {
+                        endSpan(operationRef.get(), operationInfoRef.get(), ex);
+                    }
+                })
                 .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
@@ -161,9 +182,21 @@ public class EventClientBase {
                                                                       Class<V> clazz,
                                                                       HeadersInternalRequestHeaderV2 headerV2,
                                                                       Map<String, String> overrideHeadersMap) {
+        AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+
         return createEvent(eventName, appName, data, headerV2, overrideHeadersMap)
+                .doOnSuccess(event -> {
+                    operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
+                    initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                })
                 .flatMap(this::sendMsg)
                 .flatMap(response -> Json.decodeValue(response.getRight(), clazz).toSingle())
+                .doOnEvent((decodedResponse, ex) -> {
+                    if (operationRef.get() != null) {
+                        endSpan(operationRef.get(), operationInfoRef.get(), ex);
+                    }
+                })
                 .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
@@ -173,9 +206,21 @@ public class EventClientBase {
 
     protected Single<String> sendRx(
             String eventName, String appName, TLObject data, Map<String, String> overrideHeadersMap) {
+        AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+
         return createEvent(eventName, appName, data, overrideHeadersMap)
+                .doOnSuccess(event -> {
+                    operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
+                    initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                })
                 .flatMap(this::sendMsg)
                 .map(Pair::getRight)
+                .doOnEvent((decodedResponse, ex) -> {
+                    if (operationRef.get() != null) {
+                        endSpan(operationRef.get(), operationInfoRef.get(), ex);
+                    }
+                })
                 .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
@@ -186,8 +231,20 @@ public class EventClientBase {
 
     protected Single<Pair<HeadersInternalResponseHeaderV2, String>> sendRx(
             String eventName, String appName, String data, Map<String, String> overridesHeadersMap) {
+        AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+
         return createEvent(eventName, appName, data, overridesHeadersMap)
+                .doOnSuccess(event -> {
+                    operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
+                    initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                })
                 .flatMap(this::sendMsg)
+                .doOnEvent((decodedResponse, ex) -> {
+                    if (operationRef.get() != null) {
+                        endSpan(operationRef.get(), operationInfoRef.get(), ex);
+                    }
+                })
                 .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
@@ -229,6 +286,41 @@ public class EventClientBase {
                             }
                             return resp;
                         }));
+    }
+
+    private SendEventOperationInformation buildSpanOperationInfo(String topic, MultiMap vertxHeaders) {
+        return new SendEventOperationInformation()
+                .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_EVENT)
+                // .withTargetEventPrefix(event.prefix()) // TODO add later - may need to move location of span creation
+                .withOperationIdentifier(topic)
+                .withModuleName(moduleContext.getModuleName())
+                .withApplicationName(moduleContext.getApplicationName())
+                .withApplicationId(moduleContext.getApplicationId())
+                .withDeploymentId(moduleContext.getDeploymentName())
+                .withManifestId(moduleContext.getManifestId())
+                .withOwnerId(header.getContext().getOwnerId())
+                .withContextualOwnerId(header.getContextualOwner())
+                .withLicensePlate(header.getLicensePlate())
+                .withVertxHeaders(vertxHeaders)
+                .withInternalRequestHeaders(header);
+    }
+
+    private Try<TLOperation> initiateSpan(SendEventOperationInformation sendEventOperationInformation) {
+        return openTelemetryClient.sendRequest(sendEventOperationInformation)
+                .recover(ex -> {
+                    logger.warn("Failed to initiate span. Proceeding with request processing.", ex);
+                    return null;
+                });
+    }
+
+    private Try<Void> endSpan(TLOperation operation,
+                              SendEventOperationInformation sendEventOperationInformation,
+                              Throwable exception) {
+        return openTelemetryClient.receiveResponse(operation, sendEventOperationInformation, exception)
+                .recover(ex -> {
+                    logger.warn("Failed to end span. Proceeding with request processing.", ex);
+                    return null;
+                });
     }
 
     /**
@@ -278,6 +370,9 @@ public class EventClientBase {
         return Single.just(Optional.ofNullable(payload))
                 .flatMap(header -> createHeaderInfo(topic, appName, overrideHeadersMap))
                 .flatMap(this::createDeliveryOptions)
+                .doOnSuccess(topicAndDeliveryOptions -> {
+
+                })
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
                         vertxEvent.prefix(), vertxEvent.topic()))

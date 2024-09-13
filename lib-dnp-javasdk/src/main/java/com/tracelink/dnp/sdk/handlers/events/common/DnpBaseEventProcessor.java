@@ -126,7 +126,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final String prefix;
     private final ModuleCircuitBreakerRegistry circuitBreakerRegistry;
     private final RateLimitClient rateLimitClient;
-    private final TLOpenTelemetryClientVertxImpl openTelemetryClient; // TODO change to interface
+    private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
     protected final MetricRegistry metricRegistry;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
@@ -509,7 +509,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toSingle()
                 // Initiate event processing span immediately after the request is deserialized
                 .doOnSuccess(im -> {
-                    operationInfoRef.set(buildSpanOperation(im, topic));
+                    operationInfoRef.set(buildSpanOperationInfo(im, topic));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
                 })
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
@@ -587,7 +587,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toMaybe();
     }
 
-    private ProcessEventOperationInformation buildSpanOperation(DnpIntermediateRequest<String> request, String topic) {
+    private ProcessEventOperationInformation buildSpanOperationInfo(DnpIntermediateRequest<String> request,
+                                                                    String topic) {
         HeadersInternalRequestHeaderV2 headers = request.headers();
         return new ProcessEventOperationInformation()
                 .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_EVENT)
@@ -601,7 +602,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withOwnerId(headers.getContext().getOwnerId())
                 .withContextualOwnerId(headers.getContextualOwner())
                 .withLicensePlate(headers.getLicensePlate())
-                .withHeaders(request.event().headers());
+                .withVertxHeaders(request.event().headers())
+                .withInternalRequestHeaders(request.headers());
     }
 
     private Try<TLOperation> initiateSpan(ProcessEventOperationInformation processEventOperationInformation) {

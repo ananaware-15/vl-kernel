@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
@@ -113,8 +114,9 @@ public class TLDefaultMpfErrorHandler implements
         final TLDeciderReturnV2 resp = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
                 .withContextVariables(message.getContextVariables());
-        long waitIntervalSecs = waitInterval.orElse(calculateWaitIntervalSecs(message,
-                message.getPayload().getData().getCurrentRetryCount(), retrialConfiguration.getParkBackOffInSeconds()));
+        long waitIntervalSecs = waitInterval.orElse(MPFErrorHandlingUtil.calculateWaitIntervalSecs(dnpContextRx,
+                this,message.getPayload().getData().getCurrentRetryCount(),
+                retrialConfiguration.getParkBackOffInSeconds(), message));
         dnpContextRx.log().info("Default Error Message Handler Invoked for messageType: {} and "
                         + "messageService: {} with messageProcessingId: {} This is retry attempt {} of max "
                         + "{} with wait interval of {} seconds",

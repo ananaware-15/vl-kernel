@@ -388,19 +388,21 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     private Single<WriteResult> saveOneWithDb(
             TLDatabaseRx db,
-            Triple<String, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params) {
-        var action = saveOneWithDbInternal(db,params);
+            Triple<String, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params,
+            Map<String,String> idToOperationMap) {
+        var action = saveOneWithDbInternal(db,params,idToOperationMap);
         return wrapInMetricsSingle(action, TOTAL_SAVE_ONE_WITH_DB_REQUEST);
 
     }
 
     private Single<WriteResult> saveOneWithDbInternal(
             TLDatabaseRx db,
-            Triple<String, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params) {
+            Triple<String, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params,
+            Map<String,String> idToOPerationMap) {
         WriteOptions writeOptions = new WriteOptions();
         writeOptions.setCreateIfNotExist(true);
         writeOptions.setSkipVerChk(params.getRight().isSkipVerChk());
-
+        defaultLogger.debug("SaveOneWithDbInternal called with idToOPerationMap: {}",idToOPerationMap);
         return Single.fromCallable(() -> {
             WriteDataWrapper dataWrapper = WriteDataWrapper.createForObjectList(SAVE, List.of(params.getLeft()),
                     defaultLogger);
@@ -420,7 +422,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 )
                 .flatMap(dw -> {
                     var action = db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
-                            ContextUtils.getChildWriteContext(params.getRight()));
+                            ContextUtils.getChildWriteContext(params.getRight()),idToOPerationMap);
                     return wrapInMetricsSingle(action,
                             SAVE_ONE_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
@@ -1092,6 +1094,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
             case VALIDATION_ERROR:
                 dnpException = new ValidationException(code.name(), ex);
                 break;
+            case NOT_FOUND_ERROR:
+                try {
+                    ObjectMapper mapper = com.tracelink.dnp.utils.parser.Json.IMPL.getMapper();
+                    JsonNode readTreeNode = mapper.readTree(ex.getMessage());
+                    String errMsg = mapper.writeValueAsString(readTreeNode.get("errorInfo").get("errMsg"));
+                    String unescapedJson = mapper.readValue(errMsg, String.class);
+                    dnpException = new ValidationException(unescapedJson, ex);
+                } catch (Exception e) {
+                    dnpException = new ValidationException(ex.getMessage(), ex);
+                }
+                break;
             case FORBIDDEN:
                 dnpException = new ForbiddenException(code.name(), ex);
                 break;
@@ -1144,6 +1157,16 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private <T, V, U> Single<V> chainAsync(T subject, U params, CheckedAsyncFunction<T, U, V> fx) {
         return fx.accept(subject, params).observeOn(Schedulers.io());
+    }
+
+    @FunctionalInterface
+    public interface CheckedAsyncFunctionWithMap<T, U, V,X> {
+        Single<V> accept(T subject, U params, X map);
+    }
+
+    private <T, V, U,X> Single<V> chainAsyncWithMap(T subject, U params,X map,
+                                                    CheckedAsyncFunctionWithMap<T, U, V,X> fx) {
+        return fx.accept(subject, params, map).observeOn(Schedulers.io());
     }
 
     /**
@@ -1317,15 +1340,21 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @param json the record to be saved
      * @param contextPack write request context pack
      * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
+     * @param idToOperationMap - id to operation map
      * @return An observable that displays the result of saving one record.
      */
     public Single<WriteResult> saveOne(String json, WriteContextPack contextPack,
-                                       Map<String, String> primaryKeyContextualOwnerIdMap) {
+                                       Map<String, String> primaryKeyContextualOwnerIdMap, Map<String,
+            String> idToOperationMap) {
         com.tracelink.wv.utils.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
         Triple<String, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Triple.of(json, primaryKeyContextualOwnerIdMap, writeContext);
+        defaultLogger.debug("saveOne received modified json: {}", json);
+        if (idToOperationMap != null) {
+            defaultLogger.debug("saveOne received idToOperationMap: {}", idToOperationMap);
+        }
         return getDbInstance(writeContext.getLogger())
-                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb));
+                .flatMap(TLDatabaseRx -> chainAsyncWithMap(TLDatabaseRx, params,idToOperationMap, this::saveOneWithDb));
     }
 
     /**

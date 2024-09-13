@@ -1,16 +1,16 @@
 package com.tracelink.dnp.sdk.models;
 
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLObject;
 
-import java.util.Arrays;
 import java.util.List;
 
 public class HelloRequest implements TLObject {
 
     private String message;
     private int value;
-    private List<Hello> hello = Arrays.asList(new Hello(), new Hello(), new Hello());
+    private List<Hello> hello = Lists.newArrayList(new Hello(), new Hello(), new Hello());
 
     public HelloRequest() {
     }

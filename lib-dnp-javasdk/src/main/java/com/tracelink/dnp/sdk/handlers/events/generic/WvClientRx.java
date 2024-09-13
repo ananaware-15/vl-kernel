@@ -26,6 +26,7 @@ import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -35,6 +36,7 @@ import java.util.stream.Collectors;
 class WvClientRx {
 
     private static final String SCHEMA_CONNECTOR = "#";
+    private static final String SCHEMA_ID_SEPARATOR = ":";
 
     private final DnpContextRx context;
     private final EventUtils.DataObjectEventType eventType;
@@ -113,7 +115,18 @@ class WvClientRx {
      * @return Query results
      */
     public Single<ReadResult> query(GenericTLObject event, String schemaId) {
+        List<String> validateSchemaIds;
+        String[] parts = schemaId.split(SCHEMA_ID_SEPARATOR);
+        if (parts.length > 1) {
+            String querySchemaId = parts[0] + SCHEMA_ID_SEPARATOR + parts[1];
+            validateSchemaIds = Lists.newArrayList(querySchemaId, schemaId);
+        } else {
+            validateSchemaIds = Lists.newArrayList(schemaId);
+        }
+
         return Json.convertValueRelaxed(event, Query.class)
+                .flatMap(query -> validateQuerySchemaId(query, validateSchemaIds))
+                .mapException(ex -> new BadRequestException("schemaId and the event do not match"))
                 .toSingle()
                 .flatMap(query -> context.worldview().tldb().query(query, ReadContext.builder().build()))
                 .onErrorResumeNext(ex -> Single.error(handleError(ex, schemaId)));
@@ -158,6 +171,37 @@ class WvClientRx {
                         .addPredicate(predicate)
                         .build())
                 .flatMap(query -> context.worldview().tldb().query(query, ReadContext.builder().build()));
+    }
+
+    private static Try<Query> validateQuerySchemaId(Query query, List<String> schemaIds) {
+        return Try.ofNullable(query)
+                .map(WvClientRx::extractAllTerms)
+                .filter(val -> validateTermsSchemaId(val, schemaIds))
+                .map(terms -> query);
+    }
+
+    private static List<Term> extractAllTerms(Query query) {
+        return query.getPredicates().stream()
+                .map(WvClientRx::extractTerms)
+                .flatMap(Collection::stream)
+                .collect(Collectors.toList());
+    }
+
+    private static List<Term> extractTerms(Predicate predicate) {
+        return predicate.getClauses().stream()
+                .map(clause -> {
+                    if (clause instanceof Term) {
+                        return Lists.newArrayList((Term) clause);
+                    } else {
+                        return extractTerms((Predicate) clause);
+                    }
+                })
+                .flatMap(Collection::stream)
+                .collect(Collectors.toList());
+    }
+
+    private static boolean validateTermsSchemaId(List<Term> terms, List<String> schemaIds) {
+        return terms.stream().allMatch(term -> schemaIds.contains(term.getSchemaId()));
     }
 
     private DnpException handleError(Throwable ex, String value) {

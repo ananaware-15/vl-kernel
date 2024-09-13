@@ -159,6 +159,7 @@ public class EventClientJsTest extends JsTestBase {
                 .withModuleContext(moduleContext)
                 .withPrefixLookupManager(prefixLookupManager)
                 .withVertx(vertx)
+                .withApplicationCoordinator(applicationCoordinator)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withPolicyVerifier(mock(PolicyVerifier.class));

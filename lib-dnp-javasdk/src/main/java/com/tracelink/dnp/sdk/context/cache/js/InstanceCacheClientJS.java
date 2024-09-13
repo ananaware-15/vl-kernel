@@ -5,13 +5,14 @@ import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.polyglot.PolyglotContext;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
-import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientBase;
@@ -298,6 +299,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
         }
     }
 
+    @SuppressWarnings("unchecked")
     private <K, V> CacheEntry<?> loadValue(K key, Function<K, V> loadFunction) {
         V value = null;
         if (contextRef.isActive()) {
@@ -312,9 +314,13 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
 
         CacheEntry<?> result;
         if (value instanceof JsonObject) {
-            result = new JsonObjectCacheEntry((JsonObject) value, interop);
+            TLJsonObject tlJsonObject = TLJsonObject.of(((JsonObject) value).getMap());
+            result = new JsonObjectCacheEntry(tlJsonObject, interop);
+        } else if (value instanceof TLJsonObject) {
+            result = new JsonObjectCacheEntry((TLJsonObject) value, interop);
         } else if (value instanceof Map) {
-            result = new JsonObjectCacheEntry(JsonObject.mapFrom(value), interop);
+            TLJsonObject obj = TLJsonObject.of((Map<String, Object>) value);
+            result = new JsonObjectCacheEntry(obj, interop);
         } else {
             result = new CacheEntry<>(value);
         }

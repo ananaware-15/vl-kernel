@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -385,7 +386,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLJsonObject> executePostActionSnippet(
             DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
         return WorldviewWorkflowHelper.executeCustomTransitionPostActionSnippet(context, transaction, snippet)
-                .flatMap(updatedTransaction -> ((S3ClientRxImpl) context.worldview().s3()).validateJsonObject(
+                .flatMap(updatedTransaction -> ((WorldviewClientRxImpl) context.worldview())
+                        .getRawS3Client().validateJsonObject(
                                 updatedTransaction, true, context.solution().id(),
                                 updatedTransaction.getString(JsonAttributes.SUB_TYPE), false)
                         .toSingle()

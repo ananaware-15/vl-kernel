@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
@@ -89,6 +90,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     private final Headers headers = mock(Headers.class);
     private final EventHeaders eventHeaders = mock(EventHeaders.class);
     private static S3ClientRxImpl s3ClientRx;
+    private static WorldviewClientRxImpl worldviewRx;
     private final SolutionClient solution = mock(SolutionClient.class);
     private final ElasticsearchClientRx elasticSearchClientRx = mock(ElasticsearchClientRx.class);
     private final String DEFAULT_OBJECT_TYPE = "appname:objectType";
@@ -128,9 +130,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(context.headers()).thenReturn(headers);
         when(context.headers().event()).thenReturn(eventHeaders);
         when(eventHeaders.contextualOwner()).thenReturn("mockContextualOwnerId");
-        when(context.worldview()).thenReturn(mock(WorldviewClientRx.class));
+        worldviewRx = mock(WorldviewClientRxImpl.class);
+        when(context.worldview()).thenReturn(worldviewRx);
         s3ClientRx = mock(S3ClientRxImpl.class);
         when(context.worldview().s3()).thenReturn(s3ClientRx);
+        when(worldviewRx.getRawS3Client()).thenReturn(s3ClientRx);
         when(context.worldview().elasticsearch()).thenReturn(elasticSearchClientRx);
         when(elasticSearchClientRx.index(any(), any())).thenReturn(mockBulkResponse());
         when(elasticSearchClientRx.index(any(), any(), any())).thenReturn(mockBulkResponse());

@@ -31,7 +31,6 @@ import java.util.concurrent.TimeUnit;
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
         "javax.management.*", "sun.security.ssl.*"})
-//@PrepareForTest({DefaultMetricRegistry.class, Timer.class})
 @PrepareForTest({DefaultMetricRegistry.class})
 public class HttpsClientRxImplTest extends ContextTestHelper {
 

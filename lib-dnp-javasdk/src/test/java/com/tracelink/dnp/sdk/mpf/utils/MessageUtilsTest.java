@@ -68,11 +68,18 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_KEY_CENSOR;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_SECRET_CENSOR;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.AUTHZ_TOKEN_CENSOR;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.PAYLOAD_CENSOR;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -433,8 +440,23 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
 
     @Test
     public void testS3Censor(){
-        String censoredToken = MessageUtils.censorAuthZToken("\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"eyJhbGciOiJFUzI1NiJ9.eyJVc2VyIjp7ImlkIjoiMGEzMzgzZDAtZjliMC0xMWVhLThlNTYtMDI0MmFjMTEwMDE1IiwiZW1haWwiOiJrY2hpdGFsZSthZG1pbkB0cmFjZWxpbmsuY29tIiwiZ2l2ZW5OYW1lIjoiS2V0YWtpIiwic3VybmFtZSI6IkNoaXRhbGUiLCJhY3RpdmUiOnRydWV9LCJDb21wYW55TWVtYmVyc2hpcHMiOlt7Im5hbWUiOiJQUk9NRVRIRVVTX0FQUExJQ0FUSU9OIiwibmV0d29ya05vZGVJZCI6ImNmN2NjN2Q5LTg1MzgtNGZkOC1iMjg3LTQyYzAxZWZlMGQ0NiJ9XSwiQXBwbGljYXRpb25NZW1iZXJzaGlwcyI6W10sIlByb2Nlc3NOZXR3b3JrTWVtYmVyc2hpcHMiOltdfQ._7xjL1ziyUL_QU3TmTIgMadtVpYaushBH94osHZSi4nsE0OiXM3OrXBJo8TJzoDQ4KB8W9OGnUVOtJt6c2qB1w\",\"spanId\":null,");
-        assertEquals(censoredToken, "\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"[CENSORED]\",\"spanId\":null,");
+        String censoredToken = MessageUtils.censorSensitiveData("\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"payload\":\"{\\\"schemaVersion\\\":1,\\\"data\\\":{\\\"mpfTestPayloadUrls\\\":{},\\\"mpfTestPayloadInnerUrls\\\":{\\\"testMpfTestPayloadUrlTypeDef\\\":{}},\\\"mpfTestPayloadUrlsList\\\":[]}}\",\"authzToken\":\"eyJhbGciOiJFUzI1NiJ9.eyJVc2VyIjp7ImlkIjoiMGEzMzgzZDAtZjliMC0xMWVhLThlNTYtMDI0MmFjMTEwMDE1IiwiZW1haWwiOiJrY2hpdGFsZSthZG1pbkB0cmFjZWxpbmsuY29tIiwiZ2l2ZW5OYW1lIjoiS2V0YWtpIiwic3VybmFtZSI6IkNoaXRhbGUiLCJhY3RpdmUiOnRydWV9LCJDb21wYW55TWVtYmVyc2hpcHMiOlt7Im5hbWUiOiJQUk9NRVRIRVVTX0FQUExJQ0FUSU9OIiwibmV0d29ya05vZGVJZCI6ImNmN2NjN2Q5LTg1MzgtNGZkOC1iMjg3LTQyYzAxZWZlMGQ0NiJ9XSwiQXBwbGljYXRpb25NZW1iZXJzaGlwcyI6W10sIlByb2Nlc3NOZXR3b3JrTWVtYmVyc2hpcHMiOltdfQ._7xjL1ziyUL_QU3TmTIgMadtVpYaushBH94osHZSi4nsE0OiXM3OrXBJo8TJzoDQ4KB8W9OGnUVOtJt6c2qB1w\",\"spanId\":null,\"apiTokenKey\":\"g3456f3d-2324-1243-1234-53028370d396\",\"apiTokenSecret\":\"ofhgsjdhfgpqh34jngflkgnslkdfg\",\"requestPayload\":\"{\\\"schemaVersion\\\":1,\\\"data\\\":{\\\"mpfTestPayloadUrls\\\":{},\\\"mpfTestPayloadInnerUrls\\\":{\\\"testMpfTestPayloadUrlTypeDef\\\":{}},\\\"mpfTestPayloadUrlsList\\\":[],\\\"retries\\\":3}\",\"");
+        assertEquals(censoredToken, "\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"payload\":\"[CENSORED]\",\"authzToken\":\"[CENSORED]\",\"spanId\":null,\"apiTokenKey\":\"[CENSORED]\",\"apiTokenSecret\":\"[CENSORED]\",\"requestPayload\":\"[CENSORED]\",\"");
+    }
+
+    @Test
+    public void testSensitiveDataCensorRecords() {
+        String censoredRecords = MessageUtils.censorSensitiveData(getMockKafkaConsumerRecords(contextLogger, "a".repeat(10),
+                "b".repeat(10), "c".repeat(100)));
+
+        assertFalse(censoredRecords.contains("a".repeat(10)));
+        assertFalse(censoredRecords.contains("b".repeat(10)));
+        assertFalse(censoredRecords.contains("c".repeat(100)));
+
+        assertTrue(censoredRecords.contains(AUTHZ_TOKEN_CENSOR));
+        assertTrue(censoredRecords.contains(API_TOKEN_KEY_CENSOR));
+        assertTrue(censoredRecords.contains(API_TOKEN_SECRET_CENSOR));
+        assertTrue(censoredRecords.contains(PAYLOAD_CENSOR));
     }
 
     @Test

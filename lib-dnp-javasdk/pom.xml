@@ -241,10 +241,10 @@
                     <groupId>com.tracelink</groupId>
                     <artifactId>lib-utils</artifactId>
                 </exclusion>
-<!--                <exclusion>-->
-<!--                    <groupId>io.vertx</groupId>-->
-<!--                    <artifactId>*</artifactId>-->
-<!--                </exclusion>-->
+                <exclusion>
+                    <groupId>io.vertx</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
             </exclusions>
         </dependency>
 
@@ -261,10 +261,10 @@
                     <groupId>com.tracelink</groupId>
                     <artifactId>lib-wv-client</artifactId>
                 </exclusion>
-<!--                <exclusion>-->
-<!--                    <groupId>io.vertx</groupId>-->
-<!--                    <artifactId>*</artifactId>-->
-<!--                </exclusion>-->
+                <exclusion>
+                    <groupId>io.vertx</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
             </exclusions>
         </dependency>
 
@@ -361,6 +361,11 @@
             <artifactId>vertx-opentelemetry</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>io.vertx</groupId>
+            <artifactId>vertx-dropwizard-metrics</artifactId>
+        </dependency>
+
         <!-- https://mvnrepository.com/artifact/com.uber.rxdogtag/rxdogtag -->
         <dependency>
             <groupId>com.uber.rxdogtag</groupId>
@@ -393,10 +398,10 @@
                     <groupId>com.github.java-json-tools</groupId>
                     <artifactId>json-schema-validator</artifactId>
                 </exclusion>
-<!--                <exclusion>-->
-<!--                    <groupId>io.vertx</groupId>-->
-<!--                    <artifactId>*</artifactId>-->
-<!--                </exclusion>-->
+                <exclusion>
+                    <groupId>io.vertx</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
             </exclusions>
         </dependency>
 

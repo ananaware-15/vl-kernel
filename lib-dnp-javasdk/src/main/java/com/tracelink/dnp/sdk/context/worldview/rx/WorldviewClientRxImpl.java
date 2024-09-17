@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public class WorldviewClientRxImpl implements WorldviewClientRx {
 
@@ -28,6 +29,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final TLDBClientRx tldbClient;
     private final Consumer<String> changeOwnerId;
     private final Consumer<String> changeContextualOwnerId;
+    private final Supplier<S3ClientRxImpl> rawS3Client;
 
     private WorldviewClientRxImpl(WALRxClientBuilder builder) {
         this.athenaClient = getProxy(builder.athenaClient, AthenaClientRx.class);
@@ -49,6 +51,8 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
             S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) builder.s3Client;
             s3ClientRxImpl.changeContextualOwnerId(contextualOwnerToBe);
         };
+
+        rawS3Client = () -> (S3ClientRxImpl) builder.s3Client;
     }
 
     @Override
@@ -102,6 +106,10 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
     public void changeContextualOwnerId(String contextualOwnerToBe) {
         changeContextualOwnerId.accept(contextualOwnerToBe);
+    }
+
+    public S3ClientRxImpl getRawS3Client() {
+        return rawS3Client.get();
     }
 
     private <T> T getProxy(T target, Class<T> interfaceType) {

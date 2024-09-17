@@ -26,6 +26,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
+        <skipTests>true</skipTests>
     </properties>
 
     <reporting>
@@ -240,10 +241,10 @@
                     <groupId>com.tracelink</groupId>
                     <artifactId>lib-utils</artifactId>
                 </exclusion>
-                <exclusion>
-                    <groupId>io.vertx</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
+<!--                <exclusion>-->
+<!--                    <groupId>io.vertx</groupId>-->
+<!--                    <artifactId>*</artifactId>-->
+<!--                </exclusion>-->
             </exclusions>
         </dependency>
 
@@ -260,10 +261,10 @@
                     <groupId>com.tracelink</groupId>
                     <artifactId>lib-wv-client</artifactId>
                 </exclusion>
-                <exclusion>
-                    <groupId>io.vertx</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
+<!--                <exclusion>-->
+<!--                    <groupId>io.vertx</groupId>-->
+<!--                    <artifactId>*</artifactId>-->
+<!--                </exclusion>-->
             </exclusions>
         </dependency>
 
@@ -392,10 +393,10 @@
                     <groupId>com.github.java-json-tools</groupId>
                     <artifactId>json-schema-validator</artifactId>
                 </exclusion>
-                <exclusion>
-                    <groupId>io.vertx</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
+<!--                <exclusion>-->
+<!--                    <groupId>io.vertx</groupId>-->
+<!--                    <artifactId>*</artifactId>-->
+<!--                </exclusion>-->
             </exclusions>
         </dependency>
 

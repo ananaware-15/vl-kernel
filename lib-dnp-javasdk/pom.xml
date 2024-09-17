@@ -222,7 +222,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>4.8.0-integration-TL-28912-logback-1.5.6-SNAPSHOT</version>
+            <version>4.9.0</version>
         </dependency>
 
         <dependency>

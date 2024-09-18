@@ -1,12 +1,14 @@
 package com.tracelink.dnp.sdk.prefixlookup;
 
 import com.github.fppt.jedismock.RedisServer;
+import com.github.fppt.jedismock.operations.server.MockExecutor;
+import com.github.fppt.jedismock.server.Response;
+import com.github.fppt.jedismock.server.ServiceOptions;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
-import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -32,6 +34,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import redis.clients.jedis.Jedis;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -71,14 +74,14 @@ public class PrefixLookupManagerVertexTest {
     private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     private static final String NON_PROMETHEUS_OWNER_ID = "3d6dffa8-4063-4205-b60f-6637e60a087b";
 
-    private String targetPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
-    private String targetPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
-    private String defaultPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
-    private String defaultPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
-    private String targetPrefix4Traclink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
-    private String targetPrefix4TraclinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
-    private String defaultPrefix4Tracelink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
-    private String defaultPrefix4TracelinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private final String targetPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private final String targetPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private final String defaultPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private final String defaultPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private final String targetPrefix4Traclink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private final String targetPrefix4TraclinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private final String defaultPrefix4Tracelink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private final String defaultPrefix4TracelinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
 
     private static final String REGION_CONFIG_KEY = "region";
     private static final String OLYMPUS_ENV_NAME_KEY = "olympus";
@@ -102,7 +105,14 @@ public class PrefixLookupManagerVertexTest {
         TestUtils.setupMicrometerMetrics();
 
         Vertx vertx = Vertx.vertx();
-        redisServer = RedisServer.newRedisServer(PORT).start();
+        var serviceOptions = ServiceOptions.withInterceptor((state, name, params) -> {
+                    if ("wait".equalsIgnoreCase(name)) {
+                        return Response.integer(1);
+                    } else {
+                        return MockExecutor.proceed(state, name, params);
+                    }
+                });
+        redisServer = RedisServer.newRedisServer(PORT).setOptions(serviceOptions).start();
 
         Map<String, Object> configs = new HashMap<>();
         configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
@@ -140,7 +150,9 @@ public class PrefixLookupManagerVertexTest {
 
     @After
     public void afterEach() {
-        redisClient.rxFlushDb().test().assertNoErrors();
+        try (Jedis jedis = new Jedis(redisServer.getHost(), redisServer.getBindPort())) {
+            jedis.flushAll();
+        }
     }
 
     @Test

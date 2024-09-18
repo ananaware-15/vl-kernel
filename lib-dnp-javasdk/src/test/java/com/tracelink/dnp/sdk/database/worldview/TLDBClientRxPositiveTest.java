@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.WorkflowUtils.WorkflowState;
@@ -190,6 +191,8 @@ public class TLDBClientRxPositiveTest {
     public void before() throws Exception {
         Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
         ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new Jdk8Module());
+
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
 

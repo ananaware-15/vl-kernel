@@ -49,7 +49,6 @@ import static java.lang.String.format;
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
 
-
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
     protected String namespace;

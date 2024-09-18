@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.common.pubsub.MessageHelper.getSequenceNumber;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INITIAL_LP;
@@ -32,6 +33,7 @@ abstract class BaseCircuitBreakerRegistry {
     protected final ContextLogger logger;
     private final ConcurrentMap<String, TLCircuitBreaker> circuitBreakerMap = Maps.newConcurrentMap();
     private final ConcurrentMap<String, CircuitBreakerTransitionMessage> transitionMessages = Maps.newConcurrentMap();
+    private final Object transitionMessagesLock = new Object();
     private final MetricRegistry metricRegistry;
     private final CircuitBreakerFactory circuitBreakerFactory;
 
@@ -79,13 +81,17 @@ abstract class BaseCircuitBreakerRegistry {
         return Completable.fromAction(() -> {
             CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
             ContextLogger childLogger = logger.createChildLogger();
-            synchronized (transitionMessages) {
-                CircuitBreakerTransitionMessage existing = transitionMessages.get(message.getCircuitBreakerName());
-                boolean notify = getSequenceNumber(message) > getSequenceNumber(existing);
-                childLogger.info("Circuit Breaker Transition [{}] : seq0:[{}] seq1:[{}] {}",
-                        notify, getSequenceNumber(existing), getSequenceNumber(message), data);
-                if (notify) {
-                    transitionMessages.put(message.getCircuitBreakerName(), message);
+            synchronized (transitionMessagesLock) {
+                AtomicBoolean notify = new AtomicBoolean(false);
+                transitionMessages.compute(message.getCircuitBreakerName(), (name, existing) -> {
+                    boolean isNewer = getSequenceNumber(message) > getSequenceNumber(existing);
+                    childLogger.info("Circuit Breaker Transition [{}] : seq0:[{}] seq1:[{}] {}",
+                            isNewer, getSequenceNumber(existing), getSequenceNumber(message), data);
+                    notify.set(isNewer);
+                    return isNewer ? message : existing;
+                });
+
+                if (notify.get()) {
                     getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message, childLogger));
                 }
             }
@@ -99,7 +105,7 @@ abstract class BaseCircuitBreakerRegistry {
         breaker.getEventPublisher().onStateTransition(event -> handleStateTransition(breaker, event));
 
         Set<String> dependsOn = breaker.getDependsOn();
-        synchronized (transitionMessages) {
+        synchronized (transitionMessagesLock) {
             transitionMessages.entrySet().stream()
                     .filter(entry -> dependsOn.contains(entry.getKey()))
                     .map(Map.Entry::getValue)

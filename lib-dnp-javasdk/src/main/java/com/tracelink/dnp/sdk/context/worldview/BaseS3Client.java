@@ -1950,7 +1950,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Validated Json Object
      * @throws Exception Exception
      */
-    public Try<JsonObject> validateJsonObject(JsonObject jsonObject,
+    protected Try<JsonObject> validateJsonObject(JsonObject jsonObject,
                                               boolean isPrimaryObject,
                                               String solutionId,
                                               String subType,

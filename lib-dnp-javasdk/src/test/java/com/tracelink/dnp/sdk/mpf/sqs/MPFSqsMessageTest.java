@@ -50,7 +50,7 @@ import static org.junit.Assert.assertEquals;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({})
-public class MPFSqsMessageTest extends MPFTestBaseHelper{
+public class MPFSqsMessageTest extends MPFTestBaseHelper {
     private ContextLogger logger;
 
     @BeforeClass
@@ -96,7 +96,6 @@ public class MPFSqsMessageTest extends MPFTestBaseHelper{
         assertEquals(offset, mpfSqsMessage.getOffset());
         assertEquals(TOPIC, mpfSqsMessage.getTopic());
         assertEquals(PARTITION, mpfSqsMessage.getPartition());
-        assertEquals(checksum, mpfSqsMessage.getChecksum());
         assertEquals(timestamp, mpfSqsMessage.getTimestamp());
         assertEquals(timestampType, mpfSqsMessage.getTimestampType());
         assertEquals(KEY, mpfSqsMessage.getKey());
@@ -106,7 +105,6 @@ public class MPFSqsMessageTest extends MPFTestBaseHelper{
     @Test
     public void testSerializeMpfSqsMessage() {
         MPFSqsMessage message = new MPFSqsMessage()
-                .withChecksum(-1)
                 .withKey(KEY)
                 .withOffset(20)
                 .withTopic(TOPIC)
@@ -118,7 +116,6 @@ public class MPFSqsMessageTest extends MPFTestBaseHelper{
         assertEquals(message.getOffset(), messageAfterSerialization.getOffset());
         assertEquals(message.getTopic(), messageAfterSerialization.getTopic());
         assertEquals(message.getPartition(), messageAfterSerialization.getPartition());
-        assertEquals(message.getChecksum(), messageAfterSerialization.getChecksum());
         assertEquals(message.getKey(), messageAfterSerialization.getKey());
         assertEquals(message.getValue(), messageAfterSerialization.getValue());
         assertEquals(message.getTimestamp(), messageAfterSerialization.getTimestamp());

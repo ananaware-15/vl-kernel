@@ -6,11 +6,13 @@ import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -417,13 +419,17 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     private Single<TLJsonObject> executePostActionSnippet(
             DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
-        return WorldviewWorkflowHelper.executeCustomTransitionPostActionSnippet(context, transaction, snippet)
-                .flatMap(updatedTransaction -> ((WorldviewClientRxImpl) context.worldview())
-                        .getRawS3Client().validateJsonObject(
-                                updatedTransaction, true, context.solution().id(),
-                                updatedTransaction.getString(JsonAttributes.SUB_TYPE), false)
-                        .toSingle()
-                        .flatMap(validatedObject -> TLJsonObject.tlFromJson(validatedObject.toString()).toSingle()));
+        return WorldviewWorkflowHelper.executeCustomTransitionPostAction(context, transaction, snippet)
+                .map(updatedTransaction -> {
+                    if (WorldviewWorkflowHelper.isTransactionWorkflowHeaderChangeInvalid(
+                            updatedTransaction, transaction, S3ClientOwner.TRACELINK_TWF)) {
+                        return Single.error(new ValidationException(
+                                "CTPA Cannot update header fields on transaction object except 'processStatus' to "
+                                        + "PAUSED, PAUSED_WITH_ERROR, or DONE"));
+                    }
+                    return updatedTransaction;
+                })
+                .flatMap(validatedObject -> TLJsonObject.tlFromJson(validatedObject.toString()).toSingle());
     }
 
     /**

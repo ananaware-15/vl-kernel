@@ -98,8 +98,8 @@ public class MessageUtils {
     private static final String API_TOKEN_SECRET_REGEX = "\"apiTokenSecret\":\"[^\"]*\"";
     protected static final String API_TOKEN_SECRET_CENSOR = "\"apiTokenSecret\":\"[CENSORED]\"";
 
-    private static final String PAYLOAD_REGEX = "ayload\":\".*?}\",\"";
-    protected static final String PAYLOAD_CENSOR = "ayload\":\"[CENSORED]\",\"";
+    private static final String PAYLOAD_REGEX = "ayload\":\".*?}\"";
+    protected static final String PAYLOAD_CENSOR = "ayload\":\"[CENSORED]\"";
 
     private static final Pattern PATTERN = Pattern
             .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*?(i18n)", Pattern.MULTILINE);

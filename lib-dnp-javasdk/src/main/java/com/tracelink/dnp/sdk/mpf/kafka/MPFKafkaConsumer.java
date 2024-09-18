@@ -779,8 +779,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Single of MessageAdapter
      */
     private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Completable.fromAction(() -> contextLogger.debug("Decoding input record: {}",
-                        censorSensitiveData(consumerRecord.value())))
+        return Completable.fromAction(() -> contextLogger.debug(() -> "Decoding input record: "
+                        + censorSensitiveData(consumerRecord.value())))
                 .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(consumerRecord.value(), Message.class)
                         .toMaybe()
                         .map(decodedMessage -> {

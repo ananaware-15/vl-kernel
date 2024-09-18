@@ -1,9 +1,5 @@
 package com.tracelink.dnp.sdk.prefixlookup;
 
-import com.github.fppt.jedismock.RedisServer;
-import com.github.fppt.jedismock.operations.server.MockExecutor;
-import com.github.fppt.jedismock.server.Response;
-import com.github.fppt.jedismock.server.ServiceOptions;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
@@ -16,13 +12,12 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
-import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -36,7 +31,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import redis.clients.jedis.Jedis;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -66,7 +60,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({EnvironmentUtils.class, TLRedisClientRegistry.class})
-public class PrefixLookupManagerVertexTest {
+public class PrefixLookupManagerVertexTest extends PrefixLookupTestBase {
 
     private static final String SERVERADDR = "localhost";
     private static final String REDIS_REGION_MAPPINGS_HASH = "GLOBAL_REGION_MAPPINGS";
@@ -94,7 +88,6 @@ public class PrefixLookupManagerVertexTest {
     private static final String APP_NAME_1 = "agile-process-teams";
     private static final int PORT = 6379;
 
-    private static RedisServer redisServer;
     private static PrefixLookupManagerVertex prefixLookupManager;
     private static TLRedisClient redisClient;
     private static ContextLogger contextLogger;
@@ -102,17 +95,7 @@ public class PrefixLookupManagerVertexTest {
 
     @BeforeClass
     public static void before() throws Exception {
-        TestUtils.setupMicrometerMetrics();
-
-        Vertx vertx = Vertx.vertx();
-        var serviceOptions = ServiceOptions.withInterceptor((state, name, params) -> {
-                    if ("wait".equalsIgnoreCase(name)) {
-                        return Response.integer(1);
-                    } else {
-                        return MockExecutor.proceed(state, name, params);
-                    }
-                });
-        redisServer = RedisServer.newRedisServer(PORT).setOptions(serviceOptions).start();
+        Vertx vertx = VertxHelper.getVertx();
 
         Map<String, Object> configs = new HashMap<>();
         configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
@@ -124,8 +107,8 @@ public class PrefixLookupManagerVertexTest {
 
         TLRedisClientConfig config = new TLRedisClientConfig()
                 .withVertx(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
+                .withHost(redisServer.getHost())
+                .withPort(redisServer.getBindPort())
                 .withLogger(contextLogger);
         redisClient = TLRedisClientRegistry.getProvider().getClient(config).blockingGet();
 
@@ -137,15 +120,6 @@ public class PrefixLookupManagerVertexTest {
                 .withProvider("tracelink")
                 .withBuildName("unit-test")
                 .build();
-    }
-
-    @AfterClass
-    public static void afterAll() {
-        try {
-            redisServer.stop();
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
     }
 
     @After

@@ -237,7 +237,7 @@ public class MPFBaseUtil {
         recordMetadata.setOffset(0);
         recordMetadata.setTopic(TOPIC);
         recordMetadata.setTimestamp(0);
-        recordMetadata.setChecksum(0);
+        //recordMetadata.setChecksum(0);
         return recordMetadata;
     }
 

@@ -21,7 +21,6 @@ public class MPFSqsMessage {
     private long offset;
     private long timestamp;
     private TimestampType timestampType;
-    private long checksum;
 
     /**
      * Default constructor to allow for serialization
@@ -41,7 +40,6 @@ public class MPFSqsMessage {
         this.offset = kafkaConsumerRecord.offset();
         this.timestamp = kafkaConsumerRecord.timestamp();
         this.timestampType = kafkaConsumerRecord.timestampType();
-        this.checksum = kafkaConsumerRecord.checksum();
     }
 
     /**
@@ -244,35 +242,6 @@ public class MPFSqsMessage {
      */
     public MPFSqsMessage withTimestampType(TimestampType timestampType) {
         this.timestampType = timestampType;
-        return this;
-    }
-
-    /**
-     * Gets checksum
-     *
-     * @return checksum
-     */
-    public long getChecksum() {
-        return checksum;
-    }
-
-    /**
-     * Sets checksum
-     *
-     * @param checksum checksum of corresponding kafka consumer record.
-     */
-    public void setChecksum(long checksum) {
-        this.checksum = checksum;
-    }
-
-    /**
-     * Sets checksum and returns this object
-     *
-     * @param checksum checksum of corresponding kafka consumer record.
-     * @return This SQS message
-     */
-    public MPFSqsMessage withChecksum(long checksum) {
-        this.checksum = checksum;
         return this;
     }
 }

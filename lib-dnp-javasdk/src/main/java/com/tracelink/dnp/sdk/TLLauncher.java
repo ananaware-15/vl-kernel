@@ -102,6 +102,9 @@ public class TLLauncher extends TLLauncherInternal {
 
     @Override
     public void afterStartingVertx(Vertx vertx) {
-        ((VertxInternal) vertx).haManager().stop();
+        VertxInternal vertxInternal = (VertxInternal) vertx;
+        if (vertxInternal.haManager() != null) {
+            ((VertxInternal) vertx).haManager().stop();
+        }
     }
 }

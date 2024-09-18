@@ -20,8 +20,6 @@ import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.eventbus.Message;
-
-import org.apache.commons.collections.MapUtils;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -49,8 +47,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 
 @SuppressWarnings("unchecked")
@@ -497,8 +495,8 @@ public class EventUtilsTest extends JavaTestBase {
     }
 
     @Test
-    public void testGetSolution() {
-        dnpContextBuilder.getHeader().setServiceId("");
+    public void testGetSolutionIdFromServiceId() {
+        dnpContextBuilder.getHeader().setServiceId("serviceId");
         dnpContextBuilder.getHeader().setProcessNetworkId("");
         EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .test()

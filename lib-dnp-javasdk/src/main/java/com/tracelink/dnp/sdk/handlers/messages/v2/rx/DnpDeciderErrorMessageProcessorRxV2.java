@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProc
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -108,9 +109,10 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
             SingleMessage<T> singleMessage) {
         if (errorHandler.useDefaultRetry(dnpContextRx, singleMessage)) {
             String timerName = errorHandler.createTimerName(singleMessage);
-            long waitInterval = errorHandler.calculateWaitIntervalSecs(singleMessage,
-                    singleErrorMessage.getPayload().getData().getCurrentRetryCount(),
-                    singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds());
+            long waitInterval = MPFErrorHandlingUtil.calculateWaitIntervalSecs(dnpContextRx,
+                    errorHandler, singleErrorMessage.getPayload().getData().getCurrentRetryCount(),
+                    singleErrorMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds(),
+                    singleErrorMessage);
             return new TLDefaultMpfErrorHandler(timerName, waitInterval)
                     .processMessage(dnpContextRx, singleErrorMessage)
                     .onErrorResumeNext(err -> {

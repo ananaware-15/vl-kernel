@@ -299,7 +299,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                             context, transaction, message, true)
                                             .map(ign -> deciderMessage);
                                 } else {
-                                    return executeCtpaList(message, deciderMessage, transaction, context, ctpaList, response);
+                                    return executeCtpaList(message, deciderMessage,
+                                            transaction, context, ctpaList, response);
                                 }
                             }));
         } else {
@@ -317,7 +318,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param transaction    Current state information
      * @param context        DNP Context
      * @param ctpaList       Post-transition action snippets
-     * @param response
+     * @param response       TWR decider response
      * @return Response to MPF
      */
     private Single<TLRequestMessageV2> executeCtpaList(

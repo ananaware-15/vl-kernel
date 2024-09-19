@@ -38,6 +38,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORK
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.NULL_SUB_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.isStatusPaused;
 
 /**
  * Transaction Workflow runtime layer (TWR) Main Handler (directs flow to and from other handlers)
@@ -348,9 +349,16 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .takeUntil(stopSignal)
                 .lastOrError()
                 .flatMap(updatedTransaction -> {
-                    transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                            .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
-                    return saveCustomActionSnippetToS3(context, transaction, message, true);
+                    TransactionProcessStatus processStatus = TransactionProcessStatus.fromValue(updatedTransaction
+                            .getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                            .getString(JsonAttributes.PROCESS_STATUS));
+                    if (isStatusPaused(processStatus)) {
+                        return Single.just(transaction);
+                    } else {
+                        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
+                        return saveCustomActionSnippetToS3(context, transaction, message, true);
+                    }
                 })
                 .map(ign -> deciderMessage);
     }

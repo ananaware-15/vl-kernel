@@ -155,14 +155,12 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(context.transport().messages()).thenReturn(messageClient);
         when(messageClient.getMpfVersion()).thenReturn(MPFVersion.V2);
         when(headers.message()).thenReturn(messageHeaders);
-//<<<<<<< HEAD
         when(context.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
         spyHandler = spy(handler);
         inOrder = Mockito.inOrder(spyHandler);
-//=======
+
         when(context.solution()).thenReturn(solution);
         when(solution.id()).thenReturn("SolveTheEquation");
-//>>>>>>> integration-TL-37364-persistCtpaResult
 
         PowerMockito.mockStatic(WorldviewWorkflowHelper.class);
         when(WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(any(), any(), any(), anyBoolean()))
@@ -179,9 +177,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(WorldviewWorkflowHelper.getKeyRelativeFromTransaction(any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.generateTransactionS3Id(any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.convertGuidToS3Identifier(any(), any())).thenCallRealMethod();
-//        when(WorldviewWorkflowHelper.getTransitionJavascriptSnippet(any(),any(),any(),any(),any(),any()))
-//                .thenReturn(Single.just(new ArrayList<>()));
-        //when(WorldviewWorkflowHelper.getTransitionJavascriptSnippet(any(),any(),any(),any(),any(),any())).thenCallRealMethod();
 
         JsonObject data = new JsonObject();
         data.put("ExistingAttribute", "AnotherAttribute");

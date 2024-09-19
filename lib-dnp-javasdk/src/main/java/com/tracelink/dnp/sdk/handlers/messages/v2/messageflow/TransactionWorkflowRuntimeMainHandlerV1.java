@@ -25,6 +25,7 @@ import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.subjects.PublishSubject;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -324,8 +325,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLRequestMessageV2> executeCtpaList(
             SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction,
             DnpContextRx context, List<SubWorkflowData.CodeSnippit> ctpaList, TLDeciderReturnV2 response) {
+        PublishSubject<Boolean> stopSignal = PublishSubject.create();
         return Observable.fromIterable(ctpaList)
-                .flatMapSingle(snippet -> executePostActionSnippet(context, transaction, snippet)
+                .concatMapSingle(snippet -> executePostActionSnippet(context, transaction, snippet)
                         .flatMap(updatedTransaction -> {
                             transaction.getMap().clear();
                             transaction.getMap().putAll(updatedTransaction.getMap());
@@ -335,14 +337,15 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                         TransactionProcessStatus.PAUSED,
                                         message)
                                         .flatMap(ign -> {
+                                            stopSignal.onNext(true);
                                             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
                                             return saveCustomActionSnippetToS3(context, transaction, message, false);
                                         });
                             } else {
-
                                 return saveCustomActionSnippetToS3(context, transaction, message, false);
                             }
                         }))
+                .takeUntil(stopSignal)
                 .lastOrError()
                 .flatMap(updatedTransaction -> {
                     transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)

@@ -121,12 +121,12 @@ abstract class BaseCircuitBreakerRegistry {
                         breaker.getType(),
                         transition.getFromState(),
                         transition.getToState());
-        logger.info("Transition for Circuit Breaker [{}] : {}", breaker.getName(), changeMessage);
-        publishMessage(changeMessage);
 
+        logger.info("Transition for Circuit Breaker [{}] : {}", breaker.getName(), changeMessage);
         Optional.ofNullable(breaker.getMetrics())
                 .ifPresent(metrics ->
                         metrics.recordStateTransition(transition.getFromState(), transition.getToState()));
+        publishMessage(changeMessage);
     }
 
     private void initializeMetrics(TLCircuitBreaker breaker) {

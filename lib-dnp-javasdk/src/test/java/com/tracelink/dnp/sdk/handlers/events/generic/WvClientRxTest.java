@@ -137,6 +137,30 @@ public class WvClientRxTest {
     }
 
     @Test
+    public void testQueryOldFormat() {
+        wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.QUERY);
+        String schemaId = "my-app:query-foo:v1";
+        List<Clause> terms = Lists.newArrayList(
+                Filters.equal(schemaId + ".json", "index-foo", "foo"),
+                Filters.equal(schemaId + ".json", "index-bar", "bar"));
+        Query query = Filters.query(Filters.and(terms));
+
+        entryObject = Json.convertValue(query, GenericTLObject.class).orElse(new GenericTLObject());
+
+        ReadResult readResult = mock(ReadResult.class);
+        ReadResultEntry readResultEntry = mock(ReadResultEntry.class);
+        String entryJson = Json.encode(entryObject).get();
+        when(readResultEntry.payload()).thenReturn(Optional.of(entryJson));
+        when(readResult.documents()).thenReturn(List.of(readResultEntry));
+        when(tldbClientRx.query(any(), any(ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        wvClientRx.query(entryObject, schemaId)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void testQuerySchemaCheckFail() {
         wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.QUERY);
         String schemaId = "my-app:query-foo";

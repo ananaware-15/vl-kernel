@@ -534,7 +534,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-test-utils</artifactId>
-            <version>1.6.0</version>
+            <version>1.23.0-SNAPSHOT</version>
             <scope>test</scope>
         </dependency>
         <dependency>

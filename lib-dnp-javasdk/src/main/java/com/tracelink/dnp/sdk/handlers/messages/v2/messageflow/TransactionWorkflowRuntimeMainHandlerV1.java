@@ -340,7 +340,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                         .flatMap(ign -> {
                                             stopSignal.onNext(true);
                                             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-                                            return saveCustomActionSnippetToS3(context, transaction, message, false);
+                                            return saveCustomActionSnippetToS3(context, updatedTransaction,
+                                                    message, false);
                                         });
                             } else {
                                 return saveCustomActionSnippetToS3(context, transaction, message, false);

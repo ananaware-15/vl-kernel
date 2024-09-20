@@ -14,6 +14,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.testutils.redis.RedisServerForTest;
+import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
@@ -60,7 +62,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({EnvironmentUtils.class, TLRedisClientRegistry.class})
-public class PrefixLookupManagerVertexTest extends PrefixLookupTestBase {
+public class PrefixLookupManagerVertexTest extends RedisServerForTest {
 
     private static final String SERVERADDR = "localhost";
     private static final String REDIS_REGION_MAPPINGS_HASH = "GLOBAL_REGION_MAPPINGS";
@@ -86,7 +88,7 @@ public class PrefixLookupManagerVertexTest extends PrefixLookupTestBase {
     private static final String TL_US_REGION = "tl-us-region";
     private static final String TL_EU_REGION = "tl-eu-region";
     private static final String APP_NAME_1 = "agile-process-teams";
-    private static final int PORT = 6379;
+    private static int PORT;
 
     private static PrefixLookupManagerVertex prefixLookupManager;
     private static TLRedisClient redisClient;
@@ -100,15 +102,16 @@ public class PrefixLookupManagerVertexTest extends PrefixLookupTestBase {
         Map<String, Object> configs = new HashMap<>();
         configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
         configs.put(OLYMPUS_ENV_NAME_KEY, OLYMPUS_ENV_NAME);
-
+        PORT = server.getBindPort();
+        RedisEnvironment.setRedisPort(PORT);
         contextLogger = UnitTestUtils.createUnitTestLogger(PrefixLookupManagerVertexTest.class);
         prefixLookupManager = PrefixLookupManagerVertex.blockingBuild(
                 SERVERADDR, PORT, vertx, contextLogger, configs);
 
         TLRedisClientConfig config = new TLRedisClientConfig()
                 .withVertx(vertx)
-                .withHost(redisServer.getHost())
-                .withPort(redisServer.getBindPort())
+                .withHost(server.getHost())
+                .withPort(server.getBindPort())
                 .withLogger(contextLogger);
         redisClient = TLRedisClientRegistry.getProvider().getClient(config).blockingGet();
 
@@ -124,7 +127,7 @@ public class PrefixLookupManagerVertexTest extends PrefixLookupTestBase {
 
     @After
     public void afterEach() {
-        try (Jedis jedis = new Jedis(redisServer.getHost(), redisServer.getBindPort())) {
+        try (Jedis jedis = new Jedis(server.getHost(), server.getBindPort())) {
             jedis.flushAll();
         }
     }

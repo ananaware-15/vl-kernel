@@ -778,14 +778,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         var putObjectResponseCompletableFuture = s3AsyncClient.copyObject(copyObjectRequest.build())
                 .thenApply((copyObjectResponse) -> {
-                    /***
-                     * Casting of the copyObjectResponse to putObjectResponse is done to
-                     * maintain backwards compatibility: As of current AWS documentation -
-                     * the meaning of each of the following fields in CopyObjectResponse,
-                     * is same as of the fields in PutObjectResponse -
-                     * so casting them should not have unintended side-effect.
+                    /*
+                     Casting of the copyObjectResponse to putObjectResponse is done to
+                     maintain backwards compatibility: As of current AWS documentation -
+                     the meaning of each of the following fields in CopyObjectResponse,
+                     is same as of the fields in PutObjectResponse -
+                     so casting them should not have unintended side-effect.
                      */
-                    var putObjectResponse = PutObjectResponse.builder()
+                    return PutObjectResponse.builder()
                             .eTag(copyObjectResponse.copyObjectResult().eTag())
                             .serverSideEncryption(copyObjectResponse.serverSideEncryption())
                             .versionId(copyObjectResponse.versionId())
@@ -798,7 +798,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .requestCharged(copyObjectResponse.requestCharged())
                             .ssekmsKeyId(copyObjectResponse.ssekmsKeyId())
                             .build();
-                    return putObjectResponse;
                 });
 
         return ScheduledRxUtils.singleFromFuture(putObjectResponseCompletableFuture);

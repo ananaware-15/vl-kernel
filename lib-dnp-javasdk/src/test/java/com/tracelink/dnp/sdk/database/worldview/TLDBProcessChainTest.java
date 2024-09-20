@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.database.worldview;
 import com.arangodb.velocypack.VPackSlice;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -109,6 +110,8 @@ public class TLDBProcessChainTest {
     @Before
     public void before() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new Jdk8Module());
+
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
         dbConfig = DbConfig.builder()

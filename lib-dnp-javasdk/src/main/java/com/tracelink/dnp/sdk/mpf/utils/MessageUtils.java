@@ -55,6 +55,7 @@ import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -69,6 +70,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
@@ -88,7 +90,17 @@ public class MessageUtils {
     public static final String ERROR_MESSAGE_PAYLOAD_SCHEMA = "environment-manager:mpfErrorPayload:";
 
     private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
-    private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
+    protected static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
+
+    private static final String API_TOKEN_KEY_REGEX = "\"apiTokenKey\":\"[^\"]*\"";
+    protected static final String API_TOKEN_KEY_CENSOR = "\"apiTokenKey\":\"[CENSORED]\"";
+
+    private static final String API_TOKEN_SECRET_REGEX = "\"apiTokenSecret\":\"[^\"]*\"";
+    protected static final String API_TOKEN_SECRET_CENSOR = "\"apiTokenSecret\":\"[CENSORED]\"";
+
+    private static final String PAYLOAD_REGEX = "ayload\":\".*?}\"";
+    protected static final String PAYLOAD_CENSOR = "ayload\":\"[CENSORED]\"";
+
     private static final Pattern PATTERN = Pattern
             .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*?(i18n)", Pattern.MULTILINE);
 
@@ -312,13 +324,31 @@ public class MessageUtils {
     }
 
     /**
-     * Censors the AuthZ token in a JSON string before we log it.
+     * Censors the AuthZ token, api key, and api secret in a JSON string before we log it.
      *
      * @param s3Message Message from S3 to censor
-     * @return S3 message with AuthZ Token censored
+     * @return S3 message with AuthZ Token, api key, and api secret censored
      */
-    public static String censorAuthZToken(String s3Message) {
-        return s3Message.replaceAll(AUTHZ_TOKEN_REGEX, AUTHZ_TOKEN_CENSOR);
+    public static String censorSensitiveData(String s3Message) {
+        return s3Message.replaceAll(AUTHZ_TOKEN_REGEX, AUTHZ_TOKEN_CENSOR)
+                .replaceAll(API_TOKEN_KEY_REGEX, API_TOKEN_KEY_CENSOR)
+                .replaceAll(API_TOKEN_SECRET_REGEX, API_TOKEN_SECRET_CENSOR)
+                .replaceAll(PAYLOAD_REGEX, PAYLOAD_CENSOR);
+    }
+
+    /**
+     * Censors the AuthZ token, api key, and api secret in list of kafka records
+     *
+     * @param recordList list of kafka records to censor
+     * @return string of all given kafka records with censored data
+     */
+    public static String censorSensitiveData(List<KafkaConsumerRecord<String, String>> recordList) {
+        List<String> censoredList = recordList.stream().map(record ->
+                censorSensitiveData(record.toString())).collect(Collectors.toList());
+        if (censoredList.size() > 1) {
+            return StringUtils.join(", ", censoredList);
+        }
+        return censoredList.toString();
     }
 
     /**

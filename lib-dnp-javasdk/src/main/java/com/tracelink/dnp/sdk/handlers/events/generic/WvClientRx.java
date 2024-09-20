@@ -123,6 +123,7 @@ class WvClientRx {
         } else {
             validateSchemaIds = Lists.newArrayList(schemaId);
         }
+        validateSchemaIds.add(schemaId + ".json");
 
         return Json.convertValueRelaxed(event, Query.class)
                 .flatMap(query -> validateQuerySchemaId(query, validateSchemaIds))

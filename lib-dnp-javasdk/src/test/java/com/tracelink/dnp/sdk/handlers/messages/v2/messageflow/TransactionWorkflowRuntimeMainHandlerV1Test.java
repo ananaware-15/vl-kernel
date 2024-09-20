@@ -11,18 +11,18 @@ import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
@@ -34,6 +34,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
@@ -71,6 +72,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.spy;
+import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 
 /**
  * Created by jlamendola on 08Feb2023
@@ -84,7 +86,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     private DnpContextRx context = mock(DnpContextRx.class);
     private final Headers headers = mock(Headers.class);
     private final EventHeaders eventHeaders = mock(EventHeaders.class);
-    private final S3ClientRx s3ClientRx = mock(S3ClientRx.class);
+    private static S3ClientRxImpl s3ClientRx;
+    private static WorldviewClientRxImpl worldviewRx;
+    private final SolutionClient solution = mock(SolutionClient.class);
     private final ElasticsearchClientRx elasticSearchClientRx = mock(ElasticsearchClientRx.class);
     private final String DEFAULT_OBJECT_TYPE = "appname:objectType";
     private static RedisClient redisClient;
@@ -123,8 +127,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(context.headers()).thenReturn(headers);
         when(context.headers().event()).thenReturn(eventHeaders);
         when(eventHeaders.contextualOwner()).thenReturn("mockContextualOwnerId");
-        when(context.worldview()).thenReturn(mock(WorldviewClientRx.class));
+        worldviewRx = mock(WorldviewClientRxImpl.class);
+        when(context.worldview()).thenReturn(worldviewRx);
+        s3ClientRx = mock(S3ClientRxImpl.class);
         when(context.worldview().s3()).thenReturn(s3ClientRx);
+        when(worldviewRx.getRawS3Client()).thenReturn(s3ClientRx);
         when(context.worldview().elasticsearch()).thenReturn(elasticSearchClientRx);
         when(elasticSearchClientRx.index(any(), any())).thenReturn(mockBulkResponse());
         when(elasticSearchClientRx.index(any(), any(), any())).thenReturn(mockBulkResponse());
@@ -136,6 +143,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(context.transport().messages()).thenReturn(messageClient);
         when(messageClient.getMpfVersion()).thenReturn(MPFVersion.V2);
         when(headers.message()).thenReturn(messageHeaders);
+        when(context.solution()).thenReturn(solution);
+        when(solution.id()).thenReturn("SolveTheEquation");
 
         PowerMockito.mockStatic(WorldviewWorkflowHelper.class);
         when(WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(any(), any(), any(), anyBoolean()))
@@ -152,8 +161,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(WorldviewWorkflowHelper.getKeyRelativeFromTransaction(any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.generateTransactionS3Id(any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.convertGuidToS3Identifier(any(), any())).thenCallRealMethod();
-        when(WorldviewWorkflowHelper.getTransitionJavascriptSnippet(any(),any(),any(),any(),any(),any()))
-                .thenReturn(Single.just(new ArrayList<>()));
+        when(WorldviewWorkflowHelper.getTransitionJavascriptSnippet(any(),any(),any(),any(),any(),any())).thenCallRealMethod();
 
         JsonObject data = new JsonObject();
         data.put("ExistingAttribute", "AnotherAttribute");
@@ -171,6 +179,17 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 PutObjectResponse.builder().build()));
         when(elasticSearchClientRx.index(any(), any())).thenReturn(mockBulkResponse());
         when(elasticSearchClientRx.index(any(), any(), any())).thenReturn(mockBulkResponse());
+
+        //Power mockito gets mad when you don't try or throw exception and this method is used in other mpf stuff
+        // so throwing was less of an option (oh well)
+        try {
+            PowerMockito.when(WorldviewWorkflowHelper.class, "doAllFromToStatesMatch", any(), any(), any())
+                    .thenCallRealMethod();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any()))
+                .thenReturn(Single.just(TLJsonObject.of(existing.getMap())));
 
         Message message = new Message()
                 .withMessageProcessingId("mockedMessageProcessingId")
@@ -231,7 +250,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         subWorkflowData.setSubStates(new ArrayList<>());
         ArrayList<SubWorkflowData.CustomTransition> customTransitionList = new ArrayList<>();
         ArrayList<SubWorkflowData.CodeSnippit> conditionCodeSnippet = new ArrayList<>();
-        ArrayList<SubWorkflowData.CodeSnippit> transitionSnippet = new ArrayList<>();
+        List<SubWorkflowData.CodeSnippit> transitionSnippet = List.of(new SubWorkflowData.CodeSnippit());
         subWorkflowData.setObjectTypeFqn("mockApp:mockObjectTypeId:v1");
         subWorkflowData.setConnectedSolution("mockConnectedSolution");
         customTransitionList.add(
@@ -485,15 +504,17 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
     }
 
     @Test
-    public void testCtpaResponse() {
+    public void testCtpaResponse() throws Exception {
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
                 .thenReturn(mockWorkflowBlob(false, true, true));
         TLJsonObject data = new TLJsonObject();
         data.put("ExistingAttribute", "AnotherAttribute");
+        data.put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.BTPA_COMPLETED);
         TLJsonObject existing = new TLJsonObject();
         existing.put(JsonAttributes.ID, "STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000");
         existing.put(JsonAttributes.DATA, data);
         existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.WORKFLOW_SUB_STATE, "subNext");
         existing.put(JsonAttributes.SCHEMA_ID, "testSchema");
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
@@ -501,11 +522,16 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
                 "aNewService|aNewType");
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION,
-                "Begin,null:Dev,devb3sub1");
+                "whatever,null:whatever,subNext");
         when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
+        TLJsonObject updatedFromCtpa = existing.copy();
+        updatedFromCtpa.getJsonObject(JsonAttributes.DATA).put("updatedFromCtpa", "Definitely");
+        when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any()) )
+                .thenReturn(Single.just(updatedFromCtpa));
         mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
         handler.processMessage(context, payload)
+                .doOnEvent((response, error) -> System.out.println("response: " + response.getRequestList().get(0).getPayload()))
                 .test()
                 .assertNoErrors()
                 .assertValue(response -> 1 == response.getRequestList().size())
@@ -521,10 +547,16 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                         .get()
                         .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
                 .assertValue(response -> StringUtils.equals(TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value(), TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
-                        .get()
-                        .getJsonObject(JsonAttributes.DATA)
+                        .get().getJsonObject(JsonAttributes.DATA)
                         .getValue(JsonAttributes.TRANSITION_POST_ACTION_STATUS).toString()))
+                .assertValue(response -> StringUtils.equals("Definitely", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get().getJsonObject(JsonAttributes.DATA)
+                        .getValue("updatedFromCtpa").toString()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()));
+
+        verifyStatic(WorldviewWorkflowHelper.class, times(1));
+        WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any());
+        verify(s3ClientRx, times(2)).updateModeledObject(any(), any(), any());
     }
 
     @Test

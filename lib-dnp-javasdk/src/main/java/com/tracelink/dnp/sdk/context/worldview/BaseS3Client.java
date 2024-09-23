@@ -763,8 +763,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         String sourceBucket = getBucketByType(sourceS3Type);
         String sourceKey = generateKey(sourceS3Type, sourceKeyRelative);
         /*
-        If destinationKeyRelative and sourceKeyRelative is the same and sourceKeyRelative exists in the old path(without ownerId),
-        then destinationKey created will also be writing to the old path (without ownerId). Removing that from the s3FileToBeCheckedOnOldPath
+        If destinationKeyRelative and sourceKeyRelative is the same and
+        sourceKeyRelative exists in the old path(without ownerId),
+        then destinationKey created will also be writing to the old path (without ownerId).
+        Removing that from the s3FileToBeCheckedOnOldPath
         allows us to read from old path, and write to the new path(with ownerId).
         */
         s3FileToBeCheckedOnOldPath.remove(destinationKeyRelative);

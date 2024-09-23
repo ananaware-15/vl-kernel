@@ -763,11 +763,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         String sourceBucket = getBucketByType(sourceS3Type);
         String sourceKey = generateKey(sourceS3Type, sourceKeyRelative);
         /*
-        If destinationKeyRelative and sourceKeyRelative is the same and
-        sourceKeyRelative exists in the old path(without ownerId),
-        then destinationKey created will also be writing to the old path (without ownerId).
-        Removing that from the s3FileToBeCheckedOnOldPath
-        allows us to read from old path, and write to the new path(with ownerId).
+        In the case where destination and source key relative is the same
+        Removing destinationKeyRelative from the s3FileToBeCheckedOnOldPath
+        allows us to read from old path(without ownerId), while copying to the new path(with ownerId).
         */
         s3FileToBeCheckedOnOldPath.remove(destinationKeyRelative);
         String destinationBucket = getBucketByType(destinationS3Type);
@@ -785,28 +783,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
 
         var putObjectResponseCompletableFuture = s3AsyncClient.copyObject(copyObjectRequest.build())
-                .thenApply((copyObjectResponse) -> {
-                    /*
-                     Casting of the copyObjectResponse to putObjectResponse is done to
-                     maintain backwards compatibility: As of current AWS documentation -
-                     the meaning of each of the following fields in CopyObjectResponse,
-                     is same as of the fields in PutObjectResponse -
-                     so casting them should not have unintended side-effect.
-                     */
-                    return PutObjectResponse.builder()
-                            .eTag(copyObjectResponse.copyObjectResult().eTag())
-                            .serverSideEncryption(copyObjectResponse.serverSideEncryption())
-                            .versionId(copyObjectResponse.versionId())
-                            .bucketKeyEnabled(copyObjectResponse.bucketKeyEnabled())
-                            .checksumCRC32(copyObjectResponse.copyObjectResult().checksumCRC32())
-                            .checksumCRC32C(copyObjectResponse.copyObjectResult().checksumCRC32C())
-                            .checksumSHA1(copyObjectResponse.copyObjectResult().checksumSHA1())
-                            .checksumSHA256(copyObjectResponse.copyObjectResult().checksumSHA256())
-                            .expiration(copyObjectResponse.expiration())
-                            .requestCharged(copyObjectResponse.requestCharged())
-                            .ssekmsKeyId(copyObjectResponse.ssekmsKeyId())
-                            .build();
-                });
+                .thenApply((copyObjectResponse) -> PutObjectResponse.builder()
+                        .eTag(copyObjectResponse.copyObjectResult().eTag())
+                        .serverSideEncryption(copyObjectResponse.serverSideEncryption())
+                        .versionId(copyObjectResponse.versionId())
+                        .bucketKeyEnabled(copyObjectResponse.bucketKeyEnabled())
+                        .checksumCRC32(copyObjectResponse.copyObjectResult().checksumCRC32())
+                        .checksumCRC32C(copyObjectResponse.copyObjectResult().checksumCRC32C())
+                        .checksumSHA1(copyObjectResponse.copyObjectResult().checksumSHA1())
+                        .checksumSHA256(copyObjectResponse.copyObjectResult().checksumSHA256())
+                        .expiration(copyObjectResponse.expiration())
+                        .requestCharged(copyObjectResponse.requestCharged())
+                        .ssekmsKeyId(copyObjectResponse.ssekmsKeyId())
+                        .build());
 
         return ScheduledRxUtils.singleFromFuture(putObjectResponseCompletableFuture);
     }

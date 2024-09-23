@@ -1856,6 +1856,8 @@ public class WorldviewWorkflowHelper {
      */
     public static Single<TLJsonObject> executeCustomTransitionPostAction(
             DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
+        context.log().info("CTPA PAUSE: Made it to execute snippet");
+        context.log().info("CTPA PAUSE: Contents of snippet before execution: " + snippet.toString());
         if (!StringUtils.isEmpty(snippet.snippit)) {
             return context.javaScript().execute(
                     snippet.snippit, "triggerTransition", context, transaction.toString())

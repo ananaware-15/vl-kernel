@@ -142,6 +142,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLRequestMessageV2> handleWorkflowDelegation(
             DnpContextRx context, SingleMessage<TLJsonObject> message, TLJsonObject transaction,
             TLDeciderReturnV2 response) {
+
+        context.log().info("CTPA PAUSE: Made it into "
+                + "handleWorkflowDelegation with transaction "
+                + transaction.toString());
+
         //DEFAULT BEHAVIOR: Received Decider response from Runtime Transition Handler or BSTPA.
         // Forward to Runtime Transition Handler to continue the message flow until END_OF_WORKFLOW returns.
         TLRequestMessageV2 deciderMessage = new TLRequestMessageV2()
@@ -173,9 +178,16 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         } else if (checkIfExecuteBtpaCtpa(transaction, tpaStatus)) {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
+            context.log().info("CTPA PAUSE: Made it into "
+                    + "handleWorkflowDelegation and about to handleBtpaOperations for transaction. "
+                    + transaction.toString());
             return handleBtpaOperations(message, deciderMessage, transaction, context, processStatus, tpaStatus)
-                    .flatMap(deciderMessageResponse -> handleCtpaOperations(
-                            message, deciderMessageResponse, transaction, context, response));
+                    .flatMap(deciderMessageResponse -> {
+                        context.log().info("CTPA PAUSE: Made it into "
+                                + "handleWorkflowDelegation and handled btpa operations.");
+                        return handleCtpaOperations(
+                                message, deciderMessageResponse, transaction, context, response);
+                    });
         } else if (!TransactionProcessStatus.ACTIVE.equals(processStatus)
                 && !TransactionProcessStatus.SUBMITTED.equals(processStatus)) {
             //TODO TL-30219 Error handling for invalid responses of some kind
@@ -296,6 +308,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             context, workflowData, subWorkflowObjectType, fromBaseState,
                             fromSubState, toBaseState, toSubState)
                             .flatMap(ctpaList -> {
+                                context.log().info("CTPA PAUSE: Made it to handleCTpaOperations"
+                                        + " with list of ctpas of length: "
+                                        + ctpaList.size());
                                 if (ctpaList.isEmpty()) {
                                     return saveCustomActionSnippetToS3(
                                             context, transaction, message, true)
@@ -327,23 +342,30 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction,
             DnpContextRx context, List<SubWorkflowData.CodeSnippit> ctpaList, TLDeciderReturnV2 response) {
         PublishSubject<Boolean> stopSignal = PublishSubject.create();
+        context.log().info("CTPA PAUSE: Made it to executeCtpaList with list of ctpas of length: "
+                + ctpaList.size());
         return Observable.fromIterable(ctpaList)
                 .concatMapSingle(snippet -> executePostActionSnippet(context, transaction, snippet)
                         .flatMap(updatedTransaction -> {
+                            context.log().info("CTPA PAUSE: Updated transaction back from the CTPA: "
+                                    + updatedTransaction.toString());
                             transaction.getMap().clear();
                             transaction.getMap().putAll(updatedTransaction.getMap());
                             if (checkForPauseCTPAResponse(updatedTransaction)) {
+                                context.log().info("CTPA PAUSE: Transaction was PAUSED as a "
+                                        + "result of the CTPA execution");
                                 return pauseTransactionWorkflow(context,
-                                        updatedTransaction,
+                                        transaction,
                                         TransactionProcessStatus.PAUSED,
                                         message)
                                         .flatMap(ign -> {
                                             stopSignal.onNext(true);
                                             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-                                            return saveCustomActionSnippetToS3(context, updatedTransaction,
+                                            return saveCustomActionSnippetToS3(context, transaction,
                                                     message, false);
                                         });
                             } else {
+                                context.log().info("CTPA PAUSE: Transaction was NOT PAUSED after CTPA execution");
                                 return saveCustomActionSnippetToS3(context, transaction, message, false);
                             }
                         }))
@@ -432,6 +454,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     private Single<TLJsonObject> executePostActionSnippet(
             DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
+        context.log().info("CTPA PAUSE: Snippet fresh off the ctpa list: " + snippet.toString());
         return WorldviewWorkflowHelper.executeCustomTransitionPostAction(context, transaction, snippet)
                 .map(updatedTransaction -> {
                     if (WorldviewWorkflowHelper.isTransactionWorkflowHeaderChangeInvalid(

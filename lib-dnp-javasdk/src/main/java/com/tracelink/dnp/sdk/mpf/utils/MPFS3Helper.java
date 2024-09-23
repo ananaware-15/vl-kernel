@@ -179,7 +179,7 @@ public class MPFS3Helper {
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
                     messageLogger.debug(() -> "Response string from s3: " + MessageUtils
-                            .censorAuthZToken(responseString));
+                            .censorSensitiveData(responseString));
                     return responseString;
                 });
     }
@@ -198,7 +198,7 @@ public class MPFS3Helper {
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
                     messageLogger.debug(() -> "Response string from s3: " + MessageUtils
-                            .censorAuthZToken(responseString));
+                            .censorSensitiveData(responseString));
                     return responseString;
                 });
     }
@@ -221,7 +221,7 @@ public class MPFS3Helper {
                         String responseString = new String(responseBytes.asByteArray());
                         String versionId = responseBytes.response().versionId();
                         messageLogger.debug(() -> "Response string from s3 for version [" + versionId + "]: "
-                                + MessageUtils.censorAuthZToken(responseString));
+                                + MessageUtils.censorSensitiveData(responseString));
                         return com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString,
                                         Message.class)
                                 .toSingle()
@@ -270,7 +270,7 @@ public class MPFS3Helper {
                     String responseString = new String(responseBytes.asByteArray());
                     String versionId = responseBytes.response().versionId();
                     messageLogger.debug(() -> "Response string for version " + versionId + " from s3: " + MessageUtils
-                            .censorAuthZToken(responseString));
+                            .censorSensitiveData(responseString));
                     return com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                             .map(message -> message.withS3VersionId(versionId))
                             .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"

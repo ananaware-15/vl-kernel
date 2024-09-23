@@ -72,6 +72,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_RESTART_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
@@ -778,8 +779,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Single of MessageAdapter
      */
     private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Completable.fromAction(() -> contextLogger.debug("Decoding input record: {}",
-                        MessageUtils.censorAuthZToken(consumerRecord.value())))
+        return Completable.fromAction(() -> contextLogger.debug(() -> "Decoding input record: "
+                        + censorSensitiveData(consumerRecord.value())))
                 .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(consumerRecord.value(), Message.class)
                         .toMaybe()
                         .map(decodedMessage -> {
@@ -791,7 +792,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 messagePipeline.getPipelineManager(), consumerClientId, consumerBatchId))))
                 .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
-                        + MessageUtils.censorAuthZToken(consumerRecord.value()) + ". Error: ", err));
+                        + censorSensitiveData(consumerRecord.value()) + ". Error: ", err));
     }
 
     /**
@@ -1138,7 +1139,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         + " later point", records.size()))
                         : Completable.defer(() ->
                         wrapMetricInCompletable(commitIfNeeded(records), kafkaOffsetMetricTimer)
-                                .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))))
+                                .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: "
+                                        + censorSensitiveData(records)))))
                 .doOnError(err -> contextLogger.error("Failed to commit offset. Reason: ", err))
                 .onErrorResumeNext(err -> resumePartitionsAfterCommit()
                         .onErrorComplete()

@@ -1,12 +1,10 @@
 package com.tracelink.dnp.sdk.prefixlookup;
 
-import com.github.fppt.jedismock.RedisServer;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
-import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -14,13 +12,14 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.testutils.redis.RedisServerForTest;
+import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
-import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -32,8 +31,8 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import redis.clients.jedis.Jedis;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -63,7 +62,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({EnvironmentUtils.class, TLRedisClientRegistry.class})
-public class PrefixLookupManagerVertexTest {
+public class PrefixLookupManagerVertexTest extends RedisServerForTest {
 
     private static final String SERVERADDR = "localhost";
     private static final String REDIS_REGION_MAPPINGS_HASH = "GLOBAL_REGION_MAPPINGS";
@@ -71,14 +70,14 @@ public class PrefixLookupManagerVertexTest {
     private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     private static final String NON_PROMETHEUS_OWNER_ID = "3d6dffa8-4063-4205-b60f-6637e60a087b";
 
-    private String targetPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
-    private String targetPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
-    private String defaultPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
-    private String defaultPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
-    private String targetPrefix4Traclink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
-    private String targetPrefix4TraclinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
-    private String defaultPrefix4Tracelink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
-    private String defaultPrefix4TracelinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private final String targetPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private final String targetPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private final String defaultPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private final String defaultPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private final String targetPrefix4Traclink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private final String targetPrefix4TraclinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private final String defaultPrefix4Tracelink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private final String defaultPrefix4TracelinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
 
     private static final String REGION_CONFIG_KEY = "region";
     private static final String OLYMPUS_ENV_NAME_KEY = "olympus";
@@ -89,9 +88,8 @@ public class PrefixLookupManagerVertexTest {
     private static final String TL_US_REGION = "tl-us-region";
     private static final String TL_EU_REGION = "tl-eu-region";
     private static final String APP_NAME_1 = "agile-process-teams";
-    private static final int PORT = 6379;
+    private static int PORT;
 
-    private static RedisServer redisServer;
     private static PrefixLookupManagerVertex prefixLookupManager;
     private static TLRedisClient redisClient;
     private static ContextLogger contextLogger;
@@ -99,23 +97,21 @@ public class PrefixLookupManagerVertexTest {
 
     @BeforeClass
     public static void before() throws Exception {
-        TestUtils.setupMicrometerMetrics();
-
-        Vertx vertx = Vertx.vertx();
-        redisServer = RedisServer.newRedisServer(PORT).start();
+        Vertx vertx = VertxHelper.getVertx();
 
         Map<String, Object> configs = new HashMap<>();
         configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
         configs.put(OLYMPUS_ENV_NAME_KEY, OLYMPUS_ENV_NAME);
-
+        PORT = server.getBindPort();
+        RedisEnvironment.setRedisPort(PORT);
         contextLogger = UnitTestUtils.createUnitTestLogger(PrefixLookupManagerVertexTest.class);
         prefixLookupManager = PrefixLookupManagerVertex.blockingBuild(
                 SERVERADDR, PORT, vertx, contextLogger, configs);
 
         TLRedisClientConfig config = new TLRedisClientConfig()
                 .withVertx(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
+                .withHost(server.getHost())
+                .withPort(server.getBindPort())
                 .withLogger(contextLogger);
         redisClient = TLRedisClientRegistry.getProvider().getClient(config).blockingGet();
 
@@ -129,18 +125,11 @@ public class PrefixLookupManagerVertexTest {
                 .build();
     }
 
-    @AfterClass
-    public static void afterAll() {
-        try {
-            redisServer.stop();
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
-
     @After
     public void afterEach() {
-        redisClient.rxFlushDb().test().assertNoErrors();
+        try (Jedis jedis = new Jedis(server.getHost(), server.getBindPort())) {
+            jedis.flushAll();
+        }
     }
 
     @Test

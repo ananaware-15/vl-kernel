@@ -93,7 +93,7 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
 
     @Override
     protected void publishMessage(CircuitBreakerTransitionMessage message) {
-        verticleMessenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        verticleMessenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message, logger);
     }
 
     private Completable onAppConfigChange(JsonObject data) {

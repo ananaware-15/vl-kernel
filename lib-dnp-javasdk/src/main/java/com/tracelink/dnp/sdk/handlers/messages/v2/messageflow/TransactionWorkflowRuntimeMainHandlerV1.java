@@ -370,6 +370,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             }
                         }))
                 .takeUntil(stopSignal)
+                .defaultIfEmpty(transaction)
                 .lastOrError()
                 .flatMap(updatedTransaction -> {
                     TransactionProcessStatus processStatus = TransactionProcessStatus.fromValue(updatedTransaction
@@ -457,6 +458,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         context.log().info("CTPA PAUSE: Snippet fresh off the ctpa list: " + snippet.toString());
         return WorldviewWorkflowHelper.executeCustomTransitionPostAction(context, transaction, snippet)
                 .map(updatedTransaction -> {
+                    context.log().info("CTPA PAUSE: Finished Execution. UpdatedTransaction: "
+                            + updatedTransaction.toString());
                     if (WorldviewWorkflowHelper.isTransactionWorkflowHeaderChangeInvalid(
                             updatedTransaction, transaction, S3ClientOwner.TRACELINK_TWF)) {
                         return Single.error(new ValidationException(

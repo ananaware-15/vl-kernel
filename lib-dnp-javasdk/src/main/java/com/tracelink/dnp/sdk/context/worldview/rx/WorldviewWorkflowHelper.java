@@ -699,7 +699,8 @@ public class WorldviewWorkflowHelper {
         } else if (!skipWorkflow) {
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
             return startTransition(condition, context, redisClient, subWorkflowObjectType,
-                    GlobalConstants.WorkflowType.INTERACTIVE.toString(), workflowData, s3ClientOwner)
+                    GlobalConstants.WorkflowType.INTERACTIVE.toString(), workflowData, s3ClientOwner,
+                    workflowWorldviewAdapter)
                     .flatMap(result ->
                             handlePotentialTransactionWorkflow(condition, context, workflowWorldviewAdapter)
                                     .andThen(Single.defer(() -> Single.just(result))));
@@ -847,24 +848,35 @@ public class WorldviewWorkflowHelper {
     /**
      * Publishes the transition message and then invokes the transition handler
      *
-     * @param condition              Condition request to be populated
-     * @param context                write context
-     * @param redisClient            redis client
-     * @param subWorkflowObjectType  Base object type if there is no sub object type
-     * @param workflowProcessingType workflow processing type (Interactive or message flow)
-     * @param workflowData           workflow data blob
-     * @param s3ClientOwner          Changes object workflow operations slightly
+     * @param condition                Condition request to be populated
+     * @param context                  write context
+     * @param redisClient              redis client
+     * @param subWorkflowObjectType    Base object type if there is no sub object type
+     * @param workflowProcessingType   workflow processing type (Interactive or message flow)
+     * @param workflowData             workflow data blob
+     * @param s3ClientOwner            Changes object workflow operations slightly
+     * @param adapter                  Holds workflow object payload information
      * @return Status of the transition and write result
      */
     public static Single<Boolean> startTransition(
             CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType,
-            String workflowProcessingType, WorkflowData workflowData, S3ClientOwner s3ClientOwner) {
+            String workflowProcessingType, WorkflowData workflowData, S3ClientOwner s3ClientOwner,
+            WorkflowWorldviewAdapter adapter) {
         Timer.Sample timerMeasure = Timer.start();
-        return invokeTransitionMessage(condition, context)
-                .andThen(S3ClientOwner.TRACELINK_TWF.equals(s3ClientOwner)
-                        ? Completable.complete()
-                        : executeTransitionActionJavaScript(condition, context, subWorkflowObjectType, workflowData))
-                .andThen(invokeTransitionHandler(condition, context, redisClient))
+        return JsonObject.fromJson(adapter.getWrittenPayload(condition)).toSingle()
+                .map(json -> {
+                    JsonObject details = json.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+                    return Objects.nonNull(details)
+                            ? TransactionProcessStatus.fromValue(details.getString(JsonAttributes.PROCESS_STATUS))
+                            : TransactionProcessStatus.PENDING_START;
+                })
+                .flatMapCompletable(status -> invokeTransitionMessage(condition, context)
+                        .andThen(S3ClientOwner.TRACELINK_TWF.equals(s3ClientOwner)
+                                || Objects.equals(status, TransactionProcessStatus.SUBMITTED)
+                                ? Completable.complete()
+                                : executeTransitionActionJavaScript(condition, context, subWorkflowObjectType,
+                                        workflowData)))
+                .andThen(Single.defer(() -> invokeTransitionHandler(condition, context, redisClient)))
                 .doOnEvent((response, potentialError) -> {
                     incrementWorkflowProcessCounter(context, condition.getData().getObjectType(),
                             Objects.isNull(potentialError), potentialError, workflowProcessingType);
@@ -1830,8 +1842,7 @@ public class WorldviewWorkflowHelper {
      * @return Complete if "true", if "false" notifies the user that the event was updated in db but post action failed
      */
     private static Completable executeJavaScriptTransitionAction(
-            DnpContextRx context, CommonTransitionV1 transition,
-            SubWorkflowData.CodeSnippit snippet) {
+            DnpContextRx context, CommonTransitionV1 transition, SubWorkflowData.CodeSnippit snippet) {
         if (!StringUtils.isEmpty(snippet.snippit)) {
             return Completable.fromSingle(context.javaScript().execute(snippet.snippit, "triggerTransition",
                             context, transition)

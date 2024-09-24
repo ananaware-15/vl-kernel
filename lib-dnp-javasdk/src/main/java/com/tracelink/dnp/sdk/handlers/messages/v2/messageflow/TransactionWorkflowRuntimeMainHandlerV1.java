@@ -354,16 +354,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             if (checkForPauseCTPAResponse(updatedTransaction)) {
                                 context.log().info("CTPA PAUSE: Transaction was PAUSED as a "
                                         + "result of the CTPA execution");
-                                return pauseTransactionWorkflow(context,
-                                        transaction,
-                                        TransactionProcessStatus.PAUSED,
-                                        message)
-                                        .flatMap(ign -> {
-                                            stopSignal.onNext(true);
-                                            response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-                                            return saveCustomActionSnippetToS3(context, transaction,
-                                                    message, false);
-                                        });
+                                stopSignal.onNext(true);
+                                return Single.just(updatedTransaction);
                             } else {
                                 context.log().info("CTPA PAUSE: Transaction was NOT PAUSED after CTPA execution");
                                 return saveCustomActionSnippetToS3(context, transaction, message, false);
@@ -377,14 +369,18 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             .getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                             .getString(JsonAttributes.PROCESS_STATUS));
                     if (isStatusPaused(processStatus)) {
-                        return Single.just(transaction);
+                        response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+                        return pauseTransactionWorkflow(context,
+                                        transaction,
+                                        TransactionProcessStatus.PAUSED,
+                                        message);
                     } else {
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
-                        return saveCustomActionSnippetToS3(context, transaction, message, true);
+                        return saveCustomActionSnippetToS3(context, transaction, message, true)
+                                .map(ign -> deciderMessage);
                     }
-                })
-                .map(ign -> deciderMessage);
+                });
     }
 
     /**

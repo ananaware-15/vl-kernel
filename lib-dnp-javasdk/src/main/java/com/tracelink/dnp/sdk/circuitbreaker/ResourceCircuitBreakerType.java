@@ -11,6 +11,8 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaProducer;
+import org.redisson.api.RedissonClient;
+import org.redisson.api.RedissonRxClient;
 
 import java.util.Arrays;
 import java.util.Set;
@@ -19,7 +21,7 @@ import java.util.stream.Collectors;
 public enum ResourceCircuitBreakerType {
     TLDB(TLDBClient.class, TLDBClientRx.class),
     OPA(TLOpaClient.class),
-    REDIS(TLRedisClient.class),
+    REDIS(TLRedisClient.class, RedissonClient.class, RedissonRxClient.class),
     S3(S3Client.class, S3ClientRx.class),
     ELASTICSEARCH(ElasticsearchClient.class, ElasticsearchClientRx.class),
     KAFKA(TLKafkaProducer.class, TLKafkaConsumer.class);

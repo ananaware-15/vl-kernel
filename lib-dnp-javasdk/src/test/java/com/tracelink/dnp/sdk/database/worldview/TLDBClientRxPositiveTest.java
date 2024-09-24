@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.WorkflowUtils.WorkflowState;
@@ -190,6 +191,8 @@ public class TLDBClientRxPositiveTest {
     public void before() throws Exception {
         Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
         ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new Jdk8Module());
+
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
 
@@ -249,7 +252,7 @@ public class TLDBClientRxPositiveTest {
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
-                        any(TLDBDelegator.class), anyMap());
+                        any(TLDBDelegator.class), anyMap(), anyMap());
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
@@ -509,7 +512,7 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void saveOnePositiveTest() {
-        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
         WriteResult actualResult = clientRx.saveOne(TLDBTestUtils.getRegularJson(), mockWriteContext()).blockingGet();
         assertEquals(expectedResult, actualResult);
@@ -517,7 +520,7 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void saveOneConditionSuccessfulPositiveTest() {
-        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
 
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
@@ -557,7 +560,7 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void saveOneSubTypeConditionSuccessfulPositiveTest() {
-        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
 
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
@@ -607,7 +610,7 @@ public class TLDBClientRxPositiveTest {
                 .thenReturn(Single.just(List.of(new WorkflowState("TestInitialState", "originalSub",
                         "baseDisplayName", "subDisplayName"))));
 
-        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
 
         WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"), mockContext).blockingGet();
@@ -1446,7 +1449,7 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void testSaveWithWorkflowProcessing_noTransitionActionSnippet() {
-        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
 
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils

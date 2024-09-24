@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -21,8 +22,10 @@ import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
@@ -31,9 +34,11 @@ import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.DlqMessage
 import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.MpfDlqManagerIndexDlqMessageTypeDefV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -65,6 +70,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_USE_LINEAR_BACKOFF;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.MAX_BACKOFF_IN_SECONDS;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
@@ -588,20 +597,25 @@ public class MPFErrorHandlingUtil {
                         return Single.error(err);
                     } else {
                         messageV2.getMessage().setCurrentRetryCount(currentRetryCount);
-                        long waitIntervalSecs = messageV2.getMessage().getRetrialConfiguration()
-                                .getParkBackOffInSeconds() * 2 * currentRetryCount;
+                        SingleMessage<TLObject> singleMessage = new SingleMessageImpl<>(messageV2,
+                                messageV2.getDecodedPayload());
+                        TLDefaultMpfErrorHandler errorHandler = new TLDefaultMpfErrorHandler();
+                        long waitIntervalSecs = calculateWaitIntervalSecs(
+                                messageV2.getContext(), errorHandler,
+                                currentRetryCount,
+                                messageV2.getMessage().getRetrialConfiguration().getParkBackOffInSeconds(),
+                                singleMessage);
                         messageV2.getContextLogger().error("Encountered error while processing"
-                                + " message with key: "
-                                + message.getS3MessageKey()
+                                + " message with key: " + message.getS3MessageKey()
                                 + ". Will submit an MPF timer to replay the message for retry number "
-                                + currentRetryCount + " with wait interval " + waitIntervalSecs + " seconds.");
-                        // Create timer message for replay
+                                + currentRetryCount + " with wait interval "
+                                + waitIntervalSecs + " seconds.");
                         return isForwardingOutboundMessage(messageV2.getMessage())
-                                ? updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper)
-                                .flatMap(updatedMessage -> createTimerMessageForOutboundRequestReplay(messageV2,
-                                        waitIntervalSecs, disableTranslate))
-                                : createTimerMessageForOutboundRequestReplay(messageV2,
-                                waitIntervalSecs, disableTranslate);
+                                ? updateMessagePayloadForOutboundRequestRetry(messageV2,
+                                message, mpfS3Helper).flatMap(updatedMessage ->
+                                createTimerMessageForOutboundRequestReplay(messageV2, waitIntervalSecs,
+                                        disableTranslate)) : createTimerMessageForOutboundRequestReplay(
+                                messageV2, waitIntervalSecs, disableTranslate);
                     }
                 });
     }
@@ -1087,5 +1101,44 @@ public class MPFErrorHandlingUtil {
             }
         }
         return messageError;
+    }
+
+    /**
+     * Determines wait interval for retries based on current retry and the backoff configuration.
+     *
+     * @param context          Context to get the appConfig
+     * @param errorHandler          Handler to calculate interval
+     * @param currentRetryCount     current retry to use for calculating wait time.
+     * @param parkBackoffInSeconds  backoff to use for calculating wait time
+     * @param singleMessage         error message or message that failed
+     * @return                      long value of the wait interval in seconds.
+     */
+    public static long calculateWaitIntervalSecs(TLContext context, TLErrorMessageHandlerRxV2 errorHandler,
+                                                 int currentRetryCount, long parkBackoffInSeconds,
+                                                 SingleMessage singleMessage) {
+        boolean linearBackoffConfig = DEFAULT_USE_LINEAR_BACKOFF;
+        long maxBackoffInSeconds = DEFAULT_MAX_BACKOFF_IN_SECONDS;
+        if (context instanceof DnpContextRx) {
+            linearBackoffConfig = ((DnpContextRx)context).configuration()
+                    .getValue(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF, Boolean.class);
+            maxBackoffInSeconds = ((DnpContextRx)context).configuration()
+                    .getValue(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS, Long.class);
+        } else if (context instanceof DnpContextJs) {
+            linearBackoffConfig = (boolean)((DnpContextJs)context).configuration().getConfigMap()
+                    .getOrDefault(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF);
+            maxBackoffInSeconds = ((Number)((DnpContextJs)context).configuration().getConfigMap()
+                    .getOrDefault(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS)).longValue();
+        }
+        long waitInterval;
+        if (linearBackoffConfig) {
+            waitInterval = currentRetryCount * 2 * parkBackoffInSeconds;
+        } else {
+            waitInterval = errorHandler.calculateWaitIntervalSecs(singleMessage, currentRetryCount,
+                    parkBackoffInSeconds);
+        }
+        if (waitInterval > maxBackoffInSeconds) {
+            waitInterval = maxBackoffInSeconds;
+        }
+        return waitInterval;
     }
 }

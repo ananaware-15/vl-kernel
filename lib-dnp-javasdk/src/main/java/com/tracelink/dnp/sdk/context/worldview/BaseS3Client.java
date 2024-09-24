@@ -1941,10 +1941,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
-     * Validate JsonObject
-     *
+     * Validates the JSON Object
      * @param jsonObject jsonObject
-     * @return true if valid
+     * @param isPrimaryObject isPrimaryObject
+     * @param solutionId solutionId
+     * @param subType subType
+     * @param isUpdate isUpdate
+     * @return Validated Json Object
+     * @throws Exception Exception
      */
     protected Try<JsonObject> validateJsonObject(JsonObject jsonObject,
                                               boolean isPrimaryObject,

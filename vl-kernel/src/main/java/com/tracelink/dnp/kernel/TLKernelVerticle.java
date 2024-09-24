@@ -476,7 +476,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Set<String> affectedApps = Streams.concat(modulesToDeploy.stream(), modulesToUndeploy.stream())
                 .map(ModuleContext::getApplicationName)
                 .collect(Collectors.toSet());
-
+        kernelLogger.info("currentlyDeployedModule: {}", currentlyDeployedModules);
         kernelLogger.info("Artifacts in new config: {}", configurationModuleContexts);
         kernelLogger.info("Artifacts to undeploy: {}", modulesToUndeploy);
         kernelLogger.info("Artifacts to deploy: {}", modulesToDeploy);

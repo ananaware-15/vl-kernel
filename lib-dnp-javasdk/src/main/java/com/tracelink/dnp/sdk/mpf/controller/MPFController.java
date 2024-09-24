@@ -135,7 +135,7 @@ public class MPFController {
         return Completable.fromAction(() -> {
             messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
-                    + MessageUtils.censorAuthZToken(consumerRecord.value()));
+                    + MessageUtils.censorSensitiveData(consumerRecord.value()));
             messageAdapter.captureKafkaThrottleMetric();
         })
         .observeOn(Schedulers.io())
@@ -212,7 +212,7 @@ public class MPFController {
         return Completable.fromAction(() -> {
             messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
-                    + MessageUtils.censorAuthZToken(consumerRecord.value()));
+                    + MessageUtils.censorSensitiveData(consumerRecord.value()));
             messageAdapter.captureKafkaThrottleMetric();
             updateRecordWithMessageId(messageAdapter, consumerRecord, offsetTracker);
 
@@ -480,7 +480,7 @@ public class MPFController {
                         messageService);
                 messageAdapter.setSkipMessage(true);
             }
-        } else if (!StringUtils.isEmpty(messageService)
+        } else if (!StringUtils.isEmpty(messageService) && MPFMessageClass.ERROR_RESPONSE != messageClass
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
                 && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {
             messageAdapter.getMessageLogger()

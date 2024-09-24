@@ -5,15 +5,14 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
-import com.tracelink.dnp.polyglot.js.Promise;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.polyglot.js.Promise;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
-import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -283,7 +282,7 @@ public class ElasticsearchClientJs {
                     genericType = JsSearchResponse.class,
                     description = "Search response for search action"))
     @HostAccess.Export
-    public Value search(String esIndexType, JsonObject queryObject) throws BadRequestException {
+    public Value search(String esIndexType, TLJsonObject queryObject) throws BadRequestException {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.search(indexType,
                 JsQueryObject.toQueryObject(queryObject))
@@ -327,7 +326,7 @@ public class ElasticsearchClientJs {
                     description = "Search response for search action"))
     @HostAccess.Export
     public Value searchWithinDateRange(String esIndexType,
-                                       JsonObject queryObject,
+                                       TLJsonObject queryObject,
                                        Long fromDocumentCreationUTCTimestampInMS,
                                        Long toDocumentCreationUTCTimestampInMS) {
 
@@ -359,7 +358,7 @@ public class ElasticsearchClientJs {
                     genericType = JsQueryObject.class,
                     description = "QueryObject"))
     @HostAccess.Export
-    public Value translate(JsonObject query) throws BadRequestException {
+    public Value translate(TLJsonObject query) throws BadRequestException {
         var result = toLuceneQuery(query)
                 .map(delegate::translate)
                 .blockingGet();
@@ -373,11 +372,10 @@ public class ElasticsearchClientJs {
      * @param query The JSON object representing the query.
      * @return A Single that emits the translated {@link Query} object.
      */
-    private static Single<Query> toLuceneQuery(JsonObject query) {
+    private static Single<Query> toLuceneQuery(TLJsonObject query) {
         return Try.ofNullable(query)
                 .mapException(ex -> new BadRequestException("Query cannot be null or undefined"))
-                .map(JsonObject::encode)
-                .map(json -> Json.decodeValue(json, Query.class))
+                .flatMap(obj -> obj.mapTo(Query.class))
                 .toSingle();
     }
 }

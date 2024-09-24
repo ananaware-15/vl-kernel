@@ -457,7 +457,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
         context.log().info("CTPA PAUSE: Snippet fresh off the ctpa list: " + snippet.toString());
         return WorldviewWorkflowHelper.executeCustomTransitionPostAction(context, transaction, snippet)
-                .map(updatedTransaction -> {
+                .flatMap(updatedTransaction -> {
                     context.log().info("CTPA PAUSE: Finished Execution. UpdatedTransaction: "
                             + updatedTransaction.toString());
                     if (WorldviewWorkflowHelper.isTransactionWorkflowHeaderChangeInvalid(
@@ -466,9 +466,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                 "CTPA Cannot update header fields on transaction object except 'processStatus' to "
                                         + "PAUSED, PAUSED_WITH_ERROR, or DONE"));
                     }
-                    return updatedTransaction;
-                })
-                .flatMap(validatedObject -> TLJsonObject.tlFromJson(validatedObject.toString()).toSingle());
+                    return Single.just(updatedTransaction);
+                });
     }
 
     /**

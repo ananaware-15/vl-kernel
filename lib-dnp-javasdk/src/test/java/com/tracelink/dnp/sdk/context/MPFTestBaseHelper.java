@@ -457,6 +457,13 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V4))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV4()));
 
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef.setNumberPartitions(3);
+        mpfTestTopicTypeDef.setMessageTopicFqn("mpf-test:default-topic");
+
+        when(mpfConfigRetriever.getConfigForMessageTopic(GlobalConstants.MPF_TEST_TOPIC))
+                .thenReturn(Single.just(mpfTestTopicTypeDef));
+
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);

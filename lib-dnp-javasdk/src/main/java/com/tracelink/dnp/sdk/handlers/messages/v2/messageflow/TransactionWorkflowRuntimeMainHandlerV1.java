@@ -456,10 +456,21 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private Single<TLJsonObject> executePostActionSnippet(
             DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
         context.log().info("CTPA PAUSE: Snippet fresh off the ctpa list: " + snippet.toString());
+        context.log().info("CTPA PAUSE transaction BEFORE snippet execution: " + transaction.toString());
+
         return WorldviewWorkflowHelper.executeCustomTransitionPostAction(context, transaction, snippet)
                 .flatMap(updatedTransaction -> {
                     context.log().info("CTPA PAUSE: Finished Execution. UpdatedTransaction: "
                             + updatedTransaction.toString());
+
+                    JsonObject newDetails = updatedTransaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+                    JsonObject detailsFromStore = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+
+                    context.log().info("CTPA PAUSE: transaction details BEFORE CTPA execution: "
+                            + detailsFromStore.toString());
+                    context.log().info("CTPA PAUSE: transaction details AFTER CTPA execution: "
+                            + newDetails.toString());
+
                     if (WorldviewWorkflowHelper.isTransactionWorkflowHeaderChangeInvalid(
                             updatedTransaction, transaction, S3ClientOwner.TRACELINK_TWF)) {
                         return Single.error(new ValidationException(

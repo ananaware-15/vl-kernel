@@ -443,7 +443,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             updatedTransaction, transaction, S3ClientOwner.TRACELINK_TWF)) {
                         return Single.error(new ValidationException(
                                 "CTPA Cannot update header fields on transaction object except 'processStatus' to "
-                                        + "PAUSED, ERROR, or DONE"));
+                                        + "PAUSED, PAUSED_WITH_ERROR, or DONE"));
                     }
                     return Single.just(updatedTransaction);
                 });

@@ -464,6 +464,10 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageTopic(GlobalConstants.MPF_TEST_TOPIC))
                 .thenReturn(Single.just(mpfTestTopicTypeDef));
 
+        mpfTestTopicTypeDef.setMessageTopicFqn("mpf-test:default-topic2");
+        when(mpfConfigRetriever.getConfigForMessageTopic(GlobalConstants.MPF_TEST_TOPIC2))
+                .thenReturn(Single.just(mpfTestTopicTypeDef));
+
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);

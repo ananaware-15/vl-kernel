@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
@@ -49,6 +50,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -427,25 +429,50 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     public void testStartPipelineSeparateConsumerConfig() {
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
         messagePipelineConfig.getAdditionalProperties().put(SEPARATE_CONSUMERS_PER_TOPIC, true);
+        messagePipelineConfig.getTopicsToPoll().add("mpf-test:default-topic2");
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef.setNumberPartitions(3);
+        mpfTestTopicTypeDef.setMessageTopicFqn("mpf-test:default-topic");
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageTopic(GlobalConstants.MPF_TEST_TOPIC))
+                .thenReturn(Single.just(mpfTestTopicTypeDef));
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef2 = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef2.setNumberPartitions(3);
+        mpfTestTopicTypeDef2.setMessageTopicFqn("mpf-test:default-topic2");
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageTopic(GlobalConstants.MPF_TEST_TOPIC2))
+                .thenReturn(Single.just(mpfTestTopicTypeDef2));
+
+        int expectedConsumersTopic1 = numberOfConsumers < mpfTestTopicTypeDef.getNumberPartitions() ? numberOfConsumers : mpfTestTopicTypeDef.getNumberPartitions();
+        int expectedConsumersTopic2 = numberOfConsumers < mpfTestTopicTypeDef2.getNumberPartitions() ? numberOfConsumers : mpfTestTopicTypeDef2.getNumberPartitions();
+        int consumerTotal = expectedConsumersTopic1 + expectedConsumersTopic2;
 
         mockStatic(MPFKafkaConsumer.class);
         when(MPFKafkaConsumer.createConsumer(any(TLMessagePipeline.class), any(MPFKafkaConfig.class),
                 any(MPFController.class), anyInt(), anyString())).thenReturn(mpfKafkaConsumer);
 
-        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, CONSUMER_MAX_POLL_RECORDS, CONSUMER_MAX_POLL_RECORDS * BATCH_MAX_SIZE, 2);
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, CONSUMER_MAX_POLL_RECORDS,
+                CONSUMER_MAX_POLL_RECORDS * BATCH_MAX_SIZE, consumerTotal);
 
         pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, 3);
-        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3, 3 * BATCH_MAX_SIZE, 2);
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3,
+                3 * BATCH_MAX_SIZE, consumerTotal);
 
         pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY, 50);
-        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3, 50, 2);
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3,
+                50, consumerTotal);
 
         messagePipelineConfig.setBatchConsumerMaxPollRecords(70);
-        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3, 70, 2);
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3,
+                70, consumerTotal);
 
         messagePipelineConfig.setBatchConsumerMaxConcurrentMessages(7);
         messagePipelineConfig.setNumberOfConsumers(4);
-        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 7, 70, 3);
+        numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();
+        expectedConsumersTopic1 = numberOfConsumers < mpfTestTopicTypeDef.getNumberPartitions() ? numberOfConsumers : mpfTestTopicTypeDef.getNumberPartitions();
+        expectedConsumersTopic2 = numberOfConsumers < mpfTestTopicTypeDef2.getNumberPartitions() ? numberOfConsumers : mpfTestTopicTypeDef2.getNumberPartitions();
+        consumerTotal = expectedConsumersTopic1 + expectedConsumersTopic2;
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 7, 70, consumerTotal);
     }
 
     /**

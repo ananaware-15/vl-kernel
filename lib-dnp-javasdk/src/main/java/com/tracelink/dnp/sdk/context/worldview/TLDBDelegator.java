@@ -544,8 +544,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     private Single<ReadResult> getOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.utils.common.model.context.ReadContext> params) {
-        if (params.getRight().isKeyOnly() || ! cacheAdapter.isDataCacheEnabled()
-                || params.getRight().getConsistencyMode().equals(ConsistencyMode.LATEST)) {
+        if (params.getRight().isKeyOnly() || ! cacheAdapter.isDataCacheEnabled()) {
             return getOneWithDbOnly(db, params.getLeft(), params.getRight());
         }
         return getOneWithCacheAndDb(db, params);
@@ -620,8 +619,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     private Single<ReadResult> getManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.utils.common.model.context.ReadContext> params) {
-        if (! cacheAdapter.isDataCacheEnabled() || params.getRight().isKeyOnly()
-                || params.getRight().getConsistencyMode().equals(ConsistencyMode.LATEST)) {
+        if (! cacheAdapter.isDataCacheEnabled() || params.getRight().isKeyOnly()) {
             return getManyWithDbOnly(db, params.getLeft(), params.getRight());
         }
         return getManyWithCacheAndDb(db, params);

@@ -220,7 +220,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param tpaStatus      Transaction Post Action status from request
      * @return TLRequestMessageV2
      */
-    public Single<TLRequestMessageV2> handleBtpaOperations(
+    protected Single<TLRequestMessageV2> handleBtpaOperations(
             SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction,
             DnpContextRx context, TransactionProcessStatus processStatus, TransitionPostActionStatus tpaStatus) {
         if (StringUtils.isNotEmpty(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
@@ -278,7 +278,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param response       TWR decider response
      * @return TLRequestMessage
      */
-    public Single<TLRequestMessageV2> handleCtpaOperations(
+    protected Single<TLRequestMessageV2> handleCtpaOperations(
             SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage,
             TLJsonObject transaction, DnpContextRx context, TLDeciderReturnV2 response) {
         if (checkIfCtpaIsNotEmptyAndBtpaIsCompleted(transaction)) {
@@ -443,7 +443,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                             updatedTransaction, transaction, S3ClientOwner.TRACELINK_TWF)) {
                         return Single.error(new ValidationException(
                                 "CTPA Cannot update header fields on transaction object except 'processStatus' to "
-                                        + "PAUSED, PAUSED_WITH_ERROR, or DONE"));
+                                        + "PAUSED, ERROR, or DONE"));
                     }
                     return Single.just(updatedTransaction);
                 });

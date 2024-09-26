@@ -50,6 +50,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
+import org.apache.kafka.common.errors.RebalanceInProgressException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -573,7 +574,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    if (th instanceof MPFReBalancingInProgressException) {
+                    if (th instanceof MPFReBalancingInProgressException || th instanceof RebalanceInProgressException) {
                         poll().subscribeOn(Schedulers.io()).subscribe();
                         return Completable.complete();
                     }
@@ -613,8 +614,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    if (th instanceof MPFReBalancingInProgressException) {
-                        offsetTracker.disableTimeBasedBatching();
+                    if (th instanceof MPFReBalancingInProgressException || th instanceof RebalanceInProgressException) {
                         poll().subscribeOn(Schedulers.io()).subscribe();
                         return Completable.complete();
                     }

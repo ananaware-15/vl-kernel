@@ -2600,31 +2600,25 @@ public class WorldviewWorkflowHelper {
     }
 
     private static boolean hasInvalidCurrentProcessStatus(JsonObject detailsFromStore,
-            JsonObject newDetails, S3ClientOwner s3Owner) {
+                                                          JsonObject newDetails, S3ClientOwner s3Owner) {
+        String newStatus = newDetails.getString(JsonAttributes.PROCESS_STATUS);
+        TransactionProcessStatus statusFromStore = TransactionProcessStatus.fromValue(
+                detailsFromStore.getString(JsonAttributes.PROCESS_STATUS));
         if (S3ClientOwner.TRACELINK_TWF.equals(s3Owner)) {
-            return !(newDetails.getString(JsonAttributes.PROCESS_STATUS)
-                    .equals(TransactionProcessStatus.ACTIVE.value())
-                    || newDetails.getString(JsonAttributes.PROCESS_STATUS)
-                    .equals(TransactionProcessStatus.DONE.value())
-                    || newDetails.getString(JsonAttributes.PROCESS_STATUS)
-                    .equals(TransactionProcessStatus.PAUSED.value())
-                    || newDetails.getString(JsonAttributes.PROCESS_STATUS)
-                    .equals(TransactionProcessStatus.PAUSED_WTH_ERROR.value()));
+            return !(newStatus.equals(TransactionProcessStatus.ACTIVE.value())
+                    || newStatus.equals(TransactionProcessStatus.DONE.value())
+                    || newStatus.equals(TransactionProcessStatus.PAUSED.value())
+                    || newStatus.equals(TransactionProcessStatus.PAUSED_WTH_ERROR.value()));
         } else {
-            return !(newDetails.getString(JsonAttributes.PROCESS_STATUS)
-                    .equals(TransactionProcessStatus.SUBMITTED.value())
-                    || newDetails.getString(JsonAttributes.PROCESS_STATUS)
-                    .equals(TransactionProcessStatus.DONE.value())
-                    || newDetails.getString(JsonAttributes.PROCESS_STATUS)
-                    .equals(TransactionProcessStatus.ERROR.value())
-                    || (detailsFromStore.getString(JsonAttributes.PROCESS_STATUS)
-                    .equals(TransactionProcessStatus.PAUSED.value())
-                    && newDetails.getString(JsonAttributes.PROCESS_STATUS)
-                    .equals(TransactionProcessStatus.PAUSED.value()))
-                    || (detailsFromStore.getString(JsonAttributes.PROCESS_STATUS)
-                    .equals(TransactionProcessStatus.PAUSED_WTH_ERROR.value())
-                    && newDetails.getString(JsonAttributes.PROCESS_STATUS)
-                    .equals(TransactionProcessStatus.PAUSED_WTH_ERROR.value())));
+            if (isStatusPaused(statusFromStore)) {
+                return !(isStatusPaused(TransactionProcessStatus.fromValue(newStatus))
+                        || newStatus.equals(TransactionProcessStatus.SUBMITTED.value())
+                        || newStatus.equals(TransactionProcessStatus.DONE.value()));
+            } else {
+                return !(newStatus.equals(TransactionProcessStatus.SUBMITTED.value())
+                        || newStatus.equals(TransactionProcessStatus.DONE.value())
+                        || newStatus.equals(TransactionProcessStatus.ERROR.value()));
+            }
         }
     }
 

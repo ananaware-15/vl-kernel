@@ -115,18 +115,10 @@ class WvClientRx {
      * @return Query results
      */
     public Single<ReadResult> query(GenericTLObject event, String schemaId) {
-        List<String> validateSchemaIds;
-        String[] parts = schemaId.split(SCHEMA_ID_SEPARATOR);
-        if (parts.length > 1) {
-            String querySchemaId = parts[0] + SCHEMA_ID_SEPARATOR + parts[1];
-            validateSchemaIds = Lists.newArrayList(querySchemaId, schemaId);
-        } else {
-            validateSchemaIds = Lists.newArrayList(schemaId);
-        }
-        validateSchemaIds.add(schemaId + ".json");
+        String expectedSchemaId = getRootSchemaId(schemaId);
 
         return Json.convertValueRelaxed(event, Query.class)
-                .flatMap(query -> validateQuerySchemaId(query, validateSchemaIds))
+                .flatMap(query -> validateQuerySchemaId(query, expectedSchemaId))
                 .mapException(ex -> new BadRequestException("schemaId and the event do not match"))
                 .toSingle()
                 .flatMap(query -> context.worldview().tldb().query(query, ReadContext.builder().build()))
@@ -174,10 +166,10 @@ class WvClientRx {
                 .flatMap(query -> context.worldview().tldb().query(query, ReadContext.builder().build()));
     }
 
-    private static Try<Query> validateQuerySchemaId(Query query, List<String> schemaIds) {
+    private static Try<Query> validateQuerySchemaId(Query query, String expectedSchemaId) {
         return Try.ofNullable(query)
                 .map(WvClientRx::extractAllTerms)
-                .filter(val -> validateTermsSchemaId(val, schemaIds))
+                .filter(val -> validateTermsSchemaId(val, expectedSchemaId))
                 .map(terms -> query);
     }
 
@@ -201,8 +193,17 @@ class WvClientRx {
                 .collect(Collectors.toList());
     }
 
-    private static boolean validateTermsSchemaId(List<Term> terms, List<String> schemaIds) {
-        return terms.stream().allMatch(term -> schemaIds.contains(term.getSchemaId()));
+    private static boolean validateTermsSchemaId(List<Term> terms, String expectedSchemaId) {
+        return terms.stream()
+                .map(term -> getRootSchemaId(term.getSchemaId()))
+                .allMatch(expectedSchemaId::equals);
+    }
+
+    private static String getRootSchemaId(String schemaId) {
+        String[] parts = schemaId.split(SCHEMA_ID_SEPARATOR);
+        return parts.length > 1
+                ? parts[0] + SCHEMA_ID_SEPARATOR + parts[1]
+                : schemaId;
     }
 
     private DnpException handleError(Throwable ex, String value) {

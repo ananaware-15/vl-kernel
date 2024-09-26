@@ -129,7 +129,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> logRegisterError("modules", err))
                 .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModules))
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
-                .doOnSuccess(ctx -> defaultLogger.info("CREATED STARTUPCONTEXT!!!"))
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
                 .flatMapCompletable(ctx -> {
                     startupContext = ctx;

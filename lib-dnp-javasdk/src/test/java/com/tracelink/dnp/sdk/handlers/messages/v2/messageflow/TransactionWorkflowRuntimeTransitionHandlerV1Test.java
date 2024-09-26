@@ -169,7 +169,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         try {
             PowerMockito.when(WorldviewWorkflowHelper.class, "getMessageSentForBstpaString", any(), any())
                     .thenCallRealMethod();
-            PowerMockito.when(WorldviewWorkflowHelper.class, "findBaseStateTransition", any(), any(), any())
+            PowerMockito.when(WorldviewWorkflowHelper.class, "findBaseStateTransition", any(), any(), any(), any())
                     .thenCallRealMethod();
             PowerMockito.when(WorldviewWorkflowHelper.class, "findSubStateTransition", any(), any(), any(), any(), any())
                     .thenCallRealMethod();

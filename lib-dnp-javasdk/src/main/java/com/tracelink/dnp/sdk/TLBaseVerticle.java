@@ -29,19 +29,11 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.utils.RedisEnvironment;
-import io.opentelemetry.api.OpenTelemetry;
-import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
-import io.opentelemetry.context.propagation.ContextPropagators;
-import io.opentelemetry.sdk.OpenTelemetrySdk;
-import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
-import io.vertx.reactivex.core.Vertx;
-import io.vertx.tracing.opentelemetry.OpenTelemetryOptions;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -56,7 +48,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import static java.lang.String.format;
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
-
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
@@ -113,16 +104,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      * @return Completable
      */
     private Completable startupRoutine() {
-//        SdkTracerProvider sdkTracerProvider = SdkTracerProvider.builder().build();
-//        OpenTelemetry openTelemetry = OpenTelemetrySdk.builder()
-//                .setTracerProvider(sdkTracerProvider)
-//                .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
-//                .buildAndRegisterGlobal();
-//
-//        VertxOptions newVertxOptions = new VertxOptions()
-//                .setTracingOptions(new OpenTelemetryOptions(openTelemetry));
-//        Vertx newVertx = Vertx.vertx(newVertxOptions);
-
         // set vertx instance in VertxUtils for lib-admin-utils library
         VertxUtils.getInstance().init(vertx);
 

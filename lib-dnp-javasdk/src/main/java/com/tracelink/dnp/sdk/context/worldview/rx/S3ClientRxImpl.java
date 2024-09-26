@@ -1416,6 +1416,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         String sourceVersionId = getVersionId(sourceS3Type, s3Options);
 
+        /***
+         * The doesObjectExistInternal is important call before calling the copyObject since it switches from
+         * searching in the new path(with ownerId) to the old path by setting s3FileToBeCheckedOnOldPath.
+         */
         Single<PutObjectResponse> action = authorizeByS3ClientOwner(destinationKeyRelative)
                 .andThen(doesObjectExistInternal(sourceS3Type, sourceKeyRelative, sourceVersionId)
                 .filter(exists -> exists)

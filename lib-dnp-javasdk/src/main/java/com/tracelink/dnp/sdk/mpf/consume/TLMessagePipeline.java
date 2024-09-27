@@ -227,9 +227,9 @@ public class TLMessagePipeline {
             }
             return startHealthCheckTimer().andThen(Completable.defer(this::startPolls));
         }
-        return Observable.fromIterable(consumerConfig.getTopicsToPoll())
+        return Observable.fromIterable(config.getTopicsToPoll())
                 .flatMapSingle(topic -> MPFConfigRetriever.getInstance()
-                        .getConfigForMessageTopic(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(topic)))
+                        .getConfigForMessageTopic(topic))
                 .map(topic -> {
                     int maxConsumers = numberOfConsumers > topic.getNumberPartitions()
                             ? topic.getNumberPartitions()
@@ -239,7 +239,7 @@ public class TLMessagePipeline {
                                 mpfController, i, TLMPFKafkaUtils
                                         .convertMPFTopicFQNToKafkaTopic(topic.getMessageTopicFqn())));
                     }
-                    return Observable.just(topic);
+                    return topic;
                 })
                 .ignoreElements()
                 .andThen(Completable.defer(this::startHealthCheckTimer))

@@ -59,8 +59,6 @@ public class GlobalConstants {
     public static final String POLYGLOT_CODE_SOURCE_NAME = "TL_POLY_SOURCE_CODE";
     public static final String SEPARATE_CONSUMERS_PER_TOPIC = "separateConsumerPerTopic";
     public static final boolean SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT = false;
-    public static final String MPF_TEST_TOPIC = "mpf-test:default-topic";
-    public static final String MPF_TEST_TOPIC2 = "mpf-test:default-topic2";
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),

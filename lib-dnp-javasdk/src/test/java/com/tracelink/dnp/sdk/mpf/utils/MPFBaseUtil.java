@@ -206,6 +206,8 @@ public class MPFBaseUtil {
 
     public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
     public static final String EXPECTED_ERROR_MESSAGE = "expected error";
+    public static final String MPF_TEST_TOPIC = "mpf-test:default-topic";
+    public static final String MPF_TEST_TOPIC2 = "mpf-test:default-topic2";
 
     /**************
      * Helper methods

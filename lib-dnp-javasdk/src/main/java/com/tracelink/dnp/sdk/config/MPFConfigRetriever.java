@@ -197,7 +197,7 @@ public class MPFConfigRetriever implements TLCache {
                         return Single.error(new MPFBadRequestException(errMsg));
                     } else {
                         errMsg = String.format("Fail to get config for Message Topic: %s", messageTopicFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(messageType -> Json.decodeValue(messageType, ActionFetchMessageTopicMessageTopicTypeDef.class)

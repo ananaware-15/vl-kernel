@@ -61,13 +61,12 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         logger.info(formatLog(operation, "Receiving request..."));
 
         if (TracingPolicy.IGNORE.equals(policy)) {
-            logger.info(formatLog(operation,
-                    "TLOpenTelemetryVertxTracer: Tracing policy is set to IGNORE, not creating span."));
+            logger.info(formatLog(operation, "Tracing policy is set to IGNORE, not creating span."));
             return null;
         }
 
         io.opentelemetry.context.Context otelCtx;
-        if ((otelCtx = VertxContextStorageProvider.VertxContextStorage.INSTANCE.current()) == null) {
+        if ((otelCtx = TLVertxContextStorageProvider.TLVertxContextStorage.INSTANCE.current()) == null) {
             otelCtx = io.opentelemetry.context.Context.root();
         }
 
@@ -82,13 +81,12 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             }
         });
 
-        logger.info(formatLog(operation, "TLOpenTelemetryVertxTracer: Extracting OTel context..."));
+        logger.info(formatLog(operation, "Extracting OTel context..."));
         otelCtx = propagators.getTextMapPropagator().extract(otelCtx, headers, GETTER);
 
         // If no span, and policy is PROPAGATE, then don't create the span
         if (Span.fromContextOrNull(otelCtx) == null && TracingPolicy.PROPAGATE.equals(policy)) {
-            logger.info(formatLog(operation,
-                    "TLOpenTelemetryVertxTracer: Parent not detected, not creating span."));
+            logger.info(formatLog(operation, "Parent not detected, not creating span."));
             // return null; TODO uncomment, we are proceeding here for easy testing
         }
 
@@ -101,14 +99,14 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 .setParent(otelCtx)
                 .setSpanKind(spanKind);
 
-        logger.info(formatLog(operation, "TLOpenTelemetryVertxTracer: Creating span..."));
+        logger.info(formatLog(operation, "Creating span..."));
         Span span = reportTagsAndStart(spanBuilder, request, tagExtractor, false);
 
-        logger.info(formatLog(operation, "TLOpenTelemetryVertxTracer: Creating scope..."));
-        Scope scope = VertxContextStorageProvider.VertxContextStorage.INSTANCE
+        logger.info(formatLog(operation, "Creating scope..."));
+        Scope scope = TLVertxContextStorageProvider.TLVertxContextStorage.INSTANCE
                 .attach(context, span.storeInContext(otelCtx));
 
-        logger.info(formatLog(operation, "TLOpenTelemetryVertxTracer: Processed request receipt."));
+        logger.info(formatLog(operation, "Processed request receipt."));
         return new TLOperation(span, scope);
     }
 
@@ -155,21 +153,20 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             final TagExtractor<R> tagExtractor) {
 
         // TODO Set logs to debug instead of info
-        logger.info(formatLog(operation, "TLOpenTelemetryVertxTracer: Sending request..."));
+        logger.info(formatLog(operation, "Sending request..."));
 
         if (TracingPolicy.IGNORE.equals(policy) || request == null) {
-            logger.info(formatLog(operation,
-                    "TLOpenTelemetryVertxTracer: Tracing policy is set to IGNORE, not creating span."));
+            logger.info(formatLog(operation, "Tracing policy is set to IGNORE, not creating span."));
             return null;
         }
 
-        io.opentelemetry.context.Context otelCtx = VertxContextStorageProvider.VertxContextStorage.INSTANCE.current();
+        io.opentelemetry.context.Context otelCtx =
+                TLVertxContextStorageProvider.TLVertxContextStorage.INSTANCE.current();
 
         if (otelCtx == null) {
             if (!TracingPolicy.ALWAYS.equals(policy)) {
                 logger.info(formatLog(operation,
-                        "TLOpenTelemetryVertxTracer: OTel context is null and tracing policy is not ALWAYS,"
-                        + " not creating span."));
+                        "OTel context is null and tracing policy is not ALWAYS, not creating span."));
                 // return null; TODO uncomment, we are proceeding here for easy testing
             }
             otelCtx = io.opentelemetry.context.Context.root();
@@ -183,15 +180,14 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 .setParent(otelCtx)
                 .setSpanKind(spanKind);
 
-        logger.info(formatLog(operation, "TLOpenTelemetryVertxTracer: Creating span..."));
+        logger.info(formatLog(operation, "Creating span..."));
         Span span = reportTagsAndStart(spanBuilder, request, tagExtractor, true);
 
-        logger.info(formatLog(operation,
-                "TLOpenTelemetryVertxTracer: Injecting trace headers into OTel context..."));
+        logger.info(formatLog(operation, "Injecting trace headers into OTel context..."));
         otelCtx = otelCtx.with(span);
         propagators.getTextMapPropagator().inject(otelCtx, headers, SETTER);
 
-        logger.info(formatLog(operation, "TLOpenTelemetryVertxTracer: Processed request sending."));
+        logger.info(formatLog(operation, "Processed request sending."));
         return new TLOperation(span, Scope.noop());
     }
 

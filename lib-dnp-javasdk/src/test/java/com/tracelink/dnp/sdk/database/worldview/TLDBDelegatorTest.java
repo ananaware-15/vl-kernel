@@ -75,7 +75,6 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
-import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetReadResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -246,7 +245,7 @@ public class TLDBDelegatorTest {
     }
 
     @Test
-    public void getOneLatestWithCacheTest() {
+    public void getOneAfterTransactionWithCacheTest() {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
         String key1 = MOCKING_READ_RESULT.getDocuments().get(0).primaryKey().get();
@@ -256,6 +255,23 @@ public class TLDBDelegatorTest {
                 any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
                 .thenReturn(Single.just(wvReadResult));
 
+        Single<ReadResult> result = delegator.getOneAfterTransaction(key1,0, readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(1)).getWithLoader(eq(key1), any(TLDBDataLoader.class),
+                any(ContextLogger.class), any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void getOneLatestWithCacheTest() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+
+        String key1 = MOCKING_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        WorldviewReadResultImpl wvReadResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT);
+
+        when(cacheAdapter.getWithLoader(eq(key1),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(wvReadResult));
 
         Single<ReadResult> result = delegator.getOneLatest(key1, readContextPack);
         result.test().assertNoErrors();
@@ -308,6 +324,25 @@ public class TLDBDelegatorTest {
     }
 
     @Test
+    public void getManyAfterTransaction() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+
+        String key1 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
+
+        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        Single<ReadResult> result = delegator.getManyAfterTransaction(List.of(key1,key2), 0, readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
     public void getManyLatestWithCacheTest() {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
@@ -318,8 +353,7 @@ public class TLDBDelegatorTest {
         String key1 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(0).primaryKey().get();
         String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
 
-        Single<ReadResult> result = delegator.getManyLatest(List.of(key1,key2),
-                readContextPack);
+        Single<ReadResult> result = delegator.getManyLatest(List.of(key1,key2), readContextPack);
         result.test().assertNoErrors();
 
         verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),

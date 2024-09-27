@@ -1342,11 +1342,11 @@ public class WorldviewWorkflowHelperTest {
     public void testSuccess_findPerformedTransition() {
         JsonObject transaction = mockedTransactionWorkflow();
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                         .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                         .remove(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION);
-        assertTrue(Objects.isNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)));
         CommonConditionV1 condition = new CommonConditionV1().withData(new com.tracelink.dnp.pojos.common.conditionv1.Data()
                 .withFromState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
                         .withBaseState("whatever")
@@ -1355,7 +1355,6 @@ public class WorldviewWorkflowHelperTest {
                         .withBaseState("infinity")
                         .withSubState("beyond")));
         WorkflowData workflow = getSomeWorkflowData();
-
 
         assertTrue(Objects.isNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)));
@@ -1369,11 +1368,81 @@ public class WorldviewWorkflowHelperTest {
                 .test()
                 .assertNoErrors();
 
+        assertTrue(StringUtils.equals(TransactionProcessStatus.ACTIVE.value(), transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.PROCESS_STATUS)));
         assertTrue(StringUtils.equals("btpaService|btpaType", transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)));
         assertTrue(StringUtils.equals("whatever,imma test:infinity,beyond", transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION)));
         assertTrue(StringUtils.equals(TransitionPostActionStatus.PENDING.value(), transaction.getJsonObject(JsonAttributes.DATA)
+                .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS)));
+    }
+
+    @Test
+    public void testSuccess_findPerformedTransition_autoSubmitBaseState() {
+        JsonObject transaction = mockedTransactionWorkflow();
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
+        transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                TransitionPostActionStatus.BTPA_COMPLETED.value());
+        assertTrue(Objects.nonNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)));
+        assertTrue(Objects.nonNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION)));
+        CommonConditionV1 condition = new CommonConditionV1().withData(new com.tracelink.dnp.pojos.common.conditionv1.Data()
+                .withFromState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                        .withBaseState("whatever")
+                        .withSubState("imma test"))
+                .withToState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                        .withBaseState("infinity")
+                        .withSubState("beyond")));
+        WorkflowData workflow = getSomeWorkflowData();
+
+
+        WorldviewWorkflowHelper.findPerformedTransition(context, condition, workflow, transaction)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+        assertTrue(StringUtils.equals(TransactionProcessStatus.SUBMITTED.value(), transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.PROCESS_STATUS)));
+        assertTrue(StringUtils.equals("btpaService|btpaType", transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)));
+        assertTrue(StringUtils.equals("whatever,imma test:infinity,beyond", transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION)));
+        assertTrue(StringUtils.equals(TransitionPostActionStatus.PENDING.value(), transaction.getJsonObject(JsonAttributes.DATA)
+                .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS)));
+    }
+
+    @Test
+    public void testSuccess_findPerformedTransition_noSubmitSubStateOnly() {
+        JsonObject transaction = mockedTransactionWorkflow();
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value());
+        transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                TransitionPostActionStatus.BTPA_COMPLETED.value());
+        CommonConditionV1 condition = new CommonConditionV1().withData(new com.tracelink.dnp.pojos.common.conditionv1.Data()
+                .withFromState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                        .withBaseState("whatever")
+                        .withSubState("imma test"))
+                .withToState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                        .withBaseState("whatever")
+                        .withSubState("beyond")));
+        WorkflowData workflow = getSomeWorkflowDataSubStateTransition();
+
+        WorldviewWorkflowHelper.findPerformedTransition(context, condition, workflow, transaction)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+
+        assertTrue(StringUtils.equals(TransactionProcessStatus.PAUSED_WTH_ERROR.value(), transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.PROCESS_STATUS)));
+        assertTrue(StringUtils.equals("someMockedBTPA", transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)));
+        assertTrue(StringUtils.equals("whatever,imma test:whatever,beyond", transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION)));
+        assertTrue(StringUtils.equals(TransitionPostActionStatus.BTPA_COMPLETED.value(), transaction.getJsonObject(JsonAttributes.DATA)
                 .getString(JsonAttributes.TRANSITION_POST_ACTION_STATUS)));
     }
 
@@ -1391,6 +1460,26 @@ public class WorldviewWorkflowHelperTest {
         subWorkflow.setCustomTransitions(List.of(new SubWorkflowData.CustomTransition(
                 "imma test", "beyond", "", "describ", "only1",
                 "whatever", "infinity", List.of(new SubWorkflowData.CodeSnippit()),
+                List.of(new SubWorkflowData.CodeSnippit()), "owner")));
+        workflow.setSubWorkflow(subWorkflow);
+
+        return workflow;
+    }
+
+    private WorkflowData getSomeWorkflowDataSubStateTransition() {
+        WorkflowData workflow = new WorkflowData();
+        workflow.setBaseStates(List.of(new WorkflowData.BaseState("whatever", ""),
+                new WorkflowData.BaseState("infinity", "")));
+        workflow.setTransitions(List.of(
+                new WorkflowData.Transition("whatever", "infinity",
+                        "", "", "only", false,
+                        "btpaService", "btpaType")));
+        SubWorkflowData subWorkflow = new SubWorkflowData();
+        subWorkflow.setSubStates(List.of(new SubWorkflowData.SubState("whatever", "imma test", ""),
+                new SubWorkflowData.SubState("whatever", "beyond", "")));
+        subWorkflow.setCustomTransitions(List.of(new SubWorkflowData.CustomTransition(
+                "imma test", "beyond", "", "describ", "only1",
+                "whatever", "whatever", List.of(new SubWorkflowData.CodeSnippit()),
                 List.of(new SubWorkflowData.CodeSnippit()), "owner")));
         workflow.setSubWorkflow(subWorkflow);
 

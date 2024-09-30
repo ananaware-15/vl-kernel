@@ -111,6 +111,7 @@ public class TLDBDelegatorTest {
     private TLDBDelegator delegator;
     private TLDBMetricRegistry tldbMetricRegistry;
     private ModuleContext moduleContext;
+    private TLDBDelegator.ReadContextPack readContextPack;
     private TLDBClientRxCacheAdapterImpl cacheAdapter = Mockito.mock(TLDBClientRxCacheAdapterImpl.class);
     private com.tracelink.wv.client.result.ReadResult MOCKING_READ_RESULT = com.tracelink.wv.client.result.ReadResult
             .builder().addPrimaryKey(Guid.type1()).build();
@@ -164,6 +165,14 @@ public class TLDBDelegatorTest {
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
 
+        readContextPack = new TLDBDelegator.ReadContextPack()
+                .setReadContext(mockReadContext())
+                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
+                .setOwnerId("prometheus")
+                .setRequesterMemberships(Set.of())
+                .setLinking(false)
+                .setLinkingOff(Set.of());
+
         TestUtils.setupThreading();
     }
 
@@ -195,14 +204,6 @@ public class TLDBDelegatorTest {
 
     @Test
     public void getOneTest() throws Exception {
-        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
-                .setReadContext(mockReadContext())
-                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId("prometheus")
-                .setRequesterMemberships(Set.of())
-                .setLinking(false)
-                .setLinkingOff(Set.of());
-
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
         String key1 = MOCKING_READ_RESULT.getDocuments().get(0).primaryKey().get();
@@ -244,15 +245,43 @@ public class TLDBDelegatorTest {
     }
 
     @Test
-    public void getManyTest() throws Exception {
-        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
-                .setReadContext(mockReadContext())
-                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId("prometheus")
-                .setRequesterMemberships(Set.of())
-                .setLinking(false)
-                .setLinkingOff(Set.of());
+    public void getOneAfterTransactionWithCacheTest() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
+        String key1 = MOCKING_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        WorldviewReadResultImpl wvReadResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT);
+
+        when(cacheAdapter.getWithLoader(eq(key1),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(wvReadResult));
+
+        Single<ReadResult> result = delegator.getOneAfterTransaction(key1,0, readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(1)).getWithLoader(eq(key1), any(TLDBDataLoader.class),
+                any(ContextLogger.class), any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void getOneLatestWithCacheTest() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+
+        String key1 = MOCKING_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        WorldviewReadResultImpl wvReadResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT);
+
+        when(cacheAdapter.getWithLoader(eq(key1),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(wvReadResult));
+
+        Single<ReadResult> result = delegator.getOneLatest(key1, readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(1)).getWithLoader(eq(key1), any(TLDBDataLoader.class),
+                any(ContextLogger.class), any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void getManyTest() throws Exception {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
         when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
@@ -295,15 +324,44 @@ public class TLDBDelegatorTest {
     }
 
     @Test
-    public void getManyTest_withEmptyKeyList() throws InterruptedException {
-        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
-                .setReadContext(mockReadContext())
-                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId("prometheus")
-                .setRequesterMemberships(Set.of())
-                .setLinking(false)
-                .setLinkingOff(Set.of());
+    public void getManyAfterTransaction() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
+        String key1 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
+
+        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        Single<ReadResult> result = delegator.getManyAfterTransaction(List.of(key1,key2), 0, readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void getManyLatestWithCacheTest() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+
+        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(MOCKING_MULTIPLE_READ_RESULT));
+
+        String key1 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
+
+        Single<ReadResult> result = delegator.getManyLatest(List.of(key1,key2), readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void getManyTest_withEmptyKeyList() throws InterruptedException {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
         when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
@@ -326,14 +384,6 @@ public class TLDBDelegatorTest {
 
     @Test
     public void query_keysOnly_keyFormat_is_primary_key() throws Exception {
-        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
-                .setReadContext(mockReadContext())
-                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId("prometheus")
-                .setRequesterMemberships(Set.of())
-                .setLinking(false)
-                .setLinkingOff(Set.of());
-
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
         ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
@@ -420,14 +470,6 @@ public class TLDBDelegatorTest {
 
     @Test
     public void queryWithTrueQueryCacheTest() throws Exception {
-        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
-                .setReadContext(mockReadContext())
-                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId("prometheus")
-                .setRequesterMemberships(Set.of())
-                .setLinking(false)
-                .setLinkingOff(Set.of());
-
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
         when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
 

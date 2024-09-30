@@ -115,6 +115,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -456,6 +458,17 @@ public class MPFTestBaseHelper {
 
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V4))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV4()));
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef.setNumberPartitions(3);
+        mpfTestTopicTypeDef.setMessageTopicFqn(MPF_TEST_TOPIC);
+
+        when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC))
+                .thenReturn(Single.just(mpfTestTopicTypeDef));
+
+        mpfTestTopicTypeDef.setMessageTopicFqn(MPF_TEST_TOPIC2);
+        when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC2))
+                .thenReturn(Single.just(mpfTestTopicTypeDef));
 
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
         mockStatic(MPFConfigRetriever.class);

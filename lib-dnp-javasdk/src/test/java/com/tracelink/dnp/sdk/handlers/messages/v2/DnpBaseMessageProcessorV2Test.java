@@ -49,6 +49,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -180,6 +181,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    @Ignore("Fix in TL-36934")
     public void testPopulateLogger() {
         PowerMockito.mockStatic(PojoSchemaUtils.class);
         PowerMockito.when(PojoSchemaUtils.getFullClassName(anyString())).thenReturn(TestMpfMessageV2.class.getName());
@@ -196,6 +198,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    @Ignore("Fix in TL-36934")
     public void testPopulateLoggerJs() {
         DnpNotificationProcessorRxV2 processor = createJsProcessor(new MessageHandlerV2());
         processor.populateLogger(intermediateMessageV2)

@@ -226,12 +226,12 @@ public class TLDBTestUtils {
     public static com.tracelink.wv.client.result.WorldviewBatchWriteResult getBatchInsertWriteResult() {
         WriteResultEntry wre = WriteResultEntry.builder()
                 .withPrimaryKey("test#123")
-                .withPayload("123")
+                .withPayload("{\"123\": 123}")
                 .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
                 .build();
         WriteResultEntry wre2 = WriteResultEntry.builder()
                 .withPrimaryKey("test#456")
-                .withPayload("456")
+                .withPayload("{\"123\": 456}")
                 .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
                 .build();
         return com.tracelink.wv.client.result.WorldviewBatchWriteResult.builder()
@@ -243,7 +243,7 @@ public class TLDBTestUtils {
     public static com.tracelink.wv.client.result.WorldviewBatchWriteResult getSingleWriteResult() {
         WriteResultEntry wre = WriteResultEntry.builder()
                 .withPrimaryKey("123")
-                .withPayload("123")
+                .withPayload("{\"123\": 123}")
                 .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
                 .build();
         return com.tracelink.wv.client.result.WorldviewBatchWriteResult.builder()
@@ -254,22 +254,22 @@ public class TLDBTestUtils {
     public static com.tracelink.wv.client.result.WorldviewBatchWriteResult getBatchWriteResultWorkflowProcessing() {
         WriteResultEntry wre = WriteResultEntry.builder()
                 .withPrimaryKey("test#123")
-                .withPayload("123")
+                .withPayload("{\"123\": 123}")
                 .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
                 .build();
         WriteResultEntry wre2 = WriteResultEntry.builder()
                 .withPrimaryKey("test#321")
-                .withPayload("321")
+                .withPayload("{\"123\": 321}")
                 .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
                 .build();
         WriteResultEntry wre3 = WriteResultEntry.builder()
                 .withPrimaryKey("test#789")
-                .withPayload("789")
+                .withPayload("{\"123\": 789}")
                 .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
                 .build();
         WriteResultEntry wre4 = WriteResultEntry.builder()
                 .withPrimaryKey("test#101")
-                .withPayload("101")
+                .withPayload("{\"123\": 101}")
                 .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
                 .build();
         return com.tracelink.wv.client.result.WorldviewBatchWriteResult.builder()

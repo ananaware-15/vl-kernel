@@ -50,6 +50,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
+import org.apache.kafka.common.errors.RebalanceInProgressException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -72,6 +73,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_RESTART_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
@@ -155,6 +157,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             + "started re-balancing. This might cause messages to fail to commit.";
     public static final String MPF_CONSUMER_SESSION_TIMEOUT_MS = "mpfConsumerSessionTimeoutMs";
     private static final int DEFAULT_SESSION_TIMEOUT_MS = 45000;
+    private final Optional<String> assignedTopic;
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -169,7 +172,28 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                                  MPFKafkaConfig config,
                                                  MPFController mpfController,
                                                  int consumerPosition) {
-        MPFKafkaConsumer consumer = new MPFKafkaConsumer(messagePipeline, config, mpfController, consumerPosition);
+        MPFKafkaConsumer consumer = new MPFKafkaConsumer(messagePipeline, config, mpfController, consumerPosition,
+                null);
+        return CircuitBreakerProxy.newProxyInstance(consumer, TLKafkaConsumer.class, "kafka.consumer");
+    }
+
+    /**
+     * Construct new TLKafkaConsumer instance with a single topic to poll.
+     *
+     * @param messagePipeline        Pipeline to which the consumer belongs
+     * @param config                 MPFConsumerConfig
+     * @param mpfController          MPFController instance
+     * @param consumerPosition       Position of consumer among all consumers owned by the pipeline
+     * @param topic                  Single topic for consumer to poll
+     * @return New TLKafkaConsumer
+     */
+    public static TLKafkaConsumer createConsumer(TLMessagePipeline messagePipeline,
+                                                 MPFKafkaConfig config,
+                                                 MPFController mpfController,
+                                                 int consumerPosition,
+                                                 String topic) {
+        MPFKafkaConsumer consumer = new MPFKafkaConsumer(messagePipeline, config, mpfController, consumerPosition,
+                topic);
         return CircuitBreakerProxy.newProxyInstance(consumer, TLKafkaConsumer.class, "kafka.consumer");
     }
 
@@ -180,14 +204,20 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param config                 MPFConsumerConfig
      * @param mpfController          MPFController instance
      * @param consumerPosition       Position of consumer among all consumers owned by the pipeline
+     * @param assignedTopic          single topic for the consumer to poll, if configured
      */
     MPFKafkaConsumer(TLMessagePipeline messagePipeline, MPFKafkaConfig config, MPFController mpfController,
-                     int consumerPosition) {
+                     int consumerPosition, String assignedTopic) {
+        this.assignedTopic = Optional.ofNullable(assignedTopic);
         this.messagePipeline = messagePipeline;
         this.contextLogger = messagePipeline.getPipelineManager().getContextLogger().createChildLogger();
         this.config = config;
         this.mpfController = mpfController;
-        this.consumerClientId = messagePipeline.getName() + "-" + consumerPosition;
+        if (this.assignedTopic.isPresent()) {
+            this.consumerClientId = messagePipeline.getName() + "-" + assignedTopic + "-" + consumerPosition;
+        } else {
+            this.consumerClientId = messagePipeline.getName() + "-" + consumerPosition;
+        }
         this.consumerPosition = consumerPosition;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,
                 messagePipeline.getPipelineManager().getModuleContext());
@@ -310,7 +340,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
             return kafkaConsumer;
         }).flatMapCompletable(consumer ->
-                consumer.rxSubscribe(config.getTopicsToPoll())
+                consumer.rxSubscribe(assignedTopic.map(Set::of).orElseGet(config::getTopicsToPoll))
                         .andThen(Completable.defer(() -> {
                             consumerRecordObservable = kafkaConsumer.toObservable();
                             return Completable.complete();
@@ -572,7 +602,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    if (th instanceof MPFReBalancingInProgressException) {
+                    if (th instanceof MPFReBalancingInProgressException || th instanceof RebalanceInProgressException) {
                         poll().subscribeOn(Schedulers.io()).subscribe();
                         return Completable.complete();
                     }
@@ -612,8 +642,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    if (th instanceof MPFReBalancingInProgressException) {
-                        offsetTracker.disableTimeBasedBatching();
+                    if (th instanceof MPFReBalancingInProgressException || th instanceof RebalanceInProgressException) {
                         poll().subscribeOn(Schedulers.io()).subscribe();
                         return Completable.complete();
                     }
@@ -778,8 +807,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Single of MessageAdapter
      */
     private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Completable.fromAction(() -> contextLogger.debug("Decoding input record: {}",
-                        MessageUtils.censorAuthZToken(consumerRecord.value())))
+        return Completable.fromAction(() -> contextLogger.debug(() -> "Decoding input record: "
+                        + censorSensitiveData(consumerRecord.value())))
                 .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(consumerRecord.value(), Message.class)
                         .toMaybe()
                         .map(decodedMessage -> {
@@ -791,7 +820,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 messagePipeline.getPipelineManager(), consumerClientId, consumerBatchId))))
                 .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
-                        + MessageUtils.censorAuthZToken(consumerRecord.value()) + ". Error: ", err));
+                        + censorSensitiveData(consumerRecord.value()) + ". Error: ", err));
     }
 
     /**
@@ -1138,7 +1167,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         + " later point", records.size()))
                         : Completable.defer(() ->
                         wrapMetricInCompletable(commitIfNeeded(records), kafkaOffsetMetricTimer)
-                                .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))))
+                                .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: "
+                                        + censorSensitiveData(records)))))
                 .doOnError(err -> contextLogger.error("Failed to commit offset. Reason: ", err))
                 .onErrorResumeNext(err -> resumePartitionsAfterCommit()
                         .onErrorComplete()

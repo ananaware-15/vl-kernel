@@ -207,6 +207,8 @@ public class MPFBaseUtil {
 
     public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
     public static final String EXPECTED_ERROR_MESSAGE = "expected error";
+    public static final String MPF_TEST_TOPIC = "mpf-test:default-topic";
+    public static final String MPF_TEST_TOPIC2 = "mpf-test:default-topic2";
 
     /**************
      * Helper methods
@@ -238,7 +240,7 @@ public class MPFBaseUtil {
         recordMetadata.setOffset(0);
         recordMetadata.setTopic(TOPIC);
         recordMetadata.setTimestamp(0);
-        recordMetadata.setChecksum(0);
+        //recordMetadata.setChecksum(0);
         return recordMetadata;
     }
 
@@ -1114,7 +1116,15 @@ public class MPFBaseUtil {
     }
 
     public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecords(ContextLogger logger) {
-        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withLicensePlate("licensePlate");
+        return getMockKafkaConsumerRecords(logger, null, null, null);
+    }
+
+    public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecords(ContextLogger logger, String apiKey,
+                                                                                        String apiSecret, String authZToken) {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withLicensePlate("licensePlate")
+                .withApiTokenKey(apiKey)
+                .withApiTokenSecret(apiSecret)
+                .withContext(new HeaderContextV2().withAuthzToken(authZToken));
         MessageContext messageContext = new MessageContext().withHeaders(headers);
         String key = io.vertx.core.json.Json.encode(new PartitionGroupConfiguration());
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, key,

@@ -183,7 +183,7 @@ public class NetworkAdminClient {
                                                 response);
                                         return Json.encode(response).toSingle()
                                                 .flatMap(json -> context.worldview().memcached().set(
-                                                                cacheKey, 7776000, json)
+                                                                cacheKey, 1814400, json)
                                                         .map(ign -> response));
                                     });
                 });

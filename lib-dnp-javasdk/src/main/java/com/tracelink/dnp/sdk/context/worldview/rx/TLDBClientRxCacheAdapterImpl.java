@@ -85,9 +85,6 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
                 .getWithLoader(ids, loader, logger, prepareRequestAccessControlBuilder(logger, readContext))
                 .flatMap(rmap -> {
                     List<ReadResultEntry> docList = new ArrayList<>();
-                    if (loader.getReadResult() == null) {
-                        logger.info("TL52113 - Read result is null. New read result is created.");
-                    }
                     ReadResult rr = loader.getReadResult() != null ? loader.getReadResult() : newReadResult();
                     //ensure docs are added to result list in same order as requested
                     ids.stream().filter(rmap::containsKey)
@@ -95,7 +92,6 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
                             .forEachOrdered(docList::add);
                     rr.documents().clear();
                     rr.documents().addAll(docList);
-                    logger.info("TL52113 - Read result TxId:{}", rr.getDbTxId());
                     return Single.just(rr);
                 });
     }

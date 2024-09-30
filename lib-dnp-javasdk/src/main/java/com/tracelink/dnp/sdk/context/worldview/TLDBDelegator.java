@@ -1652,7 +1652,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private static ReadResult checkTransactionId(long dbTxId, ReadResult readResult)
             throws BadRequestException {
-        if (readResult.getDbTxId() < dbTxId) {
+        if (readResult.getDbTxId() != 0 && readResult.getDbTxId() < dbTxId) {
             throw new BadRequestException("Requested transaction id is not present with the node at this moment."
                     + " requested transaction id: " + dbTxId + ", Available transaction id: " + readResult.getDbTxId());
         }

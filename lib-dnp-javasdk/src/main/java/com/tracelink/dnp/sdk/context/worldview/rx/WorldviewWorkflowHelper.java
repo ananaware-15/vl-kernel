@@ -1808,6 +1808,7 @@ public class WorldviewWorkflowHelper {
         String fromSubState = condition.getData().getFromState().getSubState();
         String toBaseState = condition.getData().getToState().getBaseState();
         String toSubState = condition.getData().getToState().getSubState();
+
         CommonTransitionV1 transition = new CommonTransitionV1()
                 .withId(condition.getId())
                 .withData(new com.tracelink.dnp.pojos.common.transitionv1.Data()
@@ -1822,13 +1823,15 @@ public class WorldviewWorkflowHelper {
         context.log().debug("Condition Info: fromBaseState-{}, fromSubState-{}, toBaseState-{}, toSubState-{}",
                 fromBaseState, fromSubState, toBaseState, toSubState);
         context.log().debug("WorkflowData blob for post transition actions: {}", workflowData);
+        boolean isTransaction = Objects.nonNull(condition.getAdditionalProperties()
+                .get(JsonAttributes.TRANSACTION_DETAILS));
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())
                 ? getTransitionJavascriptSnippet(context, condition, subWorkflowObjectType, workflowData,
                 new WorkflowState().withBaseState(fromBaseState).withSubState(fromSubState),
                 new WorkflowState().withBaseState(toBaseState).withSubState(toSubState))
                 .flatMapCompletable(codeSnippits -> Completable.merge(codeSnippits.stream()
-                        .map(snippet -> executeJavaScriptTransitionAction(context, transition, snippet))
+                        .map(snippet -> executeJavaScriptTransitionAction(context, transition, snippet, isTransaction))
                         .collect(Collectors.toList())))
                 : Completable.complete();
     }
@@ -1836,22 +1839,27 @@ public class WorldviewWorkflowHelper {
     /**
      * Checks that the result of a javascript post transition succeeds.
      *
-     * @param context    DNP Context
-     * @param transition object being evaluated
-     * @param snippet    snippet to invoke
+     * @param context       DNP Context
+     * @param transition    object being evaluated
+     * @param snippet       snippet to invoke
+     * @param isTransaction true if it has transaction details and uses snippets differently
      * @return Complete if "true", if "false" notifies the user that the event was updated in db but post action failed
      */
     private static Completable executeJavaScriptTransitionAction(
-            DnpContextRx context, CommonTransitionV1 transition, SubWorkflowData.CodeSnippit snippet) {
+            DnpContextRx context, CommonTransitionV1 transition, SubWorkflowData.CodeSnippit snippet,
+            boolean isTransaction) {
         if (!StringUtils.isEmpty(snippet.snippit)) {
-            return Completable.fromSingle(context.javaScript().execute(snippet.snippit, "triggerTransition",
-                            context, transition)
+            return JsonObject.fromJson(transition.getData().getPayloadRef()).toSingle()
+                    .flatMap(object -> context.javaScript().execute(
+                            snippet.snippit, "triggerTransition", context,
+                            isTransaction ? object : transition))
+                    .flatMapCompletable(updatedObjectJson -> Completable.complete())
                     .onErrorResumeNext(err -> {
                         context.log().error("Error while executing js snippet", err);
-                        return Single.error(new BadRequestException("The event saved changes to "
+                        return Completable.error(new BadRequestException("The event saved changes to "
                                 + "your object and transitioned, but "
                                 + "transition snippet execution failed: " + err.getMessage(), err));
-                    }));
+                    });
         } else {
             return Completable.complete();
         }

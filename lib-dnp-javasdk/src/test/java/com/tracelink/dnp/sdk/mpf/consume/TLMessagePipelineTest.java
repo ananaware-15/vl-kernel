@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
@@ -49,6 +50,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -105,12 +107,15 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NOTATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SEPARATE_CONSUMERS_PER_TOPIC;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -422,6 +427,49 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         assertPipelineConfig(messagePipelineConfig, 7, 70);
     }
 
+    @Test
+    public void testStartPipelineSeparateConsumerConfig() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        messagePipelineConfig.getAdditionalProperties().put(SEPARATE_CONSUMERS_PER_TOPIC, true);
+        messagePipelineConfig.getTopicsToPoll().add(MPF_TEST_TOPIC2);
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef.setNumberPartitions(3);
+        mpfTestTopicTypeDef.setMessageTopicFqn(MPF_TEST_TOPIC);
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC))
+                .thenReturn(Single.just(mpfTestTopicTypeDef));
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef2 = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef2.setNumberPartitions(3);
+        mpfTestTopicTypeDef2.setMessageTopicFqn(MPF_TEST_TOPIC2);
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC2))
+                .thenReturn(Single.just(mpfTestTopicTypeDef2));
+
+        mockStatic(MPFKafkaConsumer.class);
+        when(MPFKafkaConsumer.createConsumer(any(TLMessagePipeline.class), any(MPFKafkaConfig.class),
+                any(MPFController.class), anyInt(), anyString())).thenReturn(mpfKafkaConsumer);
+
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, CONSUMER_MAX_POLL_RECORDS,
+                CONSUMER_MAX_POLL_RECORDS * BATCH_MAX_SIZE, 4);
+
+        pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, 3);
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3,
+                3 * BATCH_MAX_SIZE, 4);
+
+        pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY, 50);
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3,
+                50, 4);
+
+        messagePipelineConfig.setBatchConsumerMaxPollRecords(70);
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3,
+                70, 4);
+
+        messagePipelineConfig.setBatchConsumerMaxConcurrentMessages(7);
+        messagePipelineConfig.setNumberOfConsumers(4);
+        numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 7, 70, 6);
+    }
+
     /**
      * Assert that starting the pipeline with the given config will create consumers with the expected config values.
      *
@@ -437,6 +485,26 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         pipeline.start().test().awaitCount(1).assertResult();
         verifyStatic(MPFKafkaConsumer.class, times(messagePipelineConfig.getNumberOfConsumers()));
         MPFKafkaConsumer.createConsumer(eq(pipeline), configCaptor.capture(), any(MPFController.class), anyInt());
+        MPFKafkaConfig capturedConfig = configCaptor.getValue();
+        assertEquals(expectedMaxConcurrentMessages, capturedConfig.getBatchConsumerMaxConcurrentMessages());
+        assertEquals(expectedBatchMaxPollRecords, capturedConfig.getBatchConsumerMaxPollRecords());
+    }
+
+    /**
+     * Assert that starting the pipeline with the given config will create consumers with the expected config values.
+     *
+     * @param messagePipelineConfig         Config of message pipeline to start
+     * @param expectedMaxConcurrentMessages Expected value for batchConsumerMaxConcurrentMessages config
+     * @param expectedBatchMaxPollRecords   Expected value for batchConsumerMaxPollRecords config
+     */
+    private void assertPipelineConfigSeparateConsumerConfig(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig,
+                                      int expectedMaxConcurrentMessages, int expectedBatchMaxPollRecords, int numberOfConsumers) {
+        ArgumentCaptor<MPFKafkaConfig> configCaptor = ArgumentCaptor.forClass(MPFKafkaConfig.class);
+
+        TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        pipeline.start().test().awaitCount(1).assertResult();
+        verifyStatic(MPFKafkaConsumer.class, times(numberOfConsumers));
+        MPFKafkaConsumer.createConsumer(eq(pipeline), configCaptor.capture(), any(MPFController.class), anyInt(), anyString());
         MPFKafkaConfig capturedConfig = configCaptor.getValue();
         assertEquals(expectedMaxConcurrentMessages, capturedConfig.getBatchConsumerMaxConcurrentMessages());
         assertEquals(expectedBatchMaxPollRecords, capturedConfig.getBatchConsumerMaxPollRecords());

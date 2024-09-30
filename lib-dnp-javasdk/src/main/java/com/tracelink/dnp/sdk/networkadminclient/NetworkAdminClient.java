@@ -36,7 +36,7 @@ import static org.apache.commons.lang3.StringUtils.EMPTY;
 public class NetworkAdminClient {
     private static final String APP_NAME = "network-administration";
     private static final String PROXY_APP_NAME = "network-administration-proxy";
-    private static final String READ_NETWORK_NODE_EVENT_NAME = PROXY_APP_NAME + ":read-networkNode:v1";
+    private static final String READ_NETWORK_NODE_EVENT_NAME = APP_NAME + ":read-networkNode:v1";
     private static final String GET_SOLUTION_ID_EVENT_NAME = APP_NAME + ":get-solutionId:v1";
 
     private static final String RESOLVE_PROCESSNETWORK_EVENT_NAME = APP_NAME + ":resolve-processNetwork:v1";

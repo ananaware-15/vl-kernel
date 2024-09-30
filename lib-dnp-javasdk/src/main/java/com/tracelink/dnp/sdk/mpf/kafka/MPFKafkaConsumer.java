@@ -213,7 +213,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.contextLogger = messagePipeline.getPipelineManager().getContextLogger().createChildLogger();
         this.config = config;
         this.mpfController = mpfController;
-        this.consumerClientId = messagePipeline.getName() + "-" + consumerPosition;
+        if (this.assignedTopic.isPresent()) {
+            this.consumerClientId = messagePipeline.getName() + "-" + assignedTopic + "-" + consumerPosition;
+        } else {
+            this.consumerClientId = messagePipeline.getName() + "-" + consumerPosition;
+        }
         this.consumerPosition = consumerPosition;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,
                 messagePipeline.getPipelineManager().getModuleContext());

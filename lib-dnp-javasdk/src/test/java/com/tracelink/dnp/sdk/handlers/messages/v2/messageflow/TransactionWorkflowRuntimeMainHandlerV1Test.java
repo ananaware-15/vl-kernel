@@ -953,6 +953,29 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .index(eq(ESIndexTypeEnum.MUTABLE), any());
     }
 
+    @Test
+    public void testSuccess_CtpaExplicitTermination() {
+        SingleMessageImpl<TLJsonObject> message = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        TLRequestMessageV2 deciderMessage = new TLRequestMessageV2();
+        TLDeciderReturnV2 deciderResponse = new TLDeciderReturnV2();
+        List<SubWorkflowData.CodeSnippit> snippets = new ArrayList<>();
+        handler.executeCtpaList(message, deciderMessage, transformablePayload, context, snippets, deciderResponse)
+                .test()
+                .assertNoErrors();
+    }
+    @Test
+    public void testFailure_CtpaFatalError() {
+        when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any()))
+                .thenReturn(Single.error(new RuntimeException("CTPA FAILED")));
+        SingleMessageImpl<TLJsonObject> message = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        TLRequestMessageV2 deciderMessage = new TLRequestMessageV2();
+        TLDeciderReturnV2 deciderResponse = new TLDeciderReturnV2();
+        List<SubWorkflowData.CodeSnippit> snippets = new ArrayList<>();
+        snippets.add(new SubWorkflowData.CodeSnippit("hi", new ArrayList<>()));
+        handler.executeCtpaList(message, deciderMessage, transformablePayload, context, snippets, deciderResponse)
+                .test()
+                .assertError(err -> err.getMessage().contains("CTPA FAILED"));
+    }
     private Single<BulkResponse> mockBulkResponse() {
         return Single.just(new BulkResponse(new BulkItemResponse[1], 0));
     }

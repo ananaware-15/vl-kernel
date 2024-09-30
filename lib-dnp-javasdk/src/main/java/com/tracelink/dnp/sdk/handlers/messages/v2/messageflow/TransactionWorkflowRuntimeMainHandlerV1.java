@@ -584,7 +584,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param message        Message being processed
      * @return Modified TLRequestMessage
      */
-    private Single<TLRequestMessageV2> endTransactionWorkflow(
+    protected Single<TLRequestMessageV2> endTransactionWorkflow(
             TLJsonObject transaction, DnpContextRx context, TLDeciderReturnV2 response,
             TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
         boolean isRequest = ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper())

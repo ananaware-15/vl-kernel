@@ -11,13 +11,17 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -150,7 +154,7 @@ public class TLMessagePipelineManager {
                                             + "app {}. The pipeline manager will continue polling for data", appName);
                                     return Maybe.empty();
                                 }))
-                                .flatMap(messagePipelineConfigs -> mpfSqsClient.defineSqsQueues(messagePipelineConfigs)
+                                .flatMap(messagePipelineConfigs -> defineSqsQueues(messagePipelineConfigs)
                                         .andThen(Maybe.defer(() -> Maybe.just(messagePipelineConfigs))))
                                 .flatMapObservable(Observable::fromIterable)
                                 .map(messagePipeline ->
@@ -179,11 +183,38 @@ public class TLMessagePipelineManager {
                                             + "app {}", appName);
                                     mpfSqsConfig = mpfSqsConfig == null ? DEFAULT_MPF_SQS_CONFIGURATION : mpfSqsConfig;
                                     vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
+                                })
+                                .doOnError(err -> {
+                                    // todo add test
+                                    started.set(false);
+                                    contextLogger.error("Fail to start message pipeline manager", err);
                                 });
                     } else {
                         return Completable.complete();
                     }
                 });
+    }
+
+    /**
+     * Define SQS queues (if needed) for the app on startup.
+     * If failure occurs will retry (default 5 times), setting liveness to false once retries are exceeded.
+     *
+     * @param messagePipelineConfigs Message pipeline configs containing SQS configs for queues to define.
+     * @return Completable
+     */
+    private Completable defineSqsQueues(
+            List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelineConfigs) {
+        ExponentialRetryRx backoff = ExponentialRetryRx.builder()
+                .withExponentialDelay(
+                        EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
+                .withMaximumRetryCount(
+                        EnvironmentUtils.getDefaultAppConfigExceptionRetryCount())
+                .build();
+        return mpfSqsClient.defineSqsQueues(messagePipelineConfigs)
+                .retryWhen(backoff)
+                .doOnError(err -> LivenessManager.getInstance().setAliveStatusFalse(
+                        String.format("Fail to define SQS queues for app %s on startup",
+                                moduleContext.getApplicationName())));
     }
 
     protected void pollSqs() {
@@ -428,7 +459,7 @@ public class TLMessagePipelineManager {
 
                             Completable sqsQueueUpdateCompletable = CollectionUtils.isEmpty(toBeCreate)
                                     ? Completable.complete()
-                                    : mpfSqsClient.defineSqsQueues(toBeCreate.stream().map(TLMessagePipeline::getConfig)
+                                    : defineSqsQueues(toBeCreate.stream().map(TLMessagePipeline::getConfig)
                                     .collect(Collectors.toList()));
 
                             Completable deleteCompletable = Observable.fromIterable(toBeDelete)

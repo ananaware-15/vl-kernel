@@ -15,9 +15,12 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -54,7 +57,9 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -75,7 +80,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, TLMessagePipelineManager.class,
-        MPFMessagePipelineManagerRegistry.class, MPFSqsClient.class})
+        MPFMessagePipelineManagerRegistry.class, MPFSqsClient.class, Utils.class})
 public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     private static MPFContextReqsCarrier contextReqs;
@@ -113,6 +118,10 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+
+        mockStatic(Utils.class);
+        when(Utils.createStartUpLogger(anyString(), nullable(String.class), any(ModuleContext.class)))
+                .thenReturn(UnitTestUtils.createUnitTestLogger(TLMessagePipelineManagerTest.class));
 
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
 
@@ -222,20 +231,123 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(vertx, times(1)).setTimer(eq(CONFIG_CHECK_INTERVAL_MS), any());
     }
 
+    /**
+     * Verify that we retry defining SQS queues on startup
+     */
+    @Test
+    public void startPipelineManagerSqsFailureRecoveryTest() {
+        AtomicInteger invocationCount = new AtomicInteger(0);
+        String errorMessage = "Error defining SQS queues";
+        doAnswer(inv -> Completable.defer(() -> {
+            if (invocationCount.incrementAndGet() == 1) {
+                return Completable.error(new RuntimeException(errorMessage));
+            } else {
+                return Completable.complete();
+            }
+        })).when(mpfSqsClient).defineSqsQueues(anyList());
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName())
+                .test()
+                .awaitCount(1)
+                .assertComplete();
+
+        assertTrue(tlMessagePipelineManager.hasMessagePipelines());
+        verify(mpfConfigRetriever, times(1)).getConfigForAppMessageInfo(anyString());
+        assertEquals(2, invocationCount.get());
+    }
+
+    /**
+     * Verify that we retry defining SQS queues when creating pipeline and sqs queues after startup
+     */
+    @Test
+    public void startPipelineAfterStartupSqsFailureRecoveryTest() {
+        AtomicInteger invocationCount = new AtomicInteger(0);
+        String errorMessage = "Error defining SQS queues";
+        doAnswer(inv -> Completable.defer(() -> {
+            if (invocationCount.incrementAndGet() == 1) {
+                return Completable.error(new RuntimeException(errorMessage));
+            } else {
+                return Completable.complete();
+            }
+        })).when(mpfSqsClient).defineSqsQueues(anyList());
+        tlMessagePipelineManager.checkAndConfigChange(APP_NAME)
+                .test()
+                .awaitCount(1)
+                .assertComplete();
+
+        assertTrue(tlMessagePipelineManager.hasMessagePipelines());
+        verify(mpfConfigRetriever, times(1)).getConfigForAppMessageInfo(anyString());
+        assertEquals(2, invocationCount.get());
+    }
+
+    /**
+     * Verify that we retry defining SQS queues up to 5 times and then set liveness to false if still failing.
+     */
     @Test
     public void startPipelineManagerSqsFailureTest() {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        long timeToWaitForRetrySec = 30L;
+        AtomicInteger invocationCount = new AtomicInteger(0);
         String errorMessage = "Error defining SQS queues";
-        doReturn(Completable.error(new RuntimeException(errorMessage)))
+        doAnswer(inv -> Completable.defer(() -> {
+            invocationCount.incrementAndGet();
+            return Completable.error(new RuntimeException(errorMessage));
+        })).when(mpfSqsClient).defineSqsQueues(anyList());
+        TestObserver<Void> testObserver = tlMessagePipelineManager
+                .start(contextReqs, moduleContext.getApplicationName())
+                .test();
+        testScheduler.advanceTimeBy(timeToWaitForRetrySec, TimeUnit.SECONDS);
+        testObserver.awaitTerminalEvent();
+        testObserver.assertError(RuntimeException.class)
+                .assertErrorMessage(errorMessage);
+
+        assertFalse(tlMessagePipelineManager.hasMessagePipelines());
+        verify(mpfConfigRetriever, times(1)).getConfigForAppMessageInfo(anyString());
+        assertEquals(6, invocationCount.get());
+        assertFalse(LivenessManager.getInstance().getLivenessStatus().getIsAlive());
+        RxJavaPlugins.setIoSchedulerHandler(null);
+
+        // verify that started flag is set back to false on error
+        doAnswer(inv -> Completable.fromAction(invocationCount::incrementAndGet))
                 .when(mpfSqsClient).defineSqsQueues(anyList());
         tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName())
                 .test()
                 .awaitCount(1)
-                .assertError(RuntimeException.class)
+                .assertComplete();
+
+        assertTrue(tlMessagePipelineManager.hasMessagePipelines());
+        verify(mpfConfigRetriever, times(2)).getConfigForAppMessageInfo(anyString());
+        assertEquals(7, invocationCount.get());
+    }
+
+    /**
+     * Verify that we retry defining SQS queues up to 5 times and then set liveness to false if still failing
+     * when creating pipeline and SQS queues after startup.
+     */
+    @Test
+    public void startPipelineAfterStartupSqsFailureTest() {
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        long timeToWaitForRetrySec = 30L;
+        AtomicInteger invocationCount = new AtomicInteger(0);
+        String errorMessage = "Error defining SQS queues";
+        doAnswer(inv -> Completable.defer(() -> {
+            invocationCount.incrementAndGet();
+            return Completable.error(new RuntimeException(errorMessage));
+        })).when(mpfSqsClient).defineSqsQueues(anyList());
+        TestObserver<Void> testObserver = tlMessagePipelineManager
+                .checkAndConfigChange(APP_NAME)
+                .test();
+        testScheduler.advanceTimeBy(timeToWaitForRetrySec, TimeUnit.SECONDS);
+        testObserver.awaitTerminalEvent();
+        testObserver.assertError(RuntimeException.class)
                 .assertErrorMessage(errorMessage);
 
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
-        verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMessageInfo(anyString());
-        verify(mockPipeline, never()).pollSqsOnce();
+        verify(mpfConfigRetriever, times(1)).getConfigForAppMessageInfo(anyString());
+        assertEquals(6, invocationCount.get());
+        assertFalse(LivenessManager.getInstance().getLivenessStatus().getIsAlive());
+        RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
     @Test

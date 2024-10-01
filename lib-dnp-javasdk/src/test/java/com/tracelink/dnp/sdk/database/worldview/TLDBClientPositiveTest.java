@@ -229,7 +229,7 @@ public class TLDBClientPositiveTest {
         String key = writeResult.documents().get(0).primaryKey();
 
         try {
-            client.getOneAfterTransaction(key, 1, mockReadContext()).get();
+            client.getOneAfterTransaction(key, 2, mockReadContext()).get();
             fail("getOneAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));
@@ -252,7 +252,7 @@ public class TLDBClientPositiveTest {
     @Test
     public void getByIdAfterTransactionPositiveTest() {
         try {
-            client.getByIdAfterTransaction(randomKey(), Sets.newHashSet(Guid.type1()), 1, mockReadContext()).get();
+            client.getByIdAfterTransaction(randomKey(), Sets.newHashSet(Guid.type1()), 2, mockReadContext()).get();
             fail("getByIdAfterTransaction test failed. Should throw BadRequestException.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));
@@ -285,7 +285,7 @@ public class TLDBClientPositiveTest {
     @Test
     public void getManyAfterTransactionPositiveTest() {
         try {
-            client.getManyAfterTransaction(randomKeys(2), 1, mockReadContext()).get();
+            client.getManyAfterTransaction(randomKeys(2), 2, mockReadContext()).get();
             fail("getManyAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));
@@ -319,7 +319,7 @@ public class TLDBClientPositiveTest {
     @Test
     public void scanAfterTransactionPositiveTest() {
         try {
-            client.scanAfterTransaction(randomKey(), 10, 1, mockReadContext()).get();
+            client.scanAfterTransaction(randomKey(), 10, 2, mockReadContext()).get();
             fail("scanAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));
@@ -343,7 +343,7 @@ public class TLDBClientPositiveTest {
     public void queryAfterTransactionPositiveTest() {
         Query query = buildSimpleDnpUserNameEQQuery("test", "", 10);
         try {
-            client.queryAfterTransaction(query, 1, mockReadContext()).get();
+            client.queryAfterTransaction(query, 2, mockReadContext()).get();
             fail("queryAfterTransactionPositiveTest failed. Should throw a BadRequestException.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));

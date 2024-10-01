@@ -157,6 +157,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             + "started re-balancing. This might cause messages to fail to commit.";
     public static final String MPF_CONSUMER_SESSION_TIMEOUT_MS = "mpfConsumerSessionTimeoutMs";
     private static final int DEFAULT_SESSION_TIMEOUT_MS = 45000;
+    private final Optional<String> assignedTopic;
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -171,7 +172,28 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                                  MPFKafkaConfig config,
                                                  MPFController mpfController,
                                                  int consumerPosition) {
-        MPFKafkaConsumer consumer = new MPFKafkaConsumer(messagePipeline, config, mpfController, consumerPosition);
+        MPFKafkaConsumer consumer = new MPFKafkaConsumer(messagePipeline, config, mpfController, consumerPosition,
+                null);
+        return CircuitBreakerProxy.newProxyInstance(consumer, TLKafkaConsumer.class, "kafka.consumer");
+    }
+
+    /**
+     * Construct new TLKafkaConsumer instance with a single topic to poll.
+     *
+     * @param messagePipeline        Pipeline to which the consumer belongs
+     * @param config                 MPFConsumerConfig
+     * @param mpfController          MPFController instance
+     * @param consumerPosition       Position of consumer among all consumers owned by the pipeline
+     * @param topic                  Single topic for consumer to poll
+     * @return New TLKafkaConsumer
+     */
+    public static TLKafkaConsumer createConsumer(TLMessagePipeline messagePipeline,
+                                                 MPFKafkaConfig config,
+                                                 MPFController mpfController,
+                                                 int consumerPosition,
+                                                 String topic) {
+        MPFKafkaConsumer consumer = new MPFKafkaConsumer(messagePipeline, config, mpfController, consumerPosition,
+                topic);
         return CircuitBreakerProxy.newProxyInstance(consumer, TLKafkaConsumer.class, "kafka.consumer");
     }
 
@@ -182,14 +204,20 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param config                 MPFConsumerConfig
      * @param mpfController          MPFController instance
      * @param consumerPosition       Position of consumer among all consumers owned by the pipeline
+     * @param assignedTopic          single topic for the consumer to poll, if configured
      */
     MPFKafkaConsumer(TLMessagePipeline messagePipeline, MPFKafkaConfig config, MPFController mpfController,
-                     int consumerPosition) {
+                     int consumerPosition, String assignedTopic) {
+        this.assignedTopic = Optional.ofNullable(assignedTopic);
         this.messagePipeline = messagePipeline;
         this.contextLogger = messagePipeline.getPipelineManager().getContextLogger().createChildLogger();
         this.config = config;
         this.mpfController = mpfController;
-        this.consumerClientId = messagePipeline.getName() + "-" + consumerPosition;
+        if (this.assignedTopic.isPresent()) {
+            this.consumerClientId = messagePipeline.getName() + "-" + assignedTopic + "-" + consumerPosition;
+        } else {
+            this.consumerClientId = messagePipeline.getName() + "-" + consumerPosition;
+        }
         this.consumerPosition = consumerPosition;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,
                 messagePipeline.getPipelineManager().getModuleContext());
@@ -312,7 +340,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
             return kafkaConsumer;
         }).flatMapCompletable(consumer ->
-                consumer.rxSubscribe(config.getTopicsToPoll())
+                consumer.rxSubscribe(assignedTopic.map(Set::of).orElseGet(config::getTopicsToPoll))
                         .andThen(Completable.defer(() -> {
                             consumerRecordObservable = kafkaConsumer.toObservable();
                             return Completable.complete();

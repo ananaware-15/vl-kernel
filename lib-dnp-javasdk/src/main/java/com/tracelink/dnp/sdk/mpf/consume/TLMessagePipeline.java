@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
@@ -48,6 +49,8 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.DEFAULT_MPF_SQS_CONFIGURATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SEPARATE_CONSUMERS_PER_TOPIC;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT;
 
 /**
  * The class for message pipeline
@@ -184,6 +187,11 @@ public class TLMessagePipeline {
         return configValue;
     }
 
+    private boolean getSeparateConsumersConfig() {
+        return (boolean) config.getAdditionalProperties()
+                .getOrDefault(SEPARATE_CONSUMERS_PER_TOPIC, SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT);
+    }
+
     private ContextLogger getLogger() {
         return pipelineManager.getContextLogger();
     }
@@ -213,11 +221,28 @@ public class TLMessagePipeline {
         getLogger().debug("Message pipeline config: {}", config);
         getLogger().debug("Consumer config: {}", consumerConfig);
         MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
-        for (int i = 0; i < numberOfConsumers; i++) {
-            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(this, consumerConfig, mpfController, i));
+        if (!getSeparateConsumersConfig()) {
+            for (int i = 0; i < numberOfConsumers; i++) {
+                mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(this, consumerConfig, mpfController, i));
+            }
+            return startHealthCheckTimer().andThen(Completable.defer(this::startPolls));
         }
-
-        return startHealthCheckTimer()
+        return Observable.fromIterable(config.getTopicsToPoll())
+                .flatMapSingle(topic -> MPFConfigRetriever.getInstance()
+                        .getConfigForMessageTopic(topic))
+                .map(topic -> {
+                    int maxConsumers = numberOfConsumers > topic.getNumberPartitions()
+                            ? topic.getNumberPartitions()
+                            : numberOfConsumers;
+                    for (int i = 0; i < maxConsumers; i++) {
+                        mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(this, consumerConfig,
+                                mpfController, i, TLMPFKafkaUtils
+                                        .convertMPFTopicFQNToKafkaTopic(topic.getMessageTopicFqn())));
+                    }
+                    return topic;
+                })
+                .ignoreElements()
+                .andThen(Completable.defer(this::startHealthCheckTimer))
                 .andThen(Completable.defer(this::startPolls));
     }
 

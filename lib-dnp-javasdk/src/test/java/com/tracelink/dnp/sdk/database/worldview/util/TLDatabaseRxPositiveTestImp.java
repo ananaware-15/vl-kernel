@@ -55,6 +55,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
         MOCKING_WRITE_RESULT = WriteResult.builder().withEntry(randomWriteResultEntry()).build();
 
         MOCKING_READ_RESULT = ReadResult.builder().addPrimaryKey(Guid.type1()).build();
+        MOCKING_READ_RESULT.setDbTxId(1);
 
         MOCKING_DELETE_RESULT = new DeleteResult(randomKeys(1));
 
@@ -72,6 +73,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
                 .addPrimaryKey(Guid.type1())
                 .addPrimaryKey(Guid.type1())
                 .build();
+        MOCKING_MULTIPLE_READ_RESULT.setDbTxId(1);
 
         MOCKING_SINGLE_BATCH_WRITE_RESULT = WorldviewBatchWriteResult.builder()
                 .addDocument(randomWriteResultEntry())
@@ -92,11 +94,13 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
                 .addPrimaryKey(Guid.type1())
                 .addPrimaryKey(Guid.type1())
                 .build();
+        MOCKING_SCAN_RESULT.setDbTxId(1);
 
         MOCKING_QUERY_RESULT = ReadResult.builder()
                 .addPrimaryKey(Guid.type1())
                 .addPrimaryKey(Guid.type1())
                 .build();
+        MOCKING_QUERY_RESULT.setDbTxId(1);
 
         MOCKING_GET_SCHEMA = ResourceUtils
                 .loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");

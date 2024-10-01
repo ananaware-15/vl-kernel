@@ -544,8 +544,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     private Single<ReadResult> getOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.utils.common.model.context.ReadContext> params) {
-        if (params.getRight().isKeyOnly() || ! cacheAdapter.isDataCacheEnabled()
-                || params.getRight().getConsistencyMode().equals(ConsistencyMode.LATEST)) {
+        if (params.getRight().isKeyOnly() || ! cacheAdapter.isDataCacheEnabled()) {
             return getOneWithDbOnly(db, params.getLeft(), params.getRight());
         }
         return getOneWithCacheAndDb(db, params);
@@ -620,8 +619,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     private Single<ReadResult> getManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.utils.common.model.context.ReadContext> params) {
-        if (! cacheAdapter.isDataCacheEnabled() || params.getRight().isKeyOnly()
-                || params.getRight().getConsistencyMode().equals(ConsistencyMode.LATEST)) {
+        if (! cacheAdapter.isDataCacheEnabled() || params.getRight().isKeyOnly()) {
             return getManyWithDbOnly(db, params.getLeft(), params.getRight());
         }
         return getManyWithCacheAndDb(db, params);
@@ -1243,8 +1241,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         com.tracelink.wv.utils.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
 
+        Pair<String, com.tracelink.wv.utils.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance(readContext.getLogger())
-                .flatMap(TLDatabaseRx -> getOneWithDbOnly(TLDatabaseRx, key, readContext))
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getOneWithDb))
                 .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
@@ -1503,8 +1502,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContextPack contextPack) {
         com.tracelink.wv.utils.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        Pair<List<String>, com.tracelink.wv.utils.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance(readContext.getLogger())
-                .flatMap(TLDatabaseRx -> getManyWithDbOnly(TLDatabaseRx, keys, readContext)).map(rr ->
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getManyWithDb)).map(rr ->
                         checkTransactionId(dbTxId, rr));
     }
 
@@ -1652,7 +1652,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private static ReadResult checkTransactionId(long dbTxId, ReadResult readResult)
             throws BadRequestException {
-        if (readResult.getDbTxId() < dbTxId) {
+        if (readResult.getDbTxId() != 0 && readResult.getDbTxId() < dbTxId) {
             throw new BadRequestException("Requested transaction id is not present with the node at this moment."
                     + " requested transaction id: " + dbTxId + ", Available transaction id: " + readResult.getDbTxId());
         }

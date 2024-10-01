@@ -18,7 +18,6 @@ import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembershipImpl;
 import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
-import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
@@ -171,6 +170,36 @@ public class CoreHeadersImpl implements CoreHeaders {
     @HostAccess.Export
     public String partnerNetworkNodeId() {
         return eventHeaders.getPartnerNetworkNodeId();
+    }
+
+    @JsFunction(description = "The Business Object name for which the request is being processed",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class,
+                    description = "The Business Object name for which the request is being processed"))
+    @Override
+    @HostAccess.Export
+    public String businessObject() {
+        return eventHeaders.getBusinessObject();
+    }
+
+    @JsFunction(description = "The base objectType field set by the EG based on the UI request",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class,
+                    description = "The base objectType field set by the EG based on the UI request"))
+    @Override
+    @HostAccess.Export
+    public String baseObjectType() {
+        return eventHeaders.getBaseObjectType();
+    }
+
+    @JsFunction(description = "The type of operation done on the Business Object by the request",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class,
+                    description = "The type of operation done on the Business Object by the request"))
+    @Override
+    @HostAccess.Export
+    public String operationType() {
+        return eventHeaders.getOperationType();
     }
 
     @JsFunction(description = "The business object type ID",

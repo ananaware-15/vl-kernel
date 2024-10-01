@@ -185,7 +185,6 @@ public class TLMessagePipelineManager {
                                     vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
                                 })
                                 .doOnError(err -> {
-                                    // todo add test
                                     started.set(false);
                                     contextLogger.error("Fail to start message pipeline manager", err);
                                 });

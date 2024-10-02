@@ -68,12 +68,14 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.COMMIT_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_RESTART_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
@@ -119,6 +121,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private final Timer messageProcessingTimer;
     private final Timer kafkaOffsetMetricTimer;
+    private final Timer commitTimer;
     private final Timer messageIdleTimer;
     private final Timer pollCompletionTimer;
 
@@ -197,6 +200,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         messageProcessingTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_PROCESS_LATENCY_TIMER);
         kafkaOffsetMetricTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class,
                 KAFKA_OFFSET_REQUEST_LATENCY_TIMER);
+        commitTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, COMMIT_TIMER,
+                List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
+                        Pair.of(MESSAGE_CONSUMER_POSITION_TAG, String.valueOf(consumerPosition))));
         messageIdleTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_IDLE_TIMER,
                 List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
                         Pair.of(MESSAGE_CONSUMER_POSITION_TAG, String.valueOf(consumerPosition))));
@@ -556,16 +562,20 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .concatMapCompletable(records -> {
                     this.consumerBatchId = messagePipeline.getName() + "-batch-" + DnpUtils.uuid();
                     this.contextLogger.addBusinessContext(CONSUMER_BATCH_ID_KEY, consumerBatchId);
+                    AtomicReference<Timer.Sample> sample = new AtomicReference<>();
                     return Observable.fromIterable(records)
                             .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                     .map(adapter -> Pair.of(record, adapter)))
                             .toList()
-                            .flatMap(this::processPoll)
+                            .flatMap(list -> processPoll(list, sample))
                             .flatMap(processedRecords -> sendMessagesToSqs(processedRecords)
                                     .andThen(Single.defer(() -> Single.just(processedRecords))))
                             .flatMapCompletable(this::consumerCommit)
-                            .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
-                                    records.size()))
+                            .doOnComplete(() -> {
+                                sample.set(Timer.start());
+                                contextLogger.info("Successfully processed and committed {} records",
+                                        records.size());
+                            })
                             .onErrorResumeNext(err -> resumePartitions()
                                     .onErrorComplete()
                                     .andThen(Completable.defer(() -> Completable.error(err))))
@@ -594,6 +604,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .concatMapCompletable(recordsPolled -> {
                     this.consumerBatchId = messagePipeline.getName() + "-batch-" + DnpUtils.uuid();
                     this.contextLogger.addBusinessContext(CONSUMER_BATCH_ID_KEY, consumerBatchId);
+                    AtomicReference<Timer.Sample> sample = new AtomicReference<>();
                     return Observable.fromIterable(recordsPolled)
                             .buffer(config.getConsumerPollIntervalMs(),
                                     TimeUnit.MILLISECONDS, Schedulers.io(),
@@ -605,7 +616,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                     .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                             .map(adapter -> Pair.of(record, adapter)))
                                     .toList()
-                                    .flatMap(this::processPoll)
+                                    .flatMap(list -> processPoll(list, sample))
                                     .flatMapCompletable(this::sendMessagesToSqs))
                             .doOnEvent(err -> isOuterBatchPollComplete.set(true))
                             .andThen(Completable.defer(() ->
@@ -699,11 +710,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     if (isBatchProcessingEnabled) {
                         return batchProcessSqsMessage(mpfSqsMessages);
                     }
+                    AtomicReference<Timer.Sample> sample = new AtomicReference<>();
                     return Observable.fromIterable(mpfSqsMessages)
                             .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                     .map(adapter -> Pair.of(record, adapter)))
                             .toList()
-                            .flatMap(this::processPoll);
+                            .flatMap(list -> processPoll(list, sample));
                 })
                 .onErrorResumeNext(err -> {
                     if (err instanceof MPFMessageTooLargeException
@@ -738,12 +750,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Single<List<KafkaConsumerRecord<String, String>>> batchProcessSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
+        AtomicReference<Timer.Sample> sample = new AtomicReference<>();
         return Observable.fromIterable(mpfSqsMessages)
                 .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record), "append.record"))
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))
                 .toList()
-                .flatMap(this::processPoll)
+                .flatMap(list -> processPoll(list, sample))
                 .flatMap(records -> Single.fromCallable(() -> records.stream()
                                 // successful records will be deleted in batch after preCommitHook
                                 .filter(record ->
@@ -828,11 +841,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return  Single list of processed KafkaConsumerRecords
      */
     private Single<List<KafkaConsumerRecord<String, String>>>
-            processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
+            processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs,
+                        AtomicReference<Timer.Sample> sample) {
         return Completable.fromAction(() ->
                 contextLogger.debug("processPoll() called with " + pairs.size() + " records"))
                 .andThen(Single.defer(() ->
-                        wrapMetricInSingle(processRecords(pairs, 0), pollCompletionTimer)));
+                        wrapMetricInSingle(processRecords(pairs, 0, sample), pollCompletionTimer)));
     }
 
     /**
@@ -844,7 +858,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Single list of processed records
      */
     protected Single<List<KafkaConsumerRecord<String, String>>> processRecords(
-            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, int waitCycle) {
+            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, int waitCycle,
+            AtomicReference<Timer.Sample> sample) {
         return Single.fromCallable(() -> {
             contextLogger.debug("processRecords() called with {} messages to process and waitCycle {}", pairs.size(),
                     waitCycle);
@@ -852,15 +867,16 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         })
         .flatMap(lists -> {
             if (CollectionUtils.isNotEmpty(lists.get(true))) {
+                sample.get().stop(commitTimer);
                 return processRecords(lists)
                         .flatMap(records ->
-                            processRemainingRecords(waitCycle, lists)
+                            processRemainingRecords(waitCycle, lists, sample)
                                     .flatMapCompletable(processedRecords -> Completable.fromCallable(
                                             () -> records.addAll(processedRecords)))
                                     .toSingleDefault(records)
                         );
             } else {
-                return processRemainingRecords(waitCycle, lists);
+                return processRemainingRecords(waitCycle, lists, sample);
             }
         });
     }
@@ -945,7 +961,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Single<List<KafkaConsumerRecord<String, String>>>
             processRemainingRecords(int waitCycle, Map<Boolean,
-            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
+            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists,
+                                    AtomicReference<Timer.Sample> sample) {
         if (CollectionUtils.isNotEmpty(lists.get(false))) {
             int maxWaitCycles = getMaxWaitCycles();
             if (waitCycle == maxWaitCycles) {
@@ -957,7 +974,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         Collections.emptyMap()));
             } else {
                 waitCycleCounter.increment();
-                return processRecords(lists.get(false), waitCycle + 1);
+                return processRecords(lists.get(false), waitCycle + 1, sample);
             }
         } else {
             return Single.just(List.of());

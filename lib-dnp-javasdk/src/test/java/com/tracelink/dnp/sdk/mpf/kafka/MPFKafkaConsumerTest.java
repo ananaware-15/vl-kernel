@@ -2141,7 +2141,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         KafkaConsumerRecord<String, String> mockKafkaConsumerRecord =
                 new KafkaConsumerRecords<String, String>(records).recordAt(0);
 
-        when(spiedMpfKafkaConsumer.processRecords(anyList(), anyInt()))
+        when(spiedMpfKafkaConsumer.processRecords(anyList(), anyInt(), any()))
                 .thenReturn(Single.error(S3Exception.builder().build()));
 
         spiedMpfKafkaConsumer.processSqsMessages(new ArrayList<>(Arrays.asList(mockKafkaConsumerRecord)))

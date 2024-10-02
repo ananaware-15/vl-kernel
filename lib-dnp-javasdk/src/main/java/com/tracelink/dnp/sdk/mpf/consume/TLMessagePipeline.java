@@ -188,13 +188,9 @@ public class TLMessagePipeline {
     }
 
     private boolean getSeparateConsumersConfig() {
-        if (config.getAdditionalProperties().getOrDefault(SEPARATE_CONSUMERS_PER_TOPIC,
-                SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT) != null) {
-            return (boolean) config.getAdditionalProperties()
-                    .getOrDefault(SEPARATE_CONSUMERS_PER_TOPIC, SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT);
-        } else {
-            return SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT;
-        }
+        return Optional.ofNullable(config.getAdditionalProperties().get(SEPARATE_CONSUMERS_PER_TOPIC))
+                .map(value -> (boolean) value)
+                .orElse(SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT);
     }
 
     private ContextLogger getLogger() {

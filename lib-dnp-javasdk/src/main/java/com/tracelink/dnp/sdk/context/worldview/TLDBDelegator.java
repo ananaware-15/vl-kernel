@@ -611,8 +611,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     /*
      * Attempts to read a list of pks from both the cache (if enabled) and the db, returns the results as a Single.
-     * If this is a keysOnly query or consistencyMode==LATEST as indicated in the ReadContext, or the dataCache
-     * is not enabled, then the cache is bypassed and results will come from db only.
+     * If the dataCache is not enabled, then the cache is bypassed and results will come from db only.
      */
     private Single<ReadResult> getManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.utils.common.model.context.ReadContext> params) {

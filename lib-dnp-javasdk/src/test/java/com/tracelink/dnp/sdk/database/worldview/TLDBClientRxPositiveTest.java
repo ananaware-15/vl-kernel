@@ -53,7 +53,6 @@ import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Wor
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
@@ -111,7 +110,6 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_ROUTING_HASH;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSITION_MESSAGE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSITION_MESSAGE_V2;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT;
@@ -633,7 +631,7 @@ public class TLDBClientRxPositiveTest {
         String key = writeResult.documents().get(0).primaryKey();
 
         try {
-            clientRx.getOneAfterTransaction(key, 1, mockReadContext()).blockingGet();
+            clientRx.getOneAfterTransaction(key, 2, mockReadContext()).blockingGet();
             fail("getOneAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));
@@ -835,7 +833,7 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void getManyAfterTransactionPositiveTest() {
         try {
-            clientRx.getManyAfterTransaction(randomKeys(2), 1, mockReadContext()).blockingGet();
+            clientRx.getManyAfterTransaction(randomKeys(2), 2, mockReadContext()).blockingGet();
             fail("getManyAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));
@@ -927,7 +925,7 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void scanAfterTransactionPositiveTest() {
         try {
-            clientRx.scanAfterTransaction(randomKey(), 10, 1, mockReadContext()).blockingGet();
+            clientRx.scanAfterTransaction(randomKey(), 10, 2, mockReadContext()).blockingGet();
             fail("scanAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains("Requested transaction "
@@ -952,7 +950,7 @@ public class TLDBClientRxPositiveTest {
     public void queryAfterTransactionPositiveTest() {
         Query query = buildSimpleDnpUserNameEQQuery("test", "", 10);
         try {
-            clientRx.queryAfterTransaction(query, 1, mockReadContext()).blockingGet();
+            clientRx.queryAfterTransaction(query, 2, mockReadContext()).blockingGet();
             fail("queryAfterTransactionPositiveTest failed. Should throw a BadRequestException.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));

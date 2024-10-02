@@ -137,6 +137,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.COMMIT_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_RESTART_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
@@ -214,6 +215,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private LivenessManager livenessManager;
     private LivenessStatus livenessStatus;
     private Timer messageIdleTimer;
+    private Timer commitTimer;
     private Timer pollCompletionTimer;
     private Counter consumerRestartCounter;
     private static TestScheduler testScheduler;
@@ -388,9 +390,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         pollCompletionTimer = mock(Timer.class);
         messageIdleTimer = mock(Timer.class);
+        commitTimer = mock(Timer.class);
         consumerRestartCounter = mock(Counter.class);
         doReturn(pollCompletionTimer).when(registry).timer(any(Class.class), eq(POLL_COMPLETION_TIMER), anyList());
         doReturn(messageIdleTimer).when(registry).timer(any(Class.class), eq(MESSAGE_IDLE_TIMER), anyList());
+        doReturn(commitTimer).when(registry).timer(any(Class.class), eq(COMMIT_TIMER), anyList());
         doReturn(consumerRestartCounter).when(registry).counter(any(Class.class), eq(CONSUMER_RESTART_COUNTER), ArgumentMatchers.<Pair<String, String>>any());
         mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller, 0);
         assertEquals(Integer.valueOf(0), Whitebox.getInternalState(mpfKafkaConsumer, "consumerPosition"));
@@ -483,6 +487,47 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 anyDouble(), anyBoolean(), anyList());
         verify(pollCompletionTimer).record(anyLong(), any(TimeUnit.class));
         verify(messageIdleTimer).record(anyLong(), any(TimeUnit.class));
+        assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_CLIENT_ID_KEY)));
+        assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_BATCH_ID_KEY)));
+    }
+
+    @Test
+    public void startPollLoopTrueSuccessTest() {
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        ArgumentCaptor<Map<String, String>> configCaptor = ArgumentCaptor.forClass(Map.class);
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
+                .thenReturn(Completable.complete());
+
+        moduleContext.getConfigMap().put(MPF_CONSUMER_SESSION_TIMEOUT_MS, 30000);
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        verifyStatic(KafkaConsumer.class, times(2));
+        KafkaConsumer.create(any(Vertx.class), configCaptor.capture());
+
+        Map<String, String> config = configCaptor.getValue();
+        assertEquals("30000", config.get("session.timeout.ms"));
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
+        verify(kafkaConsumer, times(2)).rxSubscribe(anySet());
+        verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+        verify(kafkaConsumer, never()).rxCommit();
+        verify(registry, atLeastOnce()).summary(eq(MPFKafkaConsumer.class.getName()), eq(MESSAGE_FILE_SIZE_SUMMARY),
+                anyDouble(), anyBoolean(), anyList());
+        verify(pollCompletionTimer, times(2)).record(anyLong(), any(TimeUnit.class));
+        verify(messageIdleTimer, times(2)).record(anyLong(), any(TimeUnit.class));
+        verify(commitTimer).record(anyLong(), any(TimeUnit.class));
         assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_CLIENT_ID_KEY)));
         assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_BATCH_ID_KEY)));
     }
@@ -2141,7 +2186,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         KafkaConsumerRecord<String, String> mockKafkaConsumerRecord =
                 new KafkaConsumerRecords<String, String>(records).recordAt(0);
 
-        when(spiedMpfKafkaConsumer.processRecords(anyList(), anyInt(), any()))
+        when(spiedMpfKafkaConsumer.processRecords(anyList(), anyInt()))
                 .thenReturn(Single.error(S3Exception.builder().build()));
 
         spiedMpfKafkaConsumer.processSqsMessages(new ArrayList<>(Arrays.asList(mockKafkaConsumerRecord)))

@@ -534,20 +534,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
     /*
      * Returns one ReadResult or an error.
      *
-     * If the request is a "keyOnly" request OR the data cache is NOT enabled, the requested record is read from the
-     * underlying DB and returned to the caller in a ReadResult.
-     *
-     * If the request is NOT keyOnly AND the data cache IS enabled, an attempt to get the record from the
+     * If the data cache IS enabled, an attempt to get the record from the
      * cache is made. If found, it is returned wrapped in a fabricated ReadResult. If not found in the cache,
      * the record is read from the underlying DB and returned to the caller in a ReadResult.
      *
      */
     private Single<ReadResult> getOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.utils.common.model.context.ReadContext> params) {
-        if (params.getRight().isKeyOnly() || ! cacheAdapter.isDataCacheEnabled()) {
-            return getOneWithDbOnly(db, params.getLeft(), params.getRight());
+        if (cacheAdapter.isDataCacheEnabled()) {
+            return getOneWithCacheAndDb(db, params);
         }
-        return getOneWithCacheAndDb(db, params);
+        return getOneWithDbOnly(db, params.getLeft(), params.getRight());
     }
 
     private Single<ReadResult> getByIdWithDb(
@@ -614,15 +611,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     /*
      * Attempts to read a list of pks from both the cache (if enabled) and the db, returns the results as a Single.
-     * If this is a keysOnly query or consistencyMode==LATEST as indicated in the ReadContext, or the dataCache
-     * is not enabled, then the cache is bypassed and results will come from db only.
+     * If the dataCache is not enabled, then the cache is bypassed and results will come from db only.
      */
     private Single<ReadResult> getManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.utils.common.model.context.ReadContext> params) {
-        if (! cacheAdapter.isDataCacheEnabled() || params.getRight().isKeyOnly()) {
-            return getManyWithDbOnly(db, params.getLeft(), params.getRight());
+        if (cacheAdapter.isDataCacheEnabled()) {
+            return getManyWithCacheAndDb(db, params);
         }
-        return getManyWithCacheAndDb(db, params);
+        return getManyWithDbOnly(db, params.getLeft(), params.getRight());
     }
 
     private Single<WriteResult> insertManyWithDb(
@@ -1241,8 +1237,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         com.tracelink.wv.utils.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
 
+        Pair<String, com.tracelink.wv.utils.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance(readContext.getLogger())
-                .flatMap(TLDatabaseRx -> getOneWithDbOnly(TLDatabaseRx, key, readContext))
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getOneWithDb))
                 .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
@@ -1501,8 +1498,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContextPack contextPack) {
         com.tracelink.wv.utils.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        Pair<List<String>, com.tracelink.wv.utils.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance(readContext.getLogger())
-                .flatMap(TLDatabaseRx -> getManyWithDbOnly(TLDatabaseRx, keys, readContext)).map(rr ->
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getManyWithDb)).map(rr ->
                         checkTransactionId(dbTxId, rr));
     }
 
@@ -1650,7 +1648,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private static ReadResult checkTransactionId(long dbTxId, ReadResult readResult)
             throws BadRequestException {
-        if (readResult.getDbTxId() < dbTxId) {
+        if (readResult.getDbTxId() != 0 && readResult.getDbTxId() < dbTxId) {
             throw new BadRequestException("Requested transaction id is not present with the node at this moment."
                     + " requested transaction id: " + dbTxId + ", Available transaction id: " + readResult.getDbTxId());
         }

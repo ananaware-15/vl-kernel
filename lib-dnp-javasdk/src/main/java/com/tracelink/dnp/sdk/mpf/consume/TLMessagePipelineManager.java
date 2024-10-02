@@ -209,7 +209,7 @@ public class TLMessagePipelineManager {
                 .withMaximumRetryCount(
                         EnvironmentUtils.getDefaultAppConfigExceptionRetryCount())
                 .build();
-        return mpfSqsClient.defineSqsQueues(messagePipelineConfigs)
+        return Completable.defer(() -> mpfSqsClient.defineSqsQueues(messagePipelineConfigs))
                 .retryWhen(backoff)
                 .doOnError(err -> LivenessManager.getInstance().setAliveStatusFalse(
                         String.format("Fail to define SQS queues for app %s on startup",

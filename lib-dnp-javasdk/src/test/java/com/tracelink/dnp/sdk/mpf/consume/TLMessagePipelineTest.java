@@ -470,6 +470,32 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 7, 70, 6);
     }
 
+    @Test
+    public void testStartPipelineSeparateConsumerConfigNull() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        messagePipelineConfig.getAdditionalProperties().put(SEPARATE_CONSUMERS_PER_TOPIC, null);
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef.setNumberPartitions(3);
+        mpfTestTopicTypeDef.setMessageTopicFqn(MPF_TEST_TOPIC);
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC))
+                .thenReturn(Single.just(mpfTestTopicTypeDef));
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef2 = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef2.setNumberPartitions(3);
+        mpfTestTopicTypeDef2.setMessageTopicFqn(MPF_TEST_TOPIC2);
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC2))
+                .thenReturn(Single.just(mpfTestTopicTypeDef2));
+
+        mockStatic(MPFKafkaConsumer.class);
+        when(MPFKafkaConsumer.createConsumer(any(TLMessagePipeline.class), any(MPFKafkaConfig.class),
+                any(MPFController.class), anyInt())).thenReturn(mpfKafkaConsumer);
+
+        assertPipelineConfig(messagePipelineConfig, CONSUMER_MAX_POLL_RECORDS,
+                CONSUMER_MAX_POLL_RECORDS * BATCH_MAX_SIZE);
+
+    }
+
     /**
      * Assert that starting the pipeline with the given config will create consumers with the expected config values.
      *

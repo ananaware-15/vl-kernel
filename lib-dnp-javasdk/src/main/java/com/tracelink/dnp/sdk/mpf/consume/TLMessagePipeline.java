@@ -188,8 +188,9 @@ public class TLMessagePipeline {
     }
 
     private boolean getSeparateConsumersConfig() {
-        return (boolean) config.getAdditionalProperties()
-                .getOrDefault(SEPARATE_CONSUMERS_PER_TOPIC, SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT);
+        return Optional.ofNullable(config.getAdditionalProperties().get(SEPARATE_CONSUMERS_PER_TOPIC))
+                .map(value -> (boolean) value)
+                .orElse(SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT);
     }
 
     private ContextLogger getLogger() {

@@ -12,7 +12,7 @@ public class TLVertxContextStorageProvider implements ContextStorageProvider {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TLVertxContextStorageProvider.class);
 
-    private static final Object ACTIVE_CONTEXT = new Object(); // note: this is a key, not an actual value
+    protected static final Object ACTIVE_CONTEXT = new Object(); // note: this is a key, not an actual value
 
     @Override
     public ContextStorage get() {

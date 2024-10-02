@@ -12,6 +12,7 @@ import io.opentelemetry.context.propagation.ContextPropagators;
 import io.opentelemetry.context.propagation.TextMapGetter;
 import io.opentelemetry.context.propagation.TextMapSetter;
 import io.vertx.core.Context;
+import io.vertx.core.impl.ContextInternal;
 import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.spi.tracing.SpanKind;
 import io.vertx.core.spi.tracing.TagExtractor;
@@ -160,8 +161,10 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             return null;
         }
 
+        ContextInternal contextInternal = (ContextInternal) context;
         io.opentelemetry.context.Context otelCtx =
-                TLVertxContextStorageProvider.TLVertxContextStorage.INSTANCE.current();
+                contextInternal.getLocal(TLVertxContextStorageProvider.ACTIVE_CONTEXT);
+                //TLVertxContextStorageProvider.TLVertxContextStorage.INSTANCE.current();
 
         if (otelCtx == null) {
             if (!TracingPolicy.ALWAYS.equals(policy)) {

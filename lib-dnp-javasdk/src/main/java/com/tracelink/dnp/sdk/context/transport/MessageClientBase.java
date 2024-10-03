@@ -823,6 +823,8 @@ public class MessageClientBase {
                         estimatedPresignedUrlSize =
                                 message.getTotalMessageSize() - Json.encode(message).orElse("").length();
                     }
+                    // Reset the retry count to allow out-of-pod retries for the replay
+                    message.setCurrentRetryCount(0);
                     // Estimate the size of pre-signed urls based on the message file size.
                     // Replayed message file size will be added when message is published.
                     message.setTotalMessageSize(Math.max(0, estimatedPresignedUrlSize));

@@ -5,7 +5,9 @@ import com.tracelink.dnp.sdk.tracing.TLOpenTelemetryClient;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
 import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.core.impl.VertxImpl;
 import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.impl.VertxThread;
 import io.vertx.core.spi.tracing.SpanKind;
 import io.vertx.core.spi.tracing.TagExtractor;
 import io.vertx.core.spi.tracing.VertxTracer;
@@ -49,6 +51,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * @return Try containing an object (TLOperation) representing the operation
      */
     public Try<TLOperation> receiveRequest(ProcessEventOperationInformation operationInformation) {
+        logger.info("TLOpenTelemetryClientVertxImpl: Receiving request..."); // TODO convert to debug
+        checkThread();
         return Try.of(() ->
                         tracer.receiveRequest(
                                 vertx.getDelegate().getOrCreateContext(),
@@ -74,6 +78,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     public Try<Void> sendResponse(TLOperation operation,
                                   ProcessEventOperationInformation operationInformation,
                                   Throwable failure) {
+        logger.info("TLOpenTelemetryClientVertxImpl: Sending response..."); // TODO convert to debug
         return Try.run(() ->
                         tracer.sendResponse(
                                 vertx.getDelegate().getOrCreateContext(),
@@ -91,6 +96,8 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * @return Try containing an object (TLOperation) representing the operation
      */
     public Try<TLOperation> sendRequest(SendEventOperationInformation operationInformation) {
+        logger.info("TLOpenTelemetryClientVertxImpl: Sending request..."); // TODO convert to debug
+        checkThread();
         MultiMap headers = (MultiMap) operationInformation.getVertxHeaders();
         return Try.of(() ->
                         tracer.sendRequest(
@@ -117,6 +124,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     public Try<Void> receiveResponse(TLOperation operation,
                                      SendEventOperationInformation operationInformation,
                                      Throwable failure) {
+        logger.info("TLOpenTelemetryClientVertxImpl: Receiving response..."); // TODO convert to debug
         return Try.run(() ->
                         tracer.receiveResponse(
                                 vertx.getDelegate().getOrCreateContext(),
@@ -125,6 +133,22 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                 failure,
                                 SEND_EVENT_TAG_EXTRACTOR_INSTANCE))
                 .onFailure(ex -> logger.error("Failed to end span for event processing", ex));
+    }
+
+    /**
+     * TODO remove, using this for debugging
+     */
+    private void checkThread() {
+        Thread thread = Thread.currentThread();
+        if (thread instanceof VertxThread) {
+            logger.info("Thread is instance of vertx thread.");
+        } else {
+            logger.info("Thread is NOT instance of vertx thread.");
+//            VertxImpl.ContextDispatch current = VertxImpl.nonVertxContextDispatch.get();
+//            if (current != null) {
+//                return current.context;
+//            }
+        }
     }
 
     /**

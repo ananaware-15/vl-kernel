@@ -1177,8 +1177,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         + " later point", records.size()))
                         : Completable.defer(() ->
                         wrapMetricInCompletable(commitIfNeeded(records), kafkaOffsetMetricTimer)
-                                .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: "
-                                        + censorSensitiveData(records)))))
+                                .doOnComplete(() -> {
+                                    sample.set(Timer.start());
+                                    contextLogger.debug(() -> "Committed offsets: "
+                                            + censorSensitiveData(records));
+                                })))
                 .doOnError(err -> contextLogger.error("Failed to commit offset. Reason: ", err))
                 .onErrorResumeNext(err -> resumePartitionsAfterCommit()
                         .onErrorComplete()
@@ -1198,7 +1201,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             if (commitMap.isEmpty()) {
                 return Completable.complete();
             }
-            sample.set(Timer.start());
             return ScheduledRxUtils
                     .completableFromFuture(kafkaConsumer.getDelegate().commit(commitMap).toCompletionStage());
         });

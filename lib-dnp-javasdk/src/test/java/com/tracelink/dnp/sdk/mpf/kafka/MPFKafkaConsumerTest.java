@@ -487,6 +487,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 anyDouble(), anyBoolean(), anyList());
         verify(pollCompletionTimer).record(anyLong(), any(TimeUnit.class));
         verify(messageIdleTimer).record(anyLong(), any(TimeUnit.class));
+        verify(commitTimer, never()).record(anyLong(), any(TimeUnit.class));
         assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_CLIENT_ID_KEY)));
         assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_BATCH_ID_KEY)));
     }
@@ -603,8 +604,22 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(registry, atLeastOnce()).summary(eq(MPFKafkaConsumer.class.getName()), eq(MESSAGE_FILE_SIZE_SUMMARY),
                 anyDouble(), anyBoolean(), anyList());
         verify(messageIdleTimer, times(numRecords)).record(anyLong(), any(TimeUnit.class));
+        verify(commitTimer, never()).record(anyLong(), any(TimeUnit.class));
         assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_CLIENT_ID_KEY)));
         assertTrue(StringUtils.isNotEmpty(spiedMpfKafkaConsumer.contextLogger.getBusinessContext().get(CONSUMER_BATCH_ID_KEY)));
+
+        spiedBatchMpfKafkaConsumer.consumerCommit(List.of(getMockKafkaConsumerRecord()))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        verify(commitTimer, never()).record(anyLong(), any(TimeUnit.class));
+        spiedBatchMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        verify(commitTimer, times(2)).record(anyLong(), any(TimeUnit.class));
     }
 
     @Test

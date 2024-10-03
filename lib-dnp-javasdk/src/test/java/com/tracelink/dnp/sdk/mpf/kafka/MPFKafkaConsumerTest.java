@@ -1277,6 +1277,15 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
         verify(spiedPipelineManager, times(2)).handleSqsRateLimitError(anyList());
         verify(consumerRestartCounter, times(1)).increment();
+        verify(commitTimer, never()).record(anyLong(), any(TimeUnit.class));
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(commitTimer, times(1)).record(anyLong(), any(TimeUnit.class));
     }
 
     @Test

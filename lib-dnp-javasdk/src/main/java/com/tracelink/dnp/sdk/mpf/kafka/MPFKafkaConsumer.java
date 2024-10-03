@@ -864,6 +864,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Single<List<KafkaConsumerRecord<String, String>>>
             processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
+        if (sample.get() != null) {
+            sample.get().stop(commitTimer);
+        }
         return Completable.fromAction(() ->
                 contextLogger.debug("processPoll() called with " + pairs.size() + " records"))
                 .andThen(Single.defer(() ->
@@ -887,9 +890,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         })
         .flatMap(lists -> {
             if (CollectionUtils.isNotEmpty(lists.get(true))) {
-                if (sample.get() != null) {
-                    sample.get().stop(commitTimer);
-                }
                 return processRecords(lists)
                         .flatMap(records ->
                             processRemainingRecords(waitCycle, lists)

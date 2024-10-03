@@ -364,7 +364,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
                         return pauseTransactionWorkflow(context,
                                         transaction,
-                                        TransactionProcessStatus.PAUSED,
+                                        processStatus,
                                         message);
                     } else if (isCtpaStatusDone(updatedTransaction)) {
                         context.log().debug("CPTA set TWF ProcessStatus to DONE, processing End TWF");

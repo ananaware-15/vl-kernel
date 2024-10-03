@@ -394,7 +394,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
         try {
             return loadLatestSchemaFromRedis(schemaId)
-                    .toSingle(() -> Optional.ofNullable(clientSchemaManager.getSchema(schemaId, schemaVersion).get())
+                    .toSingle(() -> Optional.ofNullable(clientSchemaManager.getESSchema(schemaId, schemaVersion).get())
                             .orElseThrow(() -> new Exception("ServerSchemaManager: invalid input: schema is null."
                                     + "SchemaId:" + schemaId + " and Schema Version:" + schemaVersion)));
         } catch (Throwable t) {
@@ -541,7 +541,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 wvAccessControls.getLinkingOffObjectTypes());
 
         var propertiesNode =
-                Optional.ofNullable(clientSchemaManager.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE));
+                Optional.ofNullable(clientSchemaManager.getESSchema(schemaId).getDataNode().get(PROPERTIES_NODE));
 
         if (propertiesNode.map(node -> node.get(PROCESS_NETWORK_ID))
                 .map(node -> isLinkingEnabled)
@@ -949,7 +949,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     if (schemaId == null || schemaId.trim().length() == 0) {
                         throw new BadRequestException(SCHEMA_IDS + " cannot have a empty schemaId");
                     }
-                    if (clientSchemaManager.getSchema(schemaId) == null) {
+                    if (clientSchemaManager.getESSchema(schemaId) == null) {
                         throw new BadRequestException("Schema for " + schemaId + " is not found");
                     }
                     return new StringBuilder()

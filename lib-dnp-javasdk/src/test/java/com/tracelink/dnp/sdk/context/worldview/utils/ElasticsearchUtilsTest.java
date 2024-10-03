@@ -219,7 +219,7 @@ public class ElasticsearchUtilsTest {
         ClientSchemaManager clientSchemaManager = PowerMockito.mock(ClientSchemaManager.class);
         String schema = SCHEMA_JSON_TEST_SUBTYPE;
         Schema schema1 = PowerMockito.mock(Schema.class);
-        PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
+        PowerMockito.when(clientSchemaManager.getESSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
         SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
                 .test().assertNoErrors().awaitCount(1);
@@ -231,7 +231,7 @@ public class ElasticsearchUtilsTest {
         ClientSchemaManager clientSchemaManager = PowerMockito.mock(ClientSchemaManager.class);
         String schema = SCHEMA_JSON_TEST_SUBTYPE;
         Schema schema1 = PowerMockito.mock(Schema.class);
-        PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
+        PowerMockito.when(clientSchemaManager.getESSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
         SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
                 .test().assertNoErrors().awaitCount(1);
@@ -245,7 +245,7 @@ public class ElasticsearchUtilsTest {
         ClientSchemaManager clientSchemaManager = PowerMockito.mock(ClientSchemaManager.class);
         String schema = SCHEMA_JSON_TEST;
         Schema schema1 = PowerMockito.mock(Schema.class);
-        PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
+        PowerMockito.when(clientSchemaManager.getESSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
         SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
             .test()

@@ -202,15 +202,16 @@ public class TLMessagePipelineManager {
      */
     private Completable defineSqsQueues(
             List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelineConfigs) {
+        long maxRetryCount = EnvironmentUtils.getDefaultAppConfigExceptionRetryCount();
         ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                 .withExponentialDelay(
                         EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
-                .withMaximumRetryCount(
-                        EnvironmentUtils.getDefaultAppConfigExceptionRetryCount())
+                .withMaximumRetryCount(maxRetryCount)
+                .withDoOnError((ex, retryCount) ->
+                        contextLogger.warn(String.format("Failed to define SQS queues for app [%s], retry %d/%d",
+                                moduleContext.getApplicationName(), retryCount, maxRetryCount), ex))
                 .build();
         return Completable.defer(() -> mpfSqsClient.defineSqsQueues(messagePipelineConfigs))
-                .doOnError(err -> contextLogger.warn("Failed to define SQS queues for app "
-                        + moduleContext.getApplicationName() + ", retrying.", err))
                 .retryWhen(backoff)
                 .doOnError(err -> LivenessManager.getInstance().setAliveStatusFalse(
                         String.format("Failed to define SQS queues for app %s on startup",

@@ -1939,7 +1939,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     && customization.get().isPrimaryObjectType(),
                             getSolutionId(), subType, update).get();
                 }).map(modifiedJsonObject -> {
-                                contextLogger.debug("modified json payload {}",modifiedJsonObject);
+                    contextLogger.debug("modified json payload {}",modifiedJsonObject);
                     jsonObject.clear().mergeIn(modifiedJsonObject, true);
                     return S3Utils.extractMetadataFromJsonObject(jsonObject);
                 })

@@ -181,7 +181,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                             if (Objects.isNull(mpfIntermediateMessage.getMessageStateHolder().getMessageState())) {
                                 mpfIntermediateMessage.setMessageState(MPFMessageState.COMPLETED);
                             }
-                        }));
+                        }))
+                .doOnError(err -> mpfIntermediateMessage.getContextLogger().error("Post-processing failed for "
+                        + "message with key " + mpfIntermediateMessage.getMessage().getS3MessageKey(), err));
     }
 
     /**

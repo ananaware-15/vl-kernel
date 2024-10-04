@@ -372,7 +372,7 @@ public class TLDBDelegatorTest {
         Single<ReadResult> result = delegator.getByIdAfterTransaction(randomKey(), Set.of(key1, key2), 0, readContextPack);
         result.test().assertNoErrors();
 
-        verify(cacheAdapter, times(0)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
                 any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
     }
 

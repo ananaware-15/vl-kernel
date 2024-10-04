@@ -450,6 +450,13 @@ public class MPFS3Client {
                                     .build())
                             .build());
                 }
+
+                if (statusCode == 500) {
+                    return Single.error(S3Exception.builder()
+                            .statusCode(statusCode)
+                            .message(excMessage)
+                            .build());
+                }
                 return Single.error(new BadRequestException(excMessage));
             }
 

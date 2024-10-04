@@ -541,7 +541,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 wvAccessControls.getLinkingOffObjectTypes());
 
         var propertiesNode =
-                Optional.ofNullable(clientSchemaManager.getESSchema(schemaId).getDataNode().get(PROPERTIES_NODE));
+                Optional.ofNullable(clientSchemaManager.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE));
 
         if (propertiesNode.map(node -> node.get(PROCESS_NETWORK_ID))
                 .map(node -> isLinkingEnabled)
@@ -949,7 +949,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     if (schemaId == null || schemaId.trim().length() == 0) {
                         throw new BadRequestException(SCHEMA_IDS + " cannot have a empty schemaId");
                     }
-                    if (clientSchemaManager.getESSchema(schemaId) == null) {
+                    if (clientSchemaManager.getSchema(schemaId) == null) {
                         throw new BadRequestException("Schema for " + schemaId + " is not found");
                     }
                     return new StringBuilder()

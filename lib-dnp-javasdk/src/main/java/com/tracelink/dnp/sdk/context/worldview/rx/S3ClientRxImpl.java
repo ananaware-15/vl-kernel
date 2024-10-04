@@ -1814,259 +1814,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.just(originalJsonObject);
                     }
                 })
-                .flatMap(jsonObject -> {
-                    String fullKey = generateKey(s3TypeEnum, keyRelative);
-                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
-                    String subType = getSubtypeFromJsonObject(jsonObject);
-                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-                    AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
-                    AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
-                    AtomicReference<String> solutionId = new AtomicReference<>(null);
-                    AtomicReference<TLCustomizationCache.Customization> customization =
-                            new AtomicReference<>(null);
-                    AtomicReference<TLROTSchemaInfoCache.ROTSchemaInfo> rotSchemaInfo =
-                            new AtomicReference<>(null);
-                    AtomicReference<PipelineRequestContext> pipelineRequestContext =
-                            new AtomicReference<>(null);
-
-                    FactGenerator.Action actionForContext;
-                    if (update) {
-                        actionForContext = FactGenerator.Action.UPDATE;
-                    } else {
-                        actionForContext = FactGenerator.Action.CREATE;
-                    }
-                    // fetch schemas, models and business rules from Redis
-                    Timer.Sample customizationSample = Timer.start();
-                    Single<PutObjectResponse> putObjectResponseSingle =
-                            preparePipelineRequestContext(fullKey, originalJsonObject, objectFromStore,
-                                    actionForContext, keyRelative)
-                                    .map(prc -> {
-                                        pipelineRequestContext.set(prc);
-                                        return prc;
-                                    })
-                                    .flatMap(pipelineRequestContext1 -> validateSubTypeField(pipelineRequestContext1,
-                                            contextLogger, clientSchemaManager))
-                                    .flatMap(prc -> getLatestCustomizationFromRedis(getSolutionId(),
-                                            schemaId, this.eventClientRx, subType))
-                                    .map(customizationFromRedis -> {
-                                        customizationFromRedis.ifPresent(customization::set);
-                                        return customization;
-                                    })
-                                    .flatMap(customizationRef -> getROTSchemaInfo(getSolutionId(), schemaId, subType,
-                                            customizationRef.get() != null
-                                                    && customizationRef.get().isPrimaryObjectType(),
-                                            contextLogger))
-                                    .map(rotSchemaInfoRedis -> {
-                                        rotSchemaInfoRedis.ifPresent(rotSchemaInfo::set);
-                                        return rotSchemaInfo;
-                                    })
-                            .doOnSuccess(c -> {
-                                recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample,
-                                        null);
-                                recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
-                            })
-                            .onErrorResumeNext(e -> {
-                                contextLogger.error("Failed to retrieve customizations / ROT from Redis", e);
-                                recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample,
-                                        e);
-                                recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
-                                return Single.error(e);
-                            })
-                            .map(c -> {
-                                // check if schema has the processNetworkId
-                                Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
-                                        ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
-                                contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
-                                        schemaVersion);
-                                if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
-                                        && schema.getDataNode().get(PROPERTIES_NODE) != null
-                                        && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
-                                    contextLogger.debug("ProcessNetworkId field is found in schema");
-                                    processNetworkIdExistsInSchema.set(true);
-                                }
-                                if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
-                                        && schema.getDataNode().get(PROPERTIES_NODE) != null
-                                        && schema.getDataNode().get(PROPERTIES_NODE).get(CURRENT_STATE) != null) {
-                                    contextLogger.debug("currentState field is found in schema");
-                                    currentStateExistsInSchema.set(true);
-                                }
-                                return validateJsonObject(jsonObject,
-                                        customization.get() != null
-                                                && customization.get().isPrimaryObjectType(),
-                                        getSolutionId(), subType, update).get();
-                            }).map(modifiedJsonObject -> {
-                                contextLogger.info("modified json payload {}",modifiedJsonObject);
-                                jsonObject.clear().mergeIn(modifiedJsonObject, true);
-                                return S3Utils.extractMetadataFromJsonObject(jsonObject);
-                            })
-                                    .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
-                                            processNetworkIdExistsInSchema, currentStateExistsInSchema,
-                                            jsonObject, objectFromStore, update, keyRelative,
-                                            ownerId, contextualOwner, processNetworkId, getUserId()))
-                            // get byte array of the object to store on S3
-                            .flatMap(metadataToS3 -> {
-                                if (!hasAccess(keyRelative, metadataToS3, update)) {
-                                    throw accessDeniedException();
-                                }
-                                byte[] bytes = jsonObject.toBytes().get();
-                                boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get(),
-                                        rotSchemaInfo.get());
-                                contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
-                                FactGenerator.Action action;
-                                // if an update operation check for PARTNER_NODE_ID & PROCESS_NETWORK_ID immutability
-                                if (update) {
-                                    action = FactGenerator.Action.UPDATE;
-                                    // throw an exception if the request has a different PARTNER_NODE_ID
-                                    String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
-                                            .getString(PARTNER_NETWORK_NODE_ID);
-                                    String partnerNodeIdInObject = objectFromStore
-                                            .getString(PARTNER_NETWORK_NODE_ID);
-                                    if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
-                                            && StringUtils.isNotEmpty(partnerNodeIdInObject)
-                                            && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
-                                        return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
-                                                + " is immutable field and the value of this field has been set"
-                                                + " and cannot be updated"));
-                                    }
-                                    // throw an exception if the request has a different PROCESS_NETWORK_ID
-                                    String processNetworkIdInRequest = jsonObject
-                                            .getString(PROCESS_NETWORK_ID);
-                                    String processNetworkIdInObject = objectFromStore
-                                            .getString(PROCESS_NETWORK_ID);
-                                    if (StringUtils.isNotEmpty(processNetworkIdInRequest)
-                                            && StringUtils.isNotEmpty(processNetworkIdInObject)
-                                            && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
-                                        return Single.error(new BadRequestException(PROCESS_NETWORK_ID
-                                                + " is immutable field and the value of this field has been set"
-                                                + " and cannot be updated"));
-                                    }
-                                } else {
-                                    action = FactGenerator.Action.CREATE;
-                                }
-                                // check if delta calculation is needed
-                                if (isDeltaCalculationNeeded) {
-                                    // process the pipeline request -> perform business rule validation
-                                    // and fact generation
-                                    S3PresignedToGetRequest presignedUrlGetRequest = S3PresignedToGetRequest
-                                            .builder()
-                                            .withKeyRelative(keyRelative)
-                                            .withS3Type(s3TypeEnum)
-                                            .withSignatureValidityInMins(5)
-                                            .build();
-                                    S3Options options = S3Options.builder().build();
-                                    return getPreviousObjectUrl(keyRelative,s3TypeEnum, update).flatMap(prevUrl -> {
-                                        return processPipelineRequest(fullKey, jsonObject, action,
-                                                customization.get(), rotSchemaInfo.get(), pipelineRequestContext.get())
-                                                .flatMap(contextPack -> putObjectInternal(s3TypeEnum, keyRelative,
-                                                        bytes,
-                                                        "application/octet-stream",
-                                                        metadataToS3,
-                                                        update).flatMap(response -> {
-                                                            String versionId = response.versionId();
-                                                            contextLogger.debug("Version: {}", versionId);
-                                                            String prevObjUrl;
-                                                    //checking versionId for identifying if it's a versioned
-                                                    // bucket and prevUrl length to check if it is an update or
-                                                    //put request
-                                                            if (versionId != null && prevUrl.length() > 0) {
-                                                                prevObjUrl = prevUrl;
-                                                            } else {
-                                                                prevObjUrl = null;
-                                                            }
-                                                            return generatePresignedUrl(presignedUrlGetRequest)
-                                                            .flatMap(url -> {
-                                                                var factMessage = contextPack
-                                                                        .getPipelineRequestContextList()
-                                                                        .stream()
-                                                                        .findFirst()
-                                                                        .map(PipelineRequestContext
-                                                                                ::getDataMeshFactMessage)
-                                                                        .orElse(null);
-
-                                                                if (!isFactGenerationDisabled()
-                                                                        && factMessage != null) {
-                                                                    var isLargeObject = contextPack
-                                                                            .getPipelineRequestContextList()
-                                                                            .stream()
-                                                                            .findFirst()
-                                                                            .map(PipelineRequestContext
-                                                                                    ::getIsLargeObject)
-                                                                            .orElse(false);
-                                                                    contextLogger.info("S3ClientRxImpl::"
-                                                                            + "isLargeObject:{}",isLargeObject);
-                                                                    if (isLargeObject) {
-                                                                        var factData = factMessage.getData();
-                                                                        factData.setObjectPresignedUrl(url);
-                                                                        factData.setUpdatedObject(null);
-                                                                        factData.setPreviousobjectPresignedUrl(
-                                                                                prevObjUrl);
-                                                                        factMessage.setData(factData);
-                                                                    }
-                                                                    contextLogger.info("S3ClientRxImpl"
-                                                                                    + "::FactData: {}",
-                                                                            factMessage.getData().toString());
-                                                                    return publishFactMessageRx(factMessage)
-                                                                            .retry(3)
-                                                                            .onErrorResumeNext(e ->
-                                                                                    factMsgExceptionWrapper(e))
-                                                                            .andThen(Single.just(response));
-                                                                }
-                                                                return Single.just(response);
-                                                            });
-                                                        }));
-                                    });
-                                } else {
-                                    return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                            "application/octet-stream", metadataToS3, update)
-                                            .doOnSuccess(response ->
-                                                    contextLogger.debug("VersionId: {}", response.versionId()));
-                                }
-                            });
-
-                    if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
-                        //To handle the race condition
-                        //1. Acquire a lock in cache
-                        //2. Perform put operation in s3
-                        //3. Invalidate (delete) the cache locked entry (release lock)
-                        String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-                        int expiryTime = cacheAdapter.getWvCacheConfig().getCacheWriteLockExpiryTimeS3();
-                        return lockCacheKey(cacheKey, expiryTime)
-                                .flatMap(result -> {
-                                    Throwable throwable = result.getThrowable();
-                                    if (Objects.nonNull(throwable)) {
-                                        contextLogger.error("Failed to lockCacheKey. cacheKey : {}. Failing the API.",
-                                                cacheKey);
-                                        return Single.error(cacheLockException(cacheKey, throwable));
-                                    }
-                                    if (update) {
-                                        //This check is to ensure that only perform update operation
-                                        // if object exists in s3
-                                        return doesObjectExistInternal(s3TypeEnum, keyRelative)
-                                                .flatMap(isObjectExist -> {
-                                                    if (!isObjectExist) {
-                                                        contextLogger.debug("Additional Check for "
-                                                                + "doesObjectExistInternal false");
-                                                        invalidateCacheKey(cacheKey).subscribeOn(Schedulers.io())
-                                                                .subscribe();
-                                                        return Single.error(new Exception("NoSuchKeyException"));
-                                                    }
-                                                    return putObjectResponseSingle
-                                                            .doOnEvent((out, err) -> invalidateCacheKey(cacheKey)
-                                                                    .subscribeOn(Schedulers.io())
-                                                                    .subscribe());
-                                                });
-                                    } else {
-                                        return putObjectResponseSingle
-                                                .doOnEvent((out, err) -> invalidateCacheKey(cacheKey)
-                                                        .subscribeOn(Schedulers.io())
-                                                        .subscribe());
-                                    }
-                                });
-                    } else {
-                        contextLogger.debug("Cache is disabled");
-                        return putObjectResponseSingle;
-                    }
-                })
+                .flatMap(jsonObject -> putObjectIntoS3(s3TypeEnum, keyRelative, originalJsonObject, update,
+                            objectFromStore, jsonObject))
                 .flatMap(result -> {
                     if (isWorkflowObject.get()) {
                         contextLogger.debug("S3 WORKFLOW: post-transition processing with: " + condition);
@@ -2077,13 +1826,290 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                     dnpContextRx, workflowS3Adapter, redisClient,
                                                     WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContextRx,
                                                             writtenJsonObject), workflowDataBlob, s3ClientOwner)
-                                            .map(bool -> result);
+                                            .map(updatedObject -> Pair.of(result, updatedObject));
                                 });
                     } else {
-                        return Single.just(result);
+                        return Single.just(Pair.of(result, new JsonObject()));
+                    }
+                })
+                .flatMap(pair -> {
+                    if (pair.getRight().getMap().isEmpty()
+                            || Objects.equals(pair.getRight().getMap(), originalJsonObject.getMap())) {
+                        return Single.just(pair.getLeft());
+                    } else {
+                        return putObjectIntoS3(s3TypeEnum, keyRelative, originalJsonObject, update,
+                                objectFromStore, pair.getRight());
                     }
                 });
 
+    }
+
+    /**
+     * Saves a Json payload into S3 if it's valid.
+     *
+     * @param s3TypeEnum Bucket type
+     * @param keyRelative Key for the object
+     * @param originalJsonObject Object changes from request
+     * @param update true if an update instead of create
+     * @param objectFromStore Object as currently written in datastore
+     * @param jsonObject Object changes to save
+     * @return PutObjectResponse
+     * @throws BadRequestException For invalid request
+     */
+    private Single<PutObjectResponse> putObjectIntoS3(
+            S3TypeEnum s3TypeEnum, String keyRelative, JsonObject originalJsonObject, boolean update,
+            JsonObject objectFromStore, JsonObject jsonObject) throws BadRequestException {
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+        String schemaId = getSchemaIdFromJsonObject(jsonObject);
+        String subType = getSubtypeFromJsonObject(jsonObject);
+        int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+        AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
+        AtomicBoolean currentStateExistsInSchema = new AtomicBoolean(false);
+        AtomicReference<String> solutionId = new AtomicReference<>(null);
+        AtomicReference<TLCustomizationCache.Customization> customization =
+                new AtomicReference<>(null);
+        AtomicReference<TLROTSchemaInfoCache.ROTSchemaInfo> rotSchemaInfo =
+                new AtomicReference<>(null);
+        AtomicReference<PipelineRequestContext> pipelineRequestContext =
+                new AtomicReference<>(null);
+
+        FactGenerator.Action actionForContext;
+        if (update) {
+            actionForContext = FactGenerator.Action.UPDATE;
+        } else {
+            actionForContext = FactGenerator.Action.CREATE;
+        }
+        // fetch schemas, models and business rules from Redis
+        Timer.Sample customizationSample = Timer.start();
+        Single<PutObjectResponse> putObjectResponseSingle =
+                preparePipelineRequestContext(fullKey, originalJsonObject, objectFromStore,
+                        actionForContext, keyRelative)
+                        .map(prc -> {
+                            pipelineRequestContext.set(prc);
+                            return prc;
+                        })
+                        .flatMap(pipelineRequestContext1 -> validateSubTypeField(pipelineRequestContext1,
+                                contextLogger, clientSchemaManager))
+                        .flatMap(prc -> getLatestCustomizationFromRedis(getSolutionId(),
+                                schemaId, this.eventClientRx, subType))
+                        .map(customizationFromRedis -> {
+                            customizationFromRedis.ifPresent(customization::set);
+                            return customization;
+                        })
+                        .flatMap(customizationRef -> getROTSchemaInfo(getSolutionId(), schemaId, subType,
+                                customizationRef.get() != null
+                                        && customizationRef.get().isPrimaryObjectType(),
+                                contextLogger))
+                        .map(rotSchemaInfoRedis -> {
+                            rotSchemaInfoRedis.ifPresent(rotSchemaInfo::set);
+                            return rotSchemaInfo;
+                        })
+                .doOnSuccess(c -> {
+                    recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample,
+                            null);
+                    recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
+                })
+                .onErrorResumeNext(e -> {
+                    contextLogger.error("Failed to retrieve customizations / ROT from Redis", e);
+                    recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample,
+                            e);
+                    recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
+                    return Single.error(e);
+                })
+                .map(c -> {
+                    // check if schema has the processNetworkId
+                    Schema schema = clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
+                            ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
+                    contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
+                            schemaVersion);
+                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
+                            && schema.getDataNode().get(PROPERTIES_NODE) != null
+                            && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
+                        contextLogger.debug("ProcessNetworkId field is found in schema");
+                        processNetworkIdExistsInSchema.set(true);
+                    }
+                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
+                            && schema.getDataNode().get(PROPERTIES_NODE) != null
+                            && schema.getDataNode().get(PROPERTIES_NODE).get(CURRENT_STATE) != null) {
+                        contextLogger.debug("currentState field is found in schema");
+                        currentStateExistsInSchema.set(true);
+                    }
+                    return validateJsonObject(jsonObject,
+                            customization.get() != null
+                                    && customization.get().isPrimaryObjectType(),
+                            getSolutionId(), subType, update).get();
+                }).map(modifiedJsonObject -> {
+                                contextLogger.info("modified json payload {}",modifiedJsonObject);
+                    jsonObject.clear().mergeIn(modifiedJsonObject, true);
+                    return S3Utils.extractMetadataFromJsonObject(jsonObject);
+                })
+                        .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
+                                processNetworkIdExistsInSchema, currentStateExistsInSchema,
+                                jsonObject, objectFromStore, update, keyRelative,
+                                ownerId, contextualOwner, processNetworkId, getUserId()))
+                // get byte array of the object to store on S3
+                .flatMap(metadataToS3 -> {
+                    if (!hasAccess(keyRelative, metadataToS3, update)) {
+                        throw accessDeniedException();
+                    }
+                    byte[] bytes = jsonObject.toBytes().get();
+                    boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get(),
+                            rotSchemaInfo.get());
+                    contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
+                    FactGenerator.Action action;
+                    // if an update operation check for PARTNER_NODE_ID & PROCESS_NETWORK_ID immutability
+                    if (update) {
+                        action = FactGenerator.Action.UPDATE;
+                        // throw an exception if the request has a different PARTNER_NODE_ID
+                        String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
+                                .getString(PARTNER_NETWORK_NODE_ID);
+                        String partnerNodeIdInObject = objectFromStore
+                                .getString(PARTNER_NETWORK_NODE_ID);
+                        if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
+                                && StringUtils.isNotEmpty(partnerNodeIdInObject)
+                                && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
+                            return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
+                                    + " is immutable field and the value of this field has been set"
+                                    + " and cannot be updated"));
+                        }
+                        // throw an exception if the request has a different PROCESS_NETWORK_ID
+                        String processNetworkIdInRequest = jsonObject
+                                .getString(PROCESS_NETWORK_ID);
+                        String processNetworkIdInObject = objectFromStore
+                                .getString(PROCESS_NETWORK_ID);
+                        if (StringUtils.isNotEmpty(processNetworkIdInRequest)
+                                && StringUtils.isNotEmpty(processNetworkIdInObject)
+                                && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
+                            return Single.error(new BadRequestException(PROCESS_NETWORK_ID
+                                    + " is immutable field and the value of this field has been set"
+                                    + " and cannot be updated"));
+                        }
+                    } else {
+                        action = FactGenerator.Action.CREATE;
+                    }
+                    // check if delta calculation is needed
+                    if (isDeltaCalculationNeeded) {
+                        // process the pipeline request -> perform business rule validation
+                        // and fact generation
+                        S3PresignedToGetRequest presignedUrlGetRequest = S3PresignedToGetRequest
+                                .builder()
+                                .withKeyRelative(keyRelative)
+                                .withS3Type(s3TypeEnum)
+                                .withSignatureValidityInMins(5)
+                                .build();
+                        S3Options options = S3Options.builder().build();
+                        return getPreviousObjectUrl(keyRelative, s3TypeEnum, update).flatMap(prevUrl -> {
+                            return processPipelineRequest(fullKey, jsonObject, action,
+                                    customization.get(), rotSchemaInfo.get(), pipelineRequestContext.get())
+                                    .flatMap(contextPack -> putObjectInternal(s3TypeEnum, keyRelative,
+                                            bytes,
+                                            "application/octet-stream",
+                                            metadataToS3,
+                                            update).flatMap(response -> {
+                                                String versionId = response.versionId();
+                                                contextLogger.debug("Version: {}", versionId);
+                                                String prevObjUrl;
+                                        //checking versionId for identifying if it's a versioned
+                                        // bucket and prevUrl length to check if it is an update or
+                                        //put request
+                                                if (versionId != null && prevUrl.length() > 0) {
+                                                    prevObjUrl = prevUrl;
+                                                } else {
+                                                    prevObjUrl = null;
+                                                }
+                                                return generatePresignedUrl(presignedUrlGetRequest)
+                                                .flatMap(url -> {
+                                                    var factMessage = contextPack
+                                                            .getPipelineRequestContextList()
+                                                            .stream()
+                                                            .findFirst()
+                                                            .map(PipelineRequestContext
+                                                                    ::getDataMeshFactMessage)
+                                                            .orElse(null);
+
+                                                    if (!isFactGenerationDisabled()
+                                                            && factMessage != null) {
+                                                        var isLargeObject = contextPack
+                                                                .getPipelineRequestContextList()
+                                                                .stream()
+                                                                .findFirst()
+                                                                .map(PipelineRequestContext
+                                                                        ::getIsLargeObject)
+                                                                .orElse(false);
+                                                        contextLogger.info("S3ClientRxImpl::"
+                                                                + "isLargeObject:{}",isLargeObject);
+                                                        if (isLargeObject) {
+                                                            var factData = factMessage.getData();
+                                                            factData.setObjectPresignedUrl(url);
+                                                            factData.setUpdatedObject(null);
+                                                            factData.setPreviousobjectPresignedUrl(
+                                                                    prevObjUrl);
+                                                            factMessage.setData(factData);
+                                                        }
+                                                        contextLogger.info("S3ClientRxImpl"
+                                                                        + "::FactData: {}",
+                                                                factMessage.getData().toString());
+                                                        return publishFactMessageRx(factMessage)
+                                                                .retry(3)
+                                                                .onErrorResumeNext(e ->
+                                                                        factMsgExceptionWrapper(e))
+                                                                .andThen(Single.just(response));
+                                                    }
+                                                    return Single.just(response);
+                                                });
+                                            }));
+                        });
+                    } else {
+                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                "application/octet-stream", metadataToS3, update)
+                                .doOnSuccess(response ->
+                                        contextLogger.debug("VersionId: {}", response.versionId()));
+                    }
+                });
+
+        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
+            //To handle the race condition
+            //1. Acquire a lock in cache
+            //2. Perform put operation in s3
+            //3. Invalidate (delete) the cache locked entry (release lock)
+            String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
+            int expiryTime = cacheAdapter.getWvCacheConfig().getCacheWriteLockExpiryTimeS3();
+            return lockCacheKey(cacheKey, expiryTime)
+                    .flatMap(result -> {
+                        Throwable throwable = result.getThrowable();
+                        if (Objects.nonNull(throwable)) {
+                            contextLogger.error("Failed to lockCacheKey. cacheKey : {}. Failing the API.",
+                                    cacheKey);
+                            return Single.error(cacheLockException(cacheKey, throwable));
+                        }
+                        if (update) {
+                            //This check is to ensure that only perform update operation
+                            // if object exists in s3
+                            return doesObjectExistInternal(s3TypeEnum, keyRelative)
+                                    .flatMap(isObjectExist -> {
+                                        if (!isObjectExist) {
+                                            contextLogger.debug("Additional Check for "
+                                                    + "doesObjectExistInternal false");
+                                            invalidateCacheKey(cacheKey).subscribeOn(Schedulers.io())
+                                                    .subscribe();
+                                            return Single.error(new Exception("NoSuchKeyException"));
+                                        }
+                                        return putObjectResponseSingle
+                                                .doOnEvent((out, err) -> invalidateCacheKey(cacheKey)
+                                                        .subscribeOn(Schedulers.io())
+                                                        .subscribe());
+                                    });
+                        } else {
+                            return putObjectResponseSingle
+                                    .doOnEvent((out, err) -> invalidateCacheKey(cacheKey)
+                                            .subscribeOn(Schedulers.io())
+                                            .subscribe());
+                        }
+                    });
+        } else {
+            contextLogger.debug("Cache is disabled");
+            return putObjectResponseSingle;
+        }
     }
 
     /**

@@ -2662,9 +2662,9 @@ public class WorldviewWorkflowHelper {
             return !(newStatus.equals(TransactionProcessStatus.ACTIVE.value())
                     || newStatus.equals(TransactionProcessStatus.DONE.value())
                     || newStatus.equals(TransactionProcessStatus.PAUSED.value())
-                    || newStatus.equals(TransactionProcessStatus.PAUSED_WTH_ERROR.value()))
+                    || newStatus.equals(TransactionProcessStatus.PAUSED_WTH_ERROR.value())
                     || (TransactionProcessStatus.SUBMITTED.equals(statusFromStore)
-                    && !StringUtils.equals(TransactionProcessStatus.SUBMITTED.value(), newStatus));
+                    && StringUtils.equals(TransactionProcessStatus.SUBMITTED.value(), newStatus)));
         } else {
             if (isStatusPaused(statusFromStore)) {
                 return !(isStatusPaused(TransactionProcessStatus.fromValue(newStatus))

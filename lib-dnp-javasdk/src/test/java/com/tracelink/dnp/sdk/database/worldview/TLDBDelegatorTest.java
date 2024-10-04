@@ -55,6 +55,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.luaj.vm2.ast.Str;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
@@ -324,7 +325,6 @@ public class TLDBDelegatorTest {
     @Test
     public void getManyAfterTransaction() {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
-
         String key1 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(0).primaryKey().get();
         String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
         ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
@@ -359,6 +359,24 @@ public class TLDBDelegatorTest {
     }
 
     @Test
+    public void getByIdAfterTransactionTest() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
+
+        String key1 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
+        when(cacheAdapter.getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        Single<ReadResult> result = delegator.getByIdAfterTransaction(randomKey(), Set.of(key1, key2), 0, readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(0)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
     public void getManyTest_withEmptyKeyList() throws InterruptedException {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
@@ -378,7 +396,6 @@ public class TLDBDelegatorTest {
         verify(internalTLDB, times(0)).getMany(any(List.class), any(
                 com.tracelink.wv.utils.common.model.context.ReadContext.class));
     }
-
 
     @Test
     public void query_keysOnly_keyFormat_is_primary_key() throws Exception {

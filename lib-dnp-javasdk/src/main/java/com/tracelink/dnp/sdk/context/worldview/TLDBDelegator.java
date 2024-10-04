@@ -1301,7 +1301,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         Triple<String, Set<String>, com.tracelink.wv.utils.common.model.context.ReadContext> params =
                 Triple.of(id,schemaIds , readContext);
         return getDbInstance(readContext.getLogger())
-                .flatMap(TLDatabaseRx -> getByIdWithDb(TLDatabaseRx, params))
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getByIdWithDb))
                 .map(rr -> checkTransactionId(dbTxId, rr));
     }
 

@@ -52,7 +52,6 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      */
     public Try<TLOperation> receiveRequest(ProcessEventOperationInformation operationInformation) {
         logger.info("TLOpenTelemetryClientVertxImpl: Receiving request..."); // TODO convert to debug
-        checkThread();
         return Try.of(() ->
                         tracer.receiveRequest(
                                 vertx.getDelegate().getOrCreateContext(),
@@ -97,7 +96,6 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      */
     public Try<TLOperation> sendRequest(SendEventOperationInformation operationInformation) {
         logger.info("TLOpenTelemetryClientVertxImpl: Sending request..."); // TODO convert to debug
-        checkThread();
         MultiMap headers = (MultiMap) operationInformation.getVertxHeaders();
         return Try.of(() ->
                         tracer.sendRequest(
@@ -133,22 +131,6 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                 failure,
                                 SEND_EVENT_TAG_EXTRACTOR_INSTANCE))
                 .onFailure(ex -> logger.error("Failed to end span for event processing", ex));
-    }
-
-    /**
-     * TODO remove, using this for debugging
-     */
-    private void checkThread() {
-        Thread thread = Thread.currentThread();
-        if (thread instanceof VertxThread) {
-            logger.info("Thread is instance of vertx thread.");
-        } else {
-            logger.info("Thread is NOT instance of vertx thread.");
-//            VertxImpl.ContextDispatch current = VertxImpl.nonVertxContextDispatch.get();
-//            if (current != null) {
-//                return current.context;
-//            }
-        }
     }
 
     /**

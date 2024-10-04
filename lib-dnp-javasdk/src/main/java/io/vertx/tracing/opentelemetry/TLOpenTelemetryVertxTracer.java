@@ -13,6 +13,7 @@ import io.opentelemetry.context.propagation.TextMapGetter;
 import io.opentelemetry.context.propagation.TextMapSetter;
 import io.vertx.core.Context;
 import io.vertx.core.impl.ContextInternal;
+import io.vertx.core.impl.VertxThread;
 import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.spi.tracing.SpanKind;
 import io.vertx.core.spi.tracing.TagExtractor;
@@ -60,6 +61,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
 
         // TODO Set logs to debug instead of info
         logger.info(formatLog(operation, "Receiving request..."));
+        checkThread(operation);
 
         if (TracingPolicy.IGNORE.equals(policy)) {
             logger.info(formatLog(operation, "Tracing policy is set to IGNORE, not creating span."));
@@ -155,6 +157,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
 
         // TODO Set logs to debug instead of info
         logger.info(formatLog(operation, "Sending request..."));
+        checkThread(operation);
 
         if (TracingPolicy.IGNORE.equals(policy) || request == null) {
             logger.info(formatLog(operation, "Tracing policy is set to IGNORE, not creating span."));
@@ -203,6 +206,22 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             final TagExtractor<R> tagExtractor) {
         if (operation != null) {
             end(operation, response, tagExtractor, failure, true);
+        }
+    }
+
+    /**
+     * TODO remove, using this for debugging
+     */
+    private void checkThread(String operation) {
+        Thread thread = Thread.currentThread();
+        if (thread instanceof VertxThread) {
+            logger.info(formatLog(operation, "Thread IS instance of vertx thread."));
+        } else {
+            logger.info(formatLog(operation, "Thread is NOT instance of vertx thread."));
+//            VertxImpl.ContextDispatch current = VertxImpl.nonVertxContextDispatch.get();
+//            if (current != null) {
+//                return current.context;
+//            }
         }
     }
 

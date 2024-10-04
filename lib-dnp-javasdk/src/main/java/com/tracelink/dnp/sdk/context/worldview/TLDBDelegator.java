@@ -838,6 +838,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         }
                     });
         } else if (isDataCacheEnabled()) {
+            //For queries when QueryCache is not enabled and query is for keys only, better to go with db only.
+            if (originalKeyOnly) {
+                return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
+            }
             return queryWithCacheAndDb(db, params.getLeft(), params.getMiddle())
                     .onErrorResumeNext(throwable -> {
                         // if memcached server has issues, fallback to DB

@@ -115,8 +115,6 @@ public class TLDBDelegatorTest {
     private TLDBClientRxCacheAdapterImpl cacheAdapter = Mockito.mock(TLDBClientRxCacheAdapterImpl.class);
     private com.tracelink.wv.client.result.ReadResult MOCKING_READ_RESULT = com.tracelink.wv.client.result.ReadResult
             .builder().addPrimaryKey(Guid.type1()).build();
-    private com.tracelink.wv.client.result.ReadResult MOCKING_READ_RESULT2 = com.tracelink.wv.client.result.ReadResult
-            .builder().addPrimaryKey(Guid.type1()).build();
     private final String WRITE_FOR_SAVE = ResourceUtils.loadResource("/data/cache/dnp-user-for-save.json");
 
     @Before

@@ -233,7 +233,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.37.0-integration-TL-52133-queryAfterTransaction-uses-cache-SNAPSHOT</version>
+            <version>1.37.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

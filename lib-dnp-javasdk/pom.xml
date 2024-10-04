@@ -217,7 +217,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.26.0-CB-PR-214-DRAFT-SNAPSHOT</version>
+            <version>2.26.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

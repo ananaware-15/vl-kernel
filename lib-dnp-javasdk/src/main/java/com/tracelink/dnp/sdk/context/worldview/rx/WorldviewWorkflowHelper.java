@@ -867,9 +867,9 @@ public class WorldviewWorkflowHelper {
         Timer.Sample timerMeasure = Timer.start();
         return JsonObject.fromJson(adapter.getWrittenPayload(condition)).toSingle()
                 .flatMap(requestObject -> {
-                    boolean isTransactionUnpausing = isUnpausedTransaction(condition, requestObject);
+                    boolean isTransactionSubmitting = isSubmittedTransaction(condition, requestObject);
                     return invokeTransitionMessage(condition, context)
-                            .andThen(S3ClientOwner.TRACELINK_TWF.equals(s3ClientOwner) || isTransactionUnpausing
+                            .andThen(S3ClientOwner.TRACELINK_TWF.equals(s3ClientOwner) || isTransactionSubmitting
                                     ? Single.just(requestObject)
                                     : executeTransitionActionJavaScript(condition, context, subWorkflowObjectType,
                                             workflowData, requestObject));
@@ -886,13 +886,13 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
-     * Checks if a transaction is being unpaused. If so, it has to skip CTPA processing since that will happen in TWR.
+     * Checks if a transaction is being resubmitted. If so, it will skip CTPA processing since that will happen in TWR.
      *
      * @param condition contains original status
      * @param json contains new status if updated
-     * @return true if original status is PAUSED/PAUSED_WITH_ERROR and new status is SUBMITTED
+     * @return true if original status is PAUSED/PAUSED_WITH_ERROR, DONE, ERROR and new status is SUBMITTED
      */
-    private static boolean isUnpausedTransaction(CommonConditionV1 condition, JsonObject json) {
+    private static boolean isSubmittedTransaction(CommonConditionV1 condition, JsonObject json) {
         JsonObject originalDetails = (JsonObject) condition.getAdditionalProperties()
                 .get(JsonAttributes.TRANSACTION_DETAILS);
         TransactionProcessStatus originalStatus = Objects.nonNull(originalDetails)
@@ -904,7 +904,9 @@ public class WorldviewWorkflowHelper {
                 ? TransactionProcessStatus.fromValue(newDetails.getString(
                         JsonAttributes.PROCESS_STATUS))
                 : TransactionProcessStatus.PENDING_START;
-        return isStatusPaused(originalStatus) && newStatus.equals(TransactionProcessStatus.SUBMITTED);
+        return (isStatusPaused(originalStatus) || TransactionProcessStatus.DONE.equals(originalStatus)
+                || TransactionProcessStatus.ERROR.equals(originalStatus))
+                && newStatus.equals(TransactionProcessStatus.SUBMITTED);
     }
 
     /**

@@ -531,6 +531,7 @@ public class TLDBDelegatorTest {
         String pagingInfo = null;
         Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
         query.setMaximumResults(5);
+        query.setDocumentDetails(Query.DocumentDetails.KEY_ONLY);
 
         //prepare first readResult (keyOnly query)
         com.tracelink.wv.client.result.ReadResult readResult =

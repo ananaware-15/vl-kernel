@@ -482,7 +482,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> scan(String lastScanKey, int pageSize, ReadContext readContext) {
-        return dbRx.scan(lastScanKey, pageSize, packContext(readContext));
+        return wrapInMetricsSingle(dbRx.scan(lastScanKey, pageSize, packContext(readContext)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SCAN_REQUEST);
     }
 
     @Override

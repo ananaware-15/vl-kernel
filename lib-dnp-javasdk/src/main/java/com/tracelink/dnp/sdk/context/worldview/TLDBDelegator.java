@@ -1610,7 +1610,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContextPack contextPack) {
         var context = genInternalReadContext(contextPack);
-        context.setConsistencyMode(ConsistencyMode.READ_AFTER_TRANSACTION);
         return sendQuery(query, context)
                 .map(rr -> checkTransactionId(dbTxId, rr));
     }

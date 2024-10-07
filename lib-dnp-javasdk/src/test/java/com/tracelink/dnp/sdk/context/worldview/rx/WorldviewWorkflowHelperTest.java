@@ -1320,7 +1320,7 @@ public class WorldviewWorkflowHelperTest {
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> !value);
+                .assertValue(value -> value.getMap().isEmpty());
 
         verify(((MessageClientRxImpl) messages), never())
                 .unpauseTransactionWorkflowInternal(any(), any(), any());

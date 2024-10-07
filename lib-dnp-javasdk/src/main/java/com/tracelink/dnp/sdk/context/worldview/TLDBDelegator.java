@@ -862,10 +862,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
         // retaining original keyOnly value
         boolean originalKeyOnly = params.getMiddle().isKeyOnly();
 
-        if (params.getMiddle().isKeyOnly()) {
-            return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
-        }
-
         defaultLogger.debug("TLDBDelegator#queryWithDb isTrueQueryCacheEnabled(params.getRight()): {}, "
                         + "cacheAdapter.isQueryCacheEnabled(): {}, params.getRight(): {}, isDataCacheEnabled(): {}",
                 isTrueQueryCacheEnabled(params.getRight()),
@@ -886,6 +882,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         }
                     });
         } else if (isDataCacheEnabled()) {
+            //For queries when QueryCache is not enabled and query is for keys only, better to go with db only.
+            if (originalKeyOnly) {
+                return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
+            }
             return queryWithCacheAndDb(db, params.getLeft(), params.getMiddle())
                     .onErrorResumeNext(throwable -> {
                         // if memcached server has issues, fallback to DB
@@ -1749,6 +1749,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                 case UNSET:
                                 default:
                                     break;
+                            }
+                            //To have the flags transferred from readContext to Query object.
+                            if (context.isLuceneFieldsOnly()) {
+                                query.setDocumentDetails(Query.DocumentDetails.LUCENE_FIELDS_ONLY);
+                            }
+                            //KEY_ONLY takes higher precedence
+                            if (context.isKeyOnly()) {
+                                query.setDocumentDetails(Query.DocumentDetails.KEY_ONLY);
                             }
                             return getQueryParams(query, context, database)
                                     .flatMap(params -> chainAsync(database, params, this::queryWithDb));

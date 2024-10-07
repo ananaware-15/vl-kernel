@@ -171,6 +171,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doCallRealMethod;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.verifyStatic;
@@ -189,7 +190,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFKafkaConsumer.class, ClassLoader.class, KafkaConsumer.class, JsonSchemaManager.class,
         MPFKafkaProducer.class, LivenessManager.class, TLLauncher.class, RedisClientHolder.class, Instant.class,
-        MessageUtils.class, PropertiesUtils.class})
+        MessageUtils.class, PropertiesUtils.class, AtomicReference.class})
 public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Rule
@@ -216,6 +217,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private LivenessStatus livenessStatus;
     private Timer messageIdleTimer;
     private Timer commitTimer;
+    private AtomicReference<Timer.Sample> atomicReference;
     private Timer pollCompletionTimer;
     private Counter consumerRestartCounter;
     private static TestScheduler testScheduler;
@@ -388,10 +390,34 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         registry = DefaultMetricRegistry.instance(moduleContext);
 
+        healthCheckHandler = new AtomicReference<>();
+        pausePollingHandler = new AtomicReference<>();
+        doAnswer(invocation -> {
+            if (!healthCheckHandler.compareAndSet(null, invocation.getArgument(1))) {
+                pausePollingHandler.compareAndSet(null, invocation.getArgument(1));
+                return PAUSE_POLLING_TIMER_ID;
+            } else {
+                return HEALTH_CHECK_TIMER_ID;
+            }
+        }).when(vertx).setPeriodic(anyLong(), any());
+        doAnswer(invocation -> {
+            Handler<Long> handler = invocation.getArgument(1);
+            handler.handle(0L);
+            return 0L;
+        }).when(vertx).setTimer(anyLong(), any());
+        doReturn(true).when(vertx).cancelTimer(anyLong());
+        clock = Clock.fixed(Instant.ofEpochMilli(0), ZoneId.systemDefault());
+        mockStatic(Instant.class);
+        when(Instant.now()).thenAnswer(inv -> clock.instant());
+
         pollCompletionTimer = mock(Timer.class);
         messageIdleTimer = mock(Timer.class);
         commitTimer = mock(Timer.class);
         consumerRestartCounter = mock(Counter.class);
+        atomicReference = PowerMockito.mock(AtomicReference.class);
+        whenNew(AtomicReference.class).withNoArguments().thenReturn(atomicReference);
+        doCallRealMethod().when(atomicReference).get();
+        doCallRealMethod().when(atomicReference).set(any());
         doReturn(pollCompletionTimer).when(registry).timer(any(Class.class), eq(POLL_COMPLETION_TIMER), anyList());
         doReturn(messageIdleTimer).when(registry).timer(any(Class.class), eq(MESSAGE_IDLE_TIMER), anyList());
         doReturn(commitTimer).when(registry).timer(any(Class.class), eq(COMMIT_TIMER), anyList());
@@ -435,25 +461,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
 
-        healthCheckHandler = new AtomicReference<>();
-        pausePollingHandler = new AtomicReference<>();
-        doAnswer(invocation -> {
-            if (!healthCheckHandler.compareAndSet(null, invocation.getArgument(1))) {
-                pausePollingHandler.compareAndSet(null, invocation.getArgument(1));
-                return PAUSE_POLLING_TIMER_ID;
-            } else {
-                return HEALTH_CHECK_TIMER_ID;
-            }
-        }).when(vertx).setPeriodic(anyLong(), any());
-        doAnswer(invocation -> {
-            Handler<Long> handler = invocation.getArgument(1);
-            handler.handle(0L);
-            return 0L;
-        }).when(vertx).setTimer(anyLong(), any());
-        doReturn(true).when(vertx).cancelTimer(anyLong());
-        clock = Clock.fixed(Instant.ofEpochMilli(0), ZoneId.systemDefault());
-        mockStatic(Instant.class);
-        when(Instant.now()).thenAnswer(inv -> clock.instant());
     }
 
     @Test
@@ -572,6 +579,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertResult();
+        verify(atomicReference, times(1)).set(any());
         verify(kafkaConsumer, never()).resume();
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
@@ -585,6 +593,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertResult();
+        verify(atomicReference, times(2)).set(any());
         verify(kafkaConsumer, never()).resume();
         when(offsetTracker.hasPollFinishedProcessing()).thenReturn(true);
 
@@ -593,6 +602,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult();
 
+        verify(atomicReference, times(3)).set(any());
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, times(1)).resume();
         verify(kafkaConsumer, times(1)).pause();
@@ -613,13 +623,15 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        verify(atomicReference, times(4)).set(any());
         verify(commitTimer, never()).record(anyLong(), any(TimeUnit.class));
         spiedBatchMpfKafkaConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .awaitCount(1);
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-        verify(commitTimer, times(2)).record(anyLong(), any(TimeUnit.class));
+        verify(atomicReference, times(1)).set(eq(null));
+        verify(commitTimer, times(1)).record(anyLong(), any(TimeUnit.class));
     }
 
     @Test
@@ -1272,19 +1284,21 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
+        verify(atomicReference, times(1)).set(eq(null));
         verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
         verify(spiedPipelineManager, times(2)).handleSqsRateLimitError(anyList());
         verify(consumerRestartCounter, times(1)).increment();
         verify(commitTimer, never()).record(anyLong(), any(TimeUnit.class));
+
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .awaitCount(1);
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-
+        verify(atomicReference, times(2)).set(eq(null));
         verify(commitTimer, times(1)).record(anyLong(), any(TimeUnit.class));
     }
 

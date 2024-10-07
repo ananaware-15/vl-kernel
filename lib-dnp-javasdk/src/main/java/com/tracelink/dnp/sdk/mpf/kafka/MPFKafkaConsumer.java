@@ -230,8 +230,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         kafkaOffsetMetricTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class,
                 KAFKA_OFFSET_REQUEST_LATENCY_TIMER);
         commitTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, COMMIT_TIMER,
-                List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
-                        Pair.of(MESSAGE_CONSUMER_POSITION_TAG, String.valueOf(consumerPosition))));
+                List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName())));
         messageIdleTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_IDLE_TIMER,
                 List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
                         Pair.of(MESSAGE_CONSUMER_POSITION_TAG, String.valueOf(consumerPosition))));
@@ -866,6 +865,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
         if (sample.get() != null) {
             sample.get().stop(commitTimer);
+            sample.set(null);
         }
         return Completable.fromAction(() ->
                 contextLogger.debug("processPoll() called with " + pairs.size() + " records"))
@@ -1168,6 +1168,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     protected Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
         if (CollectionUtils.isEmpty(records)) {
+            sample.set(Timer.start());
             return resumePartitionsAfterCommit();
         }
         return Single.fromCallable(isConsumerClosed::get)
@@ -1250,6 +1251,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (shuttingDown) {
             return Completable.complete();
         }
+        sample.set(null);
         return Completable.fromAction(this::initializeOffsetTracker)
                 .andThen(Completable.defer(() -> startPoll(true)))
                 .doOnComplete(consumerRestartCounter::increment);

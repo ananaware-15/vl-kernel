@@ -94,14 +94,14 @@ public class TLDBPagingInfoMap {
                             "TLDBPagingInfoMap#mapPagingInfoToKey pagingInfo set key '{}'",
                             pagingInfoKey);
                     PagingInfoDetails pagingInfoDetails = new PagingInfoDetails(0, pagingInfoKey);
-                    if (queryWithScope.getPagingInfo() != null) {
+                    if (!StringUtils.isEmpty(queryWithScope.getPagingInfo())) {
                         Try<PagingInfoDetails> oldPagingInfoDetails = PagingInfoDetails.getFromString(
                                 queryWithScope.getPagingInfo());
                         if (oldPagingInfoDetails.isFailure()) {
                             //only hindsight of this error is pageIndex would be messed up the results would be fine
                             String errMsg = "TLDBPagingInfoMap#mapPagingInfoToKey Fail to convert String to"
                                     + " PagingInfoDetails, bad string: " + queryWithScope.getPagingInfo();
-                            logger.error(errMsg);
+                            logger.warn(errMsg);
                         } else {
                             pagingInfoDetails.setPageIndex(oldPagingInfoDetails.get().getPageIndex() + 1);
                         }

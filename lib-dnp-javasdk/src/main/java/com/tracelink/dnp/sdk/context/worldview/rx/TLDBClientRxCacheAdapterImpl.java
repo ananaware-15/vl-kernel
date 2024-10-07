@@ -102,7 +102,8 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
                                                  ContextLogger logger) {
         return ((MemcachedClientRxImpl) memcachedClient).getQueryWithLoader(queryCacheRequest, loader, logger)
                 .map(qcr -> qcr.getResult())
-                .flatMap(qcrs -> Single.just(toReadResult(qcrs)));
+                .flatMap(qcrs -> Single.just(toReadResult(qcrs)
+                        .setDbTxId(loader.getLastRetrievedDbTxId())));
     }
 
     /*

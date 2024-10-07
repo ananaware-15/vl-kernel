@@ -150,20 +150,22 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 1:
                     return "operationIdentifier";
                 case 2:
-                    return "moduleName";
+                    return "processingIdentifier";
                 case 3:
-                    return "applicationName";
+                    return "moduleName";
                 case 4:
-                    return "applicationId";
+                    return "applicationName";
                 case 5:
-                    return "manifestId";
+                    return "applicationId";
                 case 6:
-                    return "ownerId";
+                    return "manifestId";
                 case 7:
-                    return "contextualOwnerId";
+                    return "ownerId";
                 case 8:
-                    return "licensePlate";
+                    return "contextualOwnerId";
                 case 9:
+                    return "licensePlate";
+                case 10:
                     return "eventTopic";
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
@@ -178,20 +180,22 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 1:
                     return operation.getOperationIdentifier();
                 case 2:
-                    return operation.getModuleName();
+                    return operation.getProcessingIdentifier();
                 case 3:
-                    return operation.getApplicationName();
+                    return operation.getModuleName();
                 case 4:
-                    return operation.getApplicationId();
+                    return operation.getApplicationName();
                 case 5:
-                    return operation.getManifestId();
+                    return operation.getApplicationId();
                 case 6:
-                    return operation.getOwnerId();
+                    return operation.getManifestId();
                 case 7:
-                    return operation.getContextualOwnerId();
+                    return operation.getOwnerId();
                 case 8:
-                    return operation.getLicensePlate();
+                    return operation.getContextualOwnerId();
                 case 9:
+                    return operation.getLicensePlate();
+                case 10:
                     return operation.getEventTopic();
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
@@ -216,20 +220,22 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 1:
                     return "operationIdentifier";
                 case 2:
-                    return "moduleName";
+                    return "processingIdentifier";
                 case 3:
-                    return "applicationName";
+                    return "moduleName";
                 case 4:
-                    return "applicationId";
+                    return "applicationName";
                 case 5:
-                    return "manifestId";
+                    return "applicationId";
                 case 6:
-                    return "ownerId";
+                    return "manifestId";
                 case 7:
-                    return "contextualOwnerId";
+                    return "ownerId";
                 case 8:
-                    return "licensePlate";
+                    return "contextualOwnerId";
                 case 9:
+                    return "licensePlate";
+                case 10:
                     return "targetEventPrefix";
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);
@@ -244,20 +250,22 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                 case 1:
                     return operation.getOperationIdentifier();
                 case 2:
-                    return operation.getModuleName();
+                    return operation.getProcessingIdentifier();
                 case 3:
-                    return operation.getApplicationName();
+                    return operation.getModuleName();
                 case 4:
-                    return operation.getApplicationId();
+                    return operation.getApplicationName();
                 case 5:
-                    return operation.getManifestId();
+                    return operation.getApplicationId();
                 case 6:
-                    return operation.getOwnerId();
+                    return operation.getManifestId();
                 case 7:
-                    return operation.getContextualOwnerId();
+                    return operation.getOwnerId();
                 case 8:
-                    return operation.getLicensePlate();
+                    return operation.getContextualOwnerId();
                 case 9:
+                    return operation.getLicensePlate();
+                case 10:
                     return operation.getTargetEventPrefix();
                 default:
                     throw new IndexOutOfBoundsException("Invalid tag index " + index);

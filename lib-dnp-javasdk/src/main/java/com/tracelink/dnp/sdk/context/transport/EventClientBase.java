@@ -39,6 +39,7 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Timer;
@@ -145,9 +146,11 @@ public class EventClientBase {
         AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
+        String processingId = DnpUtils.uuid();
         return createEvent(eventName, appName, data, overrideHeadersMap)
                 .map(event -> { // using map() instead of doOnSuccess() to ensure injected trace headers are sent
-                    operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
+                    operationInfoRef.set(buildSpanOperationInfo(
+                            processingId, eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
                     return event;
                 })
@@ -186,9 +189,11 @@ public class EventClientBase {
         AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
+        String processingId = DnpUtils.uuid();
         return createEvent(eventName, appName, data, headerV2, overrideHeadersMap)
                 .map(event -> {
-                    operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
+                    operationInfoRef.set(buildSpanOperationInfo(
+                            processingId, eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
                     return event;
                 })
@@ -211,9 +216,11 @@ public class EventClientBase {
         AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
+        String processingId = DnpUtils.uuid();
         return createEvent(eventName, appName, data, overrideHeadersMap)
                 .map(event -> {
-                    operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
+                    operationInfoRef.set(buildSpanOperationInfo(
+                            processingId, eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
                     return event;
                 })
@@ -237,9 +244,11 @@ public class EventClientBase {
         AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
+        String processingId = DnpUtils.uuid();
         return createEvent(eventName, appName, data, overridesHeadersMap)
                 .map(event -> {
-                    operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
+                    operationInfoRef.set(buildSpanOperationInfo(processingId, eventName,
+                            event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
                     return event;
                 })
@@ -292,11 +301,14 @@ public class EventClientBase {
                         }));
     }
 
-    private SendEventOperationInformation buildSpanOperationInfo(String topic, MultiMap vertxHeaders) {
+    private SendEventOperationInformation buildSpanOperationInfo(String processingId,
+                                                                 String topic,
+                                                                 MultiMap vertxHeaders) {
         return new SendEventOperationInformation()
                 .withSpanOperationType(OperationInformation.SpanOperationType.SEND_EVENT)
                 // .withTargetEventPrefix(event.prefix()) // TODO add later - may need to move location of span creation
                 .withOperationIdentifier(topic)
+                .withProcessingIdentifier(processingId)
                 .withModuleName(moduleContext.getModuleName())
                 .withApplicationName(moduleContext.getApplicationName())
                 .withApplicationId(moduleContext.getApplicationId())

@@ -63,6 +63,17 @@ public class SendEventOperationInformation extends OperationInformation {
     }
 
     /**
+     * Add a processing identifier.
+     *
+     * @param processingIdentifier - processing identifier
+     * @return operation information
+     */
+    public SendEventOperationInformation withProcessingIdentifier(String processingIdentifier) {
+        this.processingIdentifier = processingIdentifier;
+        return this;
+    }
+
+    /**
      * Add a module name.
      *
      * @param moduleName - module name

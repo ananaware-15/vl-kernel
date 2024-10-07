@@ -11,6 +11,7 @@ public abstract class OperationInformation {
 
     protected SpanOperationType spanOperationType;
     protected String operationIdentifier; // ex. event prefix, message prefix, etc.
+    protected String processingIdentifier; // unique identifier per operation processing instance
     protected String moduleName;
     protected String applicationName;
     protected String applicationId;
@@ -44,6 +45,15 @@ public abstract class OperationInformation {
      */
     public String getOperationIdentifier() {
         return operationIdentifier;
+    }
+
+    /**
+     * Get the processing identifier.
+     *
+     * @return processing identifier
+     */
+    public String getProcessingIdentifier() {
+        return processingIdentifier;
     }
 
     /**

@@ -1,5 +1,6 @@
 package io.vertx.tracing.opentelemetry;
 
+import com.tracelink.dnp.sdk.tracing.LocalOTelContextMap;
 import com.tracelink.dnp.utils.functional.Try;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
@@ -19,6 +20,7 @@ import io.vertx.core.spi.tracing.SpanKind;
 import io.vertx.core.spi.tracing.TagExtractor;
 import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.core.tracing.TracingPolicy;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -102,12 +104,18 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 .setParent(otelCtx)
                 .setSpanKind(spanKind);
 
+        // TODO EXPERIMENTAL, revert LocalOTelContextMap stuff if it doesn't work
         logger.info(formatLog(operation, "Creating span..."));
-        Span span = reportTagsAndStart(spanBuilder, request, tagExtractor, false);
+        Pair<Span, String> spanAndProcessingId = reportTagsAndStart(spanBuilder, request, tagExtractor, false);
+        logger.info(formatLog(operation, "[RRQ] Processing ID: " + spanAndProcessingId.getRight()));
+        Span span = spanAndProcessingId.getLeft();
 
         logger.info(formatLog(operation, "Creating scope..."));
-        Scope scope = TLVertxContextStorageProvider.TLVertxContextStorage.INSTANCE
-                .attach(context, span.storeInContext(otelCtx));
+//        Scope scope = TLVertxContextStorageProvider.TLVertxContextStorage.INSTANCE
+//                .attach(context, span.storeInContext(otelCtx));
+        otelCtx = span.storeInContext(otelCtx);
+        Scope scope = TLVertxContextStorageProvider.TLVertxContextStorage.INSTANCE.attach(context, otelCtx);
+        LocalOTelContextMap.put(spanAndProcessingId.getRight(), otelCtx);
 
         logger.info(formatLog(operation, "Processed request receipt."));
         return new TLOperation(span, scope);
@@ -121,28 +129,34 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             final Throwable failure,
             final TagExtractor<R> tagExtractor) {
         if (operation != null) {
-            end(operation, response, tagExtractor, failure, false);
+            String processingId = end(operation, response, tagExtractor, failure, false);
+            logger.info(formatLog("SRS", "[SRS] Processing ID: " + processingId));
+            LocalOTelContextMap.remove(processingId);
         }
     }
 
-    private static <R> void end(TLOperation operation,
+    private static <R> String end(TLOperation operation,
                                 R response,
                                 TagExtractor<R> tagExtractor,
                                 Throwable failure,
                                 boolean client) {
         Span span = operation.span();
+        String processingId = "";
         try {
             if (failure != null) {
                 span.recordException(failure);
             }
             if (response != null) {
-                Attributes attributes = processTags(response, tagExtractor, client);
+                Pair<Attributes, String> attributesAndProcessingId = processTags(response, tagExtractor, client);
+                Attributes attributes = attributesAndProcessingId.getLeft();
+                processingId = attributesAndProcessingId.getRight();
                 span.setAllAttributes(attributes);
             }
             span.end();
         } finally {
             operation.scope().close();
         }
+        return processingId;
     }
 
     @Override
@@ -164,9 +178,13 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             return null;
         }
 
-        ContextInternal contextInternal = (ContextInternal) context;
+        Pair<Attributes, String> attributesAndProcessingId = processTags(request, tagExtractor, true);
+        logger.info(formatLog(operation, "[SRQ] Processing ID: " + attributesAndProcessingId.getRight()));
+
+        //ContextInternal contextInternal = (ContextInternal) context;
         io.opentelemetry.context.Context otelCtx =
-                contextInternal.getLocal(TLVertxContextStorageProvider.ACTIVE_CONTEXT);
+                LocalOTelContextMap.get(attributesAndProcessingId.getRight());
+                //contextInternal.getLocal(TLVertxContextStorageProvider.ACTIVE_CONTEXT);
                 //TLVertxContextStorageProvider.TLVertxContextStorage.INSTANCE.current();
 
         if (otelCtx == null) {
@@ -187,7 +205,8 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 .setSpanKind(spanKind);
 
         logger.info(formatLog(operation, "Creating span..."));
-        Span span = reportTagsAndStart(spanBuilder, request, tagExtractor, true);
+        Span span = startSpan(spanBuilder, attributesAndProcessingId.getLeft(), attributesAndProcessingId.getRight())
+                .getLeft();
 
         logger.info(formatLog(operation, "Injecting trace headers into OTel context..."));
         otelCtx = otelCtx.with(span);
@@ -230,16 +249,24 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
     }
 
     // tags need to be set before start, otherwise any sampler registered won't have access to it
-    private <T> Span reportTagsAndStart(SpanBuilder span, T obj, TagExtractor<T> tagExtractor, boolean client) {
-        Attributes attributes = processTags(obj, tagExtractor, client);
-        span.setAllAttributes(attributes);
-        return span.startSpan();
+    private <T> Pair<Span, String> reportTagsAndStart(SpanBuilder span,
+                                                      T obj,
+                                                      TagExtractor<T> tagExtractor,
+                                                      boolean client) {
+        Pair<Attributes, String> attributesAndProcessingId = processTags(obj, tagExtractor, client);
+        return startSpan(span, attributesAndProcessingId.getLeft(), attributesAndProcessingId.getRight());
     }
 
-    private static <T> Attributes processTags(T obj, TagExtractor<T> tagExtractor, boolean client) {
+    private static Pair<Span, String> startSpan(SpanBuilder span, Attributes attributes, String processingId) {
+        span.setAllAttributes(attributes);
+        return Pair.of(span.startSpan(), processingId);
+    }
+
+    private static <T> Pair<Attributes, String> processTags(T obj, TagExtractor<T> tagExtractor, boolean client) {
         AttributesBuilder builder = Attributes.builder();
         int len = tagExtractor.len(obj);
         boolean receivedDbSystem = false;
+        String processingId = "";
         for (int idx = 0; idx < len; idx++) {
             String name = tagExtractor.name(obj, idx);
             String value = tagExtractor.value(obj, idx);
@@ -298,6 +325,10 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                 case "operationIdentifier":
                     builder.put("opus.operationIdentifier", value);
                     break;
+                case "processingIdentifier":
+                    builder.put("opus.processingIdentifier", value);
+                    processingId = value;
+                    break;
                 case "moduleName":
                     builder.put("opus.moduleName", value);
                     break;
@@ -318,6 +349,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                     break;
                 case "licensePlate":
                     builder.put("opus.licensePlate", value);
+                    processingId = value;
                     break;
                 case "eventTopic":
                     builder.put("opus.eventTopic", value);
@@ -330,6 +362,6 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
                     break;
             }
         }
-        return builder.build();
+        return Pair.of(builder.build(), processingId);
     }
 }

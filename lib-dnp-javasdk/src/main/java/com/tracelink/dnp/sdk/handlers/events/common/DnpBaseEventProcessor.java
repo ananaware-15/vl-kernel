@@ -56,6 +56,7 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.ratelimit.RateLimitClient;
@@ -500,6 +501,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         AtomicReference<ProcessEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
 
+        String processingId = DnpUtils.uuid();
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -509,7 +511,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toSingle()
                 // Initiate event processing span immediately after the request is deserialized
                 .doOnSuccess(im -> {
-                    operationInfoRef.set(buildSpanOperationInfo(im, topic));
+                    operationInfoRef.set(buildSpanOperationInfo(im, processingId, topic));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
                 })
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
@@ -588,12 +590,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private ProcessEventOperationInformation buildSpanOperationInfo(DnpIntermediateRequest<String> request,
+                                                                    String processingId,
                                                                     String topic) {
         HeadersInternalRequestHeaderV2 headers = request.headers();
         return new ProcessEventOperationInformation()
                 .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_EVENT)
                 .withEventTopic(topic)
                 .withOperationIdentifier(topic)
+                .withProcessingIdentifier(processingId)
                 .withModuleName(moduleContext.getModuleName())
                 .withApplicationName(moduleContext.getApplicationName())
                 .withApplicationId(moduleContext.getApplicationId())

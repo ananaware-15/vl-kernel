@@ -38,6 +38,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.NULL_SUB_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.isStatusPaused;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
 
 /**
  * Transaction Workflow runtime layer (TWR) Main Handler (directs flow to and from other handlers)
@@ -759,6 +760,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(json.toString()));
                 })
-                .flatMap(esResponse -> Single.just(new TLRequestMessageV2()));
+                .flatMap(esResponse -> Single.just(new TLRequestMessageV2()
+                        .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE)));
     }
 }

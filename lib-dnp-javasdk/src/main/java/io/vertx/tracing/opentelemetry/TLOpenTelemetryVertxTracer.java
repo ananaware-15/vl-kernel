@@ -186,6 +186,13 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             return null;
         }
 
+        if (request instanceof OperationInformation) {
+            logger.info(formatLog(operation, "Operation is Opus-generated, continuing with span creation..."));
+        } else {
+            logger.info(formatLog(operation, "Operation is not Opus-generated, not creating span."));
+            return null;
+        }
+
         Pair<Attributes, String> attributesAndProcessingId = processTags(request, tagExtractor, true);
         logger.info(formatLog(operation, "[SRQ] Processing ID: " + attributesAndProcessingId.getRight()));
 

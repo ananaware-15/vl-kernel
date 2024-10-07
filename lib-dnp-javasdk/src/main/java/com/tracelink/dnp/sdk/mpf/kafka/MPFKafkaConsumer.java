@@ -1149,6 +1149,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private boolean shouldProcessRecords(List<KafkaConsumerRecord<String, String>> records) {
         lastPollTimeEpochMs = MessageUtils.getTimeNow();
         if (records == null || records.isEmpty()) {
+            sample.set(Timer.start());
             contextLogger.trace("Records are empty. Skipping to poll next records");
             return false;
         } else if (isConsumerPaused.get()) {
@@ -1168,7 +1169,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     protected Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
         if (CollectionUtils.isEmpty(records)) {
-            sample.set(Timer.start());
             return resumePartitionsAfterCommit();
         }
         return Single.fromCallable(isConsumerClosed::get)

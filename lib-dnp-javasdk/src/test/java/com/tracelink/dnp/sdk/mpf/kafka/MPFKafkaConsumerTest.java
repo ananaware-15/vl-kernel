@@ -579,7 +579,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertResult();
-        verify(atomicReference, times(1)).set(any());
         verify(kafkaConsumer, never()).resume();
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
@@ -593,7 +592,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertResult();
-        verify(atomicReference, times(2)).set(any());
         verify(kafkaConsumer, never()).resume();
         when(offsetTracker.hasPollFinishedProcessing()).thenReturn(true);
 
@@ -602,7 +600,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult();
 
-        verify(atomicReference, times(3)).set(any());
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, times(1)).resume();
         verify(kafkaConsumer, times(1)).pause();
@@ -623,7 +620,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-        verify(atomicReference, times(4)).set(any());
         verify(commitTimer, never()).record(anyLong(), any(TimeUnit.class));
         spiedBatchMpfKafkaConsumer.startPoll(true)
                 .test()

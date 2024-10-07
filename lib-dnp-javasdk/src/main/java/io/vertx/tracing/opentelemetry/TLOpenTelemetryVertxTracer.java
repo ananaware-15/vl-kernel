@@ -1,6 +1,7 @@
 package io.vertx.tracing.opentelemetry;
 
 import com.tracelink.dnp.sdk.tracing.LocalOTelContextMap;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 import com.tracelink.dnp.utils.functional.Try;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
@@ -67,6 +68,13 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
 
         if (TracingPolicy.IGNORE.equals(policy)) {
             logger.info(formatLog(operation, "Tracing policy is set to IGNORE, not creating span."));
+            return null;
+        }
+
+        if (request instanceof OperationInformation) {
+            logger.info(formatLog(operation, "Operation is Opus-generated, continuing with span creation..."));
+        } else {
+            logger.info(formatLog(operation, "Operation is not Opus-generated, not creating span."));
             return null;
         }
 

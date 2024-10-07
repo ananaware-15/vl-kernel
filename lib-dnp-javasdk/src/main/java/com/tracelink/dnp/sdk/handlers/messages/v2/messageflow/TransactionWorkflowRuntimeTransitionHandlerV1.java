@@ -20,6 +20,7 @@ import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
+import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
@@ -609,11 +610,18 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             context.log().debug("B2b partner data: fkPartnerNetworkNodeId=[{}], senderNetworkNodeId=[{}]",
                     fkPartnerNetworkNodeId, senderNetworkNodeId);
             if (Objects.nonNull(b2bTransaction) && StringUtils.isEmpty(fkPartnerNetworkNodeId)
-                    && !StringUtils.equals(context.headers().message().contextualOwner(), senderNetworkNodeId)) {
-                fkPartnerNetworkNodeId = senderNetworkNodeId;
-                context.log().debug("Setting fkPartnerNetworkNodeId on transaction (from b2b): {}",
-                        fkPartnerNetworkNodeId);
-                transaction.getJsonObject(JsonAttributes.DATA).put(PARTNER_NETWORK_NODE_ID, fkPartnerNetworkNodeId);
+                    && !StringUtils.isEmpty(senderNetworkNodeId)) {
+                return resolveCompanyOfSenderNetworkNodeId(context, senderNetworkNodeId)
+                        .map(senderCompanyId -> {
+                            if (!StringUtils.equals(context.headers().message().contextualOwner(),
+                                    senderCompanyId)) {
+                                context.log().debug("Setting fkPartnerNetworkNodeId on transaction (from b2b): {}",
+                                        senderCompanyId);
+                                transaction.getJsonObject(JsonAttributes.DATA).put(PARTNER_NETWORK_NODE_ID,
+                                        senderCompanyId);
+                            }
+                            return transaction;
+                        });
             } else if (StringUtils.isEmpty(fkPartnerNetworkNodeId)
                     && !Optional.ofNullable(context.headers().message().processNetworkMemberships())
                     .orElse(new TLCollectionImpl<>(new ArrayList<>())).isEmpty()
@@ -628,6 +636,24 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             }
         }
         return Single.just(transaction);
+    }
+
+    /**
+     * Resolves the company of senderNetworkNodeId to compare to the contextual owner in regards to whether or not
+     * the transaction is from a partner or a company or company location and setting fkPartnerNetworkNodeId on the
+     * transaction accordingly.
+     *
+     * @param context DNP Context
+     * @param senderNetworkNodeId networkNodeId on the B2B transaction to resolve
+     * @return companyId that owns network node ID
+     */
+    private static Single<String> resolveCompanyOfSenderNetworkNodeId(
+            DnpContextRx context, String senderNetworkNodeId) {
+        return NetworkAdminClient.getNetworkNode(context, senderNetworkNodeId)
+                .map(networkNode -> (StringUtils.isEmpty(networkNode.getData().getRootNetworkNodeId())
+                        || StringUtils.equals(networkNode.getData().getRootNetworkNodeId(), networkNode.getId()))
+                        ? senderNetworkNodeId
+                        : networkNode.getData().getRootNetworkNodeId());
     }
 
     /**

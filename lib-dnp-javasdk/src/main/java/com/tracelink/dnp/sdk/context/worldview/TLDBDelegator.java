@@ -534,35 +534,76 @@ public class TLDBDelegator implements SchemaRepoObserver {
     /*
      * Returns one ReadResult or an error.
      *
-     * If the request is a "keyOnly" request OR the data cache is NOT enabled, the requested record is read from the
-     * underlying DB and returned to the caller in a ReadResult.
-     *
-     * If the request is NOT keyOnly AND the data cache IS enabled, an attempt to get the record from the
+     * If the data cache IS enabled, an attempt to get the record from the
      * cache is made. If found, it is returned wrapped in a fabricated ReadResult. If not found in the cache,
      * the record is read from the underlying DB and returned to the caller in a ReadResult.
      *
      */
     private Single<ReadResult> getOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.utils.common.model.context.ReadContext> params) {
-        if (params.getRight().isKeyOnly() || ! cacheAdapter.isDataCacheEnabled()) {
-            return getOneWithDbOnly(db, params.getLeft(), params.getRight());
+        if (cacheAdapter.isDataCacheEnabled()) {
+            return getOneWithCacheAndDb(db, params);
         }
-        return getOneWithCacheAndDb(db, params);
+        return getOneWithDbOnly(db, params.getLeft(), params.getRight());
+    }
+
+    private Single<ReadResult> getByIdWithCacheAndDb(
+            TLDatabaseRx db, Triple<String, Set<String>,
+            com.tracelink.wv.utils.common.model.context.ReadContext> params) {
+        var id = params.getLeft();
+        var readContext = params.getRight();
+        List<String> effectivePks = params.getMiddle().stream()
+                .map(WorldviewDatabaseUtils::toEffectiveSchemaId)
+                .map(schemaId -> schemaId + "#" + id)
+                .collect(Collectors.toList());
+
+        Try<Boolean> validation = Try.of(
+                () -> {
+                    validate(!id.isEmpty() && CollectionUtils.isNotEmpty(params.getMiddle()), "Id cannot be empty");
+                    return true;
+                }
+        );
+
+        if (validation.isFailure()) {
+            defaultLogger.error("invalid getById request.", validation.getCause());
+            return toSingleDnpException(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
+                    "invalid getById request", validation.getCause()));
+        }
+
+        TLDBDataLoader loader = createDataLoader(db, readContext);
+
+        return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(effectivePks)), loader, defaultLogger, readContext)
+                .onErrorResumeNext(throwable -> {
+                    // if memcached server has issues, fallback to DB
+                    if (shouldFallbackToTLDB(throwable)) {
+                        return getByIdWithDbOnly(db, params);
+                    } else {
+                        return TLDBDelegator.toSingleDnpException(throwable);
+                    }
+                });
+    }
+
+    private Single<ReadResult> getByIdWithDbOnly(
+            TLDatabaseRx db, Triple<String, Set<String>,
+            com.tracelink.wv.utils.common.model.context.ReadContext> params) {
+        String id = params.getLeft();
+        Set<String> effectiveSchemaIds = params.getMiddle().stream()
+                .map(WorldviewDatabaseUtils::toEffectiveSchemaId)
+                .collect(Collectors.toSet());
+        return db.getById(id, effectiveSchemaIds, ContextUtils.getChildReadContext(params.getRight()))
+                .map(WorldviewReadResultImpl::new)
+                .map(res -> (ReadResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<ReadResult> getByIdWithDb(
             TLDatabaseRx db,
             Triple<String, Set<String>, com.tracelink.wv.utils.common.model.context.ReadContext> params) {
-        String id = params.getLeft();
-        Set<String> effectiveSchemaIds = params.getMiddle().stream()
-                                               .map(WorldviewDatabaseUtils::toEffectiveSchemaId)
-                                               .collect(Collectors.toSet());
-        return db.getById(id, effectiveSchemaIds, ContextUtils.getChildReadContext(params.getRight()))
-                 .map(WorldviewReadResultImpl::new)
-                 .map(res -> (ReadResult) res)
-                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+        if (cacheAdapter.isDataCacheEnabled()) {
+            return getByIdWithCacheAndDb(db,params);
+        }
+        return getByIdWithDbOnly(db,params);
     }
-
 
     /*
      * Attempts to read a list of pks from the db and returns the results as a Maybe.
@@ -614,15 +655,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     /*
      * Attempts to read a list of pks from both the cache (if enabled) and the db, returns the results as a Single.
-     * If this is a keysOnly query or consistencyMode==LATEST as indicated in the ReadContext, or the dataCache
-     * is not enabled, then the cache is bypassed and results will come from db only.
+     * If the dataCache is not enabled, then the cache is bypassed and results will come from db only.
      */
     private Single<ReadResult> getManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.utils.common.model.context.ReadContext> params) {
-        if (! cacheAdapter.isDataCacheEnabled() || params.getRight().isKeyOnly()) {
-            return getManyWithDbOnly(db, params.getLeft(), params.getRight());
+        if (cacheAdapter.isDataCacheEnabled()) {
+            return getManyWithCacheAndDb(db, params);
         }
-        return getManyWithCacheAndDb(db, params);
+        return getManyWithDbOnly(db, params.getLeft(), params.getRight());
     }
 
     private Single<WriteResult> insertManyWithDb(
@@ -822,10 +862,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
         // retaining original keyOnly value
         boolean originalKeyOnly = params.getMiddle().isKeyOnly();
 
-        if (params.getMiddle().isKeyOnly()) {
-            return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
-        }
-
         defaultLogger.debug("TLDBDelegator#queryWithDb isTrueQueryCacheEnabled(params.getRight()): {}, "
                         + "cacheAdapter.isQueryCacheEnabled(): {}, params.getRight(): {}, isDataCacheEnabled(): {}",
                 isTrueQueryCacheEnabled(params.getRight()),
@@ -846,6 +882,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         }
                     });
         } else if (isDataCacheEnabled()) {
+            //For queries when QueryCache is not enabled and query is for keys only, better to go with db only.
+            if (originalKeyOnly) {
+                return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
+            }
             return queryWithCacheAndDb(db, params.getLeft(), params.getMiddle())
                     .onErrorResumeNext(throwable -> {
                         // if memcached server has issues, fallback to DB
@@ -1241,8 +1281,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         com.tracelink.wv.utils.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
 
+        Pair<String, com.tracelink.wv.utils.common.model.context.ReadContext> params = Pair.of(key, readContext);
         return getDbInstance(readContext.getLogger())
-                .flatMap(TLDatabaseRx -> getOneWithDbOnly(TLDatabaseRx, key, readContext))
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getOneWithDb))
                 .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
@@ -1304,7 +1345,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         Triple<String, Set<String>, com.tracelink.wv.utils.common.model.context.ReadContext> params =
                 Triple.of(id,schemaIds , readContext);
         return getDbInstance(readContext.getLogger())
-                .flatMap(TLDatabaseRx -> getByIdWithDb(TLDatabaseRx, params))
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getByIdWithDb))
                 .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
@@ -1501,8 +1542,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContextPack contextPack) {
         com.tracelink.wv.utils.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        Pair<List<String>, com.tracelink.wv.utils.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance(readContext.getLogger())
-                .flatMap(TLDatabaseRx -> getManyWithDbOnly(TLDatabaseRx, keys, readContext)).map(rr ->
+                .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getManyWithDb)).map(rr ->
                         checkTransactionId(dbTxId, rr));
     }
 
@@ -1612,11 +1654,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContextPack contextPack) {
         var context = genInternalReadContext(contextPack);
-        return getDbInstance(context.getLogger())
-                .flatMap(
-                        database -> getQueryParams(query, context, database)
-                                .flatMap(params -> queryWithDbOnly(database, params.getLeft(),
-                                genInternalReadContext(contextPack))))
+        return sendQuery(query, context)
                 .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
@@ -1650,7 +1688,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private static ReadResult checkTransactionId(long dbTxId, ReadResult readResult)
             throws BadRequestException {
-        if (readResult.getDbTxId() < dbTxId) {
+        if (readResult.getDbTxId() != 0 && readResult.getDbTxId() < dbTxId) {
             throw new BadRequestException("Requested transaction id is not present with the node at this moment."
                     + " requested transaction id: " + dbTxId + ", Available transaction id: " + readResult.getDbTxId());
         }
@@ -1711,6 +1749,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                 case UNSET:
                                 default:
                                     break;
+                            }
+                            //To have the flags transferred from readContext to Query object.
+                            if (context.isLuceneFieldsOnly()) {
+                                query.setDocumentDetails(Query.DocumentDetails.LUCENE_FIELDS_ONLY);
+                            }
+                            //KEY_ONLY takes higher precedence
+                            if (context.isKeyOnly()) {
+                                query.setDocumentDetails(Query.DocumentDetails.KEY_ONLY);
                             }
                             return getQueryParams(query, context, database)
                                     .flatMap(params -> chainAsync(database, params, this::queryWithDb));

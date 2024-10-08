@@ -105,7 +105,7 @@ import static java.lang.Boolean.TRUE;
 public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private final TLMessagePipeline messagePipeline;
-    private static final int MAX_PROCESSING_TIME_BUFFER = 5000;
+    protected static final int MAX_PROCESSING_TIME_BUFFER = 60000;
 
     private final MPFKafkaConfig config;
     private String consumerClientId;
@@ -279,8 +279,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return MPFConfigRetriever.getInstance()
                 .getKafkaBootstrapServerAddress()
                 .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
-                .flatMapCompletable(bootstrapServerAddress ->
-                        createKafkaConsumer(bootstrapServerAddress));
+                .flatMapCompletable(this::createKafkaConsumer);
     }
 
     /**

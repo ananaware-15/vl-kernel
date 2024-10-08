@@ -75,6 +75,7 @@ public class TLDBQueryConverter implements QueryBuilder {
                                 .setKeyFormat(toWorldviewKeyFormat(query.getKeyFormat()).get())
                                 .setMaximumResults(query.getMaximumResults())
                                 .setPagingInfo(query.getPagingInfo())
+                                .setDocumentDetails(query.getDocumentDetails())
                                 .build()
                 );
     }

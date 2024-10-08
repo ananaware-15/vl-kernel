@@ -18,17 +18,14 @@ import io.vertx.tracing.opentelemetry.TLOperation;
 
 public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
 
-    private final Vertx vertx;
-    private final VertxTracer<TLOperation, TLOperation> tracer;
-    private final ContextLogger logger;
-
-    private static final String INTERNAL_HEADER_KEY = "headerJson";
-    private static final String TRACE_PARENT_KEY = "traceparent";
-    private static final String TRACE_STATE_KEY = "tracestate";
     private static final ProcessEventOperationTagExtractor PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE
             = new ProcessEventOperationTagExtractor();
     private static final SendEventOperationTagExtractor SEND_EVENT_TAG_EXTRACTOR_INSTANCE
             = new SendEventOperationTagExtractor();
+
+    private final Vertx vertx;
+    private final VertxTracer<TLOperation, TLOperation> tracer;
+    private final ContextLogger logger;
 
     /**
      * Create a TLOpenTelemetryClientVertxImpl.
@@ -51,7 +48,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * @return Try containing an object (TLOperation) representing the operation
      */
     public Try<TLOperation> receiveRequest(ProcessEventOperationInformation operationInformation) {
-        logger.info("TLOpenTelemetryClientVertxImpl: Receiving request..."); // TODO convert to debug
+        logger.debug("TLOpenTelemetryClientVertxImpl: Receiving request...");
         return Try.of(() ->
                         tracer.receiveRequest(
                                 vertx.getDelegate().getOrCreateContext(),
@@ -61,7 +58,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                 operationInformation.getOperationIdentifier(),
                                 operationInformation.getVertxHeaders(),
                                 PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE))
-                .onFailure(ex -> logger.error("Failed to initiate span for event processing", ex));
+                .onFailure(ex -> logger.warn("Failed to initiate span for event processing", ex));
     }
 
     /**
@@ -77,7 +74,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     public Try<Void> sendResponse(TLOperation operation,
                                   ProcessEventOperationInformation operationInformation,
                                   Throwable failure) {
-        logger.info("TLOpenTelemetryClientVertxImpl: Sending response..."); // TODO convert to debug
+        logger.debug("TLOpenTelemetryClientVertxImpl: Sending response...");
         return Try.run(() ->
                         tracer.sendResponse(
                                 vertx.getDelegate().getOrCreateContext(),
@@ -85,7 +82,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                 operation,
                                 failure,
                                 PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE))
-                .onFailure(ex -> logger.error("Failed to end span for event processing", ex));
+                .onFailure(ex -> logger.warn("Failed to end span for event processing", ex));
     }
 
     /**
@@ -95,7 +92,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * @return Try containing an object (TLOperation) representing the operation
      */
     public Try<TLOperation> sendRequest(SendEventOperationInformation operationInformation) {
-        logger.info("TLOpenTelemetryClientVertxImpl: Sending request..."); // TODO convert to debug
+        logger.debug("TLOpenTelemetryClientVertxImpl: Sending request...");
         MultiMap headers = (MultiMap) operationInformation.getVertxHeaders();
         return Try.of(() ->
                         tracer.sendRequest(
@@ -106,7 +103,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                 operationInformation.getOperationIdentifier(),
                                 headers::set,
                                 SEND_EVENT_TAG_EXTRACTOR_INSTANCE))
-                .onFailure(ex -> logger.error("Failed to initiate span for event sending", ex));
+                .onFailure(ex -> logger.warn("Failed to initiate span for event sending", ex));
     }
 
     /**
@@ -122,7 +119,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     public Try<Void> receiveResponse(TLOperation operation,
                                      SendEventOperationInformation operationInformation,
                                      Throwable failure) {
-        logger.info("TLOpenTelemetryClientVertxImpl: Receiving response..."); // TODO convert to debug
+        logger.debug("TLOpenTelemetryClientVertxImpl: Receiving response...");
         return Try.run(() ->
                         tracer.receiveResponse(
                                 vertx.getDelegate().getOrCreateContext(),
@@ -130,7 +127,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                 operation,
                                 failure,
                                 SEND_EVENT_TAG_EXTRACTOR_INSTANCE))
-                .onFailure(ex -> logger.error("Failed to end span for event processing", ex));
+                .onFailure(ex -> logger.warn("Failed to end span for event processing", ex));
     }
 
     /**

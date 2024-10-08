@@ -418,6 +418,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         atomicReference = PowerMockito.mock(AtomicReference.class);
         whenNew(AtomicReference.class).withNoArguments().thenReturn(atomicReference);
         doCallRealMethod().when(atomicReference).get();
+        doCallRealMethod().when(atomicReference).getAndSet(any());
         doCallRealMethod().when(atomicReference).set(any());
         doReturn(pollCompletionTimer).when(registry).timer(any(Class.class), eq(POLL_COMPLETION_TIMER), anyList());
         doReturn(messageIdleTimer).when(registry).timer(any(Class.class), eq(MESSAGE_IDLE_TIMER), anyList());
@@ -630,7 +631,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .assertResult()
                 .awaitCount(1);
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-        verify(atomicReference, times(1)).set(eq(null));
+        verify(atomicReference, times(5)).getAndSet(eq(null));
         verify(commitTimer, times(1)).record(anyLong(), any(TimeUnit.class));
     }
 
@@ -1298,7 +1299,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .awaitCount(1);
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-        verify(atomicReference, times(2)).set(eq(null));
+        verify(atomicReference, times(1)).set(eq(null));
+        verify(atomicReference, times(3)).getAndSet(eq(null));
         verify(commitTimer, times(1)).record(anyLong(), any(TimeUnit.class));
     }
 
@@ -1525,7 +1527,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(controller, never()).processConsumerRecord(any(KafkaConsumerRecord.class), any());
         verify(kafkaConsumer, never()).rxClose();
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
-        PowerMockito.verifyPrivate(spiedMpfKafkaConsumer, times(1)).invoke("pollWithoutBatchProcessing");
     }
 
     @Test

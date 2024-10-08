@@ -862,9 +862,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Single<List<KafkaConsumerRecord<String, String>>>
             processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
-        if (commitTimerReference.get() != null) {
-            commitTimerReference.get().stop(commitTimer);
-            commitTimerReference.set(null);
+        var sample = commitTimerReference.getAndSet(null);
+        if (sample != null) {
+            sample.stop(commitTimer);
         }
         return Completable.fromAction(() ->
                 contextLogger.debug("processPoll() called with " + pairs.size() + " records"))
@@ -1148,7 +1148,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private boolean shouldProcessRecords(List<KafkaConsumerRecord<String, String>> records) {
         lastPollTimeEpochMs = MessageUtils.getTimeNow();
         if (records == null || records.isEmpty()) {
-            commitTimerReference.set(null);
             commitTimerReference.set(Timer.start());
             contextLogger.trace("Records are empty. Skipping to poll next records");
             return false;

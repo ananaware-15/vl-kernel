@@ -116,7 +116,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private volatile long lastPollTimeEpochMs;
     private volatile boolean shuttingDown = false;
     private final AtomicBoolean isConsumerClosed = new AtomicBoolean(true);
-    private AtomicReference<Timer.Sample> sample = new AtomicReference<>();
+    private AtomicReference<Timer.Sample> commitTimerReference = new AtomicReference<>();
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
     private final ConcurrentMap<TopicPartition, Long> partitionOffsetMapForResume;
 
@@ -862,9 +862,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Single<List<KafkaConsumerRecord<String, String>>>
             processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
-        if (sample.get() != null) {
-            sample.get().stop(commitTimer);
-            sample.set(null);
+        if (commitTimerReference.get() != null) {
+            commitTimerReference.get().stop(commitTimer);
+            commitTimerReference.set(null);
         }
         return Completable.fromAction(() ->
                 contextLogger.debug("processPoll() called with " + pairs.size() + " records"))
@@ -1148,8 +1148,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private boolean shouldProcessRecords(List<KafkaConsumerRecord<String, String>> records) {
         lastPollTimeEpochMs = MessageUtils.getTimeNow();
         if (records == null || records.isEmpty()) {
-            sample.set(null);
-            sample.set(Timer.start());
+            commitTimerReference.set(null);
+            commitTimerReference.set(Timer.start());
             contextLogger.trace("Records are empty. Skipping to poll next records");
             return false;
         } else if (isConsumerPaused.get()) {
@@ -1179,7 +1179,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         : Completable.defer(() ->
                         wrapMetricInCompletable(commitIfNeeded(records), kafkaOffsetMetricTimer)
                                 .doOnComplete(() -> {
-                                    sample.set(Timer.start());
+                                    commitTimerReference.set(Timer.start());
                                     contextLogger.debug(() -> "Committed offsets: "
                                             + censorSensitiveData(records));
                                 })))
@@ -1251,7 +1251,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (shuttingDown) {
             return Completable.complete();
         }
-        sample.set(null);
+        commitTimerReference.set(null);
         return Completable.fromAction(this::initializeOffsetTracker)
                 .andThen(Completable.defer(() -> startPoll(true)))
                 .doOnComplete(consumerRestartCounter::increment);

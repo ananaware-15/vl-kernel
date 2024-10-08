@@ -120,6 +120,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MAX_PROCESSING_TIME_BUFFER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_SESSION_TIMEOUT_MS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES;
@@ -473,6 +474,9 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         Map<String, String> config = configCaptor.getValue();
         assertEquals("30000", config.get("session.timeout.ms"));
+        String expectedMaxPollInterval = String.valueOf((MAX_MESSAGE_PROCESSING_TIME_IN_MINS * 60000)
+                + MAX_PROCESSING_TIME_BUFFER);
+        assertEquals(expectedMaxPollInterval, config.get("max.poll.interval.ms"));
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();

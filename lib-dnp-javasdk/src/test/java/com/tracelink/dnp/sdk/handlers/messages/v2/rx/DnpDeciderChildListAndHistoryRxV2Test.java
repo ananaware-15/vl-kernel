@@ -1367,6 +1367,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
+                .awaitCount(1)
                 .assertError(RetryableException.class)
                 .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST);
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
@@ -1384,10 +1385,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
+                .awaitCount(1)
                 .assertError(RetryableException.class)
                 .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST);
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3Helper, times(4)).saveMPFMessageToS3(eq(parentDeciderMessage), anyString());
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 

@@ -1149,6 +1149,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private boolean shouldProcessRecords(List<KafkaConsumerRecord<String, String>> records) {
         lastPollTimeEpochMs = MessageUtils.getTimeNow();
         if (records == null || records.isEmpty()) {
+            sample.set(null);
             sample.set(Timer.start());
             contextLogger.trace("Records are empty. Skipping to poll next records");
             return false;

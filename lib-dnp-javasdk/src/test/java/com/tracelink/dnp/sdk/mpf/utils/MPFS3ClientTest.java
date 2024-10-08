@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -19,6 +20,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -36,31 +38,45 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3AsyncClientBuilder;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.UploadPartRequest;
+import software.amazon.awssdk.services.s3.model.UploadPartResponse;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.net.URL;
+import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.CONTENT_LENGTH;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.CONTENT_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.INVALID_VERSION_ID_SPECIFIED;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.KEY_RELATIVE_NOT_FOUND;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.NO_SUCH_KEY_EXCEPTION;
@@ -72,6 +88,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -173,7 +190,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance()).thenReturn(vertxUtils);
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
-        mpfs3Client = new MPFS3Client(logger, moduleContext);
+        mpfs3Client = spy(new MPFS3Client(logger, moduleContext));
 
         when(s3AsyncClient.getObjectAttributes(any(GetObjectAttributesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(GetObjectAttributesResponse.builder().objectSize(101L).build()));
@@ -203,7 +220,8 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         mpfs3Client.readV2MessageFromS3("", "s3VersionId", logger)
                 .test()
                 .awaitCount(1)
-                .assertFailureAndMessage(IllegalArgumentException.class, "fullS3Key cannot be empty");
+                .assertError(IllegalArgumentException.class)
+                .assertErrorMessage("fullS3Key cannot be empty");
         verify(s3AsyncClient, never()).getObject(any(GetObjectRequest.class),
                 any(AsyncResponseTransformer.class));
     }
@@ -215,7 +233,8 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         mpfs3Client.readV2MessageFromS3(MPF_S3_URI, "s3VersionId", logger)
                 .test()
                 .awaitCount(1)
-                .assertFailureAndMessage(NotFoundException.class, String.format(KEY_RELATIVE_NOT_FOUND, MPF_S3_URI));
+                .assertError(NotFoundException.class)
+                .assertErrorMessage(String.format(KEY_RELATIVE_NOT_FOUND, MPF_S3_URI));
         verify(s3AsyncClient, times(1)).getObject(any(GetObjectRequest.class),
                 any(AsyncResponseTransformer.class));
     }
@@ -253,7 +272,8 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         mpfs3Client.readV2MessageFromS3Transfer("", logger)
                 .test()
                 .awaitCount(1)
-                .assertFailureAndMessage(IllegalArgumentException.class, "fullS3Key cannot be empty");
+                .assertError(IllegalArgumentException.class)
+                .assertErrorMessage("fullS3Key cannot be empty");
         verify(s3AsyncClient, never()).getObject(any(GetObjectRequest.class),
                 any(AsyncResponseTransformer.class));
     }
@@ -265,9 +285,97 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         mpfs3Client.readV2MessageFromS3Transfer(MPF_S3_URI, logger)
                 .test()
                 .awaitCount(1)
-                .assertFailureAndMessage(S3Exception.class, "S3 Exception");
+                .assertError(S3Exception.class)
+                .assertErrorMessage("S3 Exception");
         verify(s3AsyncClient, times(1)).getObject(any(GetObjectRequest.class),
                 any(AsyncResponseTransformer.class));
+    }
+
+    @Test
+    public void testCopyPresignedUrlSuccess() {
+
+        String sourcePresignedUrl = "s3_url";
+        String destinationFullKey = "destination_key";
+        String ownerId = "owner_id";
+        long contentLength = 150L;
+
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<success>pre-signed url content</success>";
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<InputStream>(200,
+                new ByteArrayInputStream(body.getBytes()))
+                .withHeaders(Map.of(CONTENT_TYPE, List.of("application/xml"),
+                        CONTENT_LENGTH, List.of(String.valueOf(contentLength))));
+        when(mpfs3Client.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        when(s3AsyncClient.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(CreateMultipartUploadResponse.builder().build()));
+        when(s3AsyncClient.completeMultipartUpload(any(CompleteMultipartUploadRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(CompleteMultipartUploadResponse.builder().build()));
+        when(s3AsyncClient.uploadPart(any(UploadPartRequest.class), any(AsyncRequestBody.class)))
+                .thenReturn(CompletableFuture.completedFuture(UploadPartResponse.builder().build()));
+
+        mpfs3Client.copyPresignedUrl(sourcePresignedUrl, destinationFullKey, ownerId)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(contentLength);
+    }
+
+    @Test
+    public void testCopyPresignedUrlRequestExpired() {
+
+        String sourcePresignedUrl = "expired_s3_url";
+        String destinationFullKey = "destination_key";
+        String ownerId = "owner_id";
+
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Error><Code>AccessDenied</Code><Message>Request has expired</Message><X-Amz-Expires>60"
+                + "</X-Amz-Expires><Expires>2024-08-29T20:57:15Z</Expires><ServerTime>2024-08-29T20:57:25Z</ServerTime>"
+                + "<RequestId>7PFBZQSX58YGF1CX</RequestId><HostId>qrx7sQSIfJWu6zBNJuhptFcd6Zla2uq+11o0xATaYOTeAhXbnfc8a"
+                + "roGyC4KdCRpVCyKKn0xRXo=</HostId></Error>";
+
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<>(403, new ByteArrayInputStream(body.getBytes()));
+        when(mpfs3Client.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+
+        mpfs3Client.copyPresignedUrl(sourcePresignedUrl, destinationFullKey, ownerId)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(err -> err.getMessage().contains(body));
+    }
+
+    @Test
+    public void testCopyPresignedUrlRateLimit() {
+
+        String sourcePresignedUrl = "s3_url";
+        String destinationFullKey = "destination_key";
+        String ownerId = "owner_id";
+
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Error><Code>SlowDown</Code></Error>";
+
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<>(503, new ByteArrayInputStream(body.getBytes()));
+        when(mpfs3Client.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+
+        mpfs3Client.copyPresignedUrl(sourcePresignedUrl, destinationFullKey, ownerId)
+                .test()
+                .assertError(MPFErrorHandlingUtil::isS3ThrottlingException);
+    }
+
+    @Test
+    public void testCopyPresignedUrlServerError() {
+        String sourcePresignedUrl = "s3_url";
+        String destinationFullKey = "destination_key";
+        String ownerId = "owner_id";
+
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Error><Code>InternalServerError</Code><Message>Try again.</Message></Error>";
+
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<>(500, new ByteArrayInputStream(body.getBytes()));
+        when(mpfs3Client.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+
+        mpfs3Client.copyPresignedUrl(sourcePresignedUrl, destinationFullKey, ownerId)
+                .test()
+                .assertError(S3Exception.class)
+                .assertError(err -> err.getMessage().contains(body));
     }
 
     @Test

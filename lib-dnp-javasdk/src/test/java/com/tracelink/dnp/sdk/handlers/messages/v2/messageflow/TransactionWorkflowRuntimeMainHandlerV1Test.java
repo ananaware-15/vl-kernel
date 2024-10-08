@@ -960,6 +960,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 TransactionProcessStatus.DONE.value());
         when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any()))
                 .thenReturn(Single.just(mockedPayloadAfterCtpa));
+        mpfIntermediateMessage.getMessage().setMessageClass(MPFMessageClass.TRANSACTION_RESPONSE);
+        mpfIntermediateMessage.getMessage().setMessageType("test-workflow:some-btpa-response:v1");
         SingleMessageImpl<TLJsonObject> message = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
         TLRequestMessageV2 deciderMessage = new TLRequestMessageV2();
         TLDeciderReturnV2 deciderResponse = new TLDeciderReturnV2();
@@ -973,7 +975,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
         WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any());
         verify(context.worldview().s3(), times(1)).updateModeledObject(eq(S3TypeEnum.STATIC), any(), eq(mockedPayloadAfterCtpa));
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, Mockito.times(1));
+        WorldviewWorkflowHelper.invokeTransitionMessage(any(), any());
     }
+
     @Test
     public void testFailure_CtpaFatalError() {
         when(WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any()))

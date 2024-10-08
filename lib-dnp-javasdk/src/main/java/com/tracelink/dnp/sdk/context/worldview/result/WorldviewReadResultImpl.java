@@ -58,6 +58,11 @@ public class WorldviewReadResultImpl implements ReadResult {
         return this;
     }
 
+    public WorldviewReadResultImpl setDbTxId(long dbTxId) {
+        this.dbTxId = dbTxId;
+        return this;
+    }
+
     @JsProperty(type = WorldviewReadResultEntryImpl.class,
             isArray = true,
             name = "documents",

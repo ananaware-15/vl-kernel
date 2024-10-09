@@ -370,7 +370,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.67.0</version>
+            <version>5.68.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

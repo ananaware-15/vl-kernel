@@ -273,7 +273,7 @@ public class ElasticsearchUtils {
                         contextLogger, false);
             } else {
                 contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
-                throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
+                throw ex;
             }
         }).getOrElseGet(exc -> {
             if (exc.getMessage().contains("The security token included in the request is expired")) {

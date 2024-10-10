@@ -282,4 +282,39 @@ public class S3Utils {
             jsonObject.put(pair.getLeft(), pair.getRight());
         }
     }
+
+    /**
+     * This function retrieves an error code based on the provided HTTP status code.
+     *
+     * @param statusCode The HTTP status code for which the corresponding error code is needed.
+     * @return A string representing the error code corresponding to the provided HTTP status code.
+     *         If the status code is not recognized, the function returns "Unknown".
+     */
+    public static String getErrorCode(Integer statusCode) {
+        String errorCode;
+        switch (statusCode) {
+            case 500:
+                errorCode = "InternalServerError";
+                break;
+            case 501:
+                errorCode = "NotImplemented";
+                break;
+            case 502:
+                errorCode = "BadGateway";
+                break;
+            case 503:
+                errorCode = "SlowDown";
+                break;
+            case 504:
+                errorCode = "GatewayTimeout";
+                break;
+            case 505:
+                errorCode = "HTTPVersionNotSupported";
+                break;
+            default:
+                errorCode = "Unknown";
+                break;
+        }
+        return errorCode;
+    }
 }

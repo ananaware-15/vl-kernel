@@ -444,20 +444,7 @@ public class MessageClientBase {
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
                         ? Completable.error(new IllegalArgumentException("MessageClass is missing for messageType "
                         + redisMessageType.getMessageTypeFqn()))
-                        : NotificationMessageUtils.createFactMessage(logger,
-                                factHolder.getMessageType(),
-                                factHolder.getPayload(),
-                                MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
-                                Optional.empty(),
-                                new AdminMessageOptions()
-                                        .withDestinationRegion(factHolder.getDestinationRegion())
-                                        .withRetrialConfiguration(createRetrialConfiguration(
-                                                factHolder.getParkBackOffInSeconds(),
-                                                factHolder.getMaxRetryCount()
-                                        ))
-                                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                                .withPartitionGroupName(factHolder.getPartitionGroup())
-                                        ), factHolder.getParentProcessingId())
+                        : NotificationMessageUtils.createFactMessageFromTimer(logger, header, factHolder)
                         // Set the retry count on the message
                         .map(message -> message.withCurrentRetryCount(
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))

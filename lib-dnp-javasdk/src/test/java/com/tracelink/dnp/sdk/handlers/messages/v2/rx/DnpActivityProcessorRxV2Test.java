@@ -43,7 +43,6 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -69,7 +68,6 @@ import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
-import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -155,7 +153,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private Message multiRegionMessage;
     private MPFIntermediateMessageV2 multiRegionMpfIntermediateMessage;
-    private MessageAdapterV2Impl adapter;
     private EventHeaders eventHeaders;
     private static ModuleContext moduleContext;
     private static ContextLogger logger;
@@ -223,7 +220,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         capturedStaticMessages = new ArrayList<>();
         s3TransferMessageCaptor = ArgumentCaptor.forClass(Message.class);
         message = MPFBaseUtil.createMockActivityMessage(logger);
-        adapter = mock(MessageAdapterV2Impl.class);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         multiRegionMessage = MPFBaseUtil.createMockActivityMultiRegionMessage(logger);
         multiRegionMpfIntermediateMessage = new MPFIntermediateMessageV2(multiRegionMessage, contextReqs);
@@ -309,11 +305,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         initTranslationMocks(message, context, logger);
     }
 
-    @After
-    public void clean() {
-
-    }
-
     @Test
     public void activityPositiveTest() {
         MessagePayload messagePayload = new MessagePayload();
@@ -386,6 +377,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void activityTimeoutTest() {
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        moduleContext.getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, true);
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId("1231231");
         messagePayload.setName("LIBSDK");
@@ -1008,6 +1000,35 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
         MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), same(message.getStack()),
                 any(ModuleContext.class), anyBoolean(), any(MPFBadRequestException.class), any(MPFS3Helper.class));
+    }
+
+    @Test
+    public void activityRetryablePresignedUrlFailureTest() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("presignedUrl");
+
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(originalPayload);
+        when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class)))
+                .thenReturn(Completable.error(new RetryableException("Failed to copy presigned url field")));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(RetryableException.class)
+                .assertErrorMessage("Failed to copy presigned url field");
+
+        verify(mpfS3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class));
+        verify(activityMessageHandlerRx, times(4)).processMessage(any(), any());
+        verifyStatic(MPFErrorHandlingUtil.class, times(1));
+        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), same(message.getStack()),
+                any(ModuleContext.class), anyBoolean(), any(RetryableException.class), any(MPFS3Helper.class));
     }
 
     @Test

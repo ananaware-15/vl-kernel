@@ -38,6 +38,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.NULL_SUB_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.isStatusPaused;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
 
 /**
  * Transaction Workflow runtime layer (TWR) Main Handler (directs flow to and from other handlers)
@@ -164,7 +165,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             return Single.just(deciderMessage);
         } else if (TransactionProcessStatus.DONE.equals(processStatus)) {
             context.log().debug("TWF ProcessStatus is DONE, processing End TWF");
-            return endTransactionWorkflow(transaction, context, response, deciderMessage, message);
+            return endTransactionWorkflow(transaction, context, response, deciderMessage, message, false);
         } else if (TransactionProcessStatus.PAUSED.equals(processStatus)
                 || TransactionProcessStatus.PAUSED_WTH_ERROR.equals(processStatus)) {
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
@@ -371,7 +372,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         transaction.getJsonObject(JsonAttributes.DATA)
                                 .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                                         TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
-                        return endTransactionWorkflow(transaction, context, response, deciderMessage, message);
+                        return endTransactionWorkflow(transaction, context, response, deciderMessage, message, true);
                     } else {
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
@@ -582,11 +583,12 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param response       TLDeciderReturn
      * @param deciderMessage Outgoing response
      * @param message        Message being processed
+     * @param fromCtpa       Skips most end transaction workflow validation if we know it's from a CTPA
      * @return Modified TLRequestMessage
      */
     protected Single<TLRequestMessageV2> endTransactionWorkflow(
             TLJsonObject transaction, DnpContextRx context, TLDeciderReturnV2 response,
-            TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
+            TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message, boolean fromCtpa) {
         boolean isRequest = ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper())
                 .getMessage().getMessageClass().isRequest;
         TransactionProcessStatus requestStatus = TransactionProcessStatus
@@ -595,7 +597,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         TransactionProcessStatus existingStatus = TransactionProcessStatus
                 .fromValue(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                         .getString(JsonAttributes.PROCESS_STATUS));
-        if (isRequest || StringUtils.isNotEmpty(message.getPayload().getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+        if (isRequest || fromCtpa
+                || StringUtils.isNotEmpty(message.getPayload().getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID))
                 || StringUtils.equals(
                 MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, message.getPayloadWrapper().getMessageType())
@@ -757,6 +760,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                             List.of(json.toString()));
                 })
-                .flatMap(esResponse -> Single.just(new TLRequestMessageV2()));
+                .flatMap(esResponse -> Single.just(new TLRequestMessageV2()
+                        .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE)));
     }
 }

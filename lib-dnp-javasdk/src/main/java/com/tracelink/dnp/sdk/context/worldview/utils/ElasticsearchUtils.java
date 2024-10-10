@@ -17,6 +17,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.admin.indices.settings.get.GetSettingsRequest;
 import org.elasticsearch.action.admin.indices.settings.get.GetSettingsResponse;
 import org.elasticsearch.action.admin.indices.settings.put.UpdateSettingsRequest;
@@ -33,6 +34,7 @@ import org.elasticsearch.cluster.metadata.AliasMetadata;
 import org.elasticsearch.common.settings.Settings;
 import org.elasticsearch.common.xcontent.XContentFactory;
 import org.elasticsearch.common.xcontent.XContentType;
+import org.elasticsearch.rest.RestStatus;
 
 import java.io.File;
 import java.io.IOException;
@@ -274,8 +276,15 @@ public class ElasticsearchUtils {
                 throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
             }
         }).getOrElseGet(exc -> {
-            contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
-            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", exc);
+            if (exc.getMessage().contains("The security token included in the request is expired")) {
+                contextLogger.error("The security token included in the request is expired. "
+                        + "Please refresh your access token.");
+                throw new ElasticsearchStatusException("The security token included in the request is expired",
+                        RestStatus.fromCode(403), exc);
+            } else {
+                contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
+                throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", exc);
+            }
         });
     }
 

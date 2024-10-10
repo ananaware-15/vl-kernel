@@ -361,6 +361,24 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCopyPresignedUrlServerError() {
+        String sourcePresignedUrl = "s3_url";
+        String destinationFullKey = "destination_key";
+        String ownerId = "owner_id";
+
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Error><Code>InternalServerError</Code><Message>Try again.</Message></Error>";
+
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<>(500, new ByteArrayInputStream(body.getBytes()));
+        when(mpfs3Client.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+
+        mpfs3Client.copyPresignedUrl(sourcePresignedUrl, destinationFullKey, ownerId)
+                .test()
+                .assertError(S3Exception.class)
+                .assertError(err -> err.getMessage().contains(body));
+    }
+
+    @Test
     public void testCopyObjectFromUriSuccess() {
         when(s3AsyncClient.copyObject(any(CopyObjectRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(CopyObjectResponse.builder().build()));

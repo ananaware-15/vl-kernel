@@ -995,7 +995,10 @@ public class MessageClientBase {
                         return Single.error(new BadRequestException(
                                 "Object being unpaused is not a transaction: " + message.getS3MessageKey()));
                     } else if (!WorldviewWorkflowHelper.isStatusPaused(TransactionProcessStatus.fromValue(
-                            transactionDetails.getString(JsonAttributes.PROCESS_STATUS)))) {
+                            transactionDetails.getString(JsonAttributes.PROCESS_STATUS)))
+                            && !(StringUtils
+                            .isNotEmpty(transactionDetails.getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION))
+                            && MPFMessageClass.TRANSACTION_RESPONSE.equals(message.getMessageClass()))) {
                         return Single.error(new BadRequestException(
                                 "Transaction being unpaused is not paused: " + message.getS3MessageKey()));
                     }

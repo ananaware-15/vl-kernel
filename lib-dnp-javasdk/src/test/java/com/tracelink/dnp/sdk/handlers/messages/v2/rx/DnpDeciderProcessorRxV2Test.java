@@ -120,6 +120,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -161,7 +162,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static MPFS3Helper mpfs3Helper;
     private static TestScheduler testScheduler;
-    private ArgumentCaptor<SingleMessage> singleMsgCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+    private final ArgumentCaptor<SingleMessage> singleMsgCaptor = ArgumentCaptor.forClass(SingleMessage.class);
 
     @Captor
     private ArgumentCaptor<List<MessageStackEntry>> messageStackCaptor;
@@ -467,6 +468,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void deciderTimeoutTest() {
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        moduleContext.getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, true);
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
@@ -1581,28 +1583,31 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
     }
 
-    //TODO TL-30222 Pause transactions
-    @Ignore
     @Test
-    public void testMessageFlowEmptyResponseValidWhenPaused() {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+    public void testTransactionWorkflowEmptyResponseValidWhenPaused() {
+        TLDeciderReturnV2 returnFailure = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2());
+        returnFailure.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnFailure));
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(error -> StringUtils.equals(
+                        "messageType on outgoing response is empty", error.getMessage()));
 
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2().withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(error -> StringUtils.equals(
-                        "requestList on decider response cannot be empty", error.getMessage()));
-
-        mpfIntermediateMessage.getMessage().setMessageFlow(new TLMessageFlowState().withPaused(true));
-        dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(List::isEmpty);
     }
 
     @Test
@@ -1762,6 +1767,41 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
         MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), eq(message.getStack()),
                 any(ModuleContext.class), anyBoolean(), any(MPFBadRequestException.class), any(MPFS3Helper.class));
+    }
+
+    @Test
+    public void deciderRetryablePresignedUrlFailureTest() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("presignedUrl");
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(originalPayload))
+                .withFact(new TLFactMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(originalPayload));
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                        anyString(), any(Message.class), any(ContextLogger.class)))
+                .thenReturn(Completable.error(new RetryableException("Failed to copy presigned url field")));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(RetryableException.class)
+                .assertErrorMessage("Failed to copy presigned url field");
+
+        verify(mpfs3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class));
+        verify(deciderMessageHandlerRx, times(4)).processMessage(any(), any());
+        verifyStatic(MPFErrorHandlingUtil.class, times(1));
+        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), eq(message.getStack()),
+                any(ModuleContext.class), anyBoolean(), any(RetryableException.class), any(MPFS3Helper.class));
     }
 
     @Test

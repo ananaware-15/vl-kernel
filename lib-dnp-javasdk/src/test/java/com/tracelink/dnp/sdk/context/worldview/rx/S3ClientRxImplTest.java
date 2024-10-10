@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
+import com.tracelink.dnp.sdk.context.worldview.utils.MockHttpResponseImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -76,9 +77,13 @@ import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
 import software.amazon.awssdk.services.s3.model.Tagging;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.net.URI;
+import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -4501,5 +4506,103 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     S3Options.builder()
                             .withEnableOptimisticLocking(true).build())
                     .test().assertError(BadRequestException.class);
+    }
+
+    @Test
+    public void testCopyPresignedUrlRateLimit() {
+        String sourcePresignedUrl = "s3_url";
+        String ownerId = "owner_id";
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Error><Code>SlowDown</Code></Error>";
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<>(503, new ByteArrayInputStream(body.getBytes()));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
+                .test()
+                .assertError(S3Exception.class)
+                .assertErrorMessage("Got back status 503 when attempted to read the pre-signed url object. (Service: null, Status Code: 503, Request ID: null)");
+    }
+
+    @Test
+    public void testCopyPresignedUrlInternalServerError() {
+        String sourcePresignedUrl = "s3_url";
+        String ownerId = "owner_id";
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Error><Code>InternalServerError</Code></Error>";
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<>(500, new ByteArrayInputStream(body.getBytes()));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
+                .test()
+                .assertError(S3Exception.class)
+                .assertErrorMessage("Got back status 500 when attempted to read the pre-signed url object. (Service: null, Status Code: 500, Request ID: null)");
+    }
+
+    @Test
+    public void testCopyPresignedUrlNotImplemented() {
+        String sourcePresignedUrl = "s3_url";
+        String ownerId = "owner_id";
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Error><Code>NotImplemented</Code></Error>";
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<>(501, new ByteArrayInputStream(body.getBytes()));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
+                .test()
+                .assertError(S3Exception.class)
+                .assertErrorMessage("Got back status 501 when attempted to read the pre-signed url object. (Service: null, Status Code: 501, Request ID: null)");
+    }
+
+    @Test
+    public void testCopyPresignedUrlBadGateway() {
+        String sourcePresignedUrl = "s3_url";
+        String ownerId = "owner_id";
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Error><Code>BadGateway</Code></Error>";
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<>(502, new ByteArrayInputStream(body.getBytes()));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
+                .test()
+                .assertError(S3Exception.class)
+                .assertErrorMessage("Got back status 502 when attempted to read the pre-signed url object. (Service: null, Status Code: 502, Request ID: null)");
+    }
+
+    @Test
+    public void testCopyPresignedUrlGatewayTimeout() {
+        String sourcePresignedUrl = "s3_url";
+        String ownerId = "owner_id";
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Error><Code>GatewayTimeout</Code></Error>";
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<>(504, new ByteArrayInputStream(body.getBytes()));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
+                .test()
+                .assertError(S3Exception.class)
+                .assertErrorMessage("Got back status 504 when attempted to read the pre-signed url object. (Service: null, Status Code: 504, Request ID: null)");
+    }
+
+    @Test
+    public void testCopyPresignedUrlHTTPVersionNotSupported() {
+        String sourcePresignedUrl = "s3_url";
+        String ownerId = "owner_id";
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Error><Code>HTTPVersionNotSupported</Code></Error>";
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<>(505, new ByteArrayInputStream(body.getBytes()));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
+                .test()
+                .assertError(S3Exception.class)
+                .assertErrorMessage("Got back status 505 when attempted to read the pre-signed url object. (Service: null, Status Code: 505, Request ID: null)");
+    }
+
+    @Test
+    public void testCopyPresignedUrlErrorOtherThan5xx() {
+        String sourcePresignedUrl = "s3_url";
+        String ownerId = "owner_id";
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Error><Code></Code></Error>";
+        HttpResponse<InputStream> response = new MockHttpResponseImpl<>(400, new ByteArrayInputStream(body.getBytes()));
+        when(s3ClientRxUnderTest.readPresignedUrl(anyString())).thenReturn(Single.just(response));
+        s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, S3TypeEnum.STATIC, ownerId)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertErrorMessage("Got back status 400 when attempted to read the pre-signed url object.");
     }
 }

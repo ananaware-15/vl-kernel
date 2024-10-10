@@ -10,7 +10,7 @@ public class TLOperation {
     private final Span span;
     private final Scope scope;
 
-    TLOperation(Span span, Scope scope) {
+    public TLOperation(Span span, Scope scope) {
         this.span = Objects.requireNonNull(span);
         this.scope = Objects.requireNonNull(scope);
     }

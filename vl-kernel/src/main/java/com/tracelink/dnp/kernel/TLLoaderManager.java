@@ -1,8 +1,10 @@
 package com.tracelink.dnp.kernel;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.IsolatingClassLoader;
-import io.vertx.core.impl.VerticleManager;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.Closeable;
@@ -16,6 +18,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class TLLoaderManager {
     public static class ClassLoaderHolder {
@@ -48,10 +53,11 @@ public class TLLoaderManager {
      * <strong>IMPORTANT</strong> - Isolation groups are not supported on Java 9+ because the application classloader
      * is not an URLClassLoader anymore. Thus we can't extract the list of jars to configure the IsolatedClassLoader.
      *
-     * @param dd  - Deployment data
+     * @param dd     - Deployment data
+     * @param logger - Context logger
      * @return Class loader holder
      */
-    public ClassLoaderHolder getClassLoader(DeploymentData dd) {
+    public ClassLoaderHolder getClassLoader(DeploymentData dd, ContextLogger logger) {
         String isolationGroup = dd.getIsoGroup();
         ClassLoaderHolder holder;
         if (isolationGroup == null) {
@@ -63,7 +69,7 @@ public class TLLoaderManager {
             synchronized (this) {
                 holder = classLoaders.get(isolationGroup);
                 if (holder == null) {
-                    ClassLoader current = getCurrentClassLoader();
+                    ClassLoader current = getCurrentClassLoader(logger);
                     if (!(current instanceof URLClassLoader)) {
                         throw new IllegalStateException("Current classloader must be URLClassLoader, but got "
                                 + current.getClass().getName());
@@ -113,14 +119,26 @@ public class TLLoaderManager {
         }
         // And add the URLs of the Vert.x classloader
         urls.addAll(Arrays.asList(parent.getURLs()));
-        return new IsolatingClassLoader(urls.toArray(new URL[urls.size()]), parent,
-                null);
+        return new IsolatingClassLoader(urls.toArray(new URL[0]), parent, null);
     }
 
-    static ClassLoader getCurrentClassLoader() {
+    static ClassLoader getCurrentClassLoader(ContextLogger logger) {
         ClassLoader cl = Thread.currentThread().getContextClassLoader();
         if (cl == null) {
-            cl = VerticleManager.class.getClassLoader();
+            logger.warn("Unable to obtain current thread context classloader, retrieving IO thread classloader");
+            // Use a thread from the IO pool to get the context classloader
+            CountDownLatch countDownLatch = new CountDownLatch(1);
+            AtomicReference<ClassLoader> clReference = new AtomicReference<>();
+            Schedulers.io().scheduleDirect(() -> {
+                clReference.set(Thread.currentThread().getContextClassLoader());
+                countDownLatch.countDown();
+            });
+            boolean await = Try.of(() -> countDownLatch.await(30, TimeUnit.SECONDS))
+                    .getOrElseGet(ex -> false);
+            if (!await) {
+                throw new IllegalStateException("Unable to obtain context classloader within 30 seconds");
+            }
+            cl = clReference.get();
         }
         return cl;
     }

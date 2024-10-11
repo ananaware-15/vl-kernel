@@ -110,6 +110,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static final String METRIC_EVENT_RESPONSE_PREFIX = "event.rx.buildResponse.";
     private static final String FF_RATE_LIMIT = "TL_29013_EventRateLimiting";
     private static final boolean FF_RATE_LIMIT_DEFAULT = false;
+    private static final String FF_EVENT_TRACING = "TL_1902_EventTracing";
+    private static final boolean FF_EVENT_TRACING_DEFAULT = false;
     private static final boolean ENABLE_RATE_LIMITING = EnvironmentUtils.getValue("ENABLE_RATE_LIMITING", true);
 
     protected final Vertx vertx;
@@ -500,6 +502,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
         AtomicReference<ProcessEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+        AtomicReference<Boolean> tracingEnabledRef = new AtomicReference<>(false);
 
         String processingId = DnpUtils.uuid();
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
@@ -511,8 +514,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toSingle()
                 // Initiate event processing span immediately after the request is deserialized
                 .doOnSuccess(im -> {
-                    operationInfoRef.set(buildSpanOperationInfo(im, processingId, topic));
-                    initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    if (isTracingEnabled(im.context())) {
+                        tracingEnabledRef.set(true);
+                        operationInfoRef.set(buildSpanOperationInfo(im, processingId, topic));
+                        initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    }
                 })
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> validateRequest(im, topic))
@@ -520,11 +526,27 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
                 .flatMapCompletable(this::replyOnSuccess)
                 .doOnEvent(ex -> {
-                    if (operationRef.get() != null) {
+                    if (tracingEnabledRef.get() && operationRef.get() != null) {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                     sample.stop(getEventTimer(METRIC_EVENT_PROCESS_PREFIX, topic, ex));
                 });
+    }
+
+    private boolean isTracingEnabled(TLContext ctx) {
+        boolean tracingEnabled = false;
+        if (ctx instanceof DnpContextRx) {
+            DnpContextRx dnpContextRx = (DnpContextRx) ctx;
+            tracingEnabled = FeatureToggleClient.check(FF_EVENT_TRACING, FF_EVENT_TRACING_DEFAULT, dnpContextRx);
+        } else if (ctx instanceof DnpContextJs) {
+            DnpContextRx dnpContextRx = ((DnpContextJs) ctx).contextRx();
+            tracingEnabled = FeatureToggleClient.check(FF_EVENT_TRACING, FF_EVENT_TRACING_DEFAULT, dnpContextRx);
+        } else if (ctx instanceof DnpContext) {
+            DnpContext dnpContext = (DnpContext) ctx;
+            tracingEnabled = FeatureToggleClient.check(FF_EVENT_TRACING, FF_EVENT_TRACING_DEFAULT, dnpContext);
+        }
+        defaultLogger.info("Tracing Enabled: " + tracingEnabled); // TODO switch to debug
+        return tracingEnabled;
     }
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {

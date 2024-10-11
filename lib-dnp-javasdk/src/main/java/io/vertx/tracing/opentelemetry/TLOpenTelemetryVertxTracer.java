@@ -102,7 +102,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
         if (Span.fromContextOrNull(otelCtx) == null && TracingPolicy.PROPAGATE.equals(policy)) {
             logger.debug(formatLog(RECEIVE_REQ_METHOD_NAME, operation,
                     "Parent not detected, not creating span."));
-            // return null; TODO uncomment, we are proceeding here for easy testing
+            return null;
         }
 
         io.opentelemetry.api.trace.SpanKind spanKind = SpanKind.RPC.equals(kind)
@@ -216,7 +216,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             if (!TracingPolicy.ALWAYS.equals(policy)) {
                 logger.debug(formatLog(SEND_REQ_METHOD_NAME, operation,
                         "OTel context is null and tracing policy is not ALWAYS, not creating span."));
-                // return null; TODO uncomment, we are proceeding here for easy testing
+                return null;
             }
             otelCtx = io.opentelemetry.context.Context.root();
         }

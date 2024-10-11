@@ -312,6 +312,8 @@ public class EventClientBase {
     }
 
     private Try<TLOperation> initiateSpan(SendEventOperationInformation sendEventOperationInformation) {
+        // Note: Spans will be filtered out in 24.10 as OpenTelemetry contexts will be null (due to the feature flag
+        // in the EventProcessor) and the TracingPolicy is not set to ALWAYS. Planning to enable Tracing in 24.11.
         return openTelemetryClient.sendRequest(sendEventOperationInformation)
                 .recover(ex -> {
                     logger.warn("Failed to initiate span. Proceeding with request processing.", ex);

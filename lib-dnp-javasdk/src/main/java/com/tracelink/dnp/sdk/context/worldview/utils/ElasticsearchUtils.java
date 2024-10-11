@@ -272,7 +272,7 @@ public class ElasticsearchUtils {
                         mappingFromServer, mapping,
                         contextLogger, false);
             } else if (ex.getMessage().contains("The security token included in the request is expired")) {
-                contextLogger.error("TL-53378 The security token included in the request is expired. "
+                contextLogger.error("The security token included in the request is expired. "
                         + "Please refresh your access token.");
                 throw new ElasticsearchStatusException("The security token included in the request is expired",
                         RestStatus.fromCode(403), ex);

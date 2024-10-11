@@ -1,8 +1,9 @@
 package com.tracelink.dnp.kernel;
 
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.IsolatingClassLoader;
-import io.vertx.core.impl.VerticleManager;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.Closeable;
@@ -16,6 +17,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class TLLoaderManager {
     public static class ClassLoaderHolder {
@@ -113,14 +117,25 @@ public class TLLoaderManager {
         }
         // And add the URLs of the Vert.x classloader
         urls.addAll(Arrays.asList(parent.getURLs()));
-        return new IsolatingClassLoader(urls.toArray(new URL[urls.size()]), parent,
-                null);
+        return new IsolatingClassLoader(urls.toArray(new URL[0]), parent, null);
     }
 
     static ClassLoader getCurrentClassLoader() {
         ClassLoader cl = Thread.currentThread().getContextClassLoader();
         if (cl == null) {
-            cl = VerticleManager.class.getClassLoader();
+            // Use a thread from the IO pool to get the context classloader
+            CountDownLatch countDownLatch = new CountDownLatch(1);
+            AtomicReference<ClassLoader> clReference = new AtomicReference<>();
+            Schedulers.io().scheduleDirect(() -> {
+                clReference.set(Thread.currentThread().getContextClassLoader());
+                countDownLatch.countDown();
+            });
+            boolean await = Try.of(() -> countDownLatch.await(30, TimeUnit.SECONDS))
+                    .getOrElseGet(ex -> false);
+            if (!await) {
+                throw new IllegalStateException("Unable to obtain context classloader within 30 seconds");
+            }
+            cl = clReference.get();
         }
         return cl;
     }

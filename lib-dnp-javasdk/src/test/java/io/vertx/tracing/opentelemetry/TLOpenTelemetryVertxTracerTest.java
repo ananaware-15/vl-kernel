@@ -9,6 +9,7 @@ import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanBuilder;
 import io.opentelemetry.api.trace.Tracer;
+import io.opentelemetry.context.ContextKey;
 import io.opentelemetry.context.propagation.ContextPropagators;
 import io.opentelemetry.context.propagation.TextMapGetter;
 import io.opentelemetry.context.propagation.TextMapPropagator;
@@ -62,6 +63,9 @@ public class TLOpenTelemetryVertxTracerTest {
     private OpenTelemetry mockOpenTelemetry() {
         // Mock context propagator
         io.opentelemetry.context.Context mockedOtelCtx = mock(io.opentelemetry.context.Context.class);
+        Span mockedParentSpan = mock(Span.class);
+        when(mockedOtelCtx.get(any(ContextKey.class))).thenReturn(mockedParentSpan);
+
         TextMapPropagator mockedTextMapPropagator = mock(TextMapPropagator.class);
         when(mockedTextMapPropagator.extract(
                 any(io.opentelemetry.context.Context.class), any(Iterable.class), any(TextMapGetter.class)))

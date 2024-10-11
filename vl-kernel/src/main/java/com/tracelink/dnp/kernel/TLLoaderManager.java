@@ -124,7 +124,7 @@ public class TLLoaderManager {
 
     static ClassLoader getCurrentClassLoader(ContextLogger logger) {
         ClassLoader cl = Thread.currentThread().getContextClassLoader();
-        if (cl == null) {
+        while (cl == null) {
             logger.warn("Unable to obtain current thread context classloader, retrieving IO thread classloader");
             // Use a thread from the IO pool to get the context classloader
             CountDownLatch countDownLatch = new CountDownLatch(1);

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.kernel;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.schedulers.Schedulers;
@@ -52,10 +53,11 @@ public class TLLoaderManager {
      * <strong>IMPORTANT</strong> - Isolation groups are not supported on Java 9+ because the application classloader
      * is not an URLClassLoader anymore. Thus we can't extract the list of jars to configure the IsolatedClassLoader.
      *
-     * @param dd  - Deployment data
+     * @param dd     - Deployment data
+     * @param logger - Context logger
      * @return Class loader holder
      */
-    public ClassLoaderHolder getClassLoader(DeploymentData dd) {
+    public ClassLoaderHolder getClassLoader(DeploymentData dd, ContextLogger logger) {
         String isolationGroup = dd.getIsoGroup();
         ClassLoaderHolder holder;
         if (isolationGroup == null) {
@@ -67,7 +69,7 @@ public class TLLoaderManager {
             synchronized (this) {
                 holder = classLoaders.get(isolationGroup);
                 if (holder == null) {
-                    ClassLoader current = getCurrentClassLoader();
+                    ClassLoader current = getCurrentClassLoader(logger);
                     if (!(current instanceof URLClassLoader)) {
                         throw new IllegalStateException("Current classloader must be URLClassLoader, but got "
                                 + current.getClass().getName());
@@ -120,9 +122,10 @@ public class TLLoaderManager {
         return new IsolatingClassLoader(urls.toArray(new URL[0]), parent, null);
     }
 
-    static ClassLoader getCurrentClassLoader() {
+    static ClassLoader getCurrentClassLoader(ContextLogger logger) {
         ClassLoader cl = Thread.currentThread().getContextClassLoader();
         if (cl == null) {
+            logger.warn("Unable to obtain current thread context classloader, retrieving IO thread classloader");
             // Use a thread from the IO pool to get the context classloader
             CountDownLatch countDownLatch = new CountDownLatch(1);
             AtomicReference<ClassLoader> clReference = new AtomicReference<>();

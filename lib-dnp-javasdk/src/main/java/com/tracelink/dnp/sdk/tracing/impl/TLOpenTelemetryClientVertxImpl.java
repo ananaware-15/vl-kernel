@@ -215,7 +215,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     /**
      * Send Event Operation custom tag extractor
      */
-    static class SendEventOperationTagExtractor implements TagExtractor<SendEventOperationInformation> {
+    public static class SendEventOperationTagExtractor implements TagExtractor<SendEventOperationInformation> {
         @Override
         public int len(SendEventOperationInformation operation) {
             return 10;

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.tracing.impl;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
 import com.tracelink.dnp.utils.DnpUtils;
@@ -261,6 +262,7 @@ public class TLOpenTelemetryClientVertxImplTest {
     private ProcessEventOperationInformation buildProcessEventOperationInfo() {
         return new ProcessEventOperationInformation()
                 .withOperationIdentifier("environment-manager:modify-deploymentInformation:v1")
+                .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_EVENT)
                 .withDeploymentId(DnpUtils.uuid())
                 .withApplicationId(DnpUtils.uuid())
                 .withLicensePlate("z7Yui0")
@@ -270,6 +272,7 @@ public class TLOpenTelemetryClientVertxImplTest {
     private SendEventOperationInformation buildSendEventOperationInfo() {
         return new SendEventOperationInformation()
                 .withOperationIdentifier("environment-manager:modify-deploymentInformation:v1")
+                .withSpanOperationType(OperationInformation.SpanOperationType.SEND_EVENT)
                 .withDeploymentId(DnpUtils.uuid())
                 .withApplicationId(DnpUtils.uuid())
                 .withLicensePlate("z7Yui0")

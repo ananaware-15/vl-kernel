@@ -133,7 +133,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
     /**
      * Process Event Operation custom tag extractor
      */
-    static class ProcessEventOperationTagExtractor implements TagExtractor<ProcessEventOperationInformation> {
+    public static class ProcessEventOperationTagExtractor implements TagExtractor<ProcessEventOperationInformation> {
         @Override
         public int len(ProcessEventOperationInformation operation) {
             return 10;

@@ -297,7 +297,6 @@ public class EventClientBase {
                                                                  MultiMap vertxHeaders) {
         return new SendEventOperationInformation()
                 .withSpanOperationType(OperationInformation.SpanOperationType.SEND_EVENT)
-                // .withTargetEventPrefix(event.prefix()) // TODO add later - may need to move location of span creation
                 .withOperationIdentifier(topic)
                 .withModuleName(moduleContext.getModuleName())
                 .withApplicationName(moduleContext.getApplicationName())

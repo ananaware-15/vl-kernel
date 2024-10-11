@@ -204,10 +204,10 @@ public class LuceneToOpenSearchQueryConverter {
     private static Schema getSchema(ClientSchemaManager clientSchemaManager, String schemaId) throws Exception {
         LOGGER.debug("LuceneToOpenSearchConverter.getSchema schemaId : " + schemaId);
 
-        Schema schema = clientSchemaManager.getESSchema(schemaId);
+        Schema schema = clientSchemaManager.getSchema(schemaId);
         if (schema == null) {
             String schemaIdWithJson = schemaId.endsWith(".json") ? schemaId : schemaId + ".json";
-            schema = clientSchemaManager.getESSchema(schemaIdWithJson);
+            schema = clientSchemaManager.getSchema(schemaIdWithJson);
         }
 
         if (schema == null) {

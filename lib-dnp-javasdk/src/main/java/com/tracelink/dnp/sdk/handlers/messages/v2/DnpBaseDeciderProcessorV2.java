@@ -70,6 +70,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestinationTLRegion;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.setMessagesTLRegionsIfNeeded;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
 
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
@@ -314,14 +315,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return Single.fromCallable(() -> CollectionUtils.isEmpty(mpfIntermediateMessage.getMessage()
                         .getStack()))
                 .flatMap(isStackEmpty -> validateRequestList(deciderReturn.getRequestList(), numTimerRequests,
-                        deciderReturn.getActionType(), mpfIntermediateMessage.getContextLogger(), isStackEmpty,
-                        mpfIntermediateMessage.getMessage().getTransactionObjectId())
+                        deciderReturn.getActionType(), mpfIntermediateMessage.getContextLogger(), isStackEmpty)
                         .andThen(Single.defer(() -> translatedClient
                                 .flatMap(translateClient ->
                                         validateAndGetRequestListMessages(mpfIntermediateMessage, deciderReturn,
                                                 shouldDeciderResponseBeSent(mpfIntermediateMessage.getContextLogger(),
-                                                        deciderReturn, isStackEmpty,
-                                                        mpfIntermediateMessage.getMessage().getTransactionObjectId()),
+                                                        deciderReturn, isStackEmpty),
                                                 messageProcessingId, messageProcessingStartedTime, s3MessageKey,
                                                 s3VersionId, translateClient, deciderReturn.getRequestList(),
                                                 mpfs3Helper))
@@ -407,12 +406,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param numTimerRequests Number of timer requests being sent.
      * @param logger           Context logger.
      * @param isStackEmpty     Is the message stack empty?
-     * @param transactionObjectId      Used to check if a transaction workflow is being paused
      * @return Completable
      */
     protected static Completable validateRequestList(
             List<TLRequestMessageV2> requestList, long numTimerRequests, TLDeciderReturnV2.ActionType actionType,
-            ContextLogger logger, boolean isStackEmpty, String transactionObjectId) {
+            ContextLogger logger, boolean isStackEmpty) {
         List<TLRequestMessageV2> nonDecoupledRequests = Objects.isNull(requestList)
                 ? Collections.emptyList()
                 : requestList.stream()
@@ -425,7 +423,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     + "of requests between request and timer list on decider response cannot be more than one."));
         } else if (numTimerRequests > 0 && actionType == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
             return Completable.error(new MPFBadRequestException("Cannot send a timer response message."));
-        } else if (requestListSize == 1 || isStackEmpty || isPausedWorkflow(transactionObjectId)) {
+        } else if (requestListSize == 1 || isStackEmpty) {
             //Short circuit on some of the other validations if they don't need to be performed.
             return Completable.complete();
         } else if (requestListSize == 0) {
@@ -441,14 +439,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     }
 
     /**
-     * Check if a message flow is being paused. This needs to allow the request list to be empty.
-     * //TODO 30222 pause transactions
-
-     * @param transactionObjectId     Current state (can be null)
-     * @return true if the parameters line up to a message flow being paused
+     * Check if a message flow is being paused. This needs to allow the request list to skip validation and not send a
+     * response.
+     *
+     * @param outgoingRequest DeciderResponse in MPF.
+     * @return true if the parameters line up to a transaction workflow being paused
      */
-    private static boolean isPausedWorkflow(String transactionObjectId) {
-        return false;
+    private static boolean isPausedWorkflow(TLDeciderReturnV2 outgoingRequest) {
+        return StringUtils.equals(TRANSACTION_WORKFLOW_PAUSE_TYPE, outgoingRequest.getRequestList().isEmpty()
+                ? "" : outgoingRequest.getRequestList().get(0).getMessageType());
     }
 
     /**
@@ -457,19 +456,17 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param contextLogger -ContextLogger
      * @param deciderReturn -Decider return object
      * @param isStackEmpty  -Indicates whether or not message stack is empty
-     * @param transactionObjectId -If there's a transaction workflow object
      * @return boolean, with true indicating a response should be sent
      */
     protected boolean shouldDeciderResponseBeSent(ContextLogger contextLogger, TLDeciderReturnV2 deciderReturn,
-                                                  boolean isStackEmpty, String transactionObjectId) {
+                                                  boolean isStackEmpty) {
         boolean sendResponse = false;
         if (deciderReturn.getActionType() != TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
                 && CollectionUtils.isNotEmpty(deciderReturn.getRequestList())) {
             contextLogger.debug(() -> "Not decider response. Will send request messages");
             sendResponse = true;
         } else if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && !isStackEmpty
-                && !isPausedWorkflow(transactionObjectId)) {
-            //TODO 30222 pause transactions needs to be adjusted ^
+                && !isPausedWorkflow(deciderReturn)) {
             contextLogger.debug(() -> "Stack is not empty. Will send decider response message");
             sendResponse = true;
         }

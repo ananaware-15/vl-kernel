@@ -65,7 +65,8 @@ public class TLLoaderManager {
                 if (holder == null) {
                     ClassLoader current = getCurrentClassLoader();
                     if (!(current instanceof URLClassLoader)) {
-                        throw new IllegalStateException("Current classloader must be URLClassLoader");
+                        throw new IllegalStateException("Current classloader must be URLClassLoader, but got "
+                                + current.getClass().getName());
                     }
                     holder = new ClassLoaderHolder(isolationGroup, TLLoaderManager
                             .buildLoader((URLClassLoader) current, dd));

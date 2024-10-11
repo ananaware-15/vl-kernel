@@ -120,6 +120,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -1582,28 +1583,31 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(1)).getContext().getHeaders().getStack().containsValue("headerStackEntry11"));
     }
 
-    //TODO TL-30222 Pause transactions
-    @Ignore
     @Test
-    public void testMessageFlowEmptyResponseValidWhenPaused() {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+    public void testTransactionWorkflowEmptyResponseValidWhenPaused() {
+        TLDeciderReturnV2 returnFailure = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2());
+        returnFailure.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnFailure));
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(error -> StringUtils.equals(
+                        "messageType on outgoing response is empty", error.getMessage()));
 
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2().withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE));
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(error -> StringUtils.equals(
-                        "requestList on decider response cannot be empty", error.getMessage()));
-
-        mpfIntermediateMessage.getMessage().setMessageFlow(new TLMessageFlowState().withPaused(true));
-        dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(List::isEmpty);
     }
 
     @Test

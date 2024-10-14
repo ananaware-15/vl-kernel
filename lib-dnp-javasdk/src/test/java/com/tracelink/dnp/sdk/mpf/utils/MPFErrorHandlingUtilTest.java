@@ -372,6 +372,20 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testHandleTwrNonRetryableRequestErrorNoCaller() {
+        intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+        intermediateMessageV2.getMessage().setStack(Collections.emptyList());
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertError(NonRetryableException.class);
+
+        JsonObject jsonObject = jsonObjectCaptor.getValue();
+        assertEquals(TransactionProcessStatus.ERROR.toString(),
+                jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+    }
+
+    @Test
     public void testHandleTwrRetryableResponseErrorNoCaller() {
         responseIntermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
         responseIntermediateMessageV2.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration()
@@ -385,6 +399,23 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         JsonObject jsonObject = jsonObjectCaptor.getValue();
         assertEquals(TransactionProcessStatus.RETRYING.toString(),
+                jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+    }
+
+    @Test
+    public void testHandleTwrNonRetryableResponseErrorNoCaller() {
+        responseIntermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+        responseIntermediateMessageV2.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(10));
+        responseIntermediateMessageV2.getMessage().setStack(Collections.emptyList());
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseIntermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertError(NonRetryableException.class);
+
+        JsonObject jsonObject = jsonObjectCaptor.getValue();
+        assertEquals(TransactionProcessStatus.ERROR.toString(),
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
     }
 
@@ -461,6 +492,24 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
                 .test()
                 .assertNoErrors();
+
+        verify(mpfS3Helper, never()).saveTransactionWorkflowObject(any(Message.class), anyString(), any(JsonObject.class));
+    }
+
+    @Test
+    public void testHandleGetTwrError() {
+        intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+
+        when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), eq(APP_NAME)))
+                .thenReturn(Maybe.error(new RuntimeException()));
+
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true, new NonRetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType()
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE));
 
         verify(mpfS3Helper, never()).saveTransactionWorkflowObject(any(Message.class), anyString(), any(JsonObject.class));
     }

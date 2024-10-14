@@ -271,16 +271,21 @@ public class ElasticsearchUtils {
                 return updateIndexSettings(restHighLevelClient, getIndexSettings(restHighLevelClient, type) ,type,
                         mappingFromServer, mapping,
                         contextLogger, false);
-            } else if (ex.getMessage().contains("The security token included in the request is expired")) {
-                contextLogger.error("The security token included in the request is expired. "
-                        + "Please refresh your access token.");
-                throw new ElasticsearchStatusException("The security token included in the request is expired",
-                        RestStatus.fromCode(403), ex);
             } else {
                 contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
-                throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
+                throw ex;
             }
-        }).get();
+        }).getOrElseGet(exc -> {
+            if (exc.getMessage().contains("The security token included in the request is expired")) {
+                contextLogger.error("TL-53378 The security token included in the request is expired. "
+                        + "Please refresh your access token.");
+                throw new ElasticsearchStatusException("The security token included in the request is expired",
+                        RestStatus.fromCode(403), exc);
+            } else {
+                contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
+                throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", exc);
+            }
+        });
     }
 
     /**

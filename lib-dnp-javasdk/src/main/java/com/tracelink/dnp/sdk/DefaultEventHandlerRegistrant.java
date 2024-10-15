@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericBrowseEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericDownloadEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericBulkReadEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericCreateEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericDeleteEventHandlerRx;
@@ -173,6 +174,10 @@ class DefaultEventHandlerRegistrant {
 
                 case IDENTITY:
                     handler = new GenericIdentityEventHandlerRx(dataObject);
+                    break;
+
+                case DOWNLOAD:
+                    handler = new GenericDownloadEventHandlerRx(dataObject);
                     break;
 
                 default:

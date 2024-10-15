@@ -614,7 +614,8 @@ public class EventUtils {
         QUERY("query"),
         BROWSE("browse"),
         BULK_READ("bulkread"),
-        IDENTITY("identity");
+        IDENTITY("identity"),
+        DOWNLOAD("download");
 
         private final String type;
         private final String prefix;

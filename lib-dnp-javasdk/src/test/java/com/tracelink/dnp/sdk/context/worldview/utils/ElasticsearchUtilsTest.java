@@ -27,6 +27,7 @@ import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.util.EntityUtils;
+import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.admin.indices.alias.Alias;
 import org.elasticsearch.action.admin.indices.settings.get.GetSettingsRequest;
 import org.elasticsearch.action.admin.indices.settings.get.GetSettingsResponse;
@@ -41,7 +42,10 @@ import org.elasticsearch.client.indices.GetIndexTemplatesRequest;
 import org.elasticsearch.client.indices.GetIndexTemplatesResponse;
 import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
 import org.elasticsearch.client.indices.PutIndexTemplateRequest;
+import org.elasticsearch.client.indices.PutMappingRequest;
 import org.elasticsearch.common.settings.Settings;
+import org.elasticsearch.common.xcontent.XContentType;
+import org.elasticsearch.rest.RestStatus;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -49,6 +53,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
+import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -69,6 +74,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 
 @RunWith(PowerMockRunner.class)
@@ -77,6 +83,9 @@ import static org.mockito.ArgumentMatchers.anyInt;
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
         ElasticsearchUtils.class, RestHighLevelClient.class, SubTypeUtils.class})
 public class ElasticsearchUtilsTest {
+
+    @Spy
+    private static RestHighLevelClient restHighLevelClient1;
 
     private static final Vertx vertx = Vertx.vertx();
     private static final String CLUSTER_NAME = "cluster.name";
@@ -116,8 +125,8 @@ public class ElasticsearchUtilsTest {
         Mockito.when(solutionClient.id())
                 .thenReturn("defaultSolutionId");
 
-        PowerMockito.when(moduleContext.getModuleName()).thenReturn("mockModuleName");
-        PowerMockito.when(moduleContext.getApplicationName()).thenReturn("mockAppName");
+        restHighLevelClient1 = new RestHighLevelClient(RestClient.builder(
+                HttpHost.create(container.getHttpHostAddress())));
     }
 
     @Test
@@ -213,14 +222,47 @@ public class ElasticsearchUtilsTest {
         }
     }
 
+    /**
+     * This test method is designed to test the scenario where the Elasticsearch putMapping method throws
+     * an ElasticsearchStatusException due to an expired security token.
+     *
+     * @throws Exception This method may throw an exception if the test fails.
+     */
+    @Test(expected = ElasticsearchStatusException.class)
+    public void testLoadMappingsFieldWithTokenExpiry() throws Exception {
+
+        String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
+        String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
+        String schemaIdTypeConflictMapping = ResourceUtils
+                .loadResource("/elasticsearch/additional_mappings/schemaIdTypeConflict.mapping.json");
+        List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping, schemaIdTypeConflictMapping);
+        PowerMockito.spy(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(any(), anyString(), any())).willReturn(mappings);
+
+        PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient.getIndexAliasByTypeAndAction(ESIndexTypeEnum.WRITE_ONCE,
+                ElasticsearchActionType.WRITE));
+        request.source(dnpUserMapping, XContentType.JSON);
+
+        // When the putMapping method is called, return the mocked response
+        when(restHighLevelClient1.indices().putMapping(request, RequestOptions.DEFAULT))
+                .thenThrow(new ElasticsearchStatusException("The security token included in the request is expired",
+                        RestStatus.fromCode(403), new Exception("The security token included in the request is expired")));
+        try {
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient1, contextLogger, mappings);
+        } catch (ElasticsearchStatusException exception) {
+            assert(exception.getMessage().contains("The security token included in the request is expired"));
+            throw exception;
+        }
+    }
+
     @Test
     public void testvalidateSubtypeFieldAgainstESSchema() throws Exception {
         String payload = "{ \"id\": \"Test 2222\", \"schemaId\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"subType\": \"ooo\",\"currentSubState\": \"trueSubState\", \"currentBaseState\": \"trueState\", \"schemaVersion\": 3, \"dataVersion\": 1, \"objectType\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"tlqe-jswvtestapp:tlqeESJSDnpUser\": { \"tlqeESNotes\": \"testNote\", \"tlqeESBranch\" : \"BBKS-Test\", \"tlqeESUsername\" : \"testsdf23s23df\" } }";
         ClientSchemaManager clientSchemaManager = PowerMockito.mock(ClientSchemaManager.class);
         String schema = SCHEMA_JSON_TEST_SUBTYPE;
         Schema schema1 = PowerMockito.mock(Schema.class);
-        PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
-        PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
+        when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
+        when(schema1.getSchemaContent()).thenReturn(schema);
         SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
                 .test().assertNoErrors().awaitCount(1);
     }
@@ -231,8 +273,8 @@ public class ElasticsearchUtilsTest {
         ClientSchemaManager clientSchemaManager = PowerMockito.mock(ClientSchemaManager.class);
         String schema = SCHEMA_JSON_TEST_SUBTYPE;
         Schema schema1 = PowerMockito.mock(Schema.class);
-        PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
-        PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
+        when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
+        when(schema1.getSchemaContent()).thenReturn(schema);
         SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
                 .test().assertNoErrors().awaitCount(1);
         SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
@@ -245,8 +287,8 @@ public class ElasticsearchUtilsTest {
         ClientSchemaManager clientSchemaManager = PowerMockito.mock(ClientSchemaManager.class);
         String schema = SCHEMA_JSON_TEST;
         Schema schema1 = PowerMockito.mock(Schema.class);
-        PowerMockito.when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
-        PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
+        when(clientSchemaManager.getSchema(anyString(), anyInt())).thenReturn(Optional.ofNullable(schema1));
+        when(schema1.getSchemaContent()).thenReturn(schema);
         SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, clientSchemaManager, payload)
             .test()
             .assertError(err -> err.getMessage().equals("Error: schema doesn't support subType. Primary Key: tlqe-jswvtestapp:tlqeESJSDnpUser1#Test 2222"));

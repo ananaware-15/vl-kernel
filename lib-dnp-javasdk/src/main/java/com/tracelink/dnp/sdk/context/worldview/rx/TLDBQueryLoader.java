@@ -38,7 +38,7 @@ public class TLDBQueryLoader implements QueryLoader {
     //valid, we expire the cache entry if it has a page token "a little less" than 30 mins old.
     static final long MAX_CACHE_PAGE_AGE = 28 * 60; //28 mins * 60 secs
     private static final long MAX_ALLOWED_THRESHOLD_DIFF = 100000L;
-    private ReadResult readResult;
+    private long lastRetrievedDbTxId;
     private QueryCacheConfig queryCacheConfig;
     private QueryWithScope queryWithScope;
     private TLDatabaseRx db;
@@ -89,7 +89,6 @@ public class TLDBQueryLoader implements QueryLoader {
                     return db.query(query, readContext)
                             .map(WorldviewReadResultImpl::new)
                             .flatMap(res -> pagingInfoMap.mapInfoToKey(res, new QueryWithScope(query)))
-                            .map(rr -> readResult = rr)
                             .map(rr -> {
                                 logger.debug("QueryLoader fetched {} from db", rr.documents().size());
                                 return rr;
@@ -101,6 +100,9 @@ public class TLDBQueryLoader implements QueryLoader {
                                         queryScopeStrings.stream()
                                                 .map(s -> new QueryScopeField(s, rr.getDbTxId()))
                                                 .collect(Collectors.toList());
+                                if (lastRetrievedDbTxId < rr.getDbTxId()) {
+                                    lastRetrievedDbTxId = rr.getDbTxId();
+                                }
                                 logger.debug("QueryLoader: load data from db: end");
                                 return new QueryCacheResult(Json.encode(rr), scopeFields);
                             });
@@ -115,7 +117,11 @@ public class TLDBQueryLoader implements QueryLoader {
                 .flatMap(qsfs -> {
                     logger.debug("getMany: loading scope keys from db: start");
                     return db.getMany(queryScopeStrings, readContext)
-                            .map(WorldviewReadResultImpl::new)
+                            .map(rr -> {
+                                WorldviewReadResultImpl result = new WorldviewReadResultImpl(rr);
+                                lastRetrievedDbTxId = result.getDbTxId();
+                                return result;
+                            })
                             .flatMap(wri -> Single.just(Pair.of(qsfs, wri)));
                 })
                 .flatMap(pr -> Single.fromCallable(() -> {
@@ -127,20 +133,6 @@ public class TLDBQueryLoader implements QueryLoader {
                             scopes.size(), scopeValues.entrySet().size());
                     return scopes;
                 }));
-    }
-
-    private boolean isCachedPageTokenExpired(String cachedResult, long creationTime) {
-        String cachedPageToken = null;
-        if (cachedResult != null) {
-            Try<JsonObject> jsonObject = JsonObject.fromJson(cachedResult);
-            if (jsonObject.isFailure()) {
-                logger.error("TLDBQueryLoader.isFresh error converting json to JsonObject", jsonObject.getCause());
-                return true;
-            }
-            cachedPageToken = jsonObject.get().getString("pagingInfo", null);
-            return isPageTokenExpired(cachedPageToken, creationTime);
-        }
-        return true;
     }
 
     private boolean isPageTokenExpired(String pageToken, long creationTime) {
@@ -159,15 +151,12 @@ public class TLDBQueryLoader implements QueryLoader {
     public Single<Boolean> isFresh(CacheReadMetadata readMetadata) {
         logger.debug("QueryLoader: entry freshness: start");
         boolean requestPageTokenExpired = false;
-        boolean cachedPageTokenExpired = false;
         boolean scopesExpired = false;
 
         requestPageTokenExpired = isPageTokenExpired(queryWithScope.getPagingInfo(), readMetadata.getCreationTime());
-        cachedPageTokenExpired = isCachedPageTokenExpired(readMetadata.getQueryResult(),
-                readMetadata.getCreationTime());
         scopesExpired = isScopesExpired(readMetadata);
 
-        boolean isFresh = !requestPageTokenExpired && !cachedPageTokenExpired && !scopesExpired;
+        boolean isFresh = !requestPageTokenExpired && !scopesExpired;
 
         logger.debug("QueryLoader: entry freshness={}: end", isFresh);
 
@@ -249,5 +238,10 @@ public class TLDBQueryLoader implements QueryLoader {
             return true;
         }
         return false;
+    }
+
+    @Override
+    public long getLastRetrievedDbTxId() {
+        return this.lastRetrievedDbTxId;
     }
 }

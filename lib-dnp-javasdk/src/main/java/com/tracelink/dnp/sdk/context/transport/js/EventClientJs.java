@@ -12,6 +12,7 @@ import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.polyglot.js.Promise;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.models.js.JsHeadersOverride;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -74,7 +75,7 @@ public class EventClientJs {
                     @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "Data to send"),
-                    @JsParameter(type = GenericTLObject.class,
+                    @JsParameter(type = JsHeadersOverride.class,
                             name = "headersOverride",
                             description = "Object containing fields that can be overridden in header")
             },
@@ -142,7 +143,7 @@ public class EventClientJs {
                     @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "Data to send"),
-                    @JsParameter(type = GenericTLObject.class,
+                    @JsParameter(type = JsHeadersOverride.class,
                             name = "headersOverride",
                             description = "Object containing fields that can be overridden in header")
             },

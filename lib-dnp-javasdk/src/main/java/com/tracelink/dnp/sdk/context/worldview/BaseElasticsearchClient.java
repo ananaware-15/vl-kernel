@@ -394,7 +394,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
         try {
             return loadLatestSchemaFromRedis(schemaId)
-                    .toSingle(() -> Optional.ofNullable(clientSchemaManager.getSchema(schemaId, schemaVersion).get())
+                    .toSingle(() -> clientSchemaManager.getSchema(schemaId, schemaVersion)
                             .orElseThrow(() -> new Exception("ServerSchemaManager: invalid input: schema is null."
                                     + "SchemaId:" + schemaId + " and Schema Version:" + schemaVersion)));
         } catch (Throwable t) {

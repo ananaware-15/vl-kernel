@@ -71,6 +71,7 @@ public class MetricUtils {
     public static final String MULTIREGION_S3_TRANSFER_COPY_TIMER = "multiregion.s3.transfer.copy";
     public static final String MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER = "multiregion.get.presigned.message";
     public static final String MESSAGE_IDLE_TIMER = "message.idle.time";
+    public static final String COMMIT_TIMER = "commit.time";
     public static final String POLL_COMPLETION_TIMER = "poll.completion.time";
 
     // Tags

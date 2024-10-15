@@ -184,7 +184,7 @@ public class VerticleDeployer {
     private Single<DeploymentData> vertxDeployVerticle(DeploymentData dd) {
         var jvf = new JavaVerticleFactory();
         jvf.init(vertx.getDelegate());
-        TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd);
+        TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd, logger);
         ClassLoader loader = holder != null ? holder.getLoader() : getCurrentClassLoader();
 
         final Promise<Callable<Verticle>> p = Promise.promise();

@@ -31,6 +31,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     static final String CLIENT_DATA  = "clientData";
     static final String REQUEST_ID  = "requestId";
     static final String S3_FILE_REFERENCE  = "s3FileReference";
+    static final Integer PRESIGNED_URL_TIMEOUT_SECONDS  = 3600;
 
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
@@ -41,10 +42,10 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     return String.join("/", event.get(S3_FILE_REFERENCE).toString(), requestIdentifier);
                 })
                 .toSingle()
-                .map(id -> context.worldview().s3().listObjects(S3TypeEnum.TRANSFER, id, null))
-                .flatMap(list ->
-                        list.map(path -> {
-                            if (!path.hasContents()) {
+                .map(id -> context.worldview().s3().listObjects(S3TypeEnum.TRANSFER, id, null).toSingle())
+                .flatMap(responseSingle ->
+                        responseSingle.map(list -> {
+                            if (!list.hasContents()) {
                                 return S3Utils.getObjectTags(context, S3TypeEnum.STATIC, event.get(REQUEST_ID)
                                                 .toString())
                                         .doOnError(ex -> context.log().error(
@@ -60,10 +61,10 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                                     return copyFileToTransferArea(context, event.get(REQUEST_ID)
                                                             .toString(), event.get(S3_FILE_REFERENCE).toString())
                                                             //TODO .doOnComplete(create the .success file)
-                                                            .andThen(S3Utils.getPresignedUrl(
-                                                                    context, S3TypeEnum.TRANSFER,
-                                                                            event.get(REQUEST_ID).toString(),
-                                                                            S3Utils.Direction.GET,60)
+                                                            .andThen(S3Utils.getPresignedUrl(context,
+                                                                            S3TypeEnum.TRANSFER, event.get(REQUEST_ID)
+                                                                                    .toString(), S3Utils.Direction.GET,
+                                                                            PRESIGNED_URL_TIMEOUT_SECONDS)
                                                                     .flatMap(url -> Single.just(formGenericObject(event
                                                                             .get(REQUEST_ID).toString(), event
                                                                             .get(CLIENT_DATA).toString(), url,
@@ -73,16 +74,16 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                                     }
                                         );
                             } else {
-                                return path.contents().parallelStream()
+                                return list.contents().parallelStream()
                                         .map(S3Object::key)
-                                        .map(GenericDownloadEventHandlerRx::toRelativePath)
+                                        .map(key -> key.substring(key.lastIndexOf(".")))
                                         .collect(Collectors.toList())
                                         .stream()
                                         .flatMap(file -> {
                                             if (file.equals(".success")) {
                                                 return Stream.of(S3Utils.getPresignedUrl(context, S3TypeEnum.TRANSFER,
                                                                 event.get(REQUEST_ID).toString(),
-                                                                S3Utils.Direction.GET,60)
+                                                                S3Utils.Direction.GET, PRESIGNED_URL_TIMEOUT_SECONDS)
                                                         .flatMap(url -> Single.just(formGenericObject(event
                                                                 .get(REQUEST_ID).toString(), event.get(CLIENT_DATA)
                                                                 .toString(), url, "COMPLETE", null))));
@@ -93,11 +94,11 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                             }
                                             return Stream.of(S3Utils.getPresignedUrl(context, S3TypeEnum.TRANSFER,
                                                             String.join(".", event.get(REQUEST_ID).toString(), "err"),
-                                                            S3Utils.Direction.GET, 60)
+                                                            S3Utils.Direction.GET, PRESIGNED_URL_TIMEOUT_SECONDS)
                                                     .flatMap(url -> Single.just(formGenericObject(event
                                                             .get(REQUEST_ID).toString(), event.get(CLIENT_DATA)
                                                             .toString(), url, "ERROR", "Error in download"))));
-                                                    //TODO instead of the url of the error file return the contents of the file
+                                                    //TODO return of the contents of the file
 
                                         })
                                         .findFirst().get();
@@ -116,6 +117,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     public static Completable copyFileToTransferArea(DnpContextRx context, String requestId, String preSignedUrl) {
 
         var destBucket = S3TypeEnum.TRANSFER;
+        var sourceBucket = S3TypeEnum.STATIC;
         return context.worldview().s3().doesObjectExist(destBucket, requestId)
                 .onErrorResumeNext(Single.just(false))
                 .flatMapCompletable(exists -> {
@@ -124,7 +126,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     } else {
                         return Single.just(preSignedUrl)
                                 .map(URL::new)
-                                .flatMap(url -> context.worldview().s3().copyPresignedURLObject(url
+                                .flatMap(url -> context.worldview().s3().copyObject(sourceBucket, url
                                                 .toString(), destBucket, requestId)
                                         .doOnError(ex -> context.log().error("Error copying to {}", requestId)))
                                 .doOnSuccess(bytesCopied -> context.log().info("Completed copy of "
@@ -134,11 +136,6 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                 });
 
     }
-
-    static String toRelativePath(String fullKey) {
-        return fullKey.substring(fullKey.lastIndexOf("."));
-    }
-
 
 
     /**

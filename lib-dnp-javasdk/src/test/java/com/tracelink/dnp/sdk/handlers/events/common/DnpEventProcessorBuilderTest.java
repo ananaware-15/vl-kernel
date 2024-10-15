@@ -17,6 +17,8 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
+import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -53,7 +55,12 @@ public class DnpEventProcessorBuilderTest {
 
     @Before
     public void beforeEach() {
+        VertxTracer mockedTracer = mock(VertxTracer.class);
+        VertxInternal vertxInternal = mock(VertxInternal.class);
+        when(vertxInternal.tracer()).thenReturn(mockedTracer);
+
         vertx = mock(Vertx.class);
+        when(vertx.getDelegate()).thenReturn(vertxInternal);
         EventBus eventBus = mock(EventBus.class);
         when(vertx.eventBus()).thenReturn(eventBus);
         vaultKeyLoader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;

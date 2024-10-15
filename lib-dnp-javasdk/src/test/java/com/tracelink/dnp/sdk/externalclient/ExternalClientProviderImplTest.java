@@ -25,7 +25,9 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.json.Json;
+import io.vertx.core.spi.tracing.VertxTracer;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -179,6 +181,13 @@ public class ExternalClientProviderImplTest {
 
         vertx = mock(Vertx.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+
+        VertxTracer mockedTracer = mock(VertxTracer.class);
+        VertxInternal vertxInternal = mock(VertxInternal.class);
+
+        when(vertxInternal.tracer()).thenReturn(mockedTracer);
+        when(vertx.getDelegate()).thenReturn(vertxInternal);
+
         VertxUtils.getInstance().init(vertx);
 
         prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);

@@ -10,12 +10,17 @@ import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.networkadministration.readnetworknoderesponsev1.Data;
+import com.tracelink.dnp.pojos.networkadministration.readnetworknoderesponsev1.NetworkAdministrationReadNetworkNodeResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
@@ -53,6 +58,7 @@ import java.util.Objects;
 
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
@@ -66,8 +72,10 @@ import static com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.Transaction
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -88,9 +96,11 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
     private TLJsonObject transformablePayload;
     private TLJsonObject subWorkflowTransformablePayload;
     private DnpContextRx context = mock(DnpContextRx.class);
+    private EventClientRx events = mock(EventClientRx.class);
     private final Headers headers = mock(Headers.class);
     private final MessageHeaders messageHeaders = mock(MessageHeaders.class);
     private final S3ClientRx s3ClientRx = mock(S3ClientRx.class);
+    private final MemcachedClientRx memcache = mock(MemcachedClientRx.class);
     private final ElasticsearchClientRxImpl elasticSearchClientRx = mock(ElasticsearchClientRxImpl.class);
     private final String DEFAULT_OBJECT_TYPE = "appname:objectType";
     private static MetricClient metrics;
@@ -128,6 +138,11 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(messageHeaders.contextualOwner()).thenReturn("CONTEXTUAL_OWNER");
         when(context.worldview()).thenReturn(mock(WorldviewClientRx.class));
         when(context.worldview().s3()).thenReturn(s3ClientRx);
+        when(context.worldview().memcached()).thenReturn(memcache);
+        events = mock(EventClientRx.class);
+        when(context.transport()).thenReturn(mock(TransportClientRx.class));
+        when(context.transport().events()).thenReturn(events);
+
         PutObjectResponse putObjectResponse = createPutObjectResponse();
         PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any()))
                 .thenReturn(Single.just(putObjectResponse));
@@ -169,7 +184,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         try {
             PowerMockito.when(WorldviewWorkflowHelper.class, "getMessageSentForBstpaString", any(), any())
                     .thenCallRealMethod();
-            PowerMockito.when(WorldviewWorkflowHelper.class, "findBaseStateTransition", any(), any(), any())
+            PowerMockito.when(WorldviewWorkflowHelper.class, "findBaseStateTransition", any(), any(), any(), any())
                     .thenCallRealMethod();
             PowerMockito.when(WorldviewWorkflowHelper.class, "findSubStateTransition", any(), any(), any(), any(), any())
                     .thenCallRealMethod();
@@ -221,6 +236,13 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .thenReturn(Single.just(createPutObjectResponse()));
         when(s3ClientRx.updateModeledObject(any(), any(), any()))
                 .thenReturn(Single.just(createPutObjectResponse()));
+        when(events.send(any(), any(), any(), eq(NetworkAdministrationReadNetworkNodeResponseV1.class)))
+                .thenReturn(Single.just(new NetworkAdministrationReadNetworkNodeResponseV1()
+                        .withId("networkNodeId")
+                        .withData(new Data()
+                                .withRootNetworkNodeId("partnerCompany"))));
+        when(memcache.get(anyString())).thenReturn(Maybe.empty());
+        when(memcache.set(anyString(), anyInt(), anyString())).thenReturn(Single.just(true));
     }
 
     @After
@@ -1288,7 +1310,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                                 .get()
                                 .getJsonObject(JsonAttributes.DATA)
                                 .getValue(JsonAttributes.TRANSITION_POST_ACTION_STATUS).toString()))
-                .assertValue(response -> StringUtils.equals("senderGuid",
+                .assertValue(response -> StringUtils.equals("partnerCompany",
                         TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                                 .get()
                                 .getJsonObject(JsonAttributes.DATA)

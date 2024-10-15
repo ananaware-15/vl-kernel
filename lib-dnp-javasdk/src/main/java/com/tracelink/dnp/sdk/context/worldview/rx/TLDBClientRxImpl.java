@@ -215,12 +215,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContext readContext) {
-        return dbRx.getOneAfterTransaction(key, dbTxId, packContext(readContext));
+        return wrapInMetricsSingle(dbRx.getOneAfterTransaction(key, dbTxId, packContext(readContext)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_AFTER_TRANSACTION_REQUEST);
     }
 
     @Override
     public Single<ReadResult> getOneLatest(String key, ReadContext readContext) {
-        return dbRx.getOneLatest(key, packContext(readContext));
+        return wrapInMetricsSingle(dbRx.getOneLatest(key, packContext(readContext)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_LATEST_REQUEST);
     }
 
     @Override
@@ -301,12 +303,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                       Set<String> schemaIds,
                                                       long dbTxId,
                                                       ReadContext context) {
-        return dbRx.getByIdAfterTransaction(id, schemaIds, dbTxId, packContext(context));
+        return wrapInMetricsSingle(dbRx.getByIdAfterTransaction(id, schemaIds, dbTxId, packContext(context)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_BY_ID_AFTER_TRANSACTION_REQUEST);
     }
 
     @Override
     public Single<ReadResult> getByIdLatest(String id, Set<String> schemaIds, ReadContext context) {
-        return dbRx.getByIdLatest(id, schemaIds, packContext(context));
+        return wrapInMetricsSingle(dbRx.getByIdLatest(id, schemaIds, packContext(context)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_BY_ID_LATEST_REQUEST);
     }
 
     @Override
@@ -466,28 +470,33 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContext readContext) {
-        return dbRx.getManyAfterTransaction(keys, dbTxId, packContext(readContext));
+        return wrapInMetricsSingle(dbRx.getManyAfterTransaction(keys, dbTxId, packContext(readContext)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_MANY_AFTER_TRANSACTION_REQUEST);
     }
 
     @Override
     public Single<ReadResult> getManyLatest(List<String> keys, ReadContext readContext) {
-        return dbRx.getManyLatest(keys, packContext(readContext));
+        return wrapInMetricsSingle(dbRx.getManyLatest(keys, packContext(readContext)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_MANY_LATEST_REQUEST);
     }
 
     @Override
     public Single<ReadResult> scan(String lastScanKey, int pageSize, ReadContext readContext) {
-        return dbRx.scan(lastScanKey, pageSize, packContext(readContext));
+        return wrapInMetricsSingle(dbRx.scan(lastScanKey, pageSize, packContext(readContext)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SCAN_REQUEST);
     }
 
     @Override
     public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
                                                    long dbTxId, ReadContext readContext) {
-        return dbRx.scanAfterTransaction(lastScanKey, pageSize, dbTxId, packContext(readContext));
+        return wrapInMetricsSingle(dbRx.scanAfterTransaction(lastScanKey, pageSize, dbTxId, packContext(readContext)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SCAN_AFTER_TRANSACTION_REQUEST);
     }
 
     @Override
     public Single<ReadResult> scanLatest(String lastScanKey, int pageSize, ReadContext readContext) {
-        return dbRx.scanLatest(lastScanKey, pageSize, packContext(readContext));
+        return wrapInMetricsSingle(dbRx.scanLatest(lastScanKey, pageSize, packContext(readContext)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SCAN_LATEST_REQUEST);
     }
 
     @Override
@@ -500,15 +509,17 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContext readContext) {
-        return dbRx.queryAfterTransaction(query, dbTxId, packContext(readContext));
+        return wrapInMetricsSingle(dbRx.queryAfterTransaction(query, dbTxId, packContext(readContext)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_QUERY_AFTER_TRANSACTION_REQUEST);
     }
 
     @Override
     public Single<ReadResult> queryLatest(Query query, ReadContext readContext) {
         var contextPack = packContext(readContext);
-        return dbRx.queryLatest(query, contextPack)
-                .onErrorResumeNext(e -> getCustomizationAndRetryQuery(e, dbRx, query,
-                        contextPack, dbRx::queryLatest));
+        return wrapInMetricsSingle(dbRx.queryLatest(query, contextPack)
+                        .onErrorResumeNext(e -> getCustomizationAndRetryQuery(e, dbRx, query,
+                                contextPack, dbRx::queryLatest)),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_QUERY_LATEST_REQUEST);
     }
 
     @Override

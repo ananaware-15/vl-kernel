@@ -30,10 +30,12 @@ public class GlobalConstants {
 
     public static final String ENV_MANAGER_APP_NAME = "environment-manager";
     public static final String MESSAGE_TYPE_CONFIG_TABLE = "MESSAGE_TYPES_TABLE";
+    public static final String MESSAGE_TOPICS_TABLE = "MESSAGE_TOPICS_TABLE";
     public static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
     public static final String DEFAULT_TRANSACTION_SERVICE = "*";
     public static final String DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE = "*";
     public static final String TRANSACTION_WORKFLOW_MESSAGE_SERVICE = "workflow-manager:TwrTransitionDecider";
+    public static final String TRANSACTION_WORKFLOW_PAUSE_TYPE = "workflow-manager:transaction-workflow-is-pausing:v1";
     public static final String TL_902_DISABLE_MPFMESSAGE_THROTTLING = "TL_902_DisableMPFMessageThrottling";
     public static final String TL_4717_OPENSEARCH_BATCH_PROCESSING = "TL_4717_Opensearch_Batch_Processing";
     public static final String TL_44514_MPFDLQ_MANAGER_SUPPORT = "TL_44514_MPFDLQManagerSupport";
@@ -56,6 +58,8 @@ public class GlobalConstants {
     public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT = 5;
     public static final String EXPECTED_TIMEOUT_ERROR_MESSAGE = "Timeout executing %s:handleMessage";
     public static final String POLYGLOT_CODE_SOURCE_NAME = "TL_POLY_SOURCE_CODE";
+    public static final String SEPARATE_CONSUMERS_PER_TOPIC = "separateConsumerPerTopic";
+    public static final boolean SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT = false;
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),

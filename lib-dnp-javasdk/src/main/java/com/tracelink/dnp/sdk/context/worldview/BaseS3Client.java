@@ -71,6 +71,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -92,7 +93,9 @@ import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
@@ -125,6 +128,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static com.tracelink.dnp.sdk.context.worldview.utils.S3Utils.getErrorCode;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_SYSTEM_NAME;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.isNull;
@@ -505,33 +509,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
-     * Internal method for getting the object as input stream
-     *
-     * @param s3TypeEnum  s3TypeEnum
-     * @param keyRelative keyRelative
-     * @return Maybe of ResponseInputStream GetObjectResponse
-     */
-    protected Maybe<ResponseInputStream<GetObjectResponse>> getObjectAsInputStreamInternal(
-            S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
-        // build the get object request
-        GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                .bucket(getBucketByType(s3TypeEnum))
-                .key(generateKey(s3TypeEnum, keyRelative));
-
-        if (StringUtils.isNotEmpty(versionId)) {
-            builder.versionId(versionId);
-        }
-
-        // using a sync client to get the input stream of the object (stream not available in async client)
-        // since it is a blocking call, executing it with a different thread
-        return vertx.rxExecuteBlocking(promise ->
-                Try.of(() -> s3Client.getObject(builder.build()))
-                        .onSuccess((Consumer<ResponseInputStream<GetObjectResponse>>) promise::complete)
-                        .onFailure(promise::fail))
-                .map(o -> (ResponseInputStream<GetObjectResponse>) o);
-    }
-
-    /**
      * Internal method for putting the object as input stream
      *
      * @param s3TypeEnum    s3TypeEnum
@@ -786,25 +763,44 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<PutObjectResponse> copyObjectInternal(
             S3TypeEnum sourceS3Type, String sourceKeyRelative, String sourceVersionId,
             S3TypeEnum destinationS3Type, String destinationKeyRelative) {
+        String sourceBucket = getBucketByType(sourceS3Type);
+        String sourceKey = generateKey(sourceS3Type, sourceKeyRelative);
+        /*
+        In the case where destination and source key relative is the same
+        Removing destinationKeyRelative from the s3FileToBeCheckedOnOldPath
+        allows us to read from old path(without ownerId), while copying to the new path(with ownerId).
+        */
+        s3FileToBeCheckedOnOldPath.remove(destinationKeyRelative);
+        String destinationBucket = getBucketByType(destinationS3Type);
+        String destinationKey = generateKey(destinationS3Type, destinationKeyRelative);
 
-        // copy the source object to destination
-        // 1. get the source object's content length
-        // 2. get the source object as input stream
-        // 3. "put" to the destination
-        return headObjectInternal(sourceS3Type, sourceKeyRelative, sourceVersionId)
-                .flatMap(headObjectResponse -> {
-                    return getObjectAsInputStreamInternal(sourceS3Type, sourceKeyRelative, sourceVersionId)
-                            .map(objectResponseResponseInputStream -> {
-                                return Pair.of(objectResponseResponseInputStream, headObjectResponse);
-                            });
-                })
-                .flatMap(pair -> {
-                    ResponseInputStream<GetObjectResponse> sourceObjectInputStream = pair.getLeft();
-                    Map<String, String> metadata = pair.getRight().metadata();
-                    return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
-                            sourceObjectInputStream, metadata)
-                            .map(putObjectResponse -> putObjectResponse);
-                }).toSingle();
+        CopyObjectRequest.Builder copyObjectRequest = CopyObjectRequest
+                .builder()
+                .sourceBucket(sourceBucket)
+                .sourceKey(sourceKey)
+                .destinationBucket(destinationBucket)
+                .destinationKey(destinationKey);
+
+        if (StringUtils.isNotEmpty(sourceVersionId)) {
+            copyObjectRequest.sourceVersionId(sourceVersionId);
+        }
+
+        var putObjectResponseCompletableFuture = s3AsyncClient.copyObject(copyObjectRequest.build())
+                .thenApply((copyObjectResponse) -> PutObjectResponse.builder()
+                        .eTag(copyObjectResponse.copyObjectResult().eTag())
+                        .serverSideEncryption(copyObjectResponse.serverSideEncryption())
+                        .versionId(copyObjectResponse.versionId())
+                        .bucketKeyEnabled(copyObjectResponse.bucketKeyEnabled())
+                        .checksumCRC32(copyObjectResponse.copyObjectResult().checksumCRC32())
+                        .checksumCRC32C(copyObjectResponse.copyObjectResult().checksumCRC32C())
+                        .checksumSHA1(copyObjectResponse.copyObjectResult().checksumSHA1())
+                        .checksumSHA256(copyObjectResponse.copyObjectResult().checksumSHA256())
+                        .expiration(copyObjectResponse.expiration())
+                        .requestCharged(copyObjectResponse.requestCharged())
+                        .ssekmsKeyId(copyObjectResponse.ssekmsKeyId())
+                        .build());
+
+        return ScheduledRxUtils.singleFromFuture(putObjectResponseCompletableFuture);
     }
 
 
@@ -825,35 +821,54 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             boolean isObjectModeled,
             String processNetworkId) {
         final HttpClient[] httpClient = {HttpClient.newBuilder().build()};
-        return Single.fromCallable(
-                () -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
-                .flatMap((request) -> {
-                    var completableFutureResponse = httpClient[0]
-                            .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-                    return ScheduledRxUtils.singleFromFuture(completableFutureResponse);
-                }).flatMap(httpResponse -> {
+        return readPresignedUrl(sourcePresignedUrl).flatMap(httpResponse -> {
+            int statusCode = httpResponse.statusCode();
+            if (statusCode != 200) {
+                String message =
+                        String.format(
+                                "Got back status %s when attempted to "
+                                        + "read the pre-signed url object.", statusCode);
+                if (StringUtils.startsWith(String.valueOf(statusCode), "5")) {
+                    return Single.error(S3Exception.builder()
+                            .statusCode(statusCode)
+                            .message(message)
+                            .awsErrorDetails(AwsErrorDetails.builder()
+                                    .errorCode(getErrorCode(statusCode))
+                                    .build())
+                            .build());
+                }
+                return Single.error(new BadRequestException(message));
+            }
+            InputStream inputStream = httpResponse.body();
+            // set the ownerId in the metadata
+            Map<String, String> metadata = new HashMap<>();
+            return putObjectAsInputStreamInternal(destinationS3Type,
+                    destinationKeyRelative,
+                    inputStream,
+                    Utils.convertMetadataKeysToSnakeCase(metadata),
+                    isObjectModeled, sourcePresignedUrl, destinationS3Type,
+                    destinationKeyRelative,
+                    processNetworkId,
+                    httpClient).doFinally(() -> inputStream.close())
+                    .toSingle();
+        }).doFinally(() -> httpClient[0] = null);
+    }
 
-                    int statusCode = httpResponse.statusCode();
-                    if (statusCode != 200) {
-                        String message =
-                                String.format(
-                                        "Got back status %s when attempted to "
-                                                + "read the pre-signed url object.", statusCode);
-                        return Single.error(new BadRequestException(message));
-                    }
-                    InputStream inputStream = httpResponse.body();
-                    // set the ownerId in the metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    return putObjectAsInputStreamInternal(destinationS3Type,
-                            destinationKeyRelative,
-                            inputStream,
-                            Utils.convertMetadataKeysToSnakeCase(metadata),
-                            isObjectModeled, sourcePresignedUrl, destinationS3Type,
-                            destinationKeyRelative,
-                            processNetworkId,
-                            httpClient).doFinally(() -> inputStream.close())
-                            .toSingle();
-                }).doFinally(() -> httpClient[0] = null);
+    /**
+     * Reads a pre-signed URL and returns the HTTP response as an input stream.
+     * Only visible for unit testing.
+     *
+     * @param sourcePresignedUrl The pre-signed URL to read from.
+     * @return A Single containing the HTTP response as an input stream.
+     */
+    public Single<HttpResponse<InputStream>> readPresignedUrl(String sourcePresignedUrl) {
+        return Single.fromCallable(() -> {
+            contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
+            HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
+            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
+                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+            return response.get();
+        });
     }
 
     /**:

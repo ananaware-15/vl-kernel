@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.networkadminclient;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
@@ -15,19 +16,27 @@ import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolut
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.NetworkAdministrationQueryServiceAssociatesSolutionResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionv1.NetworkAdministrationQueryServiceAssociatesSolutionV1;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionv1.Predicate;
+import com.tracelink.dnp.pojos.networkadministration.readnetworknoderesponsev1.NetworkAdministrationReadNetworkNodeResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.readnetworknodev1.NetworkAdministrationReadNetworkNodeV1;
 import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkresponsev1.NetworkAdministrationResolveProcessNetworkResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkv1.NetworkAdministrationResolveProcessNetworkV1;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 
 public class NetworkAdminClient {
     private static final String APP_NAME = "network-administration";
+    private static final String PROXY_APP_NAME = "network-administration-proxy";
+    private static final String READ_NETWORK_NODE_EVENT_NAME = APP_NAME + ":read-networkNode:v1";
     private static final String GET_SOLUTION_ID_EVENT_NAME = APP_NAME + ":get-solutionId:v1";
 
     private static final String RESOLVE_PROCESSNETWORK_EVENT_NAME = APP_NAME + ":resolve-processNetwork:v1";
@@ -146,6 +155,38 @@ public class NetworkAdminClient {
                     }
                 })
                 .doOnError(ex -> logger.error("Failed to retrieve Solution ID using ServiceID: " + serviceId, ex));
+    }
+
+    /**
+     * Fetches a network node for a network node ID. Caches the result for 90 days so it can be fetched very quickly
+     * without needing to make an NAA call for the foreseeable future.
+     *
+     * @param context       Dnp Context
+     * @param networkNodeId network node ID to read
+     * @return networkNode information
+     */
+    public static Single<NetworkAdministrationReadNetworkNodeResponseV1> getNetworkNode(
+            DnpContextRx context, String networkNodeId) {
+        NetworkAdministrationReadNetworkNodeV1 request = new NetworkAdministrationReadNetworkNodeV1()
+                .withId(networkNodeId);
+        String cacheKey = String.join(":", READ_NETWORK_NODE_EVENT_NAME, networkNodeId);
+        return context.worldview().memcached().get(cacheKey).toSingle("")
+                .flatMap(cachedResult -> {
+                    context.log().debug("GetNetworkNode cached result for ID: [{}] is: [{}]",
+                            networkNodeId, cachedResult);
+                    return StringUtils.isNotEmpty(cachedResult) ? Json.decodeValue(
+                            cachedResult, NetworkAdministrationReadNetworkNodeResponseV1.class).toSingle()
+                            : context.transport().events().send(READ_NETWORK_NODE_EVENT_NAME, PROXY_APP_NAME, request,
+                                            NetworkAdministrationReadNetworkNodeResponseV1.class)
+                                    .flatMap(response -> {
+                                        context.log().debug("Received response from NOS for networkNodeId: [{}]",
+                                                response);
+                                        return Json.encode(response).toSingle()
+                                                .flatMap(json -> context.worldview().memcached().set(
+                                                                cacheKey, 1814400, json)
+                                                        .map(ign -> response));
+                                    });
+                });
     }
 
     /**

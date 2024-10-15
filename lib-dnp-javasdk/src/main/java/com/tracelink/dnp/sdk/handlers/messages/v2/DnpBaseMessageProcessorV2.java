@@ -300,7 +300,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @param error Error to format if it is a TimeoutException
      * @return Single.error
      */
-    protected Single<T> formatTimeoutError(Throwable error) {
+    protected Single<List<MPFPayloadBase>> formatTimeoutError(Throwable error) {
         if (error instanceof TimeoutException) {
             String handlerName = Objects.nonNull(messageHandlerRx)
                     ? messageHandlerRx.getClass().getSimpleName()

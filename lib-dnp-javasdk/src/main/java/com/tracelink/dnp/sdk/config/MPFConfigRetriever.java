@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -40,6 +41,7 @@ import io.vertx.reactivex.core.Vertx;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
@@ -179,6 +181,29 @@ public class MPFConfigRetriever implements TLCache {
                 .flatMap(messageType -> Json.decodeValue(messageType, ActionFetchMessageTypeMessageTypeTypeDef.class)
                         .toSingle());
     }
+
+    /**
+     * Fetches the message topic configuration based on the FQN.
+     *
+     * @param messageTopicFQN message topic FQN
+     * @return message topic config
+     */
+    public Single<ActionFetchMessageTopicMessageTopicTypeDef> getConfigForMessageTopic(String messageTopicFQN) {
+        return getHashFromCache(MESSAGE_TOPICS_TABLE, messageTopicFQN)
+                .onErrorResumeNext(err -> {
+                    String errMsg;
+                    if (err instanceof KeyNotFoundException) {
+                        errMsg = String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN);
+                        return Single.error(new MPFBadRequestException(errMsg));
+                    } else {
+                        errMsg = String.format("Fail to get config for Message Topic: %s", messageTopicFQN);
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
+                    }
+                })
+                .flatMap(messageType -> Json.decodeValue(messageType, ActionFetchMessageTopicMessageTopicTypeDef.class)
+                        .toSingle());
+    }
+
 
     /**
      * Fetches the message service configuration based on the FQN.

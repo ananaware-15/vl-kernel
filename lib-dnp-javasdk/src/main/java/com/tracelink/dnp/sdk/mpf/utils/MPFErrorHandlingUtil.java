@@ -275,11 +275,11 @@ public class MPFErrorHandlingUtil {
                     messageV2.getMessage().getS3MessageKey(), err);
             return messageV2.getMessage().withStack(messageInErrorMessageStack);
         }).flatMap(messageInError -> unwrapMessageIfOutbound(messageInError, mpfS3Helper, messageV2.getContextLogger()))
+        .flatMap(messageInError -> updateWorkflowStatusIfNeeded(messageInError, mpfS3Helper,
+                moduleContext, err, messageV2.getContextLogger())
+                .toSingleDefault(messageInError))
         .flatMap(messageInError ->
-                getErrorResponseMessage(messageV2, moduleContext, disableTranslate, err, mpfS3Helper, messageInError)
-                        .flatMap(errorResponseMessage -> updateWorkflowStatusIfNeeded(messageInError, mpfS3Helper,
-                        moduleContext, err, messageV2.getContextLogger())
-                                .toSingleDefault(errorResponseMessage)))
+                getErrorResponseMessage(messageV2, moduleContext, disableTranslate, err, mpfS3Helper, messageInError))
         .flatMap(errorResponseMessage ->
                 handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
         .map(errorResponseMessage -> {

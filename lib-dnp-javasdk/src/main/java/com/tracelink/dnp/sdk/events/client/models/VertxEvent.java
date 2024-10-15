@@ -16,7 +16,7 @@ public class VertxEvent {
 
     /**
      * Vertx event constructor
-     * @param topicDelivery - Intermediate model to get topic and delievery options
+     * @param topicDelivery - Intermediate model to get topic and delivery options
      * @param payload - JsonObject of payload
      */
     public VertxEvent(TopicAndDeliveryOptions topicDelivery, JsonObject payload) {
@@ -28,7 +28,7 @@ public class VertxEvent {
 
     /**
      * Vertx event constructor
-     * @param topicDelivery - Intermediate model to get topic and delievery options
+     * @param topicDelivery - Intermediate model to get topic and delivery options
      * @param payload - JsonObject of payload
      */
     public VertxEvent(TopicAndDeliveryOptions topicDelivery, TLObject payload) {
@@ -37,7 +37,7 @@ public class VertxEvent {
 
     /**
      * Vertx event constructor
-     * @param topicDelivery - Intermediate model to get topic and delievery options
+     * @param topicDelivery - Intermediate model to get topic and delivery options
      * @param payload - JsonObject of payload
      */
     public VertxEvent(TopicAndDeliveryOptions topicDelivery, String payload) {

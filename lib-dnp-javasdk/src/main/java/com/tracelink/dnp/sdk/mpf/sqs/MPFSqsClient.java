@@ -434,6 +434,7 @@ public class MPFSqsClient {
                     nextToken.set(response.nextToken());
                     return response.queueUrls();
                 }).repeatUntil(() -> StringUtils.isEmpty(nextToken.get()))
+                .doOnError(err -> getLogger().error("Failed to retrieve SQS queue URLs", err))
                 .collectInto(new ArrayList<>(), List::addAll);
     }
 
@@ -466,7 +467,9 @@ public class MPFSqsClient {
             return RxUtils.fromFuture(sqsClient.createQueue(createQueueRequest))
                     .map(CreateQueueResponse::queueUrl)
                     .doOnSuccess(sqsDlqUrl -> getLogger().info("Created MPF SQS DLQ for app {} with url {}",
-                            getAppName(), sqsDlqUrl));
+                            getAppName(), sqsDlqUrl))
+                    .doOnError(err -> getLogger().error(String.format(
+                            "Failed to create MPF SQS DLQ for app %s with name %s", getAppName(), sqsDlqName), err));
         }
     }
 

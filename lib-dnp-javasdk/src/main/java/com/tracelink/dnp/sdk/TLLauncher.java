@@ -17,6 +17,7 @@ import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
+
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class TLLauncher extends TLLauncherInternal {

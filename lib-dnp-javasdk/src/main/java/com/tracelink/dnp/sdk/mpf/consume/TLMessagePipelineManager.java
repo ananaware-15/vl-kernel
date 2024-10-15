@@ -15,9 +15,12 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -150,7 +153,7 @@ public class TLMessagePipelineManager {
                                             + "app {}. The pipeline manager will continue polling for data", appName);
                                     return Maybe.empty();
                                 }))
-                                .flatMap(messagePipelineConfigs -> mpfSqsClient.defineSqsQueues(messagePipelineConfigs)
+                                .flatMap(messagePipelineConfigs -> defineSqsQueues(messagePipelineConfigs)
                                         .andThen(Maybe.defer(() -> Maybe.just(messagePipelineConfigs))))
                                 .flatMapObservable(Observable::fromIterable)
                                 .map(messagePipeline ->
@@ -161,7 +164,7 @@ public class TLMessagePipelineManager {
                                         return startAndStoreMessagePipeline(pipeline)
                                                 .doOnError(err -> {
                                                     started.set(false);
-                                                    contextLogger.error("Fail to start message pipeline", err);
+                                                    contextLogger.error("Failed to start message pipeline", err);
                                                 });
                                     } else {
                                         contextLogger.info("Consumption is paused. Not starting pipeline");
@@ -171,19 +174,48 @@ public class TLMessagePipelineManager {
                                 .doOnComplete(() -> {
                                     vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                                             checkAndConfigChange(appName)
-                                                    .doOnError(err -> contextLogger.error("Fail to check and apply "
-                                                            + "pipeline config for " + appName, err))
+                                                    .doOnError(err -> contextLogger.error("Failed to check and "
+                                                            + "apply pipeline config for " + appName, err))
                                                     .subscribeOn(Schedulers.io())
                                                     .subscribe());
                                     contextLogger.info("Successfully started message pipeline manager for "
                                             + "app {}", appName);
                                     mpfSqsConfig = mpfSqsConfig == null ? DEFAULT_MPF_SQS_CONFIGURATION : mpfSqsConfig;
                                     vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
+                                })
+                                .doOnError(err -> {
+                                    started.set(false);
+                                    contextLogger.error("Failed to start message pipeline manager", err);
                                 });
                     } else {
                         return Completable.complete();
                     }
                 });
+    }
+
+    /**
+     * Define SQS queues (if needed) for the app on startup.
+     * If failure occurs will retry (default 5 times), setting liveness to false once retries are exceeded.
+     *
+     * @param messagePipelineConfigs Message pipeline configs containing SQS configs for queues to define.
+     * @return Completable
+     */
+    private Completable defineSqsQueues(
+            List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelineConfigs) {
+        long maxRetryCount = EnvironmentUtils.getDefaultAppConfigExceptionRetryCount();
+        ExponentialRetryRx backoff = ExponentialRetryRx.builder()
+                .withExponentialDelay(
+                        EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
+                .withMaximumRetryCount(maxRetryCount)
+                .withDoOnError((ex, retryCount) ->
+                        contextLogger.warn(String.format("Failed to define SQS queues for app [%s], retry %d/%d",
+                                moduleContext.getApplicationName(), retryCount, maxRetryCount), ex))
+                .build();
+        return Completable.defer(() -> mpfSqsClient.defineSqsQueues(messagePipelineConfigs))
+                .retryWhen(backoff)
+                .doOnError(err -> LivenessManager.getInstance().setAliveStatusFalse(
+                        String.format("Failed to define SQS queues for app %s on startup",
+                                moduleContext.getApplicationName())));
     }
 
     protected void pollSqs() {
@@ -252,7 +284,7 @@ public class TLMessagePipelineManager {
                 .doOnError(err -> contextLogger.error("App name is empty", err))
                 .flatMapMaybe(mpfConfigRetriever::getConfigForAppMessageInfo)
                 .doOnSuccess(appMessageInfo -> contextLogger.debug("appMessageInfo is {}", appMessageInfo))
-                .doOnError(err -> contextLogger.error("Fail to get app message info", err))
+                .doOnError(err -> contextLogger.error("Failed to get app message info", err))
                 .map(appMessageInfo -> {
                     deadletterQueueTopicName = appMessageInfo.getDeadLetterQueue();
                     return appMessageInfo;
@@ -281,7 +313,7 @@ public class TLMessagePipelineManager {
      */
     private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.start()
-                .doOnError(err -> contextLogger.error("Fail to start message pipeline {}",
+                .doOnError(err -> contextLogger.error("Failed to start message pipeline {}",
                         tlMessagePipeline.getName()))
                 .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
     }
@@ -314,7 +346,7 @@ public class TLMessagePipelineManager {
 
     private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.shutdown()
-                .doOnError(err -> contextLogger.error("Fail to shutdown message pipeline {}",
+                .doOnError(err -> contextLogger.error("Failed to shutdown message pipeline {}",
                         tlMessagePipeline.getName()))
                 .doFinally(() -> messagePipelines.remove(tlMessagePipeline.getName()));
     }
@@ -428,7 +460,7 @@ public class TLMessagePipelineManager {
 
                             Completable sqsQueueUpdateCompletable = CollectionUtils.isEmpty(toBeCreate)
                                     ? Completable.complete()
-                                    : mpfSqsClient.defineSqsQueues(toBeCreate.stream().map(TLMessagePipeline::getConfig)
+                                    : defineSqsQueues(toBeCreate.stream().map(TLMessagePipeline::getConfig)
                                     .collect(Collectors.toList()));
 
                             Completable deleteCompletable = Observable.fromIterable(toBeDelete)
@@ -450,7 +482,7 @@ public class TLMessagePipelineManager {
                         : Completable.complete())
                 .doFinally(() -> vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                         checkAndConfigChange(appName)
-                                .doOnError(err -> contextLogger.error("Fail to check and apply "
+                                .doOnError(err -> contextLogger.error("Failed to check and apply "
                                         + "pipeline config for " + appName, err))
                                 .subscribeOn(Schedulers.io())
                                 .subscribe()));

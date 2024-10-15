@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -53,9 +54,8 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                                     String objectIdTag = map.get("objectId");
                                                     if (objectIdTag != null && !Objects.equals(objectIdTag,
                                                             event.get("objectId").toString())) {
-                                                        return Single.just(formGenericObject(event.get(REQUEST_ID)
-                                                                        .toString(), event.get(CLIENT_DATA).toString(),
-                                                                null, "ERROR", "Unauthorized - wrong objectId"));
+                                                        return Single.error(new
+                                                                ForbiddenException("Unauthorized - wrong objectId"));
                                                     }
                                                     return copyFileToTransferArea(context, event.get(REQUEST_ID)
                                                             .toString(), event.get(S3_FILE_REFERENCE).toString())
@@ -67,7 +67,8 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                                                             .get(REQUEST_ID).toString(), event
                                                                             .get(CLIENT_DATA).toString(), url,
                                                                             "COMPLETE",null)
-                                                                    )));
+                                                                    )))
+                                                            .doOnError(ex -> logError(context, ex));
                                                     }
                                         );
                             } else {
@@ -78,10 +79,9 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                         .stream()
                                         .flatMap(file -> {
                                             if (file.equals(".success")) {
-                                                return Stream.of(S3Utils.getPresignedUrl(context,
-                                                                S3TypeEnum.TRANSFER, String.join(
-                                                                        ".", event.get(REQUEST_ID).toString(),
-                                                                        "success"), S3Utils.Direction.GET, 60)
+                                                return Stream.of(S3Utils.getPresignedUrl(context, S3TypeEnum.TRANSFER,
+                                                                event.get(REQUEST_ID).toString(),
+                                                                S3Utils.Direction.GET,60)
                                                         .flatMap(url -> Single.just(formGenericObject(event
                                                                 .get(REQUEST_ID).toString(), event.get(CLIENT_DATA)
                                                                 .toString(), url, "COMPLETE", null))));

@@ -59,6 +59,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                                     }
                                                     return copyFileToTransferArea(context, event.get(REQUEST_ID)
                                                             .toString(), event.get(S3_FILE_REFERENCE).toString())
+                                                            //TODO .doOnComplete(create the .success file)
                                                             .andThen(S3Utils.getPresignedUrl(
                                                                     context, S3TypeEnum.TRANSFER,
                                                                             event.get(REQUEST_ID).toString(),
@@ -96,6 +97,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                                     .flatMap(url -> Single.just(formGenericObject(event
                                                             .get(REQUEST_ID).toString(), event.get(CLIENT_DATA)
                                                             .toString(), url, "ERROR", "Error in download"))));
+                                                    //TODO instead of the url of the error file return the contents of the file
 
                                         })
                                         .findFirst().get();

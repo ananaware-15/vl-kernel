@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -90,7 +91,7 @@ public class GenericDownloadEventHandlerRxTest {
         });
 
         PowerMockito.mockStatic(S3Utils.class);
-        PowerMockito.when(S3Utils.getObjectTags(any(), any(), any())).thenReturn(Single.defer(() -> {
+        when(S3Utils.getObjectTags(any(), any(), any())).thenReturn(Single.defer(() -> {
             Map<String,String> map = new HashMap<>();
 
             map.put("objectId", "abc");
@@ -98,10 +99,11 @@ public class GenericDownloadEventHandlerRxTest {
         }));
 
         when(s3.doesObjectExist(any(), any())).thenReturn(Single.just(Boolean.TRUE));
-        PowerMockito.when(S3Utils.getPresignedUrl(any(), any(),
+        when(S3Utils.getPresignedUrl(any(), any(),
                 any(), any(), anyInt())).thenReturn(Single.just("http://unittest"));
         when(s3.copyPresignedURLObject(any(), any(), any())).thenReturn(Single.just(PutObjectResponse.builder().build()));
 
+        when(s3.putModeledObject(any(), any(), any())).thenReturn(Single.just(PutObjectResponse.builder().build()));
 
     }
 
@@ -114,6 +116,50 @@ public class GenericDownloadEventHandlerRxTest {
                 .test()
                 .assertNoErrors();
     }
+
+    @Test
+    public void processEventForErrorFile() {
+        String dataObject = "test:test";
+        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
+
+        when(s3.listObjects(isA(S3TypeEnum.class), anyString(), any())).thenAnswer(i -> {
+            var response = ListObjectsV2Response.builder()
+                    .contents(List.of(
+                            S3Object.builder().key("tlqe-appservices-testapp/ownerid=00000000-0000-0000-0000-000000000000/2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91.err").build()))
+                    .build();
+            return Maybe.just(response);
+        });
+
+        downloadEventHandlerRx.processEvent(context, entryObject)
+                .test()
+                .assertValue(value -> value.get("errorMessage").toString().equals("Error in download"));
+    }
+
+    @Test
+    public void processEventObjectIdNotMatch() {
+        String dataObject = "test:test";
+        when(S3Utils.getObjectTags(any(), any(), any())).thenReturn(Single.defer(() -> {
+            Map<String,String> map = new HashMap<>();
+
+            map.put("objectId", "xyz");
+            return Single.just(map);
+        }));
+
+        when(s3.listObjects(isA(S3TypeEnum.class), anyString(), any())).thenAnswer(i -> {
+            var response = ListObjectsV2Response.builder().build();
+            return Maybe.just(response);
+        });
+
+        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
+
+        downloadEventHandlerRx.processEvent(context, entryObject)
+                .test()
+                .assertError(ForbiddenException.class);
+    }
+
+
+
+
 
 
 }

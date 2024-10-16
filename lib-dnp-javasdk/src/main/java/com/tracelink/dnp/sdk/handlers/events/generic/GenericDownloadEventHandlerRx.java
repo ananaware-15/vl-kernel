@@ -60,7 +60,8 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                                     }
                                                     return copyFileToTransferArea(context, event.get(REQUEST_ID)
                                                             .toString(), event.get(S3_FILE_REFERENCE).toString())
-                                                            //TODO .doOnComplete(create the .success file)
+                                                            .andThen(createFileInS3(context, event.get(REQUEST_ID)
+                                                                    .toString()))
                                                             .andThen(S3Utils.getPresignedUrl(context,
                                                                             S3TypeEnum.TRANSFER, event.get(REQUEST_ID)
                                                                                     .toString(), S3Utils.Direction.GET,
@@ -109,7 +110,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     /**
      * Gather the source and dest path and copy the file if not present to s3
      * @param requestId     download id
-     * @param preSignedUrl     pre Signed Url received from transform
+     * @param preSignedUrl     pre Signed Url
      * @param context     DnpContextRx
      * @return Completable
      */
@@ -137,6 +138,35 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
 
     }
 
+
+    /**
+     * Gather the source and dest path and copy the file if not present to s3
+     * @param requestId     download id
+     * @param context     DnpContextRx
+     * @return Completable
+     */
+
+    public static Completable createFileInS3(DnpContextRx context, String requestId) {
+
+        var destBucket = S3TypeEnum.TRANSFER;
+        return context.worldview().s3().doesObjectExist(destBucket, requestId)
+                .onErrorResumeNext(Single.just(false))
+                .flatMapCompletable(exists -> {
+                    if (Boolean.TRUE.equals(exists)) {
+                        return Completable.complete();
+                    } else {
+                        return Single.just(requestId)
+                                .map(URL::new)
+                                .flatMap(path -> context.worldview().s3().putModeledObject(destBucket, String
+                                                .join("",path.toString(),".success"), null)
+                                        .doOnError(ex -> context.log().error("Error writing to {}", requestId)))
+                                .doOnSuccess(bytesCopied -> context.log().info("Completed creation of "
+                                        + "{}.success file in s3", requestId))
+                                .ignoreElement();
+                    }
+                });
+
+    }
 
     /**
      * Used to forma nd return the generic tl object

@@ -69,7 +69,6 @@ import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
@@ -116,7 +115,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_NON_RETRYABLE_EXCEPTIONS;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
@@ -782,7 +780,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 2))
                 .assertValue(value -> ((Message) value.get(1)).getMessageType()
-                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE))
                 .assertValue(value -> mpfIntermediateMessage.getMessage().getMessageProcessingId()
                         .equals(((Message) value.get(1)).getParentProcessingId()));
     }
@@ -847,7 +845,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()))
                 .assertValue(value -> OTHER_REGION.equals(
-                        MPFBaseUtil.decodeSubmitTimerPayloadV3(((Message) value.get(0)).getPayload()).getData().getRegion()));
+                        MPFBaseUtil.decodeSubmitTimerPayloadV5(((Message) value.get(0)).getPayload()).getData().getRegion()));
     }
 
     @Test
@@ -918,7 +916,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> (value.size() == 2))
                 .assertValue(value -> STACK_ENTRY_MP_ID.equals(((Message) value.get(0)).getParentProcessingId()))
                 .assertValue(value -> ((Message) value.get(1)).getMessageType()
-                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE))
                 .assertValue(value -> ((Message) value.get(1)).getStack().isEmpty())
                 .assertValue(value -> ((Message) value.get(1)).getPayload().contains("qwerty-qwertz-azerty"))
                 .assertValue(value -> !((Message) value.get(1)).getPayload().contains("headerStackEntry7"))

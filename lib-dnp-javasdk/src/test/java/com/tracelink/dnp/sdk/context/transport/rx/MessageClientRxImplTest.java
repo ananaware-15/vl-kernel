@@ -31,7 +31,7 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -756,12 +756,12 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV3.class);
+        MessageServiceManagerTimerMessagePayloadV5 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV5.class);
         assertNull(payload.getData().getRegion());
         assertFalse(payload.getData().getIsRecurring());
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
-                        MessageServiceManagerTimerMessagePayloadV3.class).getData().getTimerName(),
+                        MessageServiceManagerTimerMessagePayloadV5.class).getData().getTimerName(),
                 "TimerName");
     }
 
@@ -780,12 +780,12 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV3.class);
+        MessageServiceManagerTimerMessagePayloadV5 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV5.class);
         assertEquals(destinationRegion, payload.getData().getRegion());
         assertFalse(payload.getData().getIsRecurring());
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
-                        MessageServiceManagerTimerMessagePayloadV3.class).getData().getTimerName(),
+                        MessageServiceManagerTimerMessagePayloadV5.class).getData().getTimerName(),
                 "TimerName");
     }
 
@@ -847,8 +847,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV3.class);
+        MessageServiceManagerTimerMessagePayloadV5 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV5.class);
         assertNull(payload.getData().getRegion());
         assertTrue(payload.getData().getIsRecurring());
         assertTrue(payload.getData().getIsRecurring());
@@ -867,8 +867,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV3.class);
+        MessageServiceManagerTimerMessagePayloadV5 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV5.class);
         assertNull(payload.getData().getRegion());
         assertTrue(payload.getData().getIsRecurring());
         verify(adapter, times(1)).uploadMessageToS3(any(MPFPayloadBase.class));
@@ -886,8 +886,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV3.class);
+        MessageServiceManagerTimerMessagePayloadV5 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV5.class);
         assertNull(payload.getData().getRegion());
         assertTrue(payload.getData().getIsRecurring());
         verify(adapter, times(1)).uploadMessageToS3(any(MPFPayloadBase.class));
@@ -914,7 +914,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV3.class).getData().getTimerName(),
+                MessageServiceManagerTimerMessagePayloadV5.class).getData().getTimerName(),
                 "TimerName");
     }
 
@@ -934,12 +934,12 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV3.class);
+        MessageServiceManagerTimerMessagePayloadV5 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV5.class);
         assertEquals(destinationRegion, payload.getData().getRegion());
         assertTrue(payload.getData().getIsRecurring());
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
-                        MessageServiceManagerTimerMessagePayloadV3.class).getData().getTimerName(),
+                        MessageServiceManagerTimerMessagePayloadV5.class).getData().getTimerName(),
                 "TimerName");
     }
 

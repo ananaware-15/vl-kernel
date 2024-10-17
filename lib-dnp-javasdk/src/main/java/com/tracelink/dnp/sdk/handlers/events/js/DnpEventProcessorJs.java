@@ -4,13 +4,19 @@ import com.google.common.collect.Lists;
 import com.google.common.reflect.TypeToken;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.polyglot.ApplicationEntity;
 import com.tracelink.dnp.polyglot.ApplicationEntityProvider;
+import com.tracelink.dnp.polyglot.config.GlobalPolyglotOptions;
+import com.tracelink.dnp.polyglot.config.PolyglotOption;
+import com.tracelink.dnp.polyglot.config.js.JavaScriptOptions;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl;
 import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
@@ -117,7 +123,8 @@ public class DnpEventProcessorJs
                 .withApplicationCoordinator(coordinator)
                 .withHandlerDisableLinking(isHandlerDisableLinking());
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);
-        return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build();
+        return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build()
+                .doOnSuccess(this::setConfigurationOptionsByFeatureFlags);
     }
 
     @Override
@@ -170,6 +177,22 @@ public class DnpEventProcessorJs
         } else {
             return Single.just(true);
         }
+    }
+
+    private void setConfigurationOptionsByFeatureFlags(TLContext context) {
+        DnpContextRx contextRx = ((DnpContextJs) context).contextRx();
+        setConfigurationOptionsByFeatureFlag(contextRx, "TL_43227_SDK_FastJavaScriptDataAccess", false,
+                JavaScriptOptions.InteropOptions.USE_FAST_TO_GUEST_OBJECT);
+    }
+
+    @SuppressWarnings("SameParameterValue")
+    private void setConfigurationOptionsByFeatureFlag(DnpContextRx context,
+                                                      String flag,
+                                                      boolean defaultValue,
+                                                      PolyglotOption option) {
+        boolean check = FeatureToggleClient.check(flag, defaultValue, context);
+        context.log().debug("{} feature flag enabled: {}", flag, check);
+        GlobalPolyglotOptions.setOption(option, Boolean.toString(check));
     }
 
     private static String getHandlerClassNameFromTopic(String topic) {

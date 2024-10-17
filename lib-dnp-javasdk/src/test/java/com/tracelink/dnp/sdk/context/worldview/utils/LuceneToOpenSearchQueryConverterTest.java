@@ -158,7 +158,7 @@ public class LuceneToOpenSearchQueryConverterTest {
         Assert.assertEquals(expectedFinalQueryStringQuery, queryObject.getQueryStringQuery());
         Assert.assertEquals(expectedterm.getFtsInfo().getSortFieldMap().size(),
                 JsonObject.fromJson(queryObject.getSortingQuery()).get().getJsonArray("sort").size());
-        
+
         // Verify that no interactions occurred with Redis since no subType is in query filter
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
@@ -185,7 +185,7 @@ public class LuceneToOpenSearchQueryConverterTest {
                 throwable instanceof BadRequestException &&
                         throwable.getMessage().contains("Index field is not found. Index field name: index-es-ext_class")
         );
-        
+
         // Verify that no interactions occurred with Redis since an error was expected
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
         verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));

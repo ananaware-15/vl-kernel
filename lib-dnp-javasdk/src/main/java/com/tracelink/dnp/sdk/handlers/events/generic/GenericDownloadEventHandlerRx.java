@@ -6,14 +6,15 @@ import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -33,16 +34,23 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     static final String S3_FILE_REFERENCE  = "s3FileReference";
     static final Integer PRESIGNED_URL_TIMEOUT_SECONDS  = 3600;
 
+
+    /**
+     * Generic download handler for an object
+     * This handler searches for the file in Transfer bucket of the application.
+     * If the file exists it will return the presigned url of this file.
+     * Else it will copy the presigned url from the static bucket to the transfer bucket and return the presigned url.
+     */
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
-        var requestIdentifier = UUID.randomUUID().toString();
         return Try.ofNullable(event.get(REQUEST_ID))
                 .mapNullable(request -> {
+                    var requestIdentifier = DnpUtils.uuid();
                     event.put(REQUEST_ID, String.join("/", event.get(S3_FILE_REFERENCE).toString(), requestIdentifier));
                     return String.join("/", event.get(S3_FILE_REFERENCE).toString(), requestIdentifier);
                 })
                 .toSingle()
-                .map(id -> context.worldview().s3().listObjects(S3TypeEnum.TRANSFER, id, null).toSingle())
+                .map(id -> context.worldview().s3().listObjects(S3TypeEnum.TRANSFER, id, null))
                 .flatMap(responseSingle ->
                         responseSingle.map(list -> {
                             if (!list.hasContents()) {
@@ -58,20 +66,18 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                                         return Single.error(new
                                                                 ForbiddenException("Unauthorized - wrong objectId"));
                                                     }
-                                                    return copyFileToTransferArea(context, event.get(REQUEST_ID)
-                                                            .toString(), event.get(S3_FILE_REFERENCE).toString())
-                                                            .andThen(createFileInS3(context, event.get(REQUEST_ID)
-                                                                    .toString()))
-                                                            .andThen(S3Utils.getPresignedUrl(context,
-                                                                            S3TypeEnum.TRANSFER, event.get(REQUEST_ID)
-                                                                                    .toString(), S3Utils.Direction.GET,
-                                                                            PRESIGNED_URL_TIMEOUT_SECONDS)
-                                                                    .flatMap(url -> Single.just(formGenericObject(event
-                                                                            .get(REQUEST_ID).toString(), event
-                                                                            .get(CLIENT_DATA).toString(), url,
-                                                                            "COMPLETE",null)
-                                                                    )))
-                                                            .doOnError(ex -> logError(context, ex));
+                                            return copyFileToTransferArea(context, event.get(REQUEST_ID)
+                                                    .toString(), event.get(S3_FILE_REFERENCE).toString())
+                                                    .andThen(createFileInS3(context, event.get(REQUEST_ID)
+                                                            .toString()))
+                                                    .andThen(Single.defer(() -> S3Utils.getPresignedUrl(context,
+                                                                    S3TypeEnum.TRANSFER, event.get(REQUEST_ID)
+                                                                            .toString(), S3Utils.Direction.GET,
+                                                                    PRESIGNED_URL_TIMEOUT_SECONDS))
+                                                            .flatMap(url -> Single.just(formGenericObject(event, url,
+                                                                    "COMPLETE",null)
+                                                            )))
+                                                    .doOnError(ex -> logError(context, ex));
                                                     }
                                         );
                             } else {
@@ -85,22 +91,18 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                                 return Stream.of(S3Utils.getPresignedUrl(context, S3TypeEnum.TRANSFER,
                                                                 event.get(REQUEST_ID).toString(),
                                                                 S3Utils.Direction.GET, PRESIGNED_URL_TIMEOUT_SECONDS)
-                                                        .flatMap(url -> Single.just(formGenericObject(event
-                                                                .get(REQUEST_ID).toString(), event.get(CLIENT_DATA)
-                                                                .toString(), url, "COMPLETE", null))));
+                                                        .flatMap(url -> Single.just(formGenericObject(event,
+                                                                url, "COMPLETE", null))));
                                             } else if (file.equals(".pending")) {
-                                                return Stream.of(Single.just(formGenericObject(event.get(REQUEST_ID)
-                                                                .toString(), event.get(CLIENT_DATA).toString(),
+                                                return Stream.of(Single.just(formGenericObject(event,
                                                         null, "PENDING", null)));
                                             }
-                                            return Stream.of(S3Utils.getPresignedUrl(context, S3TypeEnum.TRANSFER,
-                                                            String.join(".", event.get(REQUEST_ID).toString(), "err"),
-                                                            S3Utils.Direction.GET, PRESIGNED_URL_TIMEOUT_SECONDS)
-                                                    .flatMap(url -> Single.just(formGenericObject(event
-                                                            .get(REQUEST_ID).toString(), event.get(CLIENT_DATA)
-                                                            .toString(), url, "ERROR", "Error in download"))));
-                                                    //TODO return of the contents of the file
-
+                                            return Stream.of(context.worldview().s3().getUnmodeledObjectAsBytes(
+                                                    S3TypeEnum.TRANSFER, event.get(REQUEST_ID)
+                                                                    .toString() + "err").toSingle()
+                                                    .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                                                    .flatMap(string -> Single.just(formGenericObject(event,
+                                                            null, "ERROR", string))));
                                         })
                                         .findFirst().get();
                             }
@@ -130,7 +132,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                 .flatMap(url -> context.worldview().s3().copyObject(sourceBucket, url
                                                 .toString(), destBucket, requestId)
                                         .doOnError(ex -> context.log().error("Error copying to {}", requestId)))
-                                .doOnSuccess(bytesCopied -> context.log().info("Completed copy of "
+                                .doOnSuccess(bytesCopied -> context.log().debug("Completed copy of "
                                         + "{} id from static bucket, {} bytes.", requestId, bytesCopied))
                                 .ignoreElement();
                     }
@@ -157,10 +159,10 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     } else {
                         return Single.just(requestId)
                                 .map(URL::new)
-                                .flatMap(path -> context.worldview().s3().putModeledObject(destBucket, String
-                                                .join("",path.toString(),".success"), null)
+                                .flatMap(path -> context.worldview().s3().putUnmodeledObjectAsBytes(destBucket,
+                                                path.toString() + ".success", null)
                                         .doOnError(ex -> context.log().error("Error writing to {}", requestId)))
-                                .doOnSuccess(bytesCopied -> context.log().info("Completed creation of "
+                                .doOnSuccess(bytesCopied -> context.log().debug("Completed creation of "
                                         + "{}.success file in s3", requestId))
                                 .ignoreElement();
                     }
@@ -169,19 +171,18 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     }
 
     /**
-     * Used to forma nd return the generic tl object
-     * @param requestId     download id
-     * @param clientData     client data
+     * Used to form and return the generic tl object
+     * @param event     GenericTLObject
      * @param preSignedUrl     preSigned url of the transfer of the file
      * @param fileStatus     file status
      * @param errorMessage     errorMessage if any
      * @return Completable
      */
-    public GenericTLObject formGenericObject(String requestId, String clientData, String preSignedUrl,
+    public GenericTLObject formGenericObject(GenericTLObject event, String preSignedUrl,
                                              String fileStatus, String errorMessage) {
 
-        return new GenericTLObject().with(REQUEST_ID, requestId)
-                .with(CLIENT_DATA, clientData)
+        return new GenericTLObject().with(REQUEST_ID, event.get(REQUEST_ID).toString())
+                .with(CLIENT_DATA, event.get(CLIENT_DATA).toString())
                 .with("downloadPresignedUrl", preSignedUrl)
                 .with("fileStatus", fileStatus)
                 .with("errorMessage", errorMessage);

@@ -30,6 +30,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -129,6 +130,9 @@ public class GenericDownloadEventHandlerRxTest {
                     .build();
             return Maybe.just(response);
         });
+
+        when(s3.getUnmodeledObjectAsBytes(any(), any()))
+                .thenReturn(Maybe.just("Error in download".getBytes(StandardCharsets.UTF_8)));
 
         downloadEventHandlerRx.processEvent(context, entryObject)
                 .test()

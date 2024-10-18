@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
@@ -116,6 +117,17 @@ public class GenericDownloadEventHandlerRxTest {
         downloadEventHandlerRx.processEvent(context, entryObject)
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void processValidationFailed() {
+        String dataObject = "test:test";
+        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
+
+        GenericTLObject obj = new GenericTLObject();
+        downloadEventHandlerRx.processEvent(context, obj)
+                .test()
+                .assertError(BadRequestException.class);
     }
 
     @Test

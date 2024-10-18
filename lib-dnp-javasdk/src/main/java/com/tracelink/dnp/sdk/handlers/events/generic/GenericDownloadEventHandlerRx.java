@@ -2,12 +2,12 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.DnpUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import software.amazon.awssdk.services.s3.model.S3Object;
@@ -31,6 +31,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
 
     static final String CLIENT_DATA  = "clientData";
     static final String REQUEST_ID  = "requestId";
+    static final String OBJECT_ID  = "objectId";
     static final String S3_FILE_REFERENCE  = "s3FileReference";
     static final Integer PRESIGNED_URL_TIMEOUT_SECONDS  = 3600;
 
@@ -43,70 +44,85 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
      */
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
-        return Try.ofNullable(event.get(REQUEST_ID))
-                .mapNullable(request -> {
-                    var requestIdentifier = DnpUtils.uuid();
-                    event.put(REQUEST_ID, String.join("/", event.get(S3_FILE_REFERENCE).toString(), requestIdentifier));
-                    return String.join("/", event.get(S3_FILE_REFERENCE).toString(), requestIdentifier);
-                })
-                .toSingle()
-                .map(id -> context.worldview().s3().listObjects(S3TypeEnum.TRANSFER, id, null))
-                .flatMap(responseSingle ->
-                        responseSingle.map(list -> {
-                            if (!list.hasContents()) {
-                                return S3Utils.getObjectTags(context, S3TypeEnum.STATIC, event.get(REQUEST_ID)
-                                                .toString())
-                                        .doOnError(ex -> context.log().error(
-                                                String.format("Error getting tags on file %s//%s",
-                                                        S3TypeEnum.STATIC, event.get(REQUEST_ID).toString()), ex))
-                                        .flatMap(map -> {
-                                                    String objectIdTag = map.get("objectId");
-                                                    if (objectIdTag != null && !Objects.equals(objectIdTag,
-                                                            event.get("objectId").toString())) {
-                                                        return Single.error(new
-                                                                ForbiddenException("Unauthorized - wrong objectId"));
-                                                    }
-                                            return copyFileToTransferArea(context, event.get(REQUEST_ID)
-                                                    .toString(), event.get(S3_FILE_REFERENCE).toString())
-                                                    .andThen(createFileInS3(context, event.get(REQUEST_ID)
-                                                            .toString()))
-                                                    .andThen(Single.defer(() -> S3Utils.getPresignedUrl(context,
-                                                                    S3TypeEnum.TRANSFER, event.get(REQUEST_ID)
-                                                                            .toString(), S3Utils.Direction.GET,
-                                                                    PRESIGNED_URL_TIMEOUT_SECONDS))
-                                                            .flatMap(url -> Single.just(formGenericObject(event, url,
-                                                                    "COMPLETE",null)
-                                                            )))
-                                                    .doOnError(ex -> logError(context, ex));
-                                                    }
-                                        );
-                            } else {
-                                return list.contents().parallelStream()
-                                        .map(S3Object::key)
-                                        .map(key -> key.substring(key.lastIndexOf(".")))
-                                        .collect(Collectors.toList())
-                                        .stream()
-                                        .flatMap(file -> {
-                                            if (file.equals(".success")) {
-                                                return Stream.of(S3Utils.getPresignedUrl(context, S3TypeEnum.TRANSFER,
-                                                                event.get(REQUEST_ID).toString(),
-                                                                S3Utils.Direction.GET, PRESIGNED_URL_TIMEOUT_SECONDS)
-                                                        .flatMap(url -> Single.just(formGenericObject(event,
-                                                                url, "COMPLETE", null))));
-                                            } else if (file.equals(".pending")) {
-                                                return Stream.of(Single.just(formGenericObject(event,
-                                                        null, "PENDING", null)));
-                                            }
-                                            return Stream.of(context.worldview().s3().getUnmodeledObjectAsBytes(
+
+        var requestIdFromEvent = event.get(REQUEST_ID);
+
+        if (event.get(OBJECT_ID) == null) {
+            return Single.error(new BadRequestException("Object Id cannot be null for the request"));
+        } else if (event.get(S3_FILE_REFERENCE) == null) {
+            return Single.error(new BadRequestException("S3 file reference cannot be null for the request"));
+        }
+
+        var fileReference = event.get(S3_FILE_REFERENCE).toString();
+        String requestId = Objects.nonNull(requestIdFromEvent)
+                ? requestIdFromEvent.toString()
+                : String.join("/", fileReference, DnpUtils.uuid());
+        event.put(REQUEST_ID, requestId);
+
+        return context.worldview().s3().listObjects(S3TypeEnum.TRANSFER, requestId, null)
+                .flatMapSingle(list -> {
+                    if (!list.hasContents()) {
+                        return ifListEmptyCopyFromStaticToTransfer(context, event);
+                    } else {
+                        return list.contents().parallelStream()
+                                .map(S3Object::key)
+                                .map(key -> key.substring(key.lastIndexOf(".")))
+                                .collect(Collectors.toList())
+                                .stream()
+                                .flatMap(file -> {
+                                    if (file.equals(".success")) {
+                                        return Stream.of(S3Utils.getPresignedUrl(context, S3TypeEnum.TRANSFER,
+                                                        event.get(REQUEST_ID).toString(),
+                                                        S3Utils.Direction.GET, PRESIGNED_URL_TIMEOUT_SECONDS)
+                                                .flatMap(url -> Single.just(formGenericObject(event,
+                                                        url, "COMPLETE", null))));
+                                    } else if (file.equals(".pending")) {
+                                        return Stream.of(Single.just(formGenericObject(event,
+                                                null, "PENDING", null)));
+                                    }
+                                    return Stream.of(context.worldview().s3().getUnmodeledObjectAsBytes(
                                                     S3TypeEnum.TRANSFER, event.get(REQUEST_ID)
-                                                                    .toString() + "err").toSingle()
-                                                    .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-                                                    .flatMap(string -> Single.just(formGenericObject(event,
-                                                            null, "ERROR", string))));
-                                        })
-                                        .findFirst().get();
+                                                            .toString() + "err")
+                                                    .doOnError(ex -> context.log().error("Error getting the file "
+                                                             + "requested {}", requestId + ".err"))
+                                            .toSingle()
+                                            .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                                            .flatMap(string -> Single.just(formGenericObject(event,
+                                                    null, "ERROR", string))));
+                                })
+                                .findFirst().get();
+                    }
+                }).doOnError(ex -> logError(context, ex));
+    }
+
+
+    private Single<GenericTLObject> ifListEmptyCopyFromStaticToTransfer(DnpContextRx context, GenericTLObject event) {
+        return S3Utils.getObjectTags(context, S3TypeEnum.STATIC, event.get(REQUEST_ID)
+                        .toString())
+                .doOnError(ex -> context.log().error(
+                        String.format("Error getting tags on file %s//%s",
+                                S3TypeEnum.STATIC, event.get(REQUEST_ID).toString()), ex))
+                .flatMap(map -> {
+                            String objectIdTag = map.get(OBJECT_ID);
+                            if (objectIdTag != null && !Objects.equals(objectIdTag,
+                                    event.get(OBJECT_ID).toString())) {
+                                return Single.error(new
+                                        ForbiddenException("Unauthorized - wrong objectId"));
                             }
-                        }).doOnError(ex -> logError(context, ex)).blockingGet());
+                            return copyFileToTransferArea(context, event.get(REQUEST_ID)
+                                    .toString(), event.get(S3_FILE_REFERENCE).toString())
+                                    .andThen(createFileInS3(context, event.get(REQUEST_ID)
+                                            .toString()))
+                                    .andThen(Single.defer(() -> S3Utils.getPresignedUrl(context,
+                                                    S3TypeEnum.TRANSFER, event.get(REQUEST_ID)
+                                                            .toString(), S3Utils.Direction.GET,
+                                                    PRESIGNED_URL_TIMEOUT_SECONDS))
+                                            .flatMap(url -> Single.just(formGenericObject(event, url,
+                                                    "COMPLETE", null)
+                                            )))
+                                    .doOnError(ex -> logError(context, ex));
+                            }
+                );
     }
 
     /**

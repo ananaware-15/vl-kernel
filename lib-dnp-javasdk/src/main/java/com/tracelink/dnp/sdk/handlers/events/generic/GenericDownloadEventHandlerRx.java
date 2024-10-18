@@ -33,7 +33,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     static final String REQUEST_ID  = "requestId";
     static final String OBJECT_ID  = "objectId";
     static final String S3_FILE_REFERENCE  = "s3FileReference";
-    static final Integer PRESIGNED_URL_TIMEOUT_SECONDS  = 3600;
+    static final Integer PRESIGNED_URL_TIMEOUT_MINUTES  = 60;
 
 
     /**

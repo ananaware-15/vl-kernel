@@ -52,6 +52,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -1975,17 +1976,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
         String owningAppName = schemaId.split(":")[0];
         String subtypeName = subType;
-        Schema schema;
+        SchemaRegistryInfo schemaRegistryInfo = new SchemaRegistryInfo();
+
         if (!StringUtils.isEmpty(subType)) {
             subtypeName = owningAppName + ":" + subType;
-            schema =  clientSchemaManager.getSchema(subtypeName);
+            schemaRegistryInfo.setSchemaId(subtypeName);
         } else {
-            schema =  clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
-                    ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
+            schemaRegistryInfo.setSchemaId(schemaId);
         }
-        if (schema == null) {
-            throw schemaNotFoundException(schemaId, schemaVersion);
-        }
+        schemaRegistryInfo.setSchemaVersion(schemaVersion);
+        schemaRegistryInfo.setSolutionId(solutionId);
+        Schema schema = clientSchemaManager.getSchema(schemaRegistryInfo).orElseThrow(() ->
+                schemaNotFoundException(schemaRegistryInfo.getSchemaInfoMapKey(), schemaVersion));
+
         return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
                 isPrimaryObject,
                 solutionId, subtypeName, isUpdate);

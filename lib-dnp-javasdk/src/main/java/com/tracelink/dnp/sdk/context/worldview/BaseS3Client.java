@@ -1970,24 +1970,21 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                               boolean isPrimaryObject,
                                               String solutionId,
                                               String subType,
-                                              Boolean isUpdate) throws Exception {
+                                              Boolean isUpdate,
+                                              TLCustomizationCache.Customization customization) throws Exception {
+
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
         clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
         String owningAppName = schemaId.split(":")[0];
         String subtypeName = subType;
-        SchemaRegistryInfo schemaRegistryInfo = new SchemaRegistryInfo();
 
         if (!StringUtils.isEmpty(subType)) {
             subtypeName = owningAppName + ":" + subType;
-            schemaRegistryInfo.setSchemaId(subtypeName);
-        } else {
-            schemaRegistryInfo.setSchemaId(schemaId);
         }
-        schemaRegistryInfo.setSchemaVersion(schemaVersion);
-        schemaRegistryInfo.setSolutionId(solutionId);
-        Schema schema = clientSchemaManager.getSchema(schemaRegistryInfo).orElseThrow(() ->
-                schemaNotFoundException(schemaRegistryInfo.getSchemaInfoMapKey(), schemaVersion));
+
+        Schema schema = clientSchemaManager.getSchema(customization.getSchemaRegistryInfo()).orElseThrow(() ->
+                schemaNotFoundException(customization.getSchemaRegistryInfo().getSchemaInfoMapKey(), schemaVersion));
 
         return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
                 isPrimaryObject,

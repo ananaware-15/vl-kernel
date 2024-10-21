@@ -10,6 +10,7 @@ import org.mockito.Mockito;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
+@SuppressWarnings("unused")
 @AutoService(RateLimitClientProvider.class)
 public class MockRateLimitClientProvider implements RateLimitClientProvider {
 

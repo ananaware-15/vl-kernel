@@ -15,7 +15,6 @@ import software.amazon.awssdk.services.s3.model.S3Object;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
@@ -67,13 +66,11 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                         return list.contents().parallelStream()
                                 .map(S3Object::key)
                                 .map(key -> key.substring(key.lastIndexOf(".")))
-                                .collect(Collectors.toList())
-                                .stream()
                                 .flatMap(file -> {
                                     if (file.equals(".success")) {
                                         return Stream.of(S3Utils.getPresignedUrl(context, S3TypeEnum.TRANSFER,
                                                         event.get(REQUEST_ID).toString(),
-                                                        S3Utils.Direction.GET, PRESIGNED_URL_TIMEOUT_SECONDS)
+                                                        S3Utils.Direction.GET, PRESIGNED_URL_TIMEOUT_MINUTES)
                                                 .flatMap(url -> Single.just(formGenericObject(event,
                                                         url, "COMPLETE", null))));
                                     } else if (file.equals(".pending")) {
@@ -116,11 +113,14 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                     .andThen(Single.defer(() -> S3Utils.getPresignedUrl(context,
                                                     S3TypeEnum.TRANSFER, event.get(REQUEST_ID)
                                                             .toString(), S3Utils.Direction.GET,
-                                                    PRESIGNED_URL_TIMEOUT_SECONDS))
+                                                    PRESIGNED_URL_TIMEOUT_MINUTES))
                                             .flatMap(url -> Single.just(formGenericObject(event, url,
                                                     "COMPLETE", null)
                                             )))
-                                    .doOnError(ex -> logError(context, ex));
+                                    .onErrorResumeNext(ex -> {
+                                        logError(context, ex);
+                                        return Single.error(new Exception("Error in download"));
+                                    });
                             }
                 );
     }

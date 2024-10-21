@@ -103,7 +103,7 @@ public class GenericDownloadEventHandlerRxTest {
         when(s3.doesObjectExist(any(), any())).thenReturn(Single.just(Boolean.TRUE));
         when(S3Utils.getPresignedUrl(any(), any(),
                 any(), any(), anyInt())).thenReturn(Single.just("http://unittest"));
-        when(s3.copyPresignedURLObject(any(), any(), any())).thenReturn(Single.just(PutObjectResponse.builder().build()));
+        when(s3.copyObject(any(), any(), any(), any())).thenReturn(Single.just(PutObjectResponse.builder().build()));
 
         when(s3.putModeledObject(any(), any(), any())).thenReturn(Single.just(PutObjectResponse.builder().build()));
 
@@ -172,10 +172,6 @@ public class GenericDownloadEventHandlerRxTest {
                 .test()
                 .assertError(ForbiddenException.class);
     }
-
-
-
-
 
 
 }

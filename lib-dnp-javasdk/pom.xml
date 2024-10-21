@@ -218,7 +218,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.32.0-integration-TL-54056-include-solutionId-while-loading-schema-SNAPSHOT</version>
+            <version>2.34.0-integration-TL-54056-include-solutionId-while-loading-schema-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

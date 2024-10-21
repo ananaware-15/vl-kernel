@@ -29,6 +29,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.RequestCharged;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.nio.charset.StandardCharsets;
@@ -76,10 +77,10 @@ public class GenericDownloadEventHandlerRxTest {
         when(worldview.s3()).thenReturn(s3);
 
         entryObject = new GenericTLObject()
-                .with("requestId", "2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91")
+                .with("requestId", "http://unittest/2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91")
                 .with("clientData", "test")
                 .with("objectId", "abc")
-                .with("s3FileReference", "filePath");
+                .with("s3FileReference", "http://unittest/static/default/tlqe-appservices-testapp/ownerid=00000000-0000-0000-0000-000000000000/test");
 
 
         when(s3.listObjects(isA(S3TypeEnum.class), anyString(), any())).thenAnswer(i -> {
@@ -91,19 +92,25 @@ public class GenericDownloadEventHandlerRxTest {
         });
 
         PowerMockito.mockStatic(S3Utils.class);
-        when(S3Utils.getObjectTags(any(), any(), any())).thenReturn(Single.defer(() -> {
-            Map<String,String> map = new HashMap<>();
 
-            map.put("objectId", "abc");
-            return Single.just(map);
-        }));
+        Map<String, String> mockTags = new HashMap<>();
+        mockTags.put("objectId", "abc");
+        when(s3.getTags(isA(S3TypeEnum.class), anyString())).thenReturn(Maybe.just(mockTags));
 
-        when(s3.doesObjectExist(any(), any())).thenReturn(Single.just(Boolean.TRUE));
+        when(S3Utils.getObjectTags(any(), isA(S3TypeEnum.class), anyString()))
+                .thenReturn(Single.just(mockTags));
+
+        when(s3.doesObjectExist(isA(S3TypeEnum.class), anyString())).thenReturn(Single.just(Boolean.FALSE));
         when(S3Utils.getPresignedUrl(any(), any(),
                 any(), any(), anyInt())).thenReturn(Single.just("http://unittest"));
-        when(s3.copyObject(any(), any(), any(), any())).thenReturn(Single.just(PutObjectResponse.builder().build()));
+        when(s3.copyObject(eq(S3TypeEnum.STATIC), anyString(),
+                eq(S3TypeEnum.TRANSFER), anyString())).thenAnswer(inv -> Single.just(PutObjectResponse.builder()
+                        .eTag("my-tag")
+                        .requestCharged(RequestCharged.REQUESTER)
+                        .versionId("2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91")
+                        .build()));
 
-        when(s3.putModeledObject(any(), any(), any())).thenReturn(Single.just(PutObjectResponse.builder().build()));
+        when(s3.putUnmodeledObjectAsBytes(any(), any(), any())).thenReturn(Single.just(PutObjectResponse.builder().build()));
 
     }
 
@@ -115,6 +122,28 @@ public class GenericDownloadEventHandlerRxTest {
         downloadEventHandlerRx.processEvent(context, entryObject)
                 .test()
                 .assertNoErrors();
+
+        Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
+    }
+
+    @Test
+    public void processEventForStaticFile() {
+        String dataObject = "test:test";
+        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
+        when(s3.listObjects(isA(S3TypeEnum.class), anyString(), any())).thenAnswer(i -> {
+            var response = ListObjectsV2Response.builder().build();
+            return Maybe.just(response);
+        });
+
+        downloadEventHandlerRx.processEvent(context, entryObject)
+                .test()
+                .assertNoErrors();
+        Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
+        Mockito.verify(context.worldview().s3(), times(2)).doesObjectExist(isA(S3TypeEnum.class), anyString());
+        Mockito.verify(context.worldview().s3(), times(1)).putUnmodeledObjectAsBytes(isA(S3TypeEnum.class), anyString(), any());
+        Mockito.verify(context.worldview().s3(), times(1)).copyObject(eq(S3TypeEnum.STATIC), anyString(),
+                eq(S3TypeEnum.TRANSFER), anyString());
+
     }
 
     @Test
@@ -141,12 +170,16 @@ public class GenericDownloadEventHandlerRxTest {
             return Maybe.just(response);
         });
 
-        when(s3.getUnmodeledObjectAsBytes(any(), any()))
+        when(s3.getUnmodeledObjectAsBytes(isA(S3TypeEnum.class), anyString()))
                 .thenReturn(Maybe.just("Error in download".getBytes(StandardCharsets.UTF_8)));
 
         downloadEventHandlerRx.processEvent(context, entryObject)
                 .test()
                 .assertValue(value -> value.get("errorMessage").toString().equals("Error in download"));
+
+        Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
+        Mockito.verify(context.worldview().s3(), times(1)).getUnmodeledObjectAsBytes(isA(S3TypeEnum.class), anyString());
+
     }
 
 
@@ -167,6 +200,8 @@ public class GenericDownloadEventHandlerRxTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.get("fileStatus").toString().equals("PENDING"));
+
+        Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
 
     }
 
@@ -190,6 +225,9 @@ public class GenericDownloadEventHandlerRxTest {
         downloadEventHandlerRx.processEvent(context, entryObject)
                 .test()
                 .assertError(ForbiddenException.class);
+
+        Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
+
     }
 
 

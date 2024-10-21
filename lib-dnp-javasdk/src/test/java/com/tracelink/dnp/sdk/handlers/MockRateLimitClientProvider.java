@@ -21,6 +21,8 @@ public class MockRateLimitClientProvider implements RateLimitClientProvider {
         RateLimitClient client = Mockito.mock(RateLimitClient.class);
         Mockito.when(client.tryConsume(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Completable.complete());
+        Mockito.when(client.tryConsumeAll(any(), anyString(), anyString(), anyString()))
+                .thenReturn(Completable.complete());
         setRateLimitClient(client);
     }
 

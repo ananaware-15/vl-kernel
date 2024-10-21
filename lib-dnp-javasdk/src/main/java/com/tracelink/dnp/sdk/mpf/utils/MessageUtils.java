@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
-import com.tracelink.dnp.adminutils.TimerPayloadData;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
@@ -828,10 +827,8 @@ public class MessageUtils {
                 ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class)
                 .toSingle()
                 .flatMap(timerPayload -> getMessageType(timerPayload.getData().getMessageType())
-                        .flatMap(messageType -> Json.decodeValue(timerPayload.getData().getJsonBlob(),
-                                        TimerPayloadData.class).toSingle()
-                                .flatMap(jsonData -> getNestedPayloadToUpdateForMessage(jsonData.getPayload(),
-                                messageType.getPayloadSchemaName()))))
+                        .flatMap(messageType -> getNestedPayloadToUpdateForMessage(timerPayload.getData().getPayload(),
+                                messageType.getPayloadSchemaName())))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of timer payload to update for presigned urls.", err)))
                 : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());
@@ -877,10 +874,8 @@ public class MessageUtils {
                 .toSingle()
                 .flatMap(timerPayload ->
                     getMessageType(timerPayload.getData().getMessageType())
-                            .flatMap(messageType -> Json.decodeValue(timerPayload.getData().getJsonBlob(),
-                                            TimerPayloadData.class).toSingle()
-                                    .flatMap(jsonPayload -> updateNestedPayloadForMessage(jsonPayload.getPayload(),
-                                            messageType.getPayloadSchemaName(), updatedInnerPayload)))
+                            .flatMap(messageType -> updateNestedPayloadForMessage(timerPayload.getData().getPayload(),
+                                            messageType.getPayloadSchemaName(), updatedInnerPayload))
                             .flatMap(updatedPayload -> {
                                 timerPayload.getData().setPayload(updatedPayload);
                                 return Json.encode(timerPayload).toSingle();

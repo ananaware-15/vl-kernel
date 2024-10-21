@@ -6,7 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.tracelink.dnp.adminutils.TimerPayloadData;
+import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -58,6 +58,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V5;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V6;
+import static junit.framework.TestCase.assertTrue;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -126,26 +127,24 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .doOnSuccess(val -> {
                     MessageServiceManagerTimerMessagePayloadV5 timerPayload = Json.decodeValue(val.getPayload(),
                             MessageServiceManagerTimerMessagePayloadV5.class).get();
+                    assertEquals(timerName, timerPayload.getData().getTimerName());
+                    assertEquals(FACT_MESSAGE_TYPE, timerPayload.getData().getMessageType());
+                    assertEquals(recurringInterval, timerPayload.getData().getTimerRecurringInterval());
+                    assertTrue(timerPayload.getData().getIsRecurring());
                     assertNull(timerPayload.getData().getMessageProcessingStartedTime());
                     assertNull(timerPayload.getData().getTransactionObjectS3FilePath());
                     assertNull(timerPayload.getData().getParkBackOffInSeconds());
                     assertNull(timerPayload.getData().getMaxRetryCount());
-                    assertNull(timerPayload.getData().getRunAtTime());
                     assertNull(timerPayload.getData().getCurrentRetryCount());
                     assertNull(timerPayload.getData().getHeaderStack());
                     assertNull(timerPayload.getData().getLicensePlate());
-                    assertNull(timerPayload.getData().getMessageType());
-                    assertNull(timerPayload.getData().getPayload());
-                    assertNull(timerPayload.getData().getTimerName());
                     assertNull(timerPayload.getData().getDataspaceId());
                     assertNull(timerPayload.getData().getMessageFlowStatus());
                     assertNull(timerPayload.getData().getContextualOwner());
                     assertNull(timerPayload.getData().getMessageKey());
                     assertNull(timerPayload.getData().getPartitionGroupName());
-                    assertNull(timerPayload.getData().getIsRecurring());
                     assertNull(timerPayload.getData().getOwnerIdentifier());
                     assertNull(timerPayload.getData().getMessageProcessingIdentifier());
-                    assertNull(timerPayload.getData().getTimerRecurringInterval());
                     assertNull(timerPayload.getData().getLocalizationCode());
                     assertNull(timerPayload.getData().getAuthZToken());
                     assertNull(timerPayload.getData().getMessageService());
@@ -153,13 +152,12 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     assertNull(timerPayload.getData().getApplicationId());
                     assertNotNull(timerPayload.getData().getJsonBlob());
                     assertNotNull(timerPayload.getData().getStack());
-                    TimerPayloadData timerPayloadData = Json.decodeValue(timerPayload.getData().getJsonBlob(),
-                            TimerPayloadData.class).get();
-                    assertEquals(timerName, timerPayloadData.getTimerName());
-                    assertEquals(recurringInterval, timerPayloadData.getTimerRecurringInterval());
-                    assertEquals(FACT_MESSAGE_TYPE, timerPayloadData.getMessageType());
-                    assertEquals(SERVICE_ID, timerPayloadData.getServiceId());
-                    assertNull(timerPayloadData.getMessageService());
+                    assertNotNull(timerPayload.getData().getRunAtTime());
+                    assertNotNull(timerPayload.getData().getPayload());
+                    TimerJsonData timerJsonData = Json.decodeValue(timerPayload.getData().getJsonBlob(),
+                            TimerJsonData.class).get();
+                    assertEquals(SERVICE_ID, timerJsonData.getServiceId());
+                    assertNull(timerJsonData.getMessageService());
                 })
                 .test().assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
@@ -170,9 +168,17 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
 
     @Test
     public void createTimerMessageTestV5() {
+        String timerName = "timer-1";
         when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(false);
-        MessageTimerUtils.createTimerMessage(mpfIntermediateMessage.getUpdatedHeader(), "timer-1",
+        MessageTimerUtils.createTimerMessage(mpfIntermediateMessage.getUpdatedHeader(), timerName,
                         FACT_MESSAGE_TYPE, new HelloRequest(), 60000L, 120000L, null, new MessageOptions(), contextLogger)
+                .doOnSuccess(val -> {
+                    MessageServiceManagerTimerMessagePayloadV4 timerMessagePayload = Json.decodeValue(val.getPayload(),
+                            MessageServiceManagerTimerMessagePayloadV4.class).get();
+                    assertEquals(timerName, timerMessagePayload.getData().getTimerName());
+                    assertEquals(EVENT_ID, (String) timerMessagePayload.getData().getAdditionalProperties().get("parentProcessingId"));
+                    assertNull(timerMessagePayload.getData().getAdditionalProperties().get("serviceId"));
+                })
                 .test().assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
                 .assertValue(val -> TIMER_MESSAGE_TYPE_V5.equals(val.getMessageType()))
@@ -219,16 +225,16 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> TIMER_MESSAGE_TYPE_V6.equals(val.get(0).getMessageType()))
                 .assertValue(val -> "message-service-manager:timerMessagePayload:v5.json".equals(val.get(0).getPayloadSchemaName()))
                 .assertValue(val -> {
-                    TimerPayloadData timerMsg = Json.decodeValue(val.get(0).getPayload(),
+                    TimerJsonData timerJson = Json.decodeValue(val.get(0).getPayload(),
                             MessageServiceManagerTimerMessagePayloadV5.class)
-                            .flatMap(decodedMsg -> Json.decodeValue(decodedMsg.getData().getJsonBlob(), TimerPayloadData.class))
+                            .flatMap(decodedMsg -> Json.decodeValue(decodedMsg.getData().getJsonBlob(), TimerJsonData.class))
                             .get();
 
-                    String[] keySplit = timerMsg.getMessageKey().split("/");
+                    String[] keySplit = timerJson.getMessageKey().split("/");
                     String childId = keySplit[keySplit.length - 1];
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), childId);
-                    return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getMessageKey());
+                    return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerJson.getMessageKey());
                 }).assertValue(val -> PARENT_PROCESSING_ID.equals(val.get(0).getParentProcessingId()));
     }
 
@@ -253,9 +259,9 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), mpfIntermediateMessage.getMessage().getMessageProcessingId());
 
-                    TimerPayloadData timerPayloadData = Json.decodeValue(timerMsg.getData().getJsonBlob(), TimerPayloadData.class).get();
+                    TimerJsonData timerJsonData = Json.decodeValue(timerMsg.getData().getJsonBlob(), TimerJsonData.class).get();
 
-                    return mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerPayloadData.getMessageKey())
+                    return mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerJsonData.getMessageKey())
                            && StringUtils.isBlank(timerMsg.getData().getTransactionObjectS3FilePath());
                 });
     }
@@ -276,16 +282,16 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> TIMER_MESSAGE_TYPE_V6.equals(val.get(0).getMessageType()))
                 .assertValue(val -> "message-service-manager:timerMessagePayload:v5.json".equals(val.get(0).getPayloadSchemaName()))
                 .assertValue(val -> {
-                    TimerPayloadData timerMsg = Json.decodeValue(val.get(0).getPayload(),
+                    TimerJsonData timerJsonData = Json.decodeValue(val.get(0).getPayload(),
                             MessageServiceManagerTimerMessagePayloadV5.class)
-                            .flatMap(decodedMsg -> Json.decodeValue(decodedMsg.getData().getJsonBlob(), TimerPayloadData.class))
+                            .flatMap(decodedMsg -> Json.decodeValue(decodedMsg.getData().getJsonBlob(), TimerJsonData.class))
                             .get();
-                    String[] keySplit = timerMsg.getMessageKey().split("/");
+                    String[] keySplit = timerJsonData.getMessageKey().split("/");
                     String childId = keySplit[keySplit.length - 1];
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), childId);
-                    return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getMessageKey())
-                            && StringUtils.isBlank(timerMsg.getTransactionObjectId());
+                    return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerJsonData.getMessageKey())
+                            && StringUtils.isBlank(timerJsonData.getTransactionObjectId());
                 });
     }
 
@@ -305,11 +311,11 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> "message-service-manager:timerMessagePayload:v5.json".equals(val.get(0).getPayloadSchemaName()))
                 .assertValue(val -> {
-                    TimerPayloadData timerMsg = Json.decodeValue(val.get(0).getPayload(),
+                    TimerJsonData timerJsonData = Json.decodeValue(val.get(0).getPayload(),
                             MessageServiceManagerTimerMessagePayloadV5.class)
-                            .flatMap(decodedMsg -> Json.decodeValue(decodedMsg.getData().getJsonBlob(), TimerPayloadData.class))
+                            .flatMap(decodedMsg -> Json.decodeValue(decodedMsg.getData().getJsonBlob(), TimerJsonData.class))
                             .get();
-                    return transactionObjectId.equals(timerMsg.getTransactionObjectId());
+                    return transactionObjectId.equals(timerJsonData.getTransactionObjectId());
                 });
     }
 

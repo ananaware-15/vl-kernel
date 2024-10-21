@@ -6,7 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.tracelink.dnp.adminutils.TimerPayloadData;
+import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -1103,14 +1103,8 @@ public class MPFBaseUtil {
         return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class).get();
     }
 
-    public static TimerPayloadData decodeTimerJsonBlob(String encodedTimerPayload) {
-        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV5.class)
-                .flatMap(decodedTimerPayload -> Json.decodeValue(decodedTimerPayload.getData().getJsonBlob(), TimerPayloadData.class)).get();
-    }
-
-    public static TimerPayloadData decodeTimerJsonBlob(Message message) {
-        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class)
-                .flatMap(decodedTimerPayload -> Json.decodeValue(decodedTimerPayload.getData().getJsonBlob(), TimerPayloadData.class)).get();
+    public static TimerJsonData decodeTimerJsonBlob(String encodedJson) {
+        return Json.decodeValueRelaxed(encodedJson, TimerJsonData.class).get();
     }
 
     public static ForwardingOutboundMpfMessageV1 decodeOutboundPayload(String encodedOutboundPayload) {

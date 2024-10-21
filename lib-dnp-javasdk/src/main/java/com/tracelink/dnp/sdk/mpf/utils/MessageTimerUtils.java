@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.reflect.TypeToken;
 import com.google.gson.Gson;
-import com.tracelink.dnp.adminutils.TimerPayloadData;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
@@ -19,8 +18,6 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.Data;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -310,17 +307,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         List<MessageStackEntry> finalUpdatedMessageStack = updatedMessageStack;
         boolean useLatestTimerMessageType = MPFConfigRetriever.getInstance().useServiceIdInTimers();
         return Json.encode(timerMessage.getPayload()).toSingle()
-                .flatMap(payloadJson -> buildTimerMessagePayload(new TimerPayloadData()
-                        .withTimerName(timerMessage.getTimerName())
-                        .withMessageType(timerMessage.getMessageType())
-                        .withMessageService(timerMessage.getMessageService())
-                        .withRunAtTime(System.currentTimeMillis()
-                                + timerMessage.getMsUntilExecute())
-                        .withIsRecurring(timerMessage.getRecurIntervalType() != null)
-                        .withTimerRecurringInterval(timerMessage.getRecurIntervalType() != null
-                                ? timerMessage.getRecurIntervalType()
-                                .toMillis(timerMessage.getRecurInterval()) : 0L)
-                        .withPayload(payloadJson)
+                .flatMap(payloadJson -> new TimerPayloadBuilder()
                         .withAuthZToken(header.getContext().getAuthzToken())
                         .withLicensePlate(finalLp)
                         .withLocalizationCode(header.getLocalizationCode())
@@ -339,7 +326,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 ? timerMessage.getMessageOptions()
                                 .getPartitionGroupConfiguration().getPartitionGroupName()
                                 : null)
-                        .withServiceId(header.getServiceId()), useLatestTimerMessageType)
+                        .withParentProcessingID(parentProcessingID)
+                        .withServiceId(header.getServiceId())
+                        .withTimerMessage(timerMessage)
+                        .buildTimerPayload())
                         .flatMap(timerMessagePayload -> NotificationMessageUtils.createFactMessage(contextLogger,
                                 useLatestTimerMessageType
                                         ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE
@@ -348,32 +338,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         header,
                         disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),
                         new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
-                                .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID)));
+                                .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID));
 
-    }
-
-    /**
-     * Build the timer message payload object.
-     *
-     * @param timerPayloadData          - timer payload data
-     * @param useLatestTimerMessageType - boolean to determine latest timer message type
-     * @return Single of TLObject (one of the MessageServiceManagerTimerMessagePayloadVx classes)
-     */
-    private static Single<TLObject> buildTimerMessagePayload(TimerPayloadData timerPayloadData,
-                                                             boolean useLatestTimerMessageType) {
-        if (useLatestTimerMessageType) {
-            return Json.encode(timerPayloadData).toSingle()
-                    .map(timerMessagePayloadV5 -> new MessageServiceManagerTimerMessagePayloadV5()
-                            .withData(new Data()
-                                    .withJsonBlob(timerMessagePayloadV5)
-                                    .withMessageType(timerPayloadData.getMessageType())
-                                    .withStack(timerPayloadData.getStack())));
-        } else {
-            return Json.convertValue(timerPayloadData,
-                            com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.Data.class).toSingle()
-                    .map(timerMessagePayloadV4 -> new MessageServiceManagerTimerMessagePayloadV4()
-                            .withData(timerMessagePayloadV4));
-        }
     }
 
     /**

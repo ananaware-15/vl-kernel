@@ -147,6 +147,26 @@ public class GenericDownloadEventHandlerRxTest {
     }
 
     @Test
+    public void processEventForSuccessAndOriginalFile() {
+        String dataObject = "test:test";
+        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
+        when(s3.listObjects(isA(S3TypeEnum.class), anyString(), any())).thenAnswer(i -> {
+            var response = ListObjectsV2Response.builder()
+                    .contents(List.of(
+                            S3Object.builder().key("dynamic/default/tlqe-appservices-testapp/ownerid=00000000-0000-0000-0000-000000000000/2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91.success").build(),
+                            S3Object.builder().key("dynamic/default/tlqe-appservices-testapp/ownerid=00000000-0000-0000-0000-000000000000/2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91").build()))
+                    .build();
+            return Maybe.just(response);
+        });
+
+        downloadEventHandlerRx.processEvent(context, entryObject)
+                .test()
+                .assertNoErrors();
+        Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
+
+    }
+
+    @Test
     public void processValidationFailed() {
         String dataObject = "test:test";
         GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);

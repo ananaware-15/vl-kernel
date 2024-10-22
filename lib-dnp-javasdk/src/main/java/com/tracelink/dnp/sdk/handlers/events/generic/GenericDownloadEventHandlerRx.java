@@ -70,6 +70,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                         String fileName = list.contents().stream()
                                 .map(S3Object::key)
                                 .map(key -> key.substring(key.lastIndexOf(".")))
+                                .filter(str -> str.length() != 0)
                                 .findFirst().orElse("");
                         switch (fileName) {
                             case ".success":
@@ -129,7 +130,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
      * @param preSignedUrl    pre Signed Url
      * @return Completable
      */
-    public static Completable copyFileToTransferArea(DnpContextRx context, String requestId, String preSignedUrl) {
+    private Completable copyFileToTransferArea(DnpContextRx context, String requestId, String preSignedUrl) {
 
         var destinationBucket = S3TypeEnum.TRANSFER;
         var sourceBucket = S3TypeEnum.STATIC;
@@ -159,7 +160,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
      * @return Completable
      */
 
-    public static Completable createFileInS3(DnpContextRx context, String requestId) {
+    private Completable createFileInS3(DnpContextRx context, String requestId) {
 
         var destinationBucket = S3TypeEnum.TRANSFER;
         return context.worldview().s3().doesObjectExist(destinationBucket, requestId)

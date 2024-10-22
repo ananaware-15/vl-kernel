@@ -1986,7 +1986,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.info("validateJsonObject: customization.getSchemaRegistryInfo().getSchemaInfoMapKey(): {}",
                 customization.getSchemaRegistryInfo().getSchemaInfoMapKey());
 
-        Schema schema = clientSchemaManager.getSchema(customization.getSchemaRegistryInfo().getSchemaInfoMapKey() + "#1729131074528");
+        Schema schema = clientSchemaManager.getSchema(customization.getSchemaRegistryInfo()
+                .getSchemaInfoMapKey() + "#1729131074528");
 
         if (schema != null) {
             throw schemaNotFoundException(customization.getSchemaRegistryInfo().getSchemaInfoMapKey(), schemaVersion);

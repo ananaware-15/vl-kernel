@@ -97,10 +97,10 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                 .doOnError(ex -> logError(context, ex));
     }
 
-    private String getSubstring(String key){
-        if(!key.contains("."))
+    private String getSubstring(String key) {
+        if (!key.contains(".")) {
             return "";
-        else
+        } else
             return key.substring(key.lastIndexOf("."));
     }
 

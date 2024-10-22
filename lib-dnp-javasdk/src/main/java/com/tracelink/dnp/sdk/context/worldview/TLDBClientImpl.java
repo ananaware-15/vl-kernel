@@ -441,7 +441,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                     if (result.isSuccess()) {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                 .TOTAL_SUCCESS_FACT_MESSAGE).increment();
-                                        contextPack.getContextLogger().info("DATA_MESH_PUBLISH: TLDBClientImpl: "
+                                        contextPack.getContextLogger().debug("DATA_MESH_PUBLISH: TLDBClientImpl: "
                                                 + "Successfully published fact message, factId: " + factId);
                                     } else {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum

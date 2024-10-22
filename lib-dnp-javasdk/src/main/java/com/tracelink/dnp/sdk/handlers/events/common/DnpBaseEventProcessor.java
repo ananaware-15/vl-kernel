@@ -488,12 +488,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 return Single.just(false);
             }
         }).flatMapCompletable(limit -> limit
-                ? rateLimitClient.tryConsume(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
+                ? rateLimitClient.tryConsumeAll(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
                 : Completable.complete());
 
         // In https://tracelink.jira.com/browse/TL-45706 change this entire method to simply be
         //return ENABLE_RATE_LIMITING
-        //        ? rateLimitClient.tryConsume(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
+        //        ? rateLimitClient.tryConsumeAll(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
         //        : Completable.complete());
     }
 

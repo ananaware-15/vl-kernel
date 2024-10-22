@@ -682,7 +682,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                             .doOnComplete(() -> {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                         .TOTAL_SUCCESS_FACT_MESSAGE).increment();
-                                                contextPack.getContextLogger().info(
+                                                contextPack.getContextLogger().debug(
                                                         "DATA_MESH_PUBLISH: TLDBClientRxImpl: Successfully "
                                                                 + "published fact message, factId: " + factId);
                                             });

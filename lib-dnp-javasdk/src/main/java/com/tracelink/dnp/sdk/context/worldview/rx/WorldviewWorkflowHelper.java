@@ -2757,6 +2757,18 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Checks if a TPA Status should enable BTPA operations.
+     *
+     * @param status TPA Status of transaction
+     * @return True for PENDING, PERSISTS_AND_REPEAT, PERSIST_AND_REPEAT_BREAK
+     */
+    public static boolean isBtpaOperationStatus(TransitionPostActionStatus status) {
+        return TransitionPostActionStatus.PENDING.equals(status)
+                || TransitionPostActionStatus.BTPA_PERSIST_AND_REPEAT.equals(status)
+                || TransitionPostActionStatus.BTPA_PERSIST_AND_REPEAT_BREAK.equals(status);
+    }
+
+    /**
      * Formats an invalid transition error.
      *
      * @param fromBase from base state

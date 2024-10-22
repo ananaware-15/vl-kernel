@@ -100,8 +100,9 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     private String getSubstring(String key) {
         if (!key.contains(".")) {
             return "";
-        } else
+        } else {
             return key.substring(key.lastIndexOf("."));
+        }
     }
 
     private Single<GenericTLObject> copyFromStaticToTransfer(DnpContextRx context, String requestId, String objectId,

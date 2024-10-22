@@ -155,7 +155,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.129.0-integration-TL-39147-service-id-is-not-supported-SNAPSHOT</version>
+            <version>1.129.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

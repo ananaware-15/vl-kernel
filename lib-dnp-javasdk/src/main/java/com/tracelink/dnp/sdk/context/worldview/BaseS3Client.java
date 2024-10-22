@@ -62,6 +62,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.pipeline.rule.RuleValidatorManager;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -1986,8 +1987,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.info("validateJsonObject: customization.getSchemaRegistryInfo().getSchemaInfoMapKey(): {}",
                 customization.getSchemaRegistryInfo().getSchemaInfoMapKey());
 
-        Schema schema = clientSchemaManager.getSchema(customization.getSchemaRegistryInfo()
-                .getSchemaInfoMapKey() + "#1729131074528");
+        Schema schema = clientSchemaManager.getSchema(SchemaUtils.toCombinedKey(customization.getSchemaRegistryInfo()));
 
         if (schema != null) {
             throw schemaNotFoundException(customization.getSchemaRegistryInfo().getSchemaInfoMapKey(), schemaVersion);

@@ -69,7 +69,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     if (list.hasContents()) {
                         String fileName = list.contents().stream()
                                 .map(S3Object::key)
-                                .map(key -> key.substring(key.lastIndexOf(".")))
+                                .map(this::getSubstring)
                                 .filter(str -> str.length() != 0)
                                 .findFirst().orElse("");
                         switch (fileName) {
@@ -95,6 +95,13 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     }
                 })
                 .doOnError(ex -> logError(context, ex));
+    }
+
+    private String getSubstring(String key){
+        if(!key.contains("."))
+            return "";
+        else
+            return key.substring(key.lastIndexOf("."));
     }
 
     private Single<GenericTLObject> copyFromStaticToTransfer(DnpContextRx context, String requestId, String objectId,

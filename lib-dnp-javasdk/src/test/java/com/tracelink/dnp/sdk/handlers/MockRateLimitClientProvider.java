@@ -10,6 +10,7 @@ import org.mockito.Mockito;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
+@SuppressWarnings("unused")
 @AutoService(RateLimitClientProvider.class)
 public class MockRateLimitClientProvider implements RateLimitClientProvider {
 
@@ -20,6 +21,8 @@ public class MockRateLimitClientProvider implements RateLimitClientProvider {
         // Setup default no-op rate limit client
         RateLimitClient client = Mockito.mock(RateLimitClient.class);
         Mockito.when(client.tryConsume(any(), anyString(), anyString(), anyString()))
+                .thenReturn(Completable.complete());
+        Mockito.when(client.tryConsumeAll(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Completable.complete());
         setRateLimitClient(client);
     }

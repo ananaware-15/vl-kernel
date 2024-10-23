@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -43,7 +43,6 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
-import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
@@ -136,7 +135,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -148,8 +146,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({
-        JsonSchemaManager.class, DnpBaseMessageProcessorV2.class, MPFErrorHandlingUtil.class,
-        DnpDeciderProcessorRxV2.class
+        JsonSchemaManager.class, MPFErrorHandlingUtil.class, DnpDeciderProcessorRxV2.class
 })
 public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRxV2<SingleMessage<TLObject>> deciderMessageHandlerRx;
@@ -253,10 +250,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 any(ContextLogger.class)))
                 .thenReturn(Single.just(responseMessage));
 
-        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), isNull(), any(ContextLogger.class)))
-                .thenReturn(Single.just(parentDeciderMessage));
-        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.just(parentDeciderMessage.withS3VersionId(VERSION_ID)));
         when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage));
 
@@ -1676,7 +1669,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         updatedParentDeciderMessage.getS3Details().getHistory().add(MessageHistoryEntry.convertToHistoryEntry(
                 MessageChildListEntry.convertToChildListEntry(createMockNotificationMessage(logger))));
         when(mpfs3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
-                .thenReturn(Single.just(message))
                 .thenReturn(Single.just(updatedParentDeciderMessage));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
@@ -1688,8 +1680,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getStack().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
                 .assertValue(value -> ((Message) value.get(1)).getStack().size() == 1)
                 .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getStack().get(0).getMessageType(), DECIDER_MESSAGE_TYPE))
-                .assertValue(value -> ((Message) value.get(1)).getStack().get(0).getS3VersionId().equals(VERSION_ID));
-        assertEquals(updatedMessageCaptor.getValue().getS3Details().getHistory().size(), 2);
+                .assertValue(value -> ((Message) value.get(1)).getStack().get(0).getS3VersionId().equals(VERSION_ID))
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getHistory().size() == 2);
+        assertEquals(2, updatedMessageCaptor.getValue().getS3Details().getHistory().size());
     }
 
     @Test

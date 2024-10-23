@@ -18,6 +18,8 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Optional;
+
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 
@@ -36,6 +38,9 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     private String consumerClientId;
     private String consumerBatchId;
     private MPFMessageStateHolder messageStateHolder;
+    // Only applicable for response messages
+    private Message originalParentMessage;
+    private Message latestParentMessage;
 
     /**
      * Getter for message.
@@ -271,5 +276,41 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
      */
     public void setErrorMessageState() {
         this.messageStateHolder.setErrorMessageState();
+    }
+
+    /**
+     * Get the original parent message for this incoming response message. Empty optional if not processing a response.
+     *
+     * @return Optional of original parent message for a response. Empty optional for non-response messages.
+     */
+    public Optional<Message> getOriginalParentMessage() {
+        return Optional.ofNullable(originalParentMessage);
+    }
+
+    /**
+     * Set original parent message for a response message
+     *
+     * @param originalParentMessage Original parent message for an incoming response message
+     */
+    public void setOriginalParentMessage(Message originalParentMessage) {
+        this.originalParentMessage = originalParentMessage;
+    }
+
+    /**
+     * Get the latest parent message for this incoming response message. Empty optional if not processing a response.
+     *
+     * @return Optional of latest version of parent message for a response. Empty optional for non-response messages.
+     */
+    public Optional<Message> getLatestParentMessage() {
+        return Optional.ofNullable(latestParentMessage);
+    }
+
+    /**
+     * Set latest version of parent message for a response message
+     *
+     * @param latestParentMessage Latest version of parent message for an incoming response message
+     */
+    public void setLatestParentMessage(Message latestParentMessage) {
+        this.latestParentMessage = latestParentMessage;
     }
 }

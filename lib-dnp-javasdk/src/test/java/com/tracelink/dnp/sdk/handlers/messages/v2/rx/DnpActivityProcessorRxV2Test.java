@@ -39,7 +39,6 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
-import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -67,6 +66,7 @@ import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -81,7 +81,6 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
-import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -89,6 +88,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
@@ -101,6 +101,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVIC
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
@@ -139,8 +141,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @PrepareForTest({
-        ClassLoader.class, RedisClientHolder.class,
-        JsonSchemaManager.class, MPFErrorHandlingUtil.class, DnpBaseMessageProcessorV2.class
+        ClassLoader.class, JsonSchemaManager.class, MPFErrorHandlingUtil.class
 })
 @RunWith(PowerMockRunner.class)
 public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
@@ -420,7 +421,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         message.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
                 .withPartitionGroupName(PARTITION_GROUP_NAME2)
-                .withPartitionKey(PARTITION_KEY2));
+                .withPartitionKey(PARTITION_KEY2)
+                .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY));
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
@@ -461,6 +464,78 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
+    }
+
+    @Test
+    public void activityWithResponsePartitionGroup() {
+        PartitionGroupConfiguration handlerReturnConfig = new PartitionGroupConfiguration();
+        PartitionGroupConfiguration requestConfig = new PartitionGroupConfiguration();
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, null, null);
+        assertResponsePartitionGroup(handlerReturnConfig, null, null, null);
+        assertResponsePartitionGroup(null, requestConfig, null, null);
+
+        requestConfig.setResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARENT_PARTITION_GROUP_NAME, null);
+        requestConfig.setResponsePartitionKey(PARENT_PARTITION_KEY);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARENT_PARTITION_GROUP_NAME, PARENT_PARTITION_KEY);
+
+        handlerReturnConfig.setPartitionGroupName(PARTITION_GROUP_NAME);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARTITION_GROUP_NAME, PARENT_PARTITION_KEY);
+        handlerReturnConfig.setPartitionKey(PARTITION_KEY);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARTITION_GROUP_NAME, PARTITION_KEY);
+
+        handlerReturnConfig.setPartitionGroupName(null);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARENT_PARTITION_GROUP_NAME, PARTITION_KEY);
+        requestConfig.setResponsePartitionGroupName(null);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, null, PARTITION_KEY);
+        handlerReturnConfig.setPartitionKey(null);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, null, PARENT_PARTITION_KEY);
+        requestConfig.setResponsePartitionKey(null);
+        handlerReturnConfig.setPartitionGroupName(PARTITION_GROUP_NAME);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARTITION_GROUP_NAME, null);
+    }
+
+    /**
+     * Asserts the response partition group configuration based on the provided parameters.
+     * This method sets up a mock response, processes a message, and verifies the resulting partition group configuration.
+     *
+     * @param handlerReturnConfig The PartitionGroupConfiguration returned by the handler.
+     * @param requestConfig       The PartitionGroupConfiguration set on the incoming request message.
+     * @param expectedName        The expected partition group name in the resulting response message.
+     * @param expectedKey         The expected partition key in the resulting response message.
+     */
+    private void assertResponsePartitionGroup(PartitionGroupConfiguration handlerReturnConfig,
+                                              PartitionGroupConfiguration requestConfig,
+                                              String expectedName, String expectedKey) {
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId("1231231");
+        messagePayload.setName("LIBSDK");
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(messagePayload)
+                .withMessageOptions(Optional.ofNullable(handlerReturnConfig)
+                        .map(config -> new MessageOptions()
+                            .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                .withPartitionGroupName(config.getPartitionGroupName())
+                                .withPartitionKey(config.getPartitionKey())))
+                        .orElse(null));
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        message.setPartitionGroupConfiguration(requestConfig);
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:decider-service:v1"))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageProcessingId(),
+                        message.getMessageProcessingId()))
+                .assertValue(value -> StringUtils.equals(((Message) value.get(0)).getPartitionGroupConfiguration()
+                                .getPartitionGroupName(), expectedName))
+                .assertValue(value -> StringUtils.equals(((Message) value.get(0)).getPartitionGroupConfiguration()
+                                .getPartitionKey(), expectedKey))
+                .assertValue(value -> ((Message) value.get(0)).getMessageState().equals(MPFMessageState.COMPLETED));
     }
 
     @Test

@@ -120,7 +120,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.73.0</version>
+            <version>4.74.0-integration-TL-53459-response-partition-group-SNAPSHOT</version>
         </dependency>
 
         <dependency>

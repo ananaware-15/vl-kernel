@@ -52,7 +52,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -551,7 +550,8 @@ public class MessageUtils {
         return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)
-                .withPartitionGroupConfiguration(partitionGroupConfiguration)
+                .withPartitionGroupConfiguration(createResponsePartitionGroupConfiguration(
+                        messageRequestDetail, partitionGroupConfiguration))
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
@@ -570,6 +570,46 @@ public class MessageUtils {
                 .withTotalMessageSize(0L)
                 .withRetrialConfiguration(retryConfig)
                 .withMessageState(MPFMessageState.COMPLETED);
+    }
+
+    /**
+     * Create and adjust the partition group configuration for response messages based on the request config
+     *
+     * @param requestDetails           The message request details containing the request partition group configuration.
+     * @param configFromHandlerReturn  The response partition group configuration from the message handler return.
+     * @return The adjusted partition group configuration for the response message.
+     */
+    private static PartitionGroupConfiguration createResponsePartitionGroupConfiguration(
+            MessageRequestDetail requestDetails, PartitionGroupConfiguration configFromHandlerReturn) {
+        Optional<PartitionGroupConfiguration> optionalRequestConfig = Optional.ofNullable(requestDetails)
+                .map(MessageRequestDetail::getRequestPartitionGroupConfiguration);
+        if (optionalRequestConfig.isEmpty()) {
+            return configFromHandlerReturn;
+        }
+        PartitionGroupConfiguration requestConfig = optionalRequestConfig.get();
+        return getResponsePartitionGroupConfiguration(configFromHandlerReturn, requestConfig);
+    }
+
+    /**
+     * If partition group or key are null for a response, sets them to the response* config fields from the request.
+     *
+     * @param configFromHandlerReturn The partitionGroupConfiguration for the response from the message handler return
+     * @param requestConfig           The partitionGroupConfiguration for the corresponding request message
+     * @return PartitionGroupConfiguration for the response message
+     */
+    private static PartitionGroupConfiguration getResponsePartitionGroupConfiguration(
+            PartitionGroupConfiguration configFromHandlerReturn, PartitionGroupConfiguration requestConfig) {
+        PartitionGroupConfiguration responseConfig = configFromHandlerReturn;
+        if (Objects.isNull(responseConfig)) {
+            responseConfig = new PartitionGroupConfiguration();
+        }
+        if (Objects.isNull(responseConfig.getPartitionGroupName())) {
+            responseConfig.setPartitionGroupName(requestConfig.getResponsePartitionGroupName());
+        }
+        if (Objects.isNull(responseConfig.getPartitionKey())) {
+            responseConfig.setPartitionKey(requestConfig.getResponsePartitionKey());
+        }
+        return responseConfig;
     }
 
     /**

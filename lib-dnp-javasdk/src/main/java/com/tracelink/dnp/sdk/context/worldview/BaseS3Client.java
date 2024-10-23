@@ -1507,7 +1507,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     private Boolean isAlreadyVisitedKey(String keyRelative, String fullKey) {
         if (enableS3BackwardCompatibility
                 && s3FileToBeCheckedOnOldPath.containsKey(keyRelative)
-                && StringUtils.isEmpty(keyRelative)
+                && isEmpty(keyRelative)
                 && fullKey.substring(StringUtils.ordinalIndexOf(fullKey, "/", 3) + 1)
                 .startsWith(PARTITION_BY_OWNER_ID + ownerId)) {
             return true;
@@ -1771,7 +1771,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         if (Objects.nonNull(customization)) {
             JsonNode model = null;
             String modelAsString = customization.getModel();
-            if (StringUtils.isEmpty(modelAsString)) {
+            if (isEmpty(modelAsString)) {
                 contextLogger.debug("objectModel inside customization is empty, hence will skip fact generation");
             } else {
                 model = ProcessChainUtils.convertToJsonNode(modelAsString);
@@ -1978,16 +1978,17 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
         clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
         String owningAppName = schemaId.split(":")[0];
-        String subtypeName = subType;
+        String keyToGetSchema;
+        String subtypeName = "";
 
-        if (!StringUtils.isEmpty(subType)) {
+        if (!isEmpty(subType)) {
             subtypeName = owningAppName + ":" + subType;
+            keyToGetSchema = solutionId + "@" + subtypeName;
+        } else {
+            keyToGetSchema = schemaId;
         }
 
-        contextLogger.info("validateJsonObject: customization.getSchemaRegistryInfo().getSchemaInfoMapKey(): {}",
-                customization.getSchemaRegistryInfo().getSchemaInfoMapKey());
-
-        Schema schema = clientSchemaManager.getSchema(solutionId + "@" + subtypeName);
+        Schema schema = clientSchemaManager.getSchema(keyToGetSchema);
 
         if (schema == null) {
             throw schemaNotFoundException(customization.getSchemaRegistryInfo().getSchemaInfoMapKey(), schemaVersion);
@@ -2281,7 +2282,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         //Checking isLargePayload
         Boolean isLargeObject;
-        int payloadSize = objectFromRequestJson.toString().getBytes(StandardCharsets.UTF_8).length;
+        int payloadSize = objectFromRequestJson.toString().getBytes(UTF_8).length;
         contextLogger.debug("objectFromRequestJson:{}, payloadSize:{}", objectFromRequestJson, payloadSize);
         if (payloadSize >= 512000) {
             isLargeObject = true;

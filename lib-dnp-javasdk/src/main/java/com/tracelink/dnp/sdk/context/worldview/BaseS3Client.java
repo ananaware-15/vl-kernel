@@ -1989,7 +1989,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         Schema schema = clientSchemaManager.getSchema(SchemaUtils.toCombinedKey(customization.getSchemaRegistryInfo()));
 
-        if (schema != null) {
+        if (schema == null) {
             throw schemaNotFoundException(customization.getSchemaRegistryInfo().getSchemaInfoMapKey(), schemaVersion);
         }
 

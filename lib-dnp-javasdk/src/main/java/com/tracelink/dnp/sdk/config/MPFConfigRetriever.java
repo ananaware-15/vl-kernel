@@ -109,7 +109,7 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if new format should be used, else false
      */
     public boolean useNewS3Prefix() {
-        validateContextForFlagChack();
+        validateContextForFlagCheck();
         if (tlContext instanceof DnpContextRx) {
             return useNewS3Prefix((DnpContextRx) tlContext);
         } else if (tlContext instanceof DnpContextJs) {
@@ -137,7 +137,7 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if message state in REDIS should be used, false otherwise
      */
     public boolean useMessageStateInRedis() {
-        validateContextForFlagChack();
+        validateContextForFlagCheck();
         if (tlContext instanceof DnpContextRx) {
             return useMessageStateInRedis((DnpContextRx) tlContext);
         } else if (tlContext instanceof DnpContextJs) {
@@ -161,7 +161,7 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if service ID in timers should be used, false otherwise
      */
     public boolean useServiceIdInTimers() {
-        validateContextForFlagChack();
+        validateContextForFlagCheck();
         if (tlContext instanceof DnpContextRx) {
             return useServiceIdInTimers((DnpContextRx) tlContext);
         } else if (tlContext instanceof DnpContextJs) {
@@ -179,7 +179,7 @@ public class MPFConfigRetriever implements TLCache {
         return FeatureToggleClient.check(TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT, false, context);
     }
 
-    private void validateContextForFlagChack() {
+    private void validateContextForFlagCheck() {
         if (Objects.isNull(tlContext)) {
             throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "
                     + "flag check");

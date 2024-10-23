@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.context.transport.rx;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -782,7 +783,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = s3MessageCaptor.getValue();
         MessageServiceManagerTimerMessagePayloadV5 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV5.class);
-        assertEquals(destinationRegion, payload.getData().getRegion());
+        assertEquals(destinationRegion, Json.decodeValue(payload.getData().getJsonBlob(), TimerJsonData.class).getDestinationRegion());
         assertFalse(payload.getData().getIsRecurring());
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
                         MessageServiceManagerTimerMessagePayloadV5.class).getData().getTimerName(),
@@ -936,7 +937,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = s3MessageCaptor.getValue();
         MessageServiceManagerTimerMessagePayloadV5 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV5.class);
-        assertEquals(destinationRegion, payload.getData().getRegion());
+        assertEquals(destinationRegion, Json.decodeValue(payload.getData().getJsonBlob(), TimerJsonData.class).getDestinationRegion());
         assertTrue(payload.getData().getIsRecurring());
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
                         MessageServiceManagerTimerMessagePayloadV5.class).getData().getTimerName(),

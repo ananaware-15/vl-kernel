@@ -50,7 +50,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
@@ -147,7 +147,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
                 .assertNoErrors()
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"timerName\":\"timerName_"))
-                .assertValue(list -> ((Message) list.get(0)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5));
+                .assertValue(list -> ((Message) list.get(0)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6));
         verify(processor, times(1)).useDefaultRetry(any(DnpContextJs.class), any(MPFMessageJs.class), any(SingleMessage.class), any(TLDefaultMpfErrorHandler.class));
         verify(processor, times(1)).calculateWaitIntervalSecs(any(DnpContextJs.class), any(MPFMessageJs.class), anyInt(), anyLong());
         verify(processor, times(1)).preProcessErrorMessage(any(DnpContextJs.class), any(MPFMessageJs.class));

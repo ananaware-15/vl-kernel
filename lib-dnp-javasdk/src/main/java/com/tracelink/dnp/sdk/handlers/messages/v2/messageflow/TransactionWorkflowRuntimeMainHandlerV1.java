@@ -20,6 +20,7 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
@@ -116,6 +117,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     private TLJsonObject populateExistingObjectFromRequestFields(
             DnpContextRx context, JsonObject existingObject, TLJsonObject requestObject) {
+        //TODO remove
+        context.log().info("Updating existing json object: {}, with request object {}", existingObject, requestObject);
         context.log().debug("Updating existing json object: {}, with request object {}", existingObject, requestObject);
         TLJsonObject fullObject = TLJsonObject.of(existingObject.getMap());
         fullObject.put(JsonAttributes.TRANSACTION_DETAILS,
@@ -123,6 +126,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         existingObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject()).getMap()));
         fullObject.put(JsonAttributes.DATA,
                 TLJsonObject.of(existingObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject()).getMap()));
+
+        fullObject.put(JsonAttributes.DATA_VERSION, requestObject.getValue(JsonAttributes.DATA_VERSION));
 
         requestObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
                 .forEach(attribute -> fullObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())

@@ -43,6 +43,7 @@ public class GlobalConstants {
     public static final String TL_13854_NEW_MPF_S3_PREFIX = "TL_13854_NewMpfS3Prefix";
     public static final boolean DEFAULT_MPFDLQ_MANAGER_SUPPORT = false;
     public static final String TL_28356_REDIS_READ_WRITE_MESSAGE_STATE = "TL_28356_RedisReadWriteMessageState";
+    public static final String TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT = "TL_39147_Message_Timer_Service_ID_Support";
     public static final int DEFAULT_MPF_MESSAGE_STATE_EXPIRY = 720;
     public static final String MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY = "messageType or payload is empty";
     public static final String MESSAGE_CLASS_MISSING = "messageType %s is missing messageClass";
@@ -90,6 +91,6 @@ public class GlobalConstants {
         }
     }
 
-    public static final String TIMER_MESSAGE_TYPE_V4 = "message-service-manager:submit-message-timer:v4";
+    public static final String TIMER_MESSAGE_TYPE_V6 = "message-service-manager:submit-message-timer:v6";
     public static final String TIMER_MESSAGE_TYPE_V5 = "message-service-manager:submit-message-timer:v5";
 }

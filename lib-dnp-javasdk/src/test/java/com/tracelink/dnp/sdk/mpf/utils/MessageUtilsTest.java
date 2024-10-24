@@ -23,8 +23,8 @@ import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -232,6 +232,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .withContextualOwner("416")
                 .withSpanId("Spinspan")
                 .withTraceId("Tracetrack")
+                .withServiceId("serviceIdOrig")
                 .withStack(new HashMap<>());
 
         MessageClientRxImpl messageClientRx = mock(MessageClientRxImpl.class);
@@ -247,6 +248,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .setProcessNetworkId("pnId")
                 .setContextualOwner("contextualOwner")
                 .setOwnerId("ownerId")
+                .setServiceId("serviceIdNew")
                 .setStack("")
                 .setHeaderStack("{\"0\":\"olympus|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1\","
                         + "\"1\": \"local|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1\","
@@ -261,6 +263,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         assertEquals("licensePlateOVERWRITE", headers.getLicensePlate());
         assertEquals("localeOVERWRITE", headers.getLocalizationCode());
         assertEquals("mpf-test-js", headers.getContext().getAppName());
+        assertEquals("serviceIdNew", headers.getServiceId());
 
         TimerRequestHolder requestHolder = new TimerRequestHolder.Builder()
                 .setMessageClient(messageClientRx)
@@ -273,6 +276,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .setProcessNetworkId("pnId")
                 .setContextualOwner("contextualOwner")
                 .setOwnerId("ownerId")
+                .setServiceId("serviceIdNew")
                 .setStack("")
                 .setHeaderStack("{\"0\":\"olympus|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1\","
                         + "\"1\": \"local|mpf-test-js|module-mpf-test|mpf-test:create-helloWorld-rx:v1\","
@@ -286,6 +290,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         assertEquals("licensePlateOVERWRITE", headers.getLicensePlate());
         assertEquals("localeOVERWRITE", headers.getLocalizationCode());
         assertEquals("mpf-test", headers.getContext().getAppName());
+        assertEquals("serviceIdNew", headers.getServiceId());
     }
 
     @Test
@@ -533,7 +538,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV3.class)
+                .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV5.class)
                         .getData().getPayload().equals(updatedPayload));
     }
 

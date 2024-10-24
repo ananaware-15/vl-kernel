@@ -1971,8 +1971,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                               boolean isPrimaryObject,
                                               String solutionId,
                                               String subType,
-                                              Boolean isUpdate,
-                                              TLCustomizationCache.Customization customization) throws Exception {
+                                              Boolean isUpdate) throws Exception {
 
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
@@ -1983,7 +1982,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         if (!isEmpty(subType)) {
             subtypeName = owningAppName + ":" + subType;
-            keyToGetSchema = solutionId + "@" + subtypeName;
+            keyToGetSchema = solutionId + SchemaUtils.SUBTYPE_KEY_JOINER + subtypeName;
         } else {
             keyToGetSchema = schemaId;
         }

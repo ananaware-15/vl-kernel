@@ -499,8 +499,7 @@ public class MessageUtils {
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withPayload(MessageUtils.getPayload(logger, timerHolder.getPayload(), "sendRequest",
                                 translateClient))
-                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                .withPartitionGroupName(timerHolder.getPartitionGroup()))
+                        .withPartitionGroupConfiguration(timerHolder.getPartitionGroupConfiguration())
                         .withTransactionObjectId(timerHolder.getTransactionObjectId()))
                         .withSendNoResponse(finalStack.isEmpty())
                         .withParentProcessingId(timerHolder.getParentProcessingId())
@@ -603,10 +602,9 @@ public class MessageUtils {
         if (Objects.isNull(responseConfig)) {
             responseConfig = new PartitionGroupConfiguration();
         }
-        if (Objects.isNull(responseConfig.getPartitionGroupName())) {
+        if (Objects.isNull(responseConfig.getPartitionGroupName())
+                && Objects.isNull(responseConfig.getPartitionKey())) {
             responseConfig.setPartitionGroupName(requestConfig.getResponsePartitionGroupName());
-        }
-        if (Objects.isNull(responseConfig.getPartitionKey())) {
             responseConfig.setPartitionKey(requestConfig.getResponsePartitionKey());
         }
         return responseConfig;

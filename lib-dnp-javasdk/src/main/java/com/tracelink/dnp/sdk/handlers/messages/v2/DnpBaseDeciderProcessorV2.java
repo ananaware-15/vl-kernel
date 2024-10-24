@@ -248,6 +248,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         long numTimerRequests = timerMessages.stream().filter(tlTimerMessageV2 ->
                 StringUtils.isNotEmpty(tlTimerMessageV2.getMessageService())
                         && !tlTimerMessageV2.isSendNoResponse()).count();
+        timerMessages.stream()
+                .filter(tlTimerMessageV2 -> StringUtils.isNotBlank(tlTimerMessageV2.getMessageService())
+                        && !tlTimerMessageV2.isSendNoResponse())
+                .forEach(tlTimerMessageV2 -> updatePartitionGroupConfigForOutgoingRequest(mpfIntermediateMessage,
+                        tlTimerMessageV2.getMessageOptions()));
 
         Single<List<Message>> requestMessages = getRequestListMessages(translatedClient, mpfIntermediateMessage,
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey,
@@ -567,9 +572,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                         String parentProcessingId) {
         int currentRetryCount = mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
                 ? mpfIntermediateMessage.getMessage().getCurrentRetryCount() : 0;
-        PartitionGroupConfiguration parentPartitionGroupConfig = mpfIntermediateMessage.getOriginalParentMessage()
-                .map(Message::getPartitionGroupConfiguration)
-                .orElse(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration());
         return RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
                         tlRequestMessage.getMessageType(), tlRequestMessage.getMessageService(),
                         tlRequestMessage.getPayload(),
@@ -578,7 +580,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 ? Optional.empty()
                                 : Optional.of(translateClient),
                         stack,
-                        updatePartitionGroupConfigForOutgoingRequest(parentPartitionGroupConfig,
+                        updatePartitionGroupConfigForOutgoingRequest(mpfIntermediateMessage,
                                 tlRequestMessage.getMessageOptions()),
                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                         tlRequestMessage.isSendNoResponse(),
@@ -589,12 +591,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     /**
      * Defaults response partition group and key for an outgoing request based on the parent message's config.
      *
-     * @param parentPartitionGroupConfig The partition group configuration of the parent message.
-     * @param requestMessageOptions      The message options of the outgoing request.
+     * @param mpfIntermediateMessage The incoming intermediate message with the parent partition group configuration.
+     * @param requestMessageOptions  The message options of the outgoing request.
      * @return The request message options with the updated partition group configuration.
      */
     private MessageOptions updatePartitionGroupConfigForOutgoingRequest(
-            PartitionGroupConfiguration parentPartitionGroupConfig, MessageOptions requestMessageOptions) {
+            MPFIntermediateMessageV2 mpfIntermediateMessage, MessageOptions requestMessageOptions) {
+        PartitionGroupConfiguration parentPartitionGroupConfig = mpfIntermediateMessage.getOriginalParentMessage()
+                .map(Message::getPartitionGroupConfiguration)
+                .orElse(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration());
         MessageOptions messageOptions = Optional.ofNullable(requestMessageOptions).orElse(new MessageOptions());
         PartitionGroupConfiguration partitionGroupConfiguration =
                 Optional.ofNullable(messageOptions.getPartitionGroupConfiguration())

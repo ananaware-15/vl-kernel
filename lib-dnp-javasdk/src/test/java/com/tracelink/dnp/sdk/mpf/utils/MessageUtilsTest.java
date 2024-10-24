@@ -36,7 +36,6 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
-import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wv.utils.util.Guid;
@@ -109,7 +108,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, PojoSchemaUtils.class})
+@PrepareForTest({Utils.class})
 public class MessageUtilsTest extends MPFTestBaseHelper{
 
     private ModuleContext moduleContext;
@@ -758,26 +757,53 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MessageRequestDetail messageRequestDetail = new MessageRequestDetail()
                 .withRequestPartitionGroupConfiguration(partitionGroupConfig);
 
+        // both specified on handler return and request, use handler fields
         Message responseMessage = createResponseMessage(partitionGroupConfig, messageRequestDetail);
         assertEquals(PARTITION_GROUP_NAME2, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         assertEquals(PARTITION_KEY2, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
 
+        // both specified on handler return, neither on request, use handler fields
         responseMessage = createResponseMessage(partitionGroupConfig, new MessageRequestDetail());
         assertEquals(PARTITION_GROUP_NAME2, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         assertEquals(PARTITION_KEY2, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
 
+        // only name specified on handler return, both on request, use handler fields for both
+        partitionGroupConfig.setPartitionKey(null);
+        responseMessage = createResponseMessage(partitionGroupConfig, messageRequestDetail);
+        assertEquals(PARTITION_GROUP_NAME2, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+        partitionGroupConfig.setPartitionKey(PARTITION_KEY2);
+
+        // only key specified on handler return, both on request, use handler fields for both
+        partitionGroupConfig.setPartitionGroupName(null);
+        responseMessage = createResponseMessage(partitionGroupConfig, messageRequestDetail);
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY2, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+        partitionGroupConfig.setPartitionGroupName(PARTITION_GROUP_NAME2);
+
+        // neither specified on handler return, both on request, use fields from request
         responseMessage = createResponseMessage(new PartitionGroupConfiguration(), messageRequestDetail);
         assertEquals(PARTITION_GROUP_NAME, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         assertEquals(PARTITION_KEY, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
 
+        // neither specified on handler return, only name on request, use fields from request
+        messageRequestDetail.getRequestPartitionGroupConfiguration().setResponsePartitionKey(null);
+        responseMessage = createResponseMessage(new PartitionGroupConfiguration(), messageRequestDetail);
+        assertEquals(PARTITION_GROUP_NAME, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+        messageRequestDetail.getRequestPartitionGroupConfiguration().setResponsePartitionKey(PARTITION_KEY);
+
+        // neither specified on handler return, neither on request, neither set
         responseMessage = createResponseMessage(new PartitionGroupConfiguration(), new MessageRequestDetail());
         assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
 
+        // not specified on handler return and null request details, neither set
         responseMessage = createResponseMessage(new PartitionGroupConfiguration(), null);
         assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
 
+        // nulls on both handler and request, neither set
         responseMessage = createResponseMessage(null, null);
         assertNull(responseMessage.getPartitionGroupConfiguration());
     }

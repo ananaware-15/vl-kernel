@@ -2524,7 +2524,9 @@ public class WorldviewWorkflowHelper {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED));
         } else if (processStatusFromStore == TransactionProcessStatus.ACTIVE) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL));
-        } else if (processStatusFromStore == TransactionProcessStatus.SUBMITTED) {
+        } else if (processStatusFromStore == TransactionProcessStatus.SUBMITTED
+                && (newProcessStatus != TransactionProcessStatus.PENDING_START
+                && newProcessStatus != TransactionProcessStatus.ERROR)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL));
         } else if (processStatusFromStore == TransactionProcessStatus.RETRYING) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ERROR_RETRYABLE_FAIL));

@@ -2036,7 +2036,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                 .map(PipelineRequestContext
                                                                         ::getIsLargeObject)
                                                                 .orElse(false);
-                                                        contextLogger.info("S3ClientRxImpl::"
+                                                        contextLogger.debug("S3ClientRxImpl::"
                                                                 + "isLargeObject:{}",isLargeObject);
                                                         if (isLargeObject) {
                                                             var factData = factMessage.getData();
@@ -2046,7 +2046,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                     prevObjUrl);
                                                             factMessage.setData(factData);
                                                         }
-                                                        contextLogger.info("S3ClientRxImpl"
+                                                        contextLogger.debug("S3ClientRxImpl"
                                                                         + "::FactData: {}",
                                                                 factMessage.getData().toString());
                                                         return publishFactMessageRx(factMessage)

@@ -35,7 +35,7 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -275,6 +275,7 @@ public class MessageUtils {
         timerPublishedMessageHeader.setProcessNetworkId(factHolder.getProcessNetworkId());
         timerPublishedMessageHeader.setContextualOwner(factHolder.getContextualOwner());
         timerPublishedMessageHeader.getContext().setOwnerId(factHolder.getOwnerId());
+        timerPublishedMessageHeader.setServiceId(factHolder.getServiceId());
         Map<String, Object> stackMap = Json.decodeValue(
                 factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
         timerPublishedMessageHeader.setStack(stackMap);
@@ -861,7 +862,7 @@ public class MessageUtils {
      */
     public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForOutgoingMessage(Message message) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class)
                 .toSingle()
                 .flatMap(timerPayload -> getMessageType(timerPayload.getData().getMessageType())
                         .flatMap(messageType -> getNestedPayloadToUpdateForMessage(timerPayload.getData().getPayload(),
@@ -907,7 +908,7 @@ public class MessageUtils {
      */
     public static Single<String> getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class)
                 .toSingle()
                 .flatMap(timerPayload ->
                     getMessageType(timerPayload.getData().getMessageType())

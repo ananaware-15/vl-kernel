@@ -211,7 +211,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>4.9.0</version>
+            <version>4.10.0-integration-TL-37390-remove-use-of-global_message_ro-SNAPSHOT</version>
         </dependency>
 
         <dependency>

@@ -135,6 +135,20 @@ public class TLDBQueryLoader implements QueryLoader {
                 }));
     }
 
+    private boolean isCachedPageTokenExpired(String cachedResult, long creationTime) {
+        String cachedPageToken = null;
+        if (cachedResult != null) {
+            Try<JsonObject> jsonObject = JsonObject.fromJson(cachedResult);
+            if (jsonObject.isFailure()) {
+                logger.error("TLDBQueryLoader.isFresh error converting json to JsonObject", jsonObject.getCause());
+                return true;
+            }
+            cachedPageToken = jsonObject.get().getString("pagingInfo", null);
+            return isPageTokenExpired(cachedPageToken, creationTime);
+        }
+        return true;
+    }
+
     private boolean isPageTokenExpired(String pageToken, long creationTime) {
         if (StringUtils.isEmpty(pageToken)) {
             return false;
@@ -151,12 +165,15 @@ public class TLDBQueryLoader implements QueryLoader {
     public Single<Boolean> isFresh(CacheReadMetadata readMetadata) {
         logger.debug("QueryLoader: entry freshness: start");
         boolean requestPageTokenExpired = false;
+        boolean cachedPageTokenExpired = false;
         boolean scopesExpired = false;
 
         requestPageTokenExpired = isPageTokenExpired(queryWithScope.getPagingInfo(), readMetadata.getCreationTime());
+        cachedPageTokenExpired = isCachedPageTokenExpired(readMetadata.getQueryResult(),
+                readMetadata.getCreationTime());
         scopesExpired = isScopesExpired(readMetadata);
 
-        boolean isFresh = !requestPageTokenExpired && !scopesExpired;
+        boolean isFresh = !requestPageTokenExpired && !cachedPageTokenExpired && !scopesExpired;
 
         logger.debug("QueryLoader: entry freshness={}: end", isFresh);
 

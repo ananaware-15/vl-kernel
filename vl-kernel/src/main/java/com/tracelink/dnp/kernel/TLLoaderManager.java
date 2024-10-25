@@ -13,20 +13,23 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class TLLoaderManager {
     public static class ClassLoaderHolder {
         final String group;
         final ClassLoader loader;
-        int refCount;
+        final AtomicInteger refCount = new AtomicInteger(0);
         String deploymentId;
 
         ClassLoaderHolder(String group, ClassLoader loader) {
@@ -44,6 +47,14 @@ public class TLLoaderManager {
 
         public void setDeploymentId(String deploymentId) {
             this.deploymentId = deploymentId;
+        }
+
+        public void incrementRefCount() {
+            refCount.incrementAndGet();
+        }
+
+        public boolean decrementRefCount() {
+            return refCount.decrementAndGet() == 0;
         }
     }
 
@@ -66,20 +77,11 @@ public class TLLoaderManager {
             // IMPORTANT -
             // Isolation groups are not supported on Java 9+, because the system classloader is not a URLClassLoader
             // anymore. Thus we can't extract the paths from the classpath and isolate the loading.
-            synchronized (this) {
-                holder = classLoaders.get(isolationGroup);
-                if (holder == null) {
-                    ClassLoader current = getCurrentClassLoader(logger);
-                    if (!(current instanceof URLClassLoader)) {
-                        throw new IllegalStateException("Current classloader must be URLClassLoader, but got "
-                                + current.getClass().getName());
-                    }
-                    holder = new ClassLoaderHolder(isolationGroup, TLLoaderManager
-                            .buildLoader((URLClassLoader) current, dd));
-                    classLoaders.put(isolationGroup, holder);
-                }
-                holder.refCount++;
-            }
+            holder = classLoaders.computeIfAbsent(isolationGroup, group -> {
+                URLClassLoader classLoader = getCurrentClassLoader(logger);
+                return new ClassLoaderHolder(group, TLLoaderManager.buildLoader(classLoader, dd));
+            });
+            holder.incrementRefCount();
         }
         return holder;
     }
@@ -90,7 +92,7 @@ public class TLLoaderManager {
      * @param holder - Holder to release
      */
     public synchronized void release(ClassLoaderHolder holder) {
-        if (--holder.refCount == 0) {
+        if (holder.decrementRefCount()) {
             classLoaders.remove(holder.group);
             if (holder.loader instanceof Closeable) {
                 try {
@@ -122,12 +124,15 @@ public class TLLoaderManager {
         return new IsolatingClassLoader(urls.toArray(new URL[0]), parent, null);
     }
 
-    static ClassLoader getCurrentClassLoader(ContextLogger logger) {
+    static URLClassLoader getCurrentClassLoader(ContextLogger logger) {
         ClassLoader cl = Thread.currentThread().getContextClassLoader();
-        while (cl == null) {
+        ClassLoader parent = Optional.ofNullable(cl).map(ClassLoader::getParent)
+                .orElseGet(TLLoaderManager.class::getClassLoader);
+
+        if (!(cl instanceof URLClassLoader)) {
             // Use a thread from the IO pool to get the context classloader
-            logger.warn("Unable to obtain current thread context classloader, retrieving IO thread classloader");
-            Try.run(() -> Thread.sleep(10));
+            logger.warn("Invalid class loader [{}], trying IO thread classloader", cl);
+            Try.run(() -> Thread.sleep(100));
             CountDownLatch countDownLatch = new CountDownLatch(1);
             AtomicReference<ClassLoader> clReference = new AtomicReference<>();
             Schedulers.io().scheduleDirect(() -> {
@@ -140,8 +145,17 @@ public class TLLoaderManager {
                 throw new IllegalStateException("Unable to obtain context classloader within 30 seconds");
             }
             cl = clReference.get();
+            parent = Optional.ofNullable(cl).map(ClassLoader::getParent)
+                    .orElseGet(TLLoaderManager.class::getClassLoader);
         }
-        return cl;
+
+        if (!(cl instanceof URLClassLoader)) {
+            logger.warn("Invalid class loader [{}], creating direct", cl);
+            URL url = Try.of(() -> Path.of("com.tracelink.dnp.sdk.TLLauncher").toAbsolutePath().toUri().toURL())
+                    .getOrElseGet(ex -> null);
+            cl = new URLClassLoader(new URL[] { url }, parent);
+        }
+        return (URLClassLoader) cl;
     }
 
     /**
@@ -152,15 +166,15 @@ public class TLLoaderManager {
         classLoaders.entrySet().stream()
                 .filter(entry -> StringUtils.equalsIgnoreCase(entry.getValue().getDeploymentId(), depId))
                 .findAny()
-                .ifPresent(entry -> {
-                    classLoaders.remove(entry.getValue().group);
-                    if (entry.getValue().loader instanceof Closeable) {
-                        try {
-                            ((Closeable) entry.getValue().loader).close();
-                        } catch (IOException e) {
-                            // log.debug("Issue when closing isolation group loader", e);
-                        }
-                    }
-                });
+                .ifPresent(entry -> release(entry.getValue()));
+    }
+
+    /**
+     * Get the class loader holders map.  Called by the unit tests.
+     *
+     * @return Class loader holders map
+     */
+    Map<String, ClassLoaderHolder> getClassLoaders() {
+        return classLoaders;
     }
 }

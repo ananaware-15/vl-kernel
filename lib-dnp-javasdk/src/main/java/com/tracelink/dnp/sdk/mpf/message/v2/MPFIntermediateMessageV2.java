@@ -7,14 +7,15 @@
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import org.apache.commons.lang3.StringUtils;
 
@@ -39,8 +40,8 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     private String consumerBatchId;
     private MPFMessageStateHolder messageStateHolder;
     // Only applicable for response messages
-    private Message originalParentMessage;
-    private Message latestParentMessage;
+    private PartitionGroupConfiguration parentPartitionGroupConfiguration;
+    private long originalMessageFileSize;
 
     /**
      * Getter for message.
@@ -279,38 +280,38 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     }
 
     /**
-     * Get the original parent message for this incoming response message. Empty optional if not processing a response.
+     * Get the parent partition group configuration for this message. Empty optional if not applicable.
      *
-     * @return Optional of original parent message for a response. Empty optional for non-response messages.
+     * @return Optional of parent partition group configuration. Empty optional if not applicable.
      */
-    public Optional<Message> getOriginalParentMessage() {
-        return Optional.ofNullable(originalParentMessage);
+    public Optional<PartitionGroupConfiguration> getParentPartitionGroupConfiguration() {
+        return Optional.ofNullable(parentPartitionGroupConfiguration);
     }
 
     /**
-     * Set original parent message for a response message
+     * Set parent partition group configuration for the message
      *
-     * @param originalParentMessage Original parent message for an incoming response message
+     * @param parentPartitionGroupConfiguration Parent partition group configuration for the message
      */
-    public void setOriginalParentMessage(Message originalParentMessage) {
-        this.originalParentMessage = originalParentMessage;
+    public void setParentPartitionGroupConfiguration(PartitionGroupConfiguration parentPartitionGroupConfiguration) {
+        this.parentPartitionGroupConfiguration = parentPartitionGroupConfiguration;
     }
 
     /**
-     * Get the latest parent message for this incoming response message. Empty optional if not processing a response.
+     * Get the original message file size.
      *
-     * @return Optional of latest version of parent message for a response. Empty optional for non-response messages.
+     * @return The original message file size
      */
-    public Optional<Message> getLatestParentMessage() {
-        return Optional.ofNullable(latestParentMessage);
+    public long getOriginalMessageFileSize() {
+        return originalMessageFileSize;
     }
 
     /**
-     * Set latest version of parent message for a response message
+     * Set the original message file size
      *
-     * @param latestParentMessage Latest version of parent message for an incoming response message
+     * @param originalMessageFileSize The original message file size to set
      */
-    public void setLatestParentMessage(Message latestParentMessage) {
-        this.latestParentMessage = latestParentMessage;
+    public void setOriginalMessageFileSize(long originalMessageFileSize) {
+        this.originalMessageFileSize = originalMessageFileSize;
     }
 }

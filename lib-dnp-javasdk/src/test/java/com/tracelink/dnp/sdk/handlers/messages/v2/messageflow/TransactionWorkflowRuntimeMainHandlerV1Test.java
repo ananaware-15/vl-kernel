@@ -191,6 +191,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
         existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
         existing.put(JsonAttributes.SCHEMA_VERSION, 1);
+        existing.put(JsonAttributes.DATA_VERSION, 1);
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
@@ -489,12 +490,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.put(JsonAttributes.DATA, data);
         existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
         existing.put(JsonAttributes.SCHEMA_ID, "testSchema");
+        existing.put(JsonAttributes.DATA_VERSION, 1);
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
                 "aNewService|aNewType");
-        when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
         mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
         transformablePayload.getJsonObject(JsonAttributes.DATA).put(
                 JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.BTPA_PERSIST_AND_REPEAT.value());
@@ -520,7 +522,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                         .getValue(JsonAttributes.TRANSITION_POST_ACTION_STATUS).toString()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()));
         verify(context.worldview().s3(), times(1))
-                .updateModeledObject(eq(S3TypeEnum.STATIC), any(), any());
+                .updateModeledObject(eq(S3TypeEnum.STATIC), any(), any(), any());
         verify(context.worldview().elasticsearch(), times(1))
                 .index(eq(ESIndexTypeEnum.MUTABLE), anyList());
     }
@@ -535,12 +537,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.put(JsonAttributes.DATA, data);
         existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
         existing.put(JsonAttributes.SCHEMA_ID, "testSchema");
+        existing.put(JsonAttributes.DATA_VERSION, 1);
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.BASE_TRANSITION_POST_ACTION,
                 "aNewService|aNewType");
-        when(s3ClientRx.getModeledObject(any(), anyString())).thenReturn(Maybe.just(existing));
+        when(s3ClientRx.getModeledObject(any(), anyString(), any())).thenReturn(Maybe.just(existing));
         mpfIntermediateMessage.getMessage().setMessageType("fromBSTPAType");
         transformablePayload.getJsonObject(JsonAttributes.DATA).put(
                 JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.BTPA_PERSIST_AND_REPEAT_BREAK.value());
@@ -566,7 +569,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                         .getValue(JsonAttributes.TRANSITION_POST_ACTION_STATUS).toString()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()));
         verify(context.worldview().s3(), times(2))
-                .updateModeledObject(eq(S3TypeEnum.STATIC), any(), any());
+                .updateModeledObject(eq(S3TypeEnum.STATIC), any(), any(), any());
         verify(context.worldview().elasticsearch(), times(2))
                 .index(eq(ESIndexTypeEnum.MUTABLE), anyList());
     }

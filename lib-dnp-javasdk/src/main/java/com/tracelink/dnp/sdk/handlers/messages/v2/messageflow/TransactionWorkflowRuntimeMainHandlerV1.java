@@ -128,9 +128,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         existingObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject()).getMap()));
         fullObject.put(JsonAttributes.DATA,
                 TLJsonObject.of(existingObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject()).getMap()));
-
         fullObject.put(JsonAttributes.DATA_VERSION, requestObject.getValue(JsonAttributes.DATA_VERSION));
-
         requestObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
                 .forEach(attribute -> fullObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
                         .put(attribute.getKey(), attribute.getValue()));
@@ -248,7 +246,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 context.log().debug("Writing transaction workflow to "
                         + objectId + " btpa with transaction: " + transaction);
                 return saveTransactionToS3(context, transaction, objectId, deciderMessage);
-
             }
         } else {
             return Single.just(deciderMessage);

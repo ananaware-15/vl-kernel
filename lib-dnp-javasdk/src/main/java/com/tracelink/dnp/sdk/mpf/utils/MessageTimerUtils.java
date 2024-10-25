@@ -322,10 +322,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         .withMaxRetryCount(maxRetryCount)
                         .withParkBackOffInSeconds(parkBackOffInSeconds)
                         .withTransactionObjectId(transactionObjectId)
-                        .withPartitionGroup(hasPartitionGroupName(timerMessage)
-                                ? timerMessage.getMessageOptions()
-                                .getPartitionGroupConfiguration().getPartitionGroupName()
-                                : null)
+                        .withPartitionGroupConfiguration(Optional.ofNullable(timerMessage.getMessageOptions())
+                                .map(MessageOptions::getPartitionGroupConfiguration)
+                                .orElse(null))
                         .withParentProcessingID(parentProcessingID)
                         .withServiceId(header.getServiceId())
                         .withTimerMessage(timerMessage)
@@ -340,19 +339,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
                                 .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID));
 
-    }
-
-    /**
-     * Return true if the timerMessage has message options with partition group configuration with non blank name.
-     *
-     * @param timerMessage the timer message to look at
-     * @return true if a valid partition group name is present
-     */
-    private static boolean hasPartitionGroupName(TLTimerMessageV2 timerMessage) {
-        return timerMessage.getMessageOptions() != null
-                && timerMessage.getMessageOptions().getPartitionGroupConfiguration() != null
-                && StringUtils.isNotBlank(timerMessage.getMessageOptions()
-                .getPartitionGroupConfiguration().getPartitionGroupName());
     }
 
     /**

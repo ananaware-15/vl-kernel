@@ -550,8 +550,8 @@ public class MessageUtils {
         return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)
-                .withPartitionGroupConfiguration(createResponsePartitionGroupConfiguration(
-                        messageRequestDetail, partitionGroupConfiguration))
+                .withPartitionGroupConfiguration(createPartitionGroupConfigurationForResponse(messageRequestDetail,
+                        partitionGroupConfiguration, s3MessageKey, logger))
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
@@ -573,42 +573,47 @@ public class MessageUtils {
     }
 
     /**
-     * Create and adjust the partition group configuration for response messages based on the request config
+     * Create partition group configuration for response based on the request message.
+     * Log a warning if the specified partition group config for a response is different from what will be used.
      *
-     * @param requestDetails           The message request details containing the request partition group configuration.
+     * @param requestDetail            The details for the corresponding request message.
      * @param configFromHandlerReturn  The response partition group configuration from the message handler return.
-     * @return The adjusted partition group configuration for the response message.
+     * @param logger                   Logger to log warning if specified config is different from what will be used.
+     * @return Partition group configuration to use for response message.
      */
-    private static PartitionGroupConfiguration createResponsePartitionGroupConfiguration(
-            MessageRequestDetail requestDetails, PartitionGroupConfiguration configFromHandlerReturn) {
-        Optional<PartitionGroupConfiguration> optionalRequestConfig = Optional.ofNullable(requestDetails)
-                .map(MessageRequestDetail::getRequestPartitionGroupConfiguration);
-        if (optionalRequestConfig.isEmpty()) {
-            return configFromHandlerReturn;
+    private static PartitionGroupConfiguration createPartitionGroupConfigurationForResponse(
+            MessageRequestDetail requestDetail, PartitionGroupConfiguration configFromHandlerReturn,
+            String messageKey, ContextLogger logger) {
+        PartitionGroupConfiguration responseConfig = Optional.ofNullable(requestDetail)
+                .map(MessageRequestDetail::getRequestPartitionGroupConfiguration)
+                .map(pgConfig -> new PartitionGroupConfiguration()
+                        .withPartitionGroupName(pgConfig.getResponsePartitionGroupName())
+                        .withPartitionKey(pgConfig.getResponsePartitionKey()))
+                .orElse(new PartitionGroupConfiguration());
+
+        if (Objects.nonNull(configFromHandlerReturn)
+                && (willIgnoreProvidedValue(configFromHandlerReturn.getPartitionGroupName(),
+                responseConfig.getPartitionGroupName())
+                || willIgnoreProvidedValue(configFromHandlerReturn.getPartitionKey(), responseConfig.getPartitionKey()))) {
+            logger.warn("Response message {} was specified with partition group {} and partition key {}, but "
+                            + "those will be ignored and it will be published with partition group {} and partition "
+                            + "key {} as determined by the request message's partition group configuration.",
+                    messageKey, configFromHandlerReturn.getPartitionGroupName(),
+                    configFromHandlerReturn.getPartitionKey(), responseConfig.getPartitionGroupName(),
+                    responseConfig.getPartitionKey());
         }
-        PartitionGroupConfiguration requestConfig = optionalRequestConfig.get();
-        return getResponsePartitionGroupConfiguration(configFromHandlerReturn, requestConfig);
+        return responseConfig;
     }
 
     /**
-     * If partition group or key are null for a response, sets them to the response* config fields from the request.
+     * Return true if a string was provided but is not equal to stringToUse.
      *
-     * @param configFromHandlerReturn The partitionGroupConfiguration for the response from the message handler return
-     * @param requestConfig           The partitionGroupConfiguration for the corresponding request message
-     * @return PartitionGroupConfiguration for the response message
+     * @param providedString String provided by message handler
+     * @param stringToUse    String that will be used instead of providedString
+     * @return True if providedString is not null and not equal to stringToUse. False otherwise
      */
-    private static PartitionGroupConfiguration getResponsePartitionGroupConfiguration(
-            PartitionGroupConfiguration configFromHandlerReturn, PartitionGroupConfiguration requestConfig) {
-        PartitionGroupConfiguration responseConfig = configFromHandlerReturn;
-        if (Objects.isNull(responseConfig)) {
-            responseConfig = new PartitionGroupConfiguration();
-        }
-        if (Objects.isNull(responseConfig.getPartitionGroupName())
-                && Objects.isNull(responseConfig.getPartitionKey())) {
-            responseConfig.setPartitionGroupName(requestConfig.getResponsePartitionGroupName());
-            responseConfig.setPartitionKey(requestConfig.getResponsePartitionKey());
-        }
-        return responseConfig;
+    private static boolean willIgnoreProvidedValue(String providedString, String stringToUse) {
+        return Objects.nonNull(providedString) && !StringUtils.equals(providedString, stringToUse);
     }
 
     /**

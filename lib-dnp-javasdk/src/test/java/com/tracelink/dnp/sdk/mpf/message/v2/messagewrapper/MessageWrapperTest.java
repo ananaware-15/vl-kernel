@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -40,6 +40,8 @@ import java.util.Map;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static org.junit.Assert.assertEquals;
@@ -158,30 +160,42 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         PartitionGroupConfigurationJs pgConfigJs = new PartitionGroupConfigurationJs()
                 .withPartitionGroupName(pgName)
                 .withPartitionKey(pgKey)
-                .withFailOnInvalidPartitionGroup(failOnInvalid);
+                .withFailOnInvalidPartitionGroup(failOnInvalid)
+                .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY);
 
         assertEquals(pgName, pgConfigJs.getPartitionGroupName());
         assertEquals(pgKey, pgConfigJs.getPartitionKey());
         assertEquals(failOnInvalid, pgConfigJs.isFailOnInvalidPartitionGroup());
+        assertEquals(PARENT_PARTITION_GROUP_NAME, pgConfigJs.getResponsePartitionGroupName());
+        assertEquals(PARENT_PARTITION_KEY, pgConfigJs.getResponsePartitionKey());
 
         pgConfigJs = new PartitionGroupConfigurationJs();
         pgConfigJs.setPartitionGroupName(pgName);
         pgConfigJs.setPartitionKey(pgKey);
         pgConfigJs.setFailOnInvalidPartitionGroup(failOnInvalid);
+        pgConfigJs.setResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME);
+        pgConfigJs.setResponsePartitionKey(PARENT_PARTITION_KEY);
 
         assertEquals(pgName, pgConfigJs.getPartitionGroupName());
         assertEquals(pgKey, pgConfigJs.getPartitionKey());
         assertEquals(failOnInvalid, pgConfigJs.isFailOnInvalidPartitionGroup());
+        assertEquals(PARENT_PARTITION_GROUP_NAME, pgConfigJs.getResponsePartitionGroupName());
+        assertEquals(PARENT_PARTITION_KEY, pgConfigJs.getResponsePartitionKey());
 
         PartitionGroupConfiguration pgConfig = new PartitionGroupConfiguration()
                 .withPartitionGroupName(pgName)
                 .withPartitionKey(pgKey)
-                .withFailOnInvalidPartitionGroup(failOnInvalid);
+                .withFailOnInvalidPartitionGroup(failOnInvalid)
+                .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY);
         pgConfigJs = new PartitionGroupConfigurationJs(pgConfig);
 
         assertEquals(pgName, pgConfigJs.getPartitionGroupName());
         assertEquals(pgKey, pgConfigJs.getPartitionKey());
         assertEquals(failOnInvalid, pgConfigJs.isFailOnInvalidPartitionGroup());
+        assertEquals(PARENT_PARTITION_GROUP_NAME, pgConfigJs.getResponsePartitionGroupName());
+        assertEquals(PARENT_PARTITION_KEY, pgConfigJs.getResponsePartitionKey());
     }
 
     @Test
@@ -194,7 +208,9 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         PartitionGroupConfiguration pgConfig = new PartitionGroupConfiguration()
                 .withPartitionGroupName(PARTITION_GROUP_NAME)
                 .withPartitionKey("pgKey")
-                .withFailOnInvalidPartitionGroup(true);
+                .withFailOnInvalidPartitionGroup(true)
+                .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY);
         message.setPartitionGroupConfiguration(pgConfig);
         message.setStack(Collections.emptyList());
         long mockPresignedUrlFileSize = 1029033;
@@ -265,7 +281,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         HelloRequest payload = new HelloRequest();
         message.setPayload(Json.encode(payload));
         message.setStack(List.of(new MessageStackEntry()));
-        PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl(message, payload);
+        PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, payload);
         assertTrue(payloadWrapper.hasCaller());
     }
 
@@ -275,7 +291,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         HelloRequest payload = new HelloRequest();
         message.setPayload(Json.encode(payload));
         message.setStack(List.of(new MessageStackEntry(), new MessageStackEntry()));
-        PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl(message, payload);
+        PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, payload);
         assertTrue(payloadWrapper.hasCaller());
     }
 
@@ -285,7 +301,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         HelloRequest payload = new HelloRequest();
         message.setPayload(Json.encode(payload));
         message.setStack(List.of(new MessageStackEntry()));
-        PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl(message, payload);
+        PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, payload);
         assertFalse(payloadWrapper.hasCaller());
     }
 
@@ -301,7 +317,9 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         PartitionGroupConfiguration pgConfig = new PartitionGroupConfiguration()
                 .withPartitionGroupName(PARTITION_GROUP_NAME)
                 .withPartitionKey("pgKey")
-                .withFailOnInvalidPartitionGroup(true);
+                .withFailOnInvalidPartitionGroup(true)
+                .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY);
         message.setPartitionGroupConfiguration(pgConfig);
         message.setStack(List.of());
         long mockPresignedUrlFileSize = 4020344;

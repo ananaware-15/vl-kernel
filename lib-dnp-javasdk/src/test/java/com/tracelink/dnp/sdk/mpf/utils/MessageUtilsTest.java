@@ -762,29 +762,15 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MessageRequestDetail messageRequestDetail = new MessageRequestDetail()
                 .withRequestPartitionGroupConfiguration(partitionGroupConfig);
 
-        // both specified on handler return and request, use handler fields
+        // both specified on handler return and request, use fields from request
         Message responseMessage = createResponseMessage(partitionGroupConfig, messageRequestDetail);
-        assertEquals(PARTITION_GROUP_NAME2, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
-        assertEquals(PARTITION_KEY2, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+        assertEquals(PARTITION_GROUP_NAME, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
 
-        // both specified on handler return, neither on request, use handler fields
+        // both specified on handler return, neither on request, still use request
         responseMessage = createResponseMessage(partitionGroupConfig, new MessageRequestDetail());
-        assertEquals(PARTITION_GROUP_NAME2, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
-        assertEquals(PARTITION_KEY2, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
-
-        // only name specified on handler return, both on request, use handler fields for both
-        partitionGroupConfig.setPartitionKey(null);
-        responseMessage = createResponseMessage(partitionGroupConfig, messageRequestDetail);
-        assertEquals(PARTITION_GROUP_NAME2, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
-        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
-        partitionGroupConfig.setPartitionKey(PARTITION_KEY2);
-
-        // only key specified on handler return, both on request, use handler fields for both
-        partitionGroupConfig.setPartitionGroupName(null);
-        responseMessage = createResponseMessage(partitionGroupConfig, messageRequestDetail);
         assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
-        assertEquals(PARTITION_KEY2, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
-        partitionGroupConfig.setPartitionGroupName(PARTITION_GROUP_NAME2);
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
 
         // neither specified on handler return, both on request, use fields from request
         responseMessage = createResponseMessage(new PartitionGroupConfiguration(), messageRequestDetail);
@@ -808,9 +794,15 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
 
+        // not specified on handler return and null request details, neither set
+        responseMessage = createResponseMessage(null, new MessageRequestDetail());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
         // nulls on both handler and request, neither set
         responseMessage = createResponseMessage(null, null);
-        assertNull(responseMessage.getPartitionGroupConfiguration());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
     }
 
     /**

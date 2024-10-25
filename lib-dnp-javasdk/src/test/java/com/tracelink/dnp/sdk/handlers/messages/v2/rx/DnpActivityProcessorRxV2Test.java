@@ -436,10 +436,10 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getStack()
                         .equals(message.getStack()))
                 .assertValue(value -> ((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionGroupName()
-                        .equals(PARTITION_GROUP_NAME))
+                        .equals(PARENT_PARTITION_GROUP_NAME))
                 .assertValue(value -> ((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionKey()
-                        .equals(PARTITION_KEY))
-                .assertValue(value -> ((Message) value.get(0)).getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
+                        .equals(PARENT_PARTITION_KEY))
+                .assertValue(value -> !((Message) value.get(0)).getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
                         .equals(message.getMessageType()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageClass()
@@ -470,43 +470,39 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     public void activityWithResponsePartitionGroup() {
         PartitionGroupConfiguration handlerReturnConfig = new PartitionGroupConfiguration();
         PartitionGroupConfiguration requestConfig = new PartitionGroupConfiguration();
-        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, null, null);
-        assertResponsePartitionGroup(handlerReturnConfig, null, null, null);
-        assertResponsePartitionGroup(null, requestConfig, null, null);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig);
+        assertResponsePartitionGroup(handlerReturnConfig, null);
+        assertResponsePartitionGroup(null, requestConfig);
 
         requestConfig.setResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME);
-        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARENT_PARTITION_GROUP_NAME, null);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig);
         requestConfig.setResponsePartitionKey(PARENT_PARTITION_KEY);
-        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARENT_PARTITION_GROUP_NAME, PARENT_PARTITION_KEY);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig);
 
         handlerReturnConfig.setPartitionGroupName(PARTITION_GROUP_NAME);
-        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARTITION_GROUP_NAME, PARENT_PARTITION_KEY);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig);
         handlerReturnConfig.setPartitionKey(PARTITION_KEY);
-        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARTITION_GROUP_NAME, PARTITION_KEY);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig);
 
         handlerReturnConfig.setPartitionGroupName(null);
-        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARENT_PARTITION_GROUP_NAME, PARTITION_KEY);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig);
         requestConfig.setResponsePartitionGroupName(null);
-        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, null, PARTITION_KEY);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig);
         handlerReturnConfig.setPartitionKey(null);
-        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, null, PARENT_PARTITION_KEY);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig);
         requestConfig.setResponsePartitionKey(null);
         handlerReturnConfig.setPartitionGroupName(PARTITION_GROUP_NAME);
-        assertResponsePartitionGroup(handlerReturnConfig, requestConfig, PARTITION_GROUP_NAME, null);
+        assertResponsePartitionGroup(handlerReturnConfig, requestConfig);
     }
 
     /**
-     * Asserts the response partition group configuration based on the provided parameters.
-     * This method sets up a mock response, processes a message, and verifies the resulting partition group configuration.
+     * Asserts the response partition group configuration based on the request partition group configuration.
      *
      * @param handlerReturnConfig The PartitionGroupConfiguration returned by the handler.
      * @param requestConfig       The PartitionGroupConfiguration set on the incoming request message.
-     * @param expectedName        The expected partition group name in the resulting response message.
-     * @param expectedKey         The expected partition key in the resulting response message.
      */
     private void assertResponsePartitionGroup(PartitionGroupConfiguration handlerReturnConfig,
-                                              PartitionGroupConfiguration requestConfig,
-                                              String expectedName, String expectedKey) {
+                                              PartitionGroupConfiguration requestConfig) {
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId("1231231");
         messagePayload.setName("LIBSDK");
@@ -524,6 +520,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         message.setPartitionGroupConfiguration(requestConfig);
+        PartitionGroupConfiguration nonNullRequestConfig =
+                Optional.ofNullable(requestConfig).orElse(new PartitionGroupConfiguration());
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
@@ -532,9 +530,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageProcessingId(),
                         message.getMessageProcessingId()))
                 .assertValue(value -> StringUtils.equals(((Message) value.get(0)).getPartitionGroupConfiguration()
-                                .getPartitionGroupName(), expectedName))
+                                .getPartitionGroupName(), nonNullRequestConfig.getResponsePartitionGroupName()))
                 .assertValue(value -> StringUtils.equals(((Message) value.get(0)).getPartitionGroupConfiguration()
-                                .getPartitionKey(), expectedKey))
+                                .getPartitionKey(), nonNullRequestConfig.getResponsePartitionKey()))
                 .assertValue(value -> ((Message) value.get(0)).getMessageState().equals(MPFMessageState.COMPLETED));
     }
 

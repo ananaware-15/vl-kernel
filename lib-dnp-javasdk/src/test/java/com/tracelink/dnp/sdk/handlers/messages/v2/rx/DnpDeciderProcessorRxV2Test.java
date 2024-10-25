@@ -40,11 +40,11 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
-import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -105,6 +105,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PROCESSING_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_RESPONSE_PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_RESPONSE_PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
@@ -113,6 +115,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.STACK_ENTRY_MP_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeSubmitTimerPayloadV5;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
@@ -122,6 +125,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_PAUSE_TYPE;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -143,8 +147,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({
-        JsonSchemaManager.class, DnpBaseMessageProcessorV2.class, MPFErrorHandlingUtil.class,
-        DnpDeciderProcessorRxV2.class, EnvironmentUtils.class
+        JsonSchemaManager.class, MPFErrorHandlingUtil.class, DnpDeciderProcessorRxV2.class, EnvironmentUtils.class
 })
 public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRxV2<SingleMessage<TLObject>> deciderMessageHandlerRx;
@@ -222,7 +225,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         mockStatic(MPFErrorHandlingUtil.class, invocationOnMock -> {
             if (invocationOnMock.getMethod().getName().equals("handleMessageError")) {
                 Object[] args = invocationOnMock.getArguments();
-                capturedStack = (List<MessageStackEntry>) args[1];
+                capturedStack = invocationOnMock.getArgument(1);
                 return Single.error((Throwable) args[4]);
             }
             return invocationOnMock.callRealMethod();
@@ -1335,7 +1338,44 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    @Ignore // todo once make timer changes
+    public void deciderRequestSendTimerRequestPartitionGroupConfigTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withTimer(new TLTimerMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withTimerName("timerRequest")
+                        .withMsUntilExecute(5000)
+                        .withMessageOptions(new MessageOptions()
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME)
+                                        .withFailOnInvalidPartitionGroup(true)
+                                        .withPartitionKey(PARTITION_KEY))))
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(value -> null == ((Message) value.get(0)).getMessageService())
+                .assertValue(value -> {
+                    MessageServiceManagerTimerMessagePayloadV5 timerPayload = decodeSubmitTimerPayloadV5((Message) value.get(0));
+                    TimerJsonData jsonBlob = Json.decodeValue(timerPayload.getData().getJsonBlob(), TimerJsonData.class);
+                    assertEquals(PARTITION_GROUP_NAME, jsonBlob.getPartitionGroupConfiguration().getPartitionGroupName());
+                    assertEquals(PARTITION_KEY, jsonBlob.getPartitionGroupConfiguration().getPartitionKey());
+                    assertEquals(message.getPartitionGroupConfiguration().getPartitionGroupName(),
+                            jsonBlob.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+                    assertEquals(message.getPartitionGroupConfiguration().getPartitionKey(), jsonBlob.getPartitionGroupConfiguration().getResponsePartitionKey());
+                    assertTrue(jsonBlob.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+                    return true;
+                });
+    }
+
+    @Test
     public void deciderResponseSendTimerRequestPartitionGroupConfigTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withTimer(new TLTimerMessageV2()
@@ -1360,11 +1400,18 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(value -> null == ((Message) value.get(0)).getMessageService())
-                .assertValue(value -> ((Message) value.get(0)).getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
-                .assertValue(value -> PARTITION_GROUP_NAME.equals(((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionGroupName()))
-                .assertValue(value -> PARTITION_KEY.equals(((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionKey()))
-                .assertValue(value -> PARENT_PARTITION_GROUP_NAME.equals(((Message) value.get(0)).getPartitionGroupConfiguration().getResponsePartitionGroupName()))
-                .assertValue(value -> PARENT_PARTITION_KEY.equals(((Message) value.get(0)).getPartitionGroupConfiguration().getResponsePartitionKey()));
+                .assertValue(value -> {
+                    MessageServiceManagerTimerMessagePayloadV5 timerPayload = decodeSubmitTimerPayloadV5((Message) value.get(0));
+                    TimerJsonData jsonBlob = Json.decodeValue(timerPayload.getData().getJsonBlob(), TimerJsonData.class);
+                    assertEquals(PARTITION_GROUP_NAME, jsonBlob.getPartitionGroupConfiguration().getPartitionGroupName());
+                    assertEquals(PARTITION_KEY, jsonBlob.getPartitionGroupConfiguration().getPartitionKey());
+                    assertEquals(parentDeciderMessage.getPartitionGroupConfiguration().getPartitionGroupName(),
+                            jsonBlob.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+                    assertEquals(parentDeciderMessage.getPartitionGroupConfiguration().getPartitionKey(),
+                            jsonBlob.getPartitionGroupConfiguration().getResponsePartitionKey());
+                    assertTrue(jsonBlob.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+                    return true;
+                });
     }
 
     @Test
@@ -1406,9 +1453,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .getPartitionGroupConfiguration().getPartitionKey()))
                 .assertValue(value -> !((Message) value.get(0))
                         .getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
-                .assertValue(value -> PARTITION_GROUP_NAME2.equals(((Message) value.get(1))
+                .assertValue(value -> PARENT_RESPONSE_PARTITION_GROUP_NAME.equals(((Message) value.get(1))
                         .getPartitionGroupConfiguration().getPartitionGroupName()))
-                .assertValue(value -> PARTITION_KEY2.equals(((Message) value.get(1))
+                .assertValue(value -> PARENT_RESPONSE_PARTITION_KEY.equals(((Message) value.get(1))
                         .getPartitionGroupConfiguration().getPartitionKey()))
                 .assertValue(value -> !((Message) value.get(0))
                         .getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
@@ -1428,6 +1475,12 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails()
                         .getRequestPartitionGroupConfiguration().getPartitionKey()
                         .equals(parentDeciderMessage.getPartitionGroupConfiguration().getPartitionKey()))
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails()
+                        .getRequestPartitionGroupConfiguration().getResponsePartitionGroupName()
+                        .equals(parentDeciderMessage.getPartitionGroupConfiguration().getResponsePartitionGroupName()))
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails()
+                        .getRequestPartitionGroupConfiguration().getResponsePartitionKey()
+                        .equals(parentDeciderMessage.getPartitionGroupConfiguration().getResponsePartitionKey()))
                 .assertValue(value -> !((Message) value.get(1)).getS3Details().getRequestDetails()
                         .getRequestPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageContext().getPublishingOwnerId()

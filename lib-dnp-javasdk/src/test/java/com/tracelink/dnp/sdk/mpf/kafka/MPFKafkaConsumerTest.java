@@ -1910,6 +1910,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Counter counter = mock(Counter.class);
         DefaultMetricRegistry metricRegistry = mock(DefaultMetricRegistry.class);
         when(metricRegistry.counter(any(Class.class), anyString(), anyList())).thenReturn(counter);
+        when(metricRegistry.timer(any(Class.class), anyString(), anyList())).thenReturn(messageIdleTimer);
         Whitebox.setInternalState(spiedMpfKafkaConsumer, "defaultMetricRegistry", metricRegistry);
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
@@ -1944,6 +1945,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Counter counter = mock(Counter.class);
         DefaultMetricRegistry metricRegistry = mock(DefaultMetricRegistry.class);
         when(metricRegistry.counter(any(Class.class), anyString(), anyList())).thenReturn(counter);
+        when(metricRegistry.timer(any(Class.class), anyString(), anyList())).thenReturn(messageIdleTimer);
         Whitebox.setInternalState(spiedMpfKafkaConsumer, "defaultMetricRegistry", metricRegistry);
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() ->
                 Observable.just(getMockKafkaConsumerRecords(null, false).recordAt(0)));
@@ -1972,6 +1974,76 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, "null"),
                 Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(0)))));
         verify(counter).increment();
+    }
+
+    @Test
+    public void messageIdleTimerRecord() {
+        DefaultMetricRegistry metricRegistry = mock(DefaultMetricRegistry.class);
+        when(metricRegistry.counter(any(Class.class), anyString(), anyList())).thenReturn(mock(Counter.class));
+        when(metricRegistry.timer(any(Class.class), anyString(), anyList())).thenReturn(messageIdleTimer);
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "defaultMetricRegistry", metricRegistry);
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() ->
+                Observable.just(getMockKafkaConsumerRecord(new PartitionGroupConfiguration()
+                        .withPartitionGroupName("TestPartitionGroup"))));
+        when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any()))
+                .thenReturn(true);
+
+        DistributionSummary summary = mock(DistributionSummary.class);
+        doNothing().when(summary).record(anyDouble());
+        doReturn(summary).when(metricRegistry).summary(eq(MPFKafkaConsumer.class.getName()), eq(MESSAGE_FILE_SIZE_SUMMARY), anyDouble(), anyBoolean(),
+                anyList());
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Completable.complete());
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(metricRegistry).timer(eq(MPFKafkaConsumer.class), eq(MESSAGE_IDLE_TIMER), eq(List.of(
+                Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, "ConsumerGroupName"),
+                Pair.of(MESSAGE_TOPIC_NAME_TAG, TOPIC),
+                Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, "TestPartitionGroup"))));
+        verify(messageIdleTimer).record(anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    public void messageIdleTimerRecordNullPG() {
+        DefaultMetricRegistry metricRegistry = mock(DefaultMetricRegistry.class);
+        when(metricRegistry.counter(any(Class.class), anyString(), anyList())).thenReturn(mock(Counter.class));
+        when(metricRegistry.timer(any(Class.class), anyString(), anyList())).thenReturn(messageIdleTimer);
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "defaultMetricRegistry", metricRegistry);
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() ->
+                Observable.just(getMockKafkaConsumerRecord(new PartitionGroupConfiguration()
+                        .withPartitionGroupName(null))));
+        when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any()))
+                .thenReturn(true);
+
+        DistributionSummary summary = mock(DistributionSummary.class);
+        doNothing().when(summary).record(anyDouble());
+        doReturn(summary).when(metricRegistry).summary(eq(MPFKafkaConsumer.class.getName()), eq(MESSAGE_FILE_SIZE_SUMMARY), anyDouble(), anyBoolean(),
+                anyList());
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Completable.complete());
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(metricRegistry).timer(eq(MPFKafkaConsumer.class), eq(MESSAGE_IDLE_TIMER), eq(List.of(
+                Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, "ConsumerGroupName"),
+                Pair.of(MESSAGE_TOPIC_NAME_TAG, TOPIC),
+                Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, DEFAULT_PARTITION_GROUP))));
+        verify(messageIdleTimer).record(anyLong(), any(TimeUnit.class));
     }
 
     @Test

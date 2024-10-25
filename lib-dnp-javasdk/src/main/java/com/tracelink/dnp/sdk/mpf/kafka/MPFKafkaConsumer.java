@@ -110,7 +110,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final MPFKafkaConfig config;
     private String consumerClientId;
     private String consumerBatchId;
-    private final int consumerPosition;
     private KafkaConsumer<String, String> kafkaConsumer;
     private OffsetTracker offsetTracker;
     private volatile long lastPollTimeEpochMs;
@@ -123,7 +122,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Timer messageProcessingTimer;
     private final Timer kafkaOffsetMetricTimer;
     private final Timer commitTimer;
-    private final Timer messageIdleTimer;
     private final Timer pollCompletionTimer;
 
     // Describes whether the consumer is paused due to health check or deployment.
@@ -222,7 +220,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         } else {
             this.consumerClientId = messagePipeline.getName() + "-" + consumerPosition;
         }
-        this.consumerPosition = consumerPosition;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,
                 messagePipeline.getPipelineManager().getModuleContext());
         defaultMetricRegistry = DefaultMetricRegistry.instance(messagePipeline.getPipelineManager().getModuleContext());
@@ -231,9 +228,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 KAFKA_OFFSET_REQUEST_LATENCY_TIMER);
         commitTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, COMMIT_TIMER,
                 List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName())));
-        messageIdleTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_IDLE_TIMER,
-                List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
-                        Pair.of(MESSAGE_CONSUMER_POSITION_TAG, String.valueOf(consumerPosition))));
         pollCompletionTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, POLL_COMPLETION_TIMER,
                 List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
                         Pair.of(MESSAGE_CONSUMER_POSITION_TAG, String.valueOf(consumerPosition))));
@@ -949,7 +943,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .toList()
                 .flatMap(pairs -> Observable.fromIterable(pairs)
                         .map(pair -> {
-                            pair.getRight().stop(messageIdleTimer);
+                            pair.getRight().stop(defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_IDLE_TIMER,
+                                    List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
+                                            Pair.of(MESSAGE_TOPIC_NAME_TAG, pair.getLeft().topic()),
+                                            Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, Json.decodeValue(
+                                                            pair.getLeft().key(), PartitionGroupConfiguration.class)
+                                                    .map(pgConfig -> Objects.nonNull(pgConfig.getPartitionGroupName())
+                                                            ? pgConfig.getPartitionGroupName()
+                                                            : DEFAULT_PARTITION_GROUP)
+                                                    .orElse(DEFAULT_PARTITION_GROUP)))));
                             return pair.getLeft();
                         }).toList());
     }

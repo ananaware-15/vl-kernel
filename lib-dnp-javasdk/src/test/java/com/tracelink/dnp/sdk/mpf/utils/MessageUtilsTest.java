@@ -148,12 +148,6 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
-    public void testExc() {
-        contextLogger.warn("hi: " + new RuntimeException("error"));
-        contextLogger.info("hello: ", new RuntimeException("error"));
-    }
-
-    @Test
     public void testCreateLoggerForHandlers() {
         var headers = new HeadersInternalRequestHeaderV2();
         headers.setEventName("event");

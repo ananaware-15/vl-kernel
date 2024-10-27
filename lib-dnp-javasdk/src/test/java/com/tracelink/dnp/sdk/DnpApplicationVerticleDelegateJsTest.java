@@ -38,6 +38,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang.StringUtils;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Ignore;
@@ -427,7 +428,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString()))
                 .thenReturn(Single.just(""));
         TLMessageProcessor processor = jsVerticleDelegate.messageProcessors.stream()
-                .filter(p -> p instanceof DnpDeciderProcessorJsV2 && ((DnpDeciderProcessorJsV2) p).getMessageService()
+                .filter(p -> p instanceof DnpDeciderProcessorJsV2 && p.getMessageService()
                         .equals("applicationId:name:messagePipelineId:messageServiceType"))
                 .collect(Collectors.toList()).get(0);
 
@@ -438,7 +439,18 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((Message) list.get(1)).getPayload().contains("\"name\":\"test-name\""))
                 .assertValue(list -> ((Message) list.get(1)).getPayload().contains("\"id\":\"test-ID\""))
-                .assertValue(list -> Objects.isNull(((Message) list.get(1)).getPartitionGroupConfiguration()))
+                .assertValue(list -> Objects.isNull(((Message) list.get(1)).getPartitionGroupConfiguration()
+                        .getPartitionGroupName()))
+                .assertValue(list -> Objects.isNull(((Message) list.get(1)).getPartitionGroupConfiguration()
+                        .getPartitionKey()))
+                .assertValue(list -> StringUtils.equals(((Message) list.get(1)).getPartitionGroupConfiguration()
+                                .getResponsePartitionGroupName(),
+                        message.getMessage().getPartitionGroupConfiguration().getPartitionGroupName()))
+                .assertValue(list -> StringUtils.equals(((Message) list.get(1)).getPartitionGroupConfiguration()
+                                .getResponsePartitionKey(),
+                        message.getMessage().getPartitionGroupConfiguration().getPartitionKey()))
+                .assertValue(list -> !(((Message) list.get(1)).getPartitionGroupConfiguration()
+                        .getFailOnInvalidPartitionGroup()))
                 .assertValue(list -> PARTITION_GROUP_NAME.equals(((Message) list.get(0))
                                 .getPartitionGroupConfiguration().getPartitionGroupName()))
                 .assertValue(list -> PARTITION_KEY.equals(((Message) list.get(0))

@@ -221,7 +221,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                     Message message = intermediateMessage.getMessage();
                     return new TLTimerMessageV2()
                             .withMessageOptions(new MessageOptions()
-                                    .withRetrialConfiguration(message.getRetrialConfiguration()))
+                                    .withRetrialConfiguration(message.getRetrialConfiguration())
+                                    .withPartitionGroupConfiguration(message.getPartitionGroupConfiguration()))
                             .withMessageService(message.getMessageService())
                             .withPayload(payloadJson)
                             .withMessageType(message.getMessageType())

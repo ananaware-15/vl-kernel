@@ -205,12 +205,30 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         mpfIntermediateMessage.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration()
                 .withMaxRetryCount(2)
                 .withParkBackOffInSeconds(80000));
+        mpfIntermediateMessage.getMessage().setPartitionGroupConfiguration(MPFBaseUtil.createMockPartitionGroupConfiguration());
         MessageTimerUtils.createTimerMessageForReplay(mpfIntermediateMessage, 6000L, false, null)
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
                 .assertValue(val -> TIMER_MESSAGE_TYPE_V6.equals(val.getMessageType()))
                 .assertValue(val -> EVENT_ID.equals(val.getParentProcessingId()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v5.json".equals(val.getPayloadSchemaName()));
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v5.json".equals(val.getPayloadSchemaName()))
+                .assertValue(val -> {
+                    MessageServiceManagerTimerMessagePayloadV5 timerPayload =
+                            Json.decodeValue(val.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class).get();
+                    TimerJsonData timerJsonData = Json.decodeValue(timerPayload.getData().getJsonBlob(), TimerJsonData.class).get();
+                    assertEquals(Integer.valueOf(2), timerJsonData.getMaxRetryCount());
+                    assertEquals(Long.valueOf(80000), timerJsonData.getParkBackOffInSeconds());
+                    assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getPartitionGroupName(),
+                             timerJsonData.getPartitionGroupConfiguration().getPartitionGroupName());
+                    assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getPartitionKey(),
+                            timerJsonData.getPartitionGroupConfiguration().getPartitionKey());
+                    assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getResponsePartitionGroupName(),
+                            timerJsonData.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+                    assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getResponsePartitionKey(),
+                            timerJsonData.getPartitionGroupConfiguration().getResponsePartitionKey());
+                    assertNull(timerJsonData.getMessageService());
+                    return true;
+                });
     }
 
     @Test

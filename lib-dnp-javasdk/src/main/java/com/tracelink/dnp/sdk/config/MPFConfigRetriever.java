@@ -45,6 +45,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT;
 
 /**
  * Class to retrieve MPF metadata info from Redis
@@ -108,10 +109,7 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if new format should be used, else false
      */
     public boolean useNewS3Prefix() {
-        if (Objects.isNull(tlContext)) {
-            throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "
-                    + "flag check");
-        }
+        validateContextForFlagCheck();
         if (tlContext instanceof DnpContextRx) {
             return useNewS3Prefix((DnpContextRx) tlContext);
         } else if (tlContext instanceof DnpContextJs) {
@@ -139,10 +137,7 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if message state in REDIS should be used, false otherwise
      */
     public boolean useMessageStateInRedis() {
-        if (Objects.isNull(tlContext)) {
-            throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "
-                    + "flag check");
-        }
+        validateContextForFlagCheck();
         if (tlContext instanceof DnpContextRx) {
             return useMessageStateInRedis((DnpContextRx) tlContext);
         } else if (tlContext instanceof DnpContextJs) {
@@ -158,6 +153,37 @@ public class MPFConfigRetriever implements TLCache {
 
     private boolean useMessageStateInRedis(DnpContext context) {
         return FeatureToggleClient.check(TL_28356_REDIS_READ_WRITE_MESSAGE_STATE, false, context);
+    }
+
+    /**
+     * Check the FeatureToggleClient to determine whether to use the service ID in timers.
+     *
+     * @return True if service ID in timers should be used, false otherwise
+     */
+    public boolean useServiceIdInTimers() {
+        validateContextForFlagCheck();
+        if (tlContext instanceof DnpContextRx) {
+            return useServiceIdInTimers((DnpContextRx) tlContext);
+        } else if (tlContext instanceof DnpContextJs) {
+            return useServiceIdInTimers(((DnpContextJs) tlContext).contextRx());
+        } else {
+            return useServiceIdInTimers((DnpContext) tlContext);
+        }
+    }
+
+    private boolean useServiceIdInTimers(DnpContextRx context) {
+        return FeatureToggleClient.check(TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT, false, context);
+    }
+
+    private boolean useServiceIdInTimers(DnpContext context) {
+        return FeatureToggleClient.check(TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT, false, context);
+    }
+
+    private void validateContextForFlagCheck() {
+        if (Objects.isNull(tlContext)) {
+            throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "
+                    + "flag check");
+        }
     }
 
     /**

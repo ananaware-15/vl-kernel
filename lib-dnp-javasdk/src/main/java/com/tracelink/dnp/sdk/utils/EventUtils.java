@@ -615,7 +615,7 @@ public class EventUtils {
         BROWSE("browse"),
         BULK_READ("bulkread"),
         IDENTITY("identity"),
-        DOWNLOAD("download");
+        DOWNLOAD_ATTACHMENT("download-attachment");
 
         private final String type;
         private final String prefix;
@@ -705,6 +705,10 @@ public class EventUtils {
 
                     if (part.startsWith(DataObjectEventType.IDENTITY.prefix())) {
                         return DataObjectEventType.IDENTITY;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.DOWNLOAD_ATTACHMENT.prefix())) {
+                        return DataObjectEventType.DOWNLOAD_ATTACHMENT;
                     }
 
                     throw new IllegalArgumentException("Invalid event type for event name: " + eventName);

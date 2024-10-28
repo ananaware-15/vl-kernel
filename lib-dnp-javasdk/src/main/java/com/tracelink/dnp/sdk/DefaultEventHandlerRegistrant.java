@@ -176,7 +176,7 @@ class DefaultEventHandlerRegistrant {
                     handler = new GenericIdentityEventHandlerRx(dataObject);
                     break;
 
-                case DOWNLOAD:
+                case DOWNLOAD_ATTACHMENT:
                     handler = new GenericDownloadEventHandlerRx(dataObject);
                     break;
 

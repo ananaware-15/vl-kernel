@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import org.apache.commons.lang.StringUtils;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.net.URL;
@@ -24,7 +25,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
      * @param dataObject - Data object name
      */
     public GenericDownloadEventHandlerRx(String dataObject) {
-        super(dataObject, EventUtils.DataObjectEventType.DOWNLOAD);
+        super(dataObject, EventUtils.DataObjectEventType.DOWNLOAD_ATTACHMENT);
     }
 
     static final String CLIENT_DATA  = "clientData";
@@ -69,8 +70,8 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     if (list.hasContents()) {
                         String fileName = list.contents().stream()
                                 .map(S3Object::key)
-                                .map(this::getSubstring)
-                                .filter(str -> str.length() != 0)
+                                .map(this::getRequestSemaphoreSuffix)
+                                .filter(str -> !str.isEmpty())
                                 .findFirst().orElse("");
                         switch (fileName) {
                             case ".success":
@@ -97,12 +98,9 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                 .doOnError(ex -> logError(context, ex));
     }
 
-    private String getSubstring(String key) {
-        if (!key.contains(".")) {
-            return "";
-        } else {
-            return key.substring(key.lastIndexOf("."));
-        }
+    private String getRequestSemaphoreSuffix(String key) {
+        int lastDotIndex = key.lastIndexOf('.');
+        return lastDotIndex == -1 ? "" : key.substring(lastDotIndex);
     }
 
     private Single<GenericTLObject> copyFromStaticToTransfer(DnpContextRx context, String requestId, String objectId,
@@ -117,7 +115,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                 return Single.error(new ForbiddenException("Unauthorized - wrong objectId"));
                             }
                             return copyFileToTransferArea(context, requestId, fileReference)
-                                    .andThen(Completable.defer(() -> createFileInS3(context, requestId)))
+                                    .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId)))
                                     .andThen(Single.defer(() -> S3Utils.getPresignedUrl(context,
                                                     S3TypeEnum.TRANSFER, requestId, S3Utils.Direction.GET,
                                                     PRESIGNED_URL_TIMEOUT_MINUTES))
@@ -135,10 +133,10 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
      * Gather the source and dest path and copy the file if not present to s3
      * @param context         DnpContextRx
      * @param requestId       download id
-     * @param preSignedUrl    pre Signed Url
+     * @param s3FileReference    s3 file reference of static bucket
      * @return Completable
      */
-    private Completable copyFileToTransferArea(DnpContextRx context, String requestId, String preSignedUrl) {
+    private Completable copyFileToTransferArea(DnpContextRx context, String requestId, String s3FileReference) {
 
         var destinationBucket = S3TypeEnum.TRANSFER;
         var sourceBucket = S3TypeEnum.STATIC;
@@ -148,10 +146,10 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     if (exists) {
                         return Completable.complete();
                     }
-                    return Single.just(preSignedUrl)
+                    return Single.just(s3FileReference)
                             .map(URL::new)
-                            .flatMap(url -> context.worldview().s3().copyObject(sourceBucket, url
-                                            .toString(), destinationBucket, requestId)
+                            .flatMap(url -> context.worldview().s3().copyObject(
+                                    sourceBucket, url.toString(), destinationBucket, requestId)
                                     .doOnError(ex -> context.log().error("Error copying to {}", requestId)))
                             .doOnSuccess(bytesCopied -> context.log().debug("Completed copy of "
                                     + "{} id from static bucket, {} bytes.", requestId, bytesCopied))
@@ -168,7 +166,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
      * @return Completable
      */
 
-    private Completable createFileInS3(DnpContextRx context, String requestId) {
+    private Completable createRequestSemaphoreFile(DnpContextRx context, String requestId) {
 
         var destinationBucket = S3TypeEnum.TRANSFER;
         return context.worldview().s3().doesObjectExist(destinationBucket, requestId)

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -594,9 +594,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      */
     private MessageOptions updatePartitionGroupConfigForOutgoingRequest(
             MPFIntermediateMessageV2 mpfIntermediateMessage, MessageOptions requestMessageOptions) {
-        PartitionGroupConfiguration parentPartitionGroupConfig =
-                mpfIntermediateMessage.getParentPartitionGroupConfiguration()
-                .orElse(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration());
+        PartitionGroupConfiguration parentPartitionGroupConfig = mpfIntermediateMessage
+                .getParentPartitionGroupConfiguration()
+                .or(() -> Optional.ofNullable(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration()))
+                .orElse(new PartitionGroupConfiguration());
         MessageOptions messageOptions = Optional.ofNullable(requestMessageOptions).orElse(new MessageOptions());
         PartitionGroupConfiguration partitionGroupConfiguration =
                 Optional.ofNullable(messageOptions.getPartitionGroupConfiguration())

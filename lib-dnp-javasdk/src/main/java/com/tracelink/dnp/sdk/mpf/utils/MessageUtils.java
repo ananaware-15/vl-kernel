@@ -596,9 +596,9 @@ public class MessageUtils {
                 responseConfig.getPartitionGroupName())
                 || willIgnoreProvidedValue(configFromHandlerReturn.getPartitionKey(),
                 responseConfig.getPartitionKey()))) {
-            logger.warn("Response message {} was specified with partition group {} and partition key {}, but "
-                            + "those will be ignored and it will be published with partition group {} and partition "
-                            + "key {} as determined by the request message's partition group configuration.",
+            logger.warn("Response message {} was specified with partition group '{}' and partition key '{}', but "
+                            + "those will be ignored and it will be published with partition group '{}' and partition "
+                            + "key '{}' as determined by the request message's partition group configuration.",
                     messageKey, configFromHandlerReturn.getPartitionGroupName(),
                     configFromHandlerReturn.getPartitionKey(), responseConfig.getPartitionGroupName(),
                     responseConfig.getPartitionKey());

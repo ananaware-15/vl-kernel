@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
+import com.arangodb.velocypack.VPackSlice;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
@@ -20,6 +21,7 @@ import com.tracelink.wv.utils.common.schema.IndexDef;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.Guid;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.util.VPackUtils;
 import io.reactivex.Single;
 
 import javax.annotation.Nullable;
@@ -42,6 +44,8 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     public static DeleteResult MOCKING_DELETE_RESULT;
     public static WriteResult MOCKING_MULTIPLE_WRITE_RESULT;
     public static ReadResult MOCKING_MULTIPLE_READ_RESULT;
+    public static ReadResult MOCKING_READ_RESULT_FOR_QUERY;
+    public static String RESPONSE_FOR_TLDB;
     public static WorldviewBatchWriteResult MOCKING_BATCH_WRITE_RESULT;
     public static WorldviewBatchWriteResult MOCKING_SINGLE_BATCH_WRITE_RESULT;
     public static WorldviewBatchWriteResult MOCKING_SINGLE_BATCH_DELETE_RESULT;
@@ -74,6 +78,9 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
                 .addPrimaryKey(Guid.type1())
                 .build();
         MOCKING_MULTIPLE_READ_RESULT.setDbTxId(1);
+        RESPONSE_FOR_TLDB = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
+
+        MOCKING_READ_RESULT_FOR_QUERY = mockGetFromTLDB(List.of(RESPONSE_FOR_TLDB));
 
         MOCKING_SINGLE_BATCH_WRITE_RESULT = WorldviewBatchWriteResult.builder()
                 .addDocument(randomWriteResultEntry())
@@ -105,6 +112,16 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
         MOCKING_GET_SCHEMA = ResourceUtils
                 .loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
         this.enableMetrics = false;
+    }
+
+    private ReadResult mockGetFromTLDB(List<String> docsFromDb){
+        ReadResult.Builder builder = ReadResult.builder();
+        for (String doc : docsFromDb) {
+            VPackSlice vPackSlice = VPackUtils.fromJson(doc);
+            builder.addDocument(vPackSlice);
+        }
+        ReadResult readResult = builder.build();
+        return readResult;
     }
 
     @Override

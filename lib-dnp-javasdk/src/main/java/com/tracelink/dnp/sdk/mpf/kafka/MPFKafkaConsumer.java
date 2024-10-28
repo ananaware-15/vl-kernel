@@ -941,18 +941,20 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                     return Single.error(throwable);
                                 }))
                 .toList()
-                .flatMap(pairs -> Observable.fromIterable(pairs)
-                        .map(pair -> {
-                            pair.getRight().stop(defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_IDLE_TIMER,
+                .flatMap(kafkaRecordTimerSamplePairs -> Observable.fromIterable(kafkaRecordTimerSamplePairs)
+                        .map(kafkaRecordSamplePair -> {
+                            kafkaRecordSamplePair.getRight().stop(defaultMetricRegistry.timer(MPFKafkaConsumer.class,
+                                    MESSAGE_IDLE_TIMER,
                                     List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
-                                            Pair.of(MESSAGE_TOPIC_NAME_TAG, pair.getLeft().topic()),
+                                            Pair.of(MESSAGE_TOPIC_NAME_TAG, kafkaRecordSamplePair.getLeft().topic()),
                                             Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, Json.decodeValue(
-                                                            pair.getLeft().key(), PartitionGroupConfiguration.class)
+                                                            kafkaRecordSamplePair.getLeft().key(),
+                                                            PartitionGroupConfiguration.class)
                                                     .map(pgConfig -> Objects.nonNull(pgConfig.getPartitionGroupName())
                                                             ? pgConfig.getPartitionGroupName()
                                                             : DEFAULT_PARTITION_GROUP)
                                                     .orElse(DEFAULT_PARTITION_GROUP)))));
-                            return pair.getLeft();
+                            return kafkaRecordSamplePair.getLeft();
                         }).toList());
     }
 

@@ -49,7 +49,6 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
@@ -496,6 +495,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             messageLogger.warn("No s3 message file found for message with id {}, skipping message.",
                     incomingMessage.getMessageProcessingId());
             return Single.just(skipMessage);
+        } else if (shouldSkipErrorResponse()) {
+            setSkipMessage(true);
+            messageLogger.warn("Error Response with message service {} is not meant for this app {}, "
+                    + "skipping message.", incomingMessage.getMessageService(), moduleContext.getApplicationName());
+            return Single.just(skipMessage);
         }
 
         return shouldSkipMessageOnDuplicate();
@@ -541,6 +545,28 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             }
                             return skipMessage;
                         }));
+    }
+
+    /**
+     * Check if the message is error response and is intended for this app to process.
+     *
+     * @return true if message is error response and intended for this app to process, false otherwise.
+     */
+    private boolean shouldSkipErrorResponse() {
+        if (incomingMessage.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE)) {
+            return !moduleContext.getApplicationName().equalsIgnoreCase(getAppNameFromService());
+        } else {
+            return false;
+        }
+    }
+
+    /**
+     * Retrieve app name from message service of the incoming message
+     *
+     * @return application name from message service of incoming message
+     */
+    private String getAppNameFromService() {
+        return incomingMessage.getMessageService().split(":")[0];
     }
 
     @Override

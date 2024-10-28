@@ -5,22 +5,39 @@ import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.polyglot.js.JavaScriptErrorUtils;
+import com.tracelink.dnp.sdk.logging.DnpLoggerImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
 import com.tracelink.dnp.sdk.models.js.JsError;
+import org.apache.commons.lang3.tuple.Pair;
+import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 @JsClass(displayName = "ContextLogger")
 public class ContextLoggerJs implements ContextLogger {
 
     private final ContextLogger delegate;
+    private final Consumer<Pair<String, String>> setLoggingClassNameAndMethodName;
 
+    /**
+     * Create a new instance of {@link ContextLoggerJs} with the given delegate.
+     *
+     * @param delegate - The delegate logger
+     */
     public ContextLoggerJs(ContextLogger delegate) {
         this.delegate = delegate;
+        if (delegate instanceof DnpLoggerImpl) {
+            setLoggingClassNameAndMethodName = ((DnpLoggerImpl) delegate)::setLoggingClassNameAndMethodName;
+        } else {
+            setLoggingClassNameAndMethodName = (pair) -> { /* do nothing */ };
+        }
     }
 
     @Override
@@ -188,6 +205,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(String msg) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.trace(msg);
     }
 
@@ -204,6 +222,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(String format, Object arg) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.trace(format, arg);
     }
 
@@ -223,6 +242,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(String format, Object arg1, Object arg2) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.trace(format, arg1, arg2);
     }
 
@@ -240,6 +260,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(String format, Object... args) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.trace(format, args);
     }
 
@@ -256,6 +277,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(String msg, Throwable throwable) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.trace(msg, throwable);
     }
 
@@ -270,6 +292,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(Supplier<String> msgSupplier) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.trace(msgSupplier);
     }
 
@@ -287,6 +310,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(Supplier<String> msgSupplier, Throwable throwable) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.trace(msgSupplier, throwable);
     }
 
@@ -309,6 +333,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(String msg) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.debug(msg);
     }
 
@@ -325,6 +350,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(String format, Object arg) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.debug(format, arg);
     }
 
@@ -344,6 +370,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(String format, Object arg1, Object arg2) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.debug(format, arg1, arg2);
     }
 
@@ -361,6 +388,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(String format, Object... args) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.debug(format, args);
     }
 
@@ -377,6 +405,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(String msg, Throwable throwable) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.debug(msg, throwable);
     }
 
@@ -391,6 +420,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(Supplier<String> msgSupplier) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.debug(msgSupplier);
     }
 
@@ -408,6 +438,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(Supplier<String> msgSupplier, Throwable throwable) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.debug(msgSupplier, throwable);
     }
 
@@ -430,6 +461,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(String msg) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.info(msg);
     }
 
@@ -446,6 +478,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(String format, Object arg) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.info(format, arg);
     }
 
@@ -465,6 +498,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(String format, Object arg1, Object arg2) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.info(format, arg1, arg2);
     }
 
@@ -482,6 +516,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(String format, Object... args) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.info(format, args);
     }
 
@@ -498,6 +533,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(String msg, Throwable throwable) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.info(msg, throwable);
     }
 
@@ -512,6 +548,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(Supplier<String> msgSupplier) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.info(msgSupplier);
     }
 
@@ -529,6 +566,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(Supplier<String> msgSupplier, Throwable throwable) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.info(msgSupplier, throwable);
     }
 
@@ -551,6 +589,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(String msg) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.warn(msg);
     }
 
@@ -567,6 +606,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(String format, Object arg) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.warn(format, arg);
     }
 
@@ -586,6 +626,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(String format, Object... args) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.warn(format, args);
     }
 
@@ -603,6 +644,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(String format, Object arg1, Object arg2) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.warn(format, arg1, arg2);
     }
 
@@ -619,6 +661,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(String msg, Throwable throwable) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.warn(msg, throwable);
     }
 
@@ -633,6 +676,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(Supplier<String> msgSupplier) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.warn(msgSupplier);
     }
 
@@ -650,6 +694,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(Supplier<String> msgSupplier, Throwable throwable) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.warn(msgSupplier, throwable);
     }
 
@@ -672,6 +717,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void error(String msg) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.error(msg);
     }
 
@@ -688,6 +734,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void error(String format, Object arg) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.error(format, arg);
     }
 
@@ -707,6 +754,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void error(String format, Object arg1, Object arg2) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.error(format, arg1, arg2);
     }
 
@@ -724,6 +772,7 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void error(String format, Object... args) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.error(format, args);
     }
 
@@ -740,7 +789,26 @@ public class ContextLoggerJs implements ContextLogger {
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void error(String msg, Throwable throwable) {
+        setLoggingClassNameAndMethodName.accept(getLoggingClassAndMethod());
         delegate.error(msg, throwable);
+    }
+
+    private Pair<String, String> getLoggingClassAndMethod() {
+        Pair<String, String> result = null;
+        try {
+            String jsStack = Context.getCurrent().eval("js", "new Error().stack").asString();
+            var caller = Arrays.stream(jsStack.split("\n"))
+                    .skip(1)
+                    .filter(line -> !line.contains("at Unnamed"))
+                    .findFirst();
+            if (caller.isPresent()) {
+                var element = JavaScriptErrorUtils.parseStackTraceElement(caller.get());
+                result = Pair.of(element.getClassName(), element.getMethodName());
+            }
+        } catch (Exception e) {
+            // Do nothing
+        }
+        return result;
     }
 
     @JsClass(displayName = "() => string")

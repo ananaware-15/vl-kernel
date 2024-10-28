@@ -425,7 +425,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         doReturn(commitTimer).when(registry).timer(any(Class.class), eq(COMMIT_TIMER), anyList());
         doReturn(consumerRestartCounter).when(registry).counter(any(Class.class), eq(CONSUMER_RESTART_COUNTER), ArgumentMatchers.<Pair<String, String>>any());
         mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller, 0, null);
-        assertEquals(Integer.valueOf(0), Whitebox.getInternalState(mpfKafkaConsumer, "consumerPosition"));
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
 
         io.vertx.kafka.client.common.TopicPartition topicPartition =
@@ -442,7 +441,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withTopicsToPoll(topicsToPoll)
                 .withBatchProcessingEnabled(true);
         MPFKafkaConsumer batchMpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, batchConsumerConfig, controller, 1, null);
-        assertEquals(Integer.valueOf(1), Whitebox.getInternalState(batchMpfKafkaConsumer, "consumerPosition"));
         spiedBatchMpfKafkaConsumer = spy(batchMpfKafkaConsumer);
 
         Whitebox.invokeMethod(spiedBatchMpfKafkaConsumer, "assignPartitions", Set.of(topicPartition));

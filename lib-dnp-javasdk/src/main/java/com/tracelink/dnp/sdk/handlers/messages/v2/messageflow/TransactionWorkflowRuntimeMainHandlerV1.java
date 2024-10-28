@@ -6,6 +6,7 @@ import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -30,6 +31,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
+import java.util.Map;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
@@ -46,6 +48,9 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_P
  */
 public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWorkflowRuntimeHandlerRx
         <SingleMessage<TLJsonObject>> {
+    private static final String BTPA_REPEAT_COUNT = "btpaRepeatCount";
+    private static final String MAX_BTPA_PERSIST_CONFIG = "maxBaseStateTransitionPostActionPersistAndRepeatCount";
+    private static final Integer DEFAULT_MAX_BTPA_REPEATS = 101;
     private RedisClient redisClient;
 
     /**
@@ -173,11 +178,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         } else if (checkIfExecuteBtpaCtpa(transaction, tpaStatus)) {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
-            return handleBtpaOperations(message, deciderMessage, transaction, context, processStatus, tpaStatus)
-                    .flatMap(deciderMessageResponse -> {
-                        return handleCtpaOperations(
-                                message, deciderMessageResponse, transaction, context, response);
-                    });
+            return handleBtpaOperations(
+                    message, response, deciderMessage, transaction, context, processStatus, tpaStatus)
+                    .flatMap(deciderMessageResponse ->
+                            handleCtpaOperations(message, deciderMessageResponse, transaction, context, response));
         } else if (!TransactionProcessStatus.ACTIVE.equals(processStatus)
                 && !TransactionProcessStatus.SUBMITTED.equals(processStatus)) {
             //TODO TL-30219 Error handling for invalid responses of some kind
@@ -213,6 +217,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * If the BTPA is the one responding, clear the BTPA sent variable from the transaction.
      *
      * @param message        Incoming message
+     * @param response       Decider response object to set context variables on (if applicable)
      * @param deciderMessage Outgoing response
      * @param transaction    Current state information
      * @param context        DNP Context
@@ -221,39 +226,86 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @return TLRequestMessageV2
      */
     protected Single<TLRequestMessageV2> handleBtpaOperations(
-            SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction,
-            DnpContextRx context, TransactionProcessStatus processStatus, TransitionPostActionStatus tpaStatus) {
+            SingleMessage<TLJsonObject> message, TLDeciderReturnV2 response, TLRequestMessageV2 deciderMessage,
+            TLJsonObject transaction, DnpContextRx context, TransactionProcessStatus processStatus,
+            TransitionPostActionStatus tpaStatus) {
         if (StringUtils.isNotEmpty(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))
-                && tpaStatus == TransitionPostActionStatus.PENDING) {
+                && WorldviewWorkflowHelper.isBtpaOperationStatus(tpaStatus)) {
             if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
                     message.getPayloadWrapper().getMessageType())
-                    || shouldReprocessBtpa(processStatus, tpaStatus)) {
-                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                        .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
-                String[] serviceAndType = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                        .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION).split("\\|");
-                deciderMessage.setMessageService(serviceAndType[0]);
-                deciderMessage.setMessageType(serviceAndType[1]);
-                return Single.just(deciderMessage);
+                    || shouldReprocessBtpa(processStatus, tpaStatus)
+                    || TransitionPostActionStatus.BTPA_PERSIST_AND_REPEAT.equals(tpaStatus)) {
+                return prepareRequestToBtpa(message, response, deciderMessage, transaction, context, tpaStatus);
             } else {
                 transaction.getJsonObject(JsonAttributes.DATA).put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
                         TransitionPostActionStatus.BTPA_COMPLETED.value());
                 String objectId = message.getPayloadWrapper().getTransactionObjectId();
                 context.log().debug("Writing transaction workflow to "
                         + objectId + " btpa with transaction: " + transaction);
-                return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
-                        .flatMap(s3Response -> {
-                            JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
-                                    transaction);
-                            return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                    List.of(elasticSearchJson.toString()));
-                        })
-                        .flatMap(esResponse -> Single.just(deciderMessage));
+                return saveTransactionToS3(context, transaction, objectId, deciderMessage);
             }
         } else {
             return Single.just(deciderMessage);
         }
+    }
+
+    /**
+     * Sets the messageType and service on decider response to call a BTPA. If there's a persist and repeat involved,
+     * TWR will save to S3 first unless it's exceeded the maximum number of repeats.
+     *
+     * @param message        Request/Response message to TWR
+     * @param response       Outgoing decider response
+     * @param deciderMessage Repsonse payload information
+     * @param transaction    Transaction object payload
+     * @param context        DNP Context
+     * @param tpaStatus      post-action status of transaction
+     * @return Populated outgoing response payload
+     */
+    private Single<TLRequestMessageV2> prepareRequestToBtpa(
+            SingleMessage<TLJsonObject> message, TLDeciderReturnV2 response, TLRequestMessageV2 deciderMessage,
+            TLJsonObject transaction, DnpContextRx context, TransitionPostActionStatus tpaStatus) {
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
+        String[] serviceAndType = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION).split("\\|");
+        deciderMessage.setMessageService(serviceAndType[0]);
+        deciderMessage.setMessageType(serviceAndType[1]);
+        if (TransitionPostActionStatus.BTPA_PERSIST_AND_REPEAT.equals(tpaStatus)) {
+            int repeatCount = Integer.parseInt(message.getContextVariables()
+                    .getOrDefault(BTPA_REPEAT_COUNT, "0"));
+            response.setContextVariables(Map.of(BTPA_REPEAT_COUNT, Integer.toString(++repeatCount)));
+            String objectId = message.getPayloadWrapper().getTransactionObjectId();
+            if (repeatCount > context.configuration()
+                    .getValue(MAX_BTPA_PERSIST_CONFIG, DEFAULT_MAX_BTPA_REPEATS, Integer.class)) {
+                return Single.error(new BadRequestException(
+                        "Maximum number of BTPA repeats exceeded, terminating transaction workflow for "
+                                + "transaction: " + objectId));
+            }
+            return saveTransactionToS3(context, transaction, objectId, deciderMessage);
+        }
+        return Single.just(deciderMessage);
+    }
+
+    /**
+     * Saves a transaction to S3 after being operated one, and also indexes in ElasticSearch.
+     *
+     * @param context        DNP Context
+     * @param transaction    Object to save
+     * @param objectId       ID to save it to
+     * @param deciderMessage Return value to pass through
+     * @return decider message for the MPF handler
+     */
+    private Single<TLRequestMessageV2> saveTransactionToS3(
+            DnpContextRx context, TLJsonObject transaction, String objectId, TLRequestMessageV2 deciderMessage) {
+        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction)
+                .flatMap(s3Response -> {
+                    JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
+                            transaction);
+                    return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                            List.of(elasticSearchJson.toString()));
+                })
+                .map(esResponse -> deciderMessage);
     }
 
     /**

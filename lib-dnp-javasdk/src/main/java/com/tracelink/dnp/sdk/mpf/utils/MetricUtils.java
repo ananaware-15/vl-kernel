@@ -197,5 +197,4 @@ public class MetricUtils {
             return (messageSizeInKb / KB_PER_GB) + " GB";
         }
     }
-
 }

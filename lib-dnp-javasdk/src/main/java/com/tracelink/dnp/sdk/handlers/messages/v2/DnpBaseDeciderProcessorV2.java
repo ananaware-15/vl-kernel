@@ -1131,11 +1131,19 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param latestMessage           Latest version of the message to adjust totalMessageSize to
      * @return totalMessageSize for latestMessage.
      */
-    private long calculateAdjustedTotalMessageSize(Message latestMessage, long originalMessageFileSize) {
+    private long calculateAdjustedTotalMessageSize(Message latestMessage, long originalMessageFileSize,
+                                                   ContextLogger logger) {
         return Json.encode(latestMessage)
                 .map(encodedLatestMessage ->
-                        (latestMessage.getS3Details().getRequestDetails().getRequestTotalMessageSize()
-                                - originalMessageFileSize) + encodedLatestMessage.length())
+                {
+                    long val = (latestMessage.getS3Details().getRequestDetails().getRequestTotalMessageSize()
+                            - originalMessageFileSize) + encodedLatestMessage.length();
+                    logger.info("Calculating requestTotalMessageSize. Current requestTotalMessageSize: {}, "
+                    + "originalMessageFileSize: {}, latest message length: {}, final value: {}",
+                            latestMessage.getS3Details().getRequestDetails().getRequestTotalMessageSize(),
+                            originalMessageFileSize, encodedLatestMessage.length(), val);
+                    return val;
+                })
                 .orElse(originalMessageFileSize);
     }
 }

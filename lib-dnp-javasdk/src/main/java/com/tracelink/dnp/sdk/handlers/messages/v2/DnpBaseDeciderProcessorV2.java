@@ -671,8 +671,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     mpfIntermediateMessage.getMessage().setContextVariables(originalParentS3.getContextVariables());
                     mpfIntermediateMessage
                             .setParentPartitionGroupConfiguration(originalParentS3.getPartitionGroupConfiguration());
+                    // temporarily remove s3 details to calculate original message file size
+                    MessageS3Detail originalParentS3Details = originalParentS3.getS3Details();
+                    originalParentS3.setS3Details(null);
                     mpfIntermediateMessage.setOriginalMessageFileSize(Json.encode(originalParentS3)
                             .map(String::length).map(Long::valueOf).orElse(originalParentS3.getTotalMessageSize()));
+                    originalParentS3.setS3Details(originalParentS3Details);
                     latestParentS3.getS3Details()
                             .setRequestDetails(originalParentS3.createMessageRequestDetailForSelf());
                     String parentPnwId = originalParentS3.getContext().getHeaders().getProcessNetworkId();

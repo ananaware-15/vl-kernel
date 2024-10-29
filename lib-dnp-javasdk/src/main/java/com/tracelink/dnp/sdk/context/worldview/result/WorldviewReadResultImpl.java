@@ -48,6 +48,27 @@ public class WorldviewReadResultImpl implements ReadResult {
         this.dbTxId = readResult.getDbTxId();
     }
 
+    /**
+     * Constructs a new WorldviewReadResultImpl instance from a given ReadResult.
+     *
+     * @param readResult The ReadResult to be translated into a WorldviewReadResultImpl.
+     *                   This parameter cannot be null.
+     */
+    public WorldviewReadResultImpl(com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult readResult) {
+        this.documents = readResult.documents() != null
+                ? readResult.documents().stream()
+                .map(WorldviewReadResultEntryImpl::new)
+                .collect(Collectors.toList())
+                : new ArrayList<>();
+        this.facets = readResult.facets() != null
+                ? readResult.facets().stream()
+                .map(WorldviewFacetImpl::new)
+                .collect(Collectors.toList())
+                : new ArrayList<>();
+        this.pagingInfo = readResult.pagingInfo();
+        this.dbTxId = readResult.getDbTxId();
+    }
+
     public WorldviewReadResultImpl setDocuments(List<ReadResultEntry> documents) {
         this.documents = documents;
         return this;

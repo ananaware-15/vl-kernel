@@ -811,8 +811,8 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
-                new MessageOptions().withPartitionGroupConfiguration(new PartitionGroupConfiguration()), null, false,
-                stack.get(stack.size() - 1).getMessageProcessingId()).blockingGet();
+                new MessageOptions(), null, false,
+                stack.get(0).getMessageProcessingId()).blockingGet();
     }
 
     public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {

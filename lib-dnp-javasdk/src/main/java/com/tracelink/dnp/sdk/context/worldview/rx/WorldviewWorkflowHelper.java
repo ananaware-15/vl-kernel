@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
@@ -2465,14 +2466,15 @@ public class WorldviewWorkflowHelper {
      * @param jsonFromStore           - transaction workflow json from the db
      * @param operation               - type of s3 operation
      * @param keyRelative             - s3 key relative
+     * @param contextLogger           - logger
      * @return something
      */
     public static Single<JsonObject> validateTransactionWorkflow(JsonObject transactionWorkflowJson,
                                                                  JsonObject jsonFromStore,
-                                                                 WorldviewWorkflowHelper.S3WriteOperation operation,
-                                                                 String keyRelative) {
+                                                                 S3WriteOperation operation,
+                                                                 String keyRelative, ContextLogger contextLogger) {
         if (operation == S3WriteOperation.UPDATE) {
-            return validateTransactionWorkflowUpdate(transactionWorkflowJson, jsonFromStore);
+            return validateTransactionWorkflowUpdate(transactionWorkflowJson, jsonFromStore, contextLogger);
         } else if (operation == S3WriteOperation.CREATE) {
             return validateNewTransactionWorkflow(transactionWorkflowJson);
         } else {
@@ -2503,17 +2505,21 @@ public class WorldviewWorkflowHelper {
      * Validation of a transaction workflow update.
      *
      * @param transactionWorkflowJson - transaction workflow json
-     * @param jsonFromStore - transaction workflow json from db
+     * @param jsonFromStore           - transaction workflow json from db
+     * @param contextLogger           - logger
      * @return validated json
      */
     private static Single<JsonObject> validateTransactionWorkflowUpdate(JsonObject transactionWorkflowJson,
-                                                                        JsonObject jsonFromStore) {
+                                                                        JsonObject jsonFromStore,
+                                                                        ContextLogger contextLogger) {
         TransactionProcessStatus processStatusFromStore = TransactionProcessStatus
                 .fromValue(jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                         .getString(JsonAttributes.PROCESS_STATUS));
+        contextLogger.info("Validate transaction, json from store: " + jsonFromStore);
         TransactionProcessStatus newProcessStatus = TransactionProcessStatus
                 .fromValue(transactionWorkflowJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                         .getString(JsonAttributes.PROCESS_STATUS));
+        contextLogger.info("Validate transaction, new json: " + transactionWorkflowJson);
 
         if (processStatusFromStore == TransactionProcessStatus.PENDING_START
                 && (newProcessStatus != TransactionProcessStatus.PENDING_START

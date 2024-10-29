@@ -130,6 +130,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -516,12 +517,24 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                                 .withPartitionKey(config.getPartitionKey())))
                         .orElse(null));
 
-        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
+        doAnswer(inv -> {
+            SingleMessage<TLObject> message = inv.getArgument(1);
+            Optional.ofNullable(message.getPayloadWrapper().getPartitionGroupConfiguration())
+                    .map(pgConfig -> pgConfig
+                    .withResponsePartitionGroupName("something")
+                    .withResponsePartitionKey("different"));
+            return Single.just(returnSuccess);
+        }).when(activityMessageHandlerRx).processMessage(any(), any());
 
         message.setPartitionGroupConfiguration(requestConfig);
-        PartitionGroupConfiguration nonNullRequestConfig =
-                Optional.ofNullable(requestConfig).orElse(new PartitionGroupConfiguration());
+        PartitionGroupConfiguration nonNullRequestConfig = Optional.ofNullable(requestConfig)
+                .map(config -> new PartitionGroupConfiguration()
+                        .withResponsePartitionKey(config.getResponsePartitionKey())
+                        .withResponsePartitionGroupName(config.getResponsePartitionGroupName())
+                        .withPartitionKey(config.getPartitionKey())
+                        .withPartitionGroupName(config.getPartitionGroupName())
+                        .withFailOnInvalidPartitionGroup(config.getFailOnInvalidPartitionGroup()))
+                .orElse(new PartitionGroupConfiguration());
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()

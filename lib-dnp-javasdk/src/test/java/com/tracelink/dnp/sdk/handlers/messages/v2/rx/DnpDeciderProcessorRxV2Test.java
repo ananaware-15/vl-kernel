@@ -1037,8 +1037,14 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                                         .withPartitionKey(PARTITION_KEY2))))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
-        when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
+        when(deciderMessageHandlerRx.processMessage(any(DnpContextRx.class), any()))
+                .thenAnswer(inv -> {
+                    SingleMessage<TLObject> message = inv.getArgument(1);
+                    message.getPayloadWrapper().getPartitionGroupConfiguration()
+                            .withResponsePartitionGroupName("something")
+                            .withResponsePartitionKey("different");
+                    return Single.just(returnSuccess);
+                });
 
         mpfIntermediateMessage.getMessage().getStack().clear();
         mpfIntermediateMessage.getMessage().getStack().add(new MessageStackEntry()

@@ -223,6 +223,9 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
 
         PayloadWrapperImpl<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, payload);
 
+        payloadWrapper.getPartitionGroupConfiguration().setResponsePartitionGroupName("otherGroup");
+        payloadWrapper.getPartitionGroupConfiguration().setPartitionGroupName("otherGroup");
+
         assertEquals(message.getTotalMessageSize(), payloadWrapper.getTotalMessageSize());
         assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
 
@@ -244,7 +247,12 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertEquals(2, payloadWrapper.getConsumedFromPartition());
         assertEquals(TOPIC, payloadWrapper.getConsumedFromTopic());
         assertEquals(PARTITION_GROUP_NAME, payloadWrapper.getPublishedToPartitionGroup());
-        assertEquals(pgConfig, payloadWrapper.getPartitionGroupConfiguration());
+        assertEquals(PARTITION_GROUP_NAME, payloadWrapper.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals("pgKey", payloadWrapper.getPartitionGroupConfiguration().getPartitionKey());
+        assertEquals(PARENT_PARTITION_GROUP_NAME, payloadWrapper.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+        assertEquals(PARENT_PARTITION_KEY, payloadWrapper.getPartitionGroupConfiguration().getResponsePartitionKey());
+        assertTrue(payloadWrapper.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+
         assertFalse(payloadWrapper.hasCaller());
         assertEquals(APP_NAME, payloadWrapper.getCallingApplicationName());
 

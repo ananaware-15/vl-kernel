@@ -117,8 +117,8 @@ public class WorldviewWorkflowHelper {
     public static final String TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED = "Workflow States cannot change "
             + "when process status is ACTIVE or SUBMITTED, or while unpausing or re-submitting.";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL = "Cannot update when process status is ACTIVE";
-    public static final String TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL = "Cannot update when process status "
-            + "is SUBMITTED";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL = "Cannot update header fields when "
+            + "process status is SUBMITTED";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ERROR_RETRYABLE_FAIL = "Cannot update when process status "
             + "is RETRYING";
     public static final String TRANSACTION_WORKFLOW_UPDATE_SUCCESS_FAIL = "Cannot update header fields when process "
@@ -2525,8 +2525,9 @@ public class WorldviewWorkflowHelper {
         } else if (processStatusFromStore == TransactionProcessStatus.ACTIVE) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL));
         } else if (processStatusFromStore == TransactionProcessStatus.SUBMITTED
-                && (newProcessStatus != TransactionProcessStatus.PENDING_START
-                && newProcessStatus != TransactionProcessStatus.ERROR)) {
+                && ((newProcessStatus != TransactionProcessStatus.PENDING_START
+                && newProcessStatus != TransactionProcessStatus.ERROR)
+                || isTransactionWorkflowHeaderChangeInvalid(transactionWorkflowJson, jsonFromStore, null))) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL));
         } else if (processStatusFromStore == TransactionProcessStatus.RETRYING) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ERROR_RETRYABLE_FAIL));
@@ -2652,6 +2653,17 @@ public class WorldviewWorkflowHelper {
         } else if (!StringUtils.equals(detailsFromStore.getString(JsonAttributes.MESSAGE_SERVICE),
                 newDetails.getString(JsonAttributes.MESSAGE_SERVICE))) {
             return true;
+        } else if (StringUtils.equals(detailsFromStore.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.SUBMITTED.value())) {
+            if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                    transactionWorkflowJson.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
+                return true;
+            } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                    transactionWorkflowJson.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+                return true;
+            } else {
+                return false;
+            }
         } else {
             return false;
         }

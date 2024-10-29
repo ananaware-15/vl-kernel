@@ -35,6 +35,8 @@ public class ContextLoggerJs implements ContextLogger {
         this.delegate = delegate;
         if (delegate instanceof DnpLoggerImpl) {
             setLoggingClassNameAndMethodName = ((DnpLoggerImpl) delegate)::setLoggingClassNameAndMethodName;
+        } else if (delegate instanceof ContextLoggerJs) {
+            setLoggingClassNameAndMethodName = ((ContextLoggerJs) delegate).setLoggingClassNameAndMethodName;
         } else {
             setLoggingClassNameAndMethodName = (pair) -> { /* do nothing */ };
         }

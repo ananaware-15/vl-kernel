@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfoMap;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
@@ -59,7 +60,6 @@ import com.tracelink.wv.client.schemaSource.GlobalSchemaManager;
 import com.tracelink.wv.utils.common.exception.LuceneInternalIndexNameMissingException;
 import com.tracelink.wv.utils.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.utils.common.internal.communication.DataWrapper;
-import com.tracelink.wv.utils.common.model.exception.ErrorInfo;
 import com.tracelink.wv.utils.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.utils.common.model.query.QueryWithScope;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
@@ -89,12 +89,15 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import javax.persistence.PersistenceException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -1728,7 +1731,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
         tldbMetricRegistry.getCounter(metricEnum).increment();
     }
 
-
+    /**
+     * Sends a query to the database and returns the result.
+     *
+     * @param query The query to be sent.
+     * @param context The context for the read operation.
+     * @return A Single containing the result of the query.
+     */
     private Single<ReadResult> sendQuery(Query query, com.tracelink.wv.utils.common.model.context.ReadContext context) {
         return getDbInstance(context.getLogger())
                 .flatMap(
@@ -1759,8 +1768,149 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                 query.setDocumentDetails(Query.DocumentDetails.KEY_ONLY);
                             }
                             return getQueryParams(query, context, database)
-                                    .flatMap(params -> chainAsync(database, params, this::queryWithDb));
+                                    .flatMap(params -> chainAsync(database, params, this::queryWithDb))
+                                    .flatMap(readResult -> handleIncludeFields(readResult, query));
                         });
+    }
+
+    /**
+     * This function processes the includeFields parameter in a query.
+     * It filters the fields to be included based on the provided includeFields parameter.
+     * It then updates the original JSON payload with the included fields only.
+     *
+     * @param readResult The original read result from the database.
+     * @param query The query object containing the includeFields parameter.
+     * @return A Single containing the updated read result with the included fields only.
+     */
+
+    private Single<ReadResult> handleIncludeFields(ReadResult readResult, Query query) {
+        // Retrieve the fields to include from the query
+        String[] includedFields = query.getIncludeFields();
+        // Check if there are no included fields or if the first field is "id"
+        if (includedFields == null || includedFields.length == 0
+                || (includedFields.length == 1 && includedFields[0].equals("id"))) {
+            return Single.just(readResult);
+        }
+
+        // Group included fields by their parent field
+        Map<String, Set<String>> groupedIncludeKeys = Arrays.stream(includedFields)
+                .collect(Collectors.groupingBy(
+                        field -> field.contains("/") ? field.substring(0, field.lastIndexOf("/")) : "",
+                        Collectors.mapping(
+                                // Extract the child field (everything after the last '/')
+                                field -> field.contains("/") ? field.substring(field.lastIndexOf("/") + 1) : field,
+                                Collectors.toCollection(TreeSet::new)
+                        )
+                ));
+
+        WorldviewReadResultImpl readResultImpl = new WorldviewReadResultImpl(readResult);
+        List<ReadResultEntry> documentEntries = readResult.documents();
+        List<ReadResultEntry> processedDocuments = new ArrayList<>();
+
+        // Process each document entry
+        documentEntries.forEach(doc -> {
+            doc.payload().ifPresent(payload -> {
+
+                JsonObject.fromJson(payload).onSuccess(jsonObject -> {
+                    WorldviewReadResultEntryImpl worldviewEntry = new WorldviewReadResultEntryImpl(doc);
+                    Map<String, Object> updatedMap = new HashMap<>();
+                    Map<String, Object> originalMap = jsonObject.getMap();
+
+                    // Update the map with included fields based on grouped keys
+                    groupedIncludeKeys.forEach((field, includedFieldSet) ->
+                            updateMapWithIncludedFields(field, includedFieldSet, originalMap, updatedMap)
+                    );
+
+                    // Set the processed payload in the result entry
+                    String jsonString = new JsonObject(updatedMap).toString();
+                    worldviewEntry.setPayload(jsonString);
+                    processedDocuments.add(worldviewEntry);
+                }).onFailure(error -> {
+                    defaultLogger.debug("Error parsing JSON while processing includeFields {}", error.getMessage());
+                });
+            });
+        });
+
+        readResultImpl.setDocuments(processedDocuments);
+        return Single.just(readResultImpl);
+    }
+
+    /**
+     * This function updates the provided map with the included fields from the source map.
+     *
+     * @param fieldPath The path of the field to be included.
+     * @param includedFields The set of fields to be included.
+     * @param sourceMap The source map from which the fields will be extracted.
+     * @param updatedMap The map to be updated with the included fields.
+     */
+    private void updateMapWithIncludedFields(String fieldPath, Set<String> includedFields,
+                                             Map<String, Object> sourceMap, Map<String, Object> updatedMap) {
+        // Check if the field path is empty, which indicates the data section for processing included fields
+        if (fieldPath.isEmpty()) {
+            Optional.ofNullable(includedFields)
+                    .filter(fields -> !fields.isEmpty())
+                    .ifPresent(fields -> fields.stream()
+                                    .filter(sourceMap::containsKey)
+                                    .forEach(field -> updatedMap.put(field, sourceMap.get(field)))
+                );
+        } else {
+            String[] fieldParts = fieldPath.split("/");
+            Optional.ofNullable(includedFields).ifPresent(fields ->
+                    fields.forEach(field ->
+                            storeValueInHierarchy(0, field, false, null, fieldParts, sourceMap, updatedMap)));
+
+        }
+    }
+
+    /**
+     * This function recursively traverses the field hierarchy to update the map with included fields.
+     *
+     * @param index The current index in the fieldParts array.
+     * @param fieldKey The key to be included in the updated map.
+     * @param isFound A flag indicating whether the key has been found in the source map.
+     * @param fieldValue The value associated with the key in the source map.
+     * @param fieldParts The array of field parts representing the hierarchy.
+     * @param sourceMap The source map from which the fields will be extracted.
+     * @param updatedMap The map to be updated with the included fields.
+     */
+    private boolean storeValueInHierarchy(int index, String fieldKey, boolean isFound, Object fieldValue,
+                                       String[] fieldParts, Map<String, Object> sourceMap,
+                                       Map<String, Object> updatedMap) {
+        // Base case: If we have traversed all fieldParts and have found the value
+        if (index == fieldParts.length && isFound) {
+            // Store the value in the updatedMap
+            updatedMap.put(fieldKey, fieldValue);
+            return true;
+        }
+        // If the current index is out of bounds or the sourceMap does not contain the current fieldPart, exit
+        if (index == fieldParts.length || !sourceMap.containsKey(fieldParts[index])
+                || !(sourceMap.get(fieldParts[index]) instanceof Map)) {
+            return false;
+        }
+
+        Map<String, Object> currentSourceMap = (Map<String, Object>) sourceMap.get(fieldParts[index]);
+
+        // Check if we are at the last field part and the key exists in the tempSource map
+        if (index == fieldParts.length - 1
+                && currentSourceMap.containsKey(fieldKey)) {
+            isFound = true; // Mark the key as found
+            fieldValue = currentSourceMap.get(fieldKey); // Retrieve the associated value
+        }
+        Map<String, Object> tempUpdatedMap = Optional.ofNullable(
+                        (Map<String, Object>) updatedMap.get(fieldParts[index]))
+                .orElseGet(HashMap::new);
+
+        // Recursive call to process the next index, passing the current source and updated maps
+        boolean childFound = storeValueInHierarchy(index + 1, fieldKey, isFound, fieldValue,
+                fieldParts, currentSourceMap, tempUpdatedMap);
+
+        // If the key was found, update the updatedMap with the temporary map at the current fieldPart
+        if (isFound || childFound) {
+            updatedMap.put(fieldParts[index], tempUpdatedMap);
+            return true;
+        }
+
+        return false;
     }
 
     /**
@@ -1856,7 +2006,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         private ContextLogger defaultLogger;
         private ModuleContext moduleContext;
 
-        public Builder() {}
+        public Builder() {
+        }
 
         public Builder withAppName(String val) {
             appName = val;
@@ -2109,6 +2260,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         /**
          * Returns a unique Set of the keys requested in the same order as
          * was requested.
+         *
          * @return a Set of the keys sorted as originally requested (LinkedHashSet)
          */
         Set<String> getRequestedPks() {
@@ -2127,6 +2279,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         /**
          * Set the ReadResult retrieved from TLDB. This is to contain the ReadResultEntrys that had to be
          * read from the DB because they were not found in the cache.
+         *
          * @param readResult the ReadResult
          * @return this ReadResultBlender instance
          */

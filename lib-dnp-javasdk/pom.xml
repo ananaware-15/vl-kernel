@@ -233,7 +233,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.37.0</version>
+            <version>1.38.0-CB-PR-83-DRAFT-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

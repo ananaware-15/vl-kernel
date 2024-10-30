@@ -3,12 +3,14 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.PagingInfoDetails;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfoMap;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
+import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.utils.common.model.context.ReadContext;
 import com.tracelink.wv.utils.common.model.query.Query;
 import com.tracelink.wv.utils.common.model.query.QueryWithScope;
@@ -36,7 +38,7 @@ public class TLDBQueryLoader implements QueryLoader {
     //max age of a cache entry with a page token before we call it stale.
     //since tldb page tokens expire in 30 mins, and we don't want to return a cached page token that is no longer
     //valid, we expire the cache entry if it has a page token "a little less" than 30 mins old.
-    static final long MAX_CACHE_PAGE_AGE = 28 * 60; //28 mins * 60 secs
+    static final int MAX_CACHE_PAGE_AGE = 21 * 24 * 60 * 60; // 21 days
     private static final long MAX_ALLOWED_THRESHOLD_DIFF = 100000L;
     private long lastRetrievedDbTxId;
     private QueryCacheConfig queryCacheConfig;
@@ -135,18 +137,22 @@ public class TLDBQueryLoader implements QueryLoader {
                 }));
     }
 
-    private boolean isCachedPageTokenExpired(String cachedResult, long creationTime) {
-        String cachedPageToken = null;
-        if (cachedResult != null) {
-            Try<JsonObject> jsonObject = JsonObject.fromJson(cachedResult);
-            if (jsonObject.isFailure()) {
-                logger.error("TLDBQueryLoader.isFresh error converting json to JsonObject", jsonObject.getCause());
-                return true;
-            }
-            cachedPageToken = jsonObject.get().getString("pagingInfo", null);
-            return isPageTokenExpired(cachedPageToken, creationTime);
+    private boolean isCachedPageTokenExpired(String pagingInfo, long creationTime) {
+        Try<PagingInfoDetails> pagingInfoDetails = PagingInfoDetails.getFromString(pagingInfo);
+        if (pagingInfoDetails.isFailure()) {
+            String errMsg = "TLDBQueryLoader#isCachedPageTokenExpired Fail to convert String to PagingInfoDetails"
+                    + ", bad string: " + pagingInfo;
+            logger.error(errMsg);
+            return true;
         }
-        return true;
+        if (pagingInfoDetails.get().getPageIndex() != 0 && pagingInfoDetails.get().getPagingInfoKey() == null) {
+            return false;
+        }
+        boolean isPagingInfoKeyAbsent = pagingInfoMap.getCacheAdapter()
+                .getPagingInfo(pagingInfoDetails.get().getPagingInfoKey())
+                .isEmpty()
+                .blockingGet();
+        return isPagingInfoKeyAbsent || isPageTokenExpired(pagingInfo, creationTime);
     }
 
     private boolean isPageTokenExpired(String pageToken, long creationTime) {
@@ -154,7 +160,7 @@ public class TLDBQueryLoader implements QueryLoader {
             return false;
         }
         long pageTokenAgeSecs = ((System.currentTimeMillis() / 1000L) - creationTime);
-        if (pageTokenAgeSecs > MAX_CACHE_PAGE_AGE) {
+        if (pageTokenAgeSecs > MAX_CACHE_PAGE_AGE - 30 * 60) { // 21 days - 30 mins
             logger.debug("old page token: age {} mins",pageTokenAgeSecs / 60);
             return true;
         }
@@ -169,8 +175,7 @@ public class TLDBQueryLoader implements QueryLoader {
         boolean scopesExpired = false;
 
         requestPageTokenExpired = isPageTokenExpired(queryWithScope.getPagingInfo(), readMetadata.getCreationTime());
-        cachedPageTokenExpired = isCachedPageTokenExpired(readMetadata.getQueryResult(),
-                readMetadata.getCreationTime());
+        cachedPageTokenExpired = isCachedPageTokenExpired(readMetadata.getPagingInfo(), readMetadata.getCreationTime());
         scopesExpired = isScopesExpired(readMetadata);
 
         boolean isFresh = !requestPageTokenExpired && !cachedPageTokenExpired && !scopesExpired;

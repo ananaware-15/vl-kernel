@@ -113,4 +113,8 @@ public class TLDBPagingInfoMap {
     private boolean isLuceneQuery(Query query) {
         return query.getPredicates().get(0).getClauses().get(0) instanceof FtsTerm;
     }
+
+    public TLDBClientRxCacheAdapter getCacheAdapter() {
+        return cacheAdapter;
+    }
 }

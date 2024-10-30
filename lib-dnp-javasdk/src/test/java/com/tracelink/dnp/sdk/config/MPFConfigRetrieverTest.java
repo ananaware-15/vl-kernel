@@ -230,7 +230,7 @@ public class MPFConfigRetrieverTest {
     @Test
     public void GetConfigForAppMessageInfoExceptionTestFailedRetry() {
         ContextLogger contextLogger = mock(ContextLogger.class);
-        Whitebox.setInternalState(mpfConfigRetriever, "contextLogger", contextLogger);
+        Whitebox.setInternalState(mpfConfigRetriever, "CONTEXT_LOGGER", contextLogger);
         ActionFetchAppMessageInfoAppMessageInfoTypeDef appMessageInfo = MPFBaseUtil.getMockAppMessageInfo();
         appMessageInfo.setApplicationName(appMessageInfo.getApplicationName() + "-4");
         when(redisClient.rxGetHashFieldValue(eq(APP_MESSAGE_INFO_TABLE), eq(appMessageInfo.getApplicationName())))

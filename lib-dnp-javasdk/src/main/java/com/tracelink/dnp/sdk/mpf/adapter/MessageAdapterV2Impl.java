@@ -553,8 +553,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return true if message is error response and intended for this app to process, false otherwise.
      */
     private boolean shouldSkipErrorResponse() {
-        return incomingMessage.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE) &&
-                !moduleContext.getApplicationName().equalsIgnoreCase(getAppNameFromService());
+        return incomingMessage.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE)
+                && !moduleContext.getApplicationName().equalsIgnoreCase(getAppNameFromService());
     }
 
     /**

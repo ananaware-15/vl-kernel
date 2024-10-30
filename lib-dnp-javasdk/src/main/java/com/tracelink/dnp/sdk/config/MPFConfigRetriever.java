@@ -24,7 +24,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -59,13 +59,14 @@ public class MPFConfigRetriever implements TLCache {
     protected static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
     private static final int GET_KAFKAINFO_RETRY_MAX_ATTEMPT = 3;
 
-    private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetriever.class);
+    private static final ContextLogger CONTEXT_LOGGER =
+            DnpLoggerFactory.builder().createLogger(MPFConfigRetriever.class);
     private RedisClient redisClient;
     private BootstrapServerCache bootstrapServerCache;
     private Cache<String, String> redisCache;
     private Counter getAppMsgInfoFailuresCounter;
 
-    private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
+    private static final MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
     private volatile boolean initialized = false;
     private TLContext tlContext;
 
@@ -89,7 +90,8 @@ public class MPFConfigRetriever implements TLCache {
             this.redisClient = RedisClientHolder.getInstance(vertx);
             bootstrapServerCache = new BootstrapServerCache(1, 5, TimeUnit.MINUTES);
             this.redisCache = getCache(10_000, 1, TimeUnit.MINUTES);
-            getAppMsgInfoFailuresCounter = new MetricRegistry().counter("appmsginfo.retrieval.failures");
+            getAppMsgInfoFailuresCounter = ContainerMetricRegistry.getInstance()
+                    .counter("appmsginfo.retrieval.failures");
             initialized = true;
         }
     }
@@ -272,11 +274,11 @@ public class MPFConfigRetriever implements TLCache {
                 .doOnError((exception) -> {
                     String redisRetrievalException = String.format("Retrying the error occurred"
                                    + " while retrieving app config for %s : ", appName);
-                    contextLogger.error(redisRetrievalException, exception);
+                    CONTEXT_LOGGER.error(redisRetrievalException, exception);
                 })
                 .retryWhen(backoff).toMaybe()
                 .onErrorResumeNext(err -> {
-                    contextLogger.error("Unable to retrieve appMessageInfo for app: {}", appName, err);
+                    CONTEXT_LOGGER.error("Unable to retrieve appMessageInfo for app: {}", appName, err);
                     getAppMsgInfoFailuresCounter.increment();
                     return Maybe.empty();
                 })
@@ -292,14 +294,14 @@ public class MPFConfigRetriever implements TLCache {
      */
     public synchronized Single<String> getKafkaBootstrapServerAddress() {
         String clusterNameServerAddress = TLSystemUtils.getSystemEnvKafkaClusterName();
-        contextLogger.debug("Getting bootstrap server addresses from cluster {}", clusterNameServerAddress);
+        CONTEXT_LOGGER.debug("Getting bootstrap server addresses from cluster {}", clusterNameServerAddress);
         if (TLSystemUtils.LOCALHOST.equals(clusterNameServerAddress)) {
             return Single.just(TLSystemUtils.LOCALHOST);
         } else {
             return getBootstrapFromRedis()
-                    .doOnSuccess(res -> contextLogger.debug("Successfully retrieved bootstrap address from redis {}",
+                    .doOnSuccess(res -> CONTEXT_LOGGER.debug("Successfully retrieved bootstrap address from redis {}",
                             res))
-                    .doOnError(err -> contextLogger.error("RedisClient: Failed to get boostrap address. Retrying: ",
+                    .doOnError(err -> CONTEXT_LOGGER.error("RedisClient: Failed to get boostrap address. Retrying: ",
                             err))
                     .retryWhen(errors -> errors
                             .zipWith(Flowable.range(1, GET_KAFKAINFO_RETRY_MAX_ATTEMPT + 1),
@@ -329,10 +331,10 @@ public class MPFConfigRetriever implements TLCache {
             case APP_MESSAGE_INFO_TABLE:
                 String val = redisCache.getIfPresent(key);
                 if (val != null) {
-                    contextLogger.debug(() -> getCacheLog(true, hashKey, field));
+                    CONTEXT_LOGGER.debug(() -> getCacheLog(true, hashKey, field));
                     return Single.just(val);
                 } else {
-                    contextLogger.debug(() -> getCacheLog(false, hashKey, field));
+                    CONTEXT_LOGGER.debug(() -> getCacheLog(false, hashKey, field));
                     return redisClient.rxGetHashFieldValue(hashKey, field)
                             .doOnSuccess(str -> redisCache.put(key, str));
                 }
@@ -349,26 +351,26 @@ public class MPFConfigRetriever implements TLCache {
     private Single<String> getBootstrapFromRedis() {
         String cachedAddress = bootstrapServerCache.getBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS);
         if (cachedAddress == null) {
-            contextLogger.debug("Cached value for {} not found. Getting from redis", BOOTSTRAP_SERVER_ADDRESS);
+            CONTEXT_LOGGER.debug("Cached value for {} not found. Getting from redis", BOOTSTRAP_SERVER_ADDRESS);
             return redisClient.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
                     .flatMap(address -> {
-                        contextLogger.info("Key: {}, Bootstrap address being stored in cache: {}",
+                        CONTEXT_LOGGER.info("Key: {}, Bootstrap address being stored in cache: {}",
                                 BOOTSTRAP_SERVER_ADDRESS, address);
                         bootstrapServerCache.putBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS, address);
                         return Single.just(address);
                     });
         }
-        contextLogger.debug("Found the cached bootstrap address: {}", cachedAddress);
+        CONTEXT_LOGGER.debug("Found the cached bootstrap address: {}", cachedAddress);
         return Single.just(cachedAddress);
     }
 
     protected final BiFunction<Throwable, Integer, Integer> retryMaxAttempts = (err, retryCount) -> {
         if (retryCount > GET_KAFKAINFO_RETRY_MAX_ATTEMPT) {
-            contextLogger.error("RedisClient: hit the maxAttempts {} trying to get the kafka info",
-                    GET_KAFKAINFO_RETRY_MAX_ATTEMPT);
+            CONTEXT_LOGGER.error("RedisClient: hit the maxAttempts {} trying to get the kafka info",
+                    GET_KAFKAINFO_RETRY_MAX_ATTEMPT, err);
             throw new TooManyRetriesException(err);
         }
-        contextLogger.error("retryCount: " + retryCount + " RedisClient: Retrying to get kafka info ", err);
+        CONTEXT_LOGGER.error("retryCount: " + retryCount + " RedisClient: Retrying to get kafka info ", err);
         return retryCount;
     };
 

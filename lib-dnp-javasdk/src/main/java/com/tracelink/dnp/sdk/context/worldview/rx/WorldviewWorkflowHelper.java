@@ -2520,6 +2520,8 @@ public class WorldviewWorkflowHelper {
                 .fromValue(transactionWorkflowJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                         .getString(JsonAttributes.PROCESS_STATUS));
         contextLogger.info("Validate transaction, new json: " + transactionWorkflowJson);
+        contextLogger.info("isTransactionWorkflowHeaderChangeInvalid: "
+                + isTransactionWorkflowHeaderChangeInvalid(transactionWorkflowJson, jsonFromStore, null));
 
         if (processStatusFromStore == TransactionProcessStatus.PENDING_START
                 && (newProcessStatus != TransactionProcessStatus.PENDING_START

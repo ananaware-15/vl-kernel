@@ -926,8 +926,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         Optional.ofNullable(parentMessage.getS3Details().getRequestDetails())
                                 .orElse(matchingMessage.getS3Details().getRequestDetails());
                 updatedRequestDetails.setRequestTotalMessageSize(calculateAdjustedTotalMessageSize(parentMessage,
-                        mpfIntermediateMessage.getOriginalMessageFileSize()
-                ));
+                        mpfIntermediateMessage));
                 MessageS3Detail updatedS3Details = matchingMessage.getS3Details()
                         .withHistory(parentMessage.getS3Details().getHistory())
                         .withChildList(parentMessage.getS3Details().getChildList())
@@ -1132,15 +1131,30 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     /**
      * Calculate the new message size for a given message by adding the difference in message file sizes.
      *
-     * @param originalMessageFileSize Message file size of original message that totalMessageSize is based on.
-     * @param latestMessage           Latest version of the message to adjust totalMessageSize to
+     * @param processedMessage Intermediate processed message
+     * @param latestMessage    Latest version of the message to adjust totalMessageSize to
      * @return totalMessageSize for latestMessage.
      */
-    private long calculateAdjustedTotalMessageSize(Message latestMessage, long originalMessageFileSize) {
-        return Json.encode(latestMessage)
-                .map(encodedLatestMessage ->
-                        (latestMessage.getS3Details().getRequestDetails().getRequestTotalMessageSize()
-                                - originalMessageFileSize) + encodedLatestMessage.length())
-                .orElse(originalMessageFileSize);
+    private long calculateAdjustedTotalMessageSize(Message latestMessage, MPFIntermediateMessageV2 processedMessage) {
+        MessageRequestDetail messageRequestDetail = latestMessage.getS3Details().getRequestDetails();
+        // If message was reprocessed and latest parent message is now a response, keep same requestTotalMessageSize
+        // Will not include latest s3Details additions, but should be rare and have low to none impact
+        if (!latestMessage.getMessageClass().isRequest) {
+            return messageRequestDetail.getRequestTotalMessageSize();
+        }
+        // If no request details/originalFileSize, then this is a decider request immediately publishing its response
+        long originalTotalMessageSize = Optional.ofNullable(latestMessage.getS3Details().getRequestDetails())
+                .map(MessageRequestDetail::getRequestTotalMessageSize)
+                .orElse(processedMessage.getMessage().getTotalMessageSize());
+        long originalMessageFileSize = processedMessage.getOriginalMessageFileSize()
+                .orElse((long) Json.encode(processedMessage.getMessage()).orElse("").length());
+        // Exclude requestDetails from requestTotalMessageSize because will be removed on replay.
+        latestMessage.getS3Details().setRequestDetails(null);
+        long latestMessageFileSize = Json.encode(latestMessage).map(String::length)
+                .orElse((int) originalTotalMessageSize);
+        long adjustedRequestTotalMessageSize =
+                (originalTotalMessageSize - originalMessageFileSize) + latestMessageFileSize;
+        latestMessage.getS3Details().setRequestDetails(messageRequestDetail);
+        return adjustedRequestTotalMessageSize;
     }
 }

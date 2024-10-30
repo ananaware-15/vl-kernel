@@ -90,6 +90,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
@@ -107,6 +108,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
@@ -1643,6 +1645,53 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void deciderRequestSendResponseTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload()))
+                .withFact(new TLFactMessageV2()
+                        .withPayload(new MessagePayload())
+                        .withMessageType(FACT_MESSAGE_TYPE))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        AtomicLong expectedRequestTotalMessageSize = new AtomicLong();
+        message.setTotalMessageSize(Json.encode(message).get().length());
+        when(mpfs3Helper.getAndDecodeS3File(ArgumentMatchers.same(message.getS3MessageKey()),
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(message.clone()));
+
+        String latestParentVersionId = "deciderRequestSendResponseTest-versionId";
+        // Header stack is added between setting totalMessageSize and processing message making calculation inexact
+        int allowedDelta = 200;
+        ArgumentCaptor<Message> updatedMessageCaptor = ArgumentCaptor.forClass(Message.class);
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(), eq(message.getS3MessageKey())))
+                .thenAnswer(invocation -> {
+                    Message updatedMessage = invocation.getArgument(0);
+                    updatedMessage.setS3VersionId(latestParentVersionId);
+                    expectedRequestTotalMessageSize.set(Json.encode(updatedMessage).orElse("").length());
+                    return Single.just(message.getS3MessageKey());
+                });
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(), FACT_MESSAGE_TYPE))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getStack().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE_ONE))
+                .assertValue(value -> ((Message) value.get(1)).getStack().size() == 1)
+                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getStack().get(0).getMessageType(), DECIDER_MESSAGE_TYPE))
+                .assertValue(value -> ((Message) value.get(1)).getStack().get(0).getS3VersionId().equals(VERSION_ID))
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getHistory().size() == 1)
+                .assertValue(value -> Math.abs(((Message) value.get(1)).getS3Details().getRequestDetails().getRequestTotalMessageSize()
+                        - expectedRequestTotalMessageSize.get()) <= allowedDelta);
+        assertEquals(1, updatedMessageCaptor.getValue().getS3Details().getHistory().size());
+    }
+
+    @Test
     public void deciderRequestSendResponseReprocessedMessageTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()
@@ -1663,7 +1712,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                     ((Message) invocation.getArgument(0)).setS3VersionId(latestParentVersionId);
                     return Single.just(message.getS3MessageKey());
                 });
-        Message updatedParentDeciderMessage = message.clone();
+        Message updatedParentDeciderMessage = createMockDeciderResponseMessage(logger, message.clone());
         updatedParentDeciderMessage.getS3Details().getHistory().add(MessageHistoryEntry.convertToHistoryEntry(
                 MessageChildListEntry.convertToChildListEntry(createMockNotificationMessage(logger))));
         when(mpfs3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
@@ -1679,7 +1728,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(1)).getStack().size() == 1)
                 .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getStack().get(0).getMessageType(), DECIDER_MESSAGE_TYPE))
                 .assertValue(value -> ((Message) value.get(1)).getStack().get(0).getS3VersionId().equals(VERSION_ID))
-                .assertValue(value -> ((Message) value.get(1)).getS3Details().getHistory().size() == 2);
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getHistory().size() == 2)
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestTotalMessageSize()
+                        == updatedParentDeciderMessage.getS3Details().getRequestDetails().getRequestTotalMessageSize());
         assertEquals(2, updatedMessageCaptor.getValue().getS3Details().getHistory().size());
     }
 

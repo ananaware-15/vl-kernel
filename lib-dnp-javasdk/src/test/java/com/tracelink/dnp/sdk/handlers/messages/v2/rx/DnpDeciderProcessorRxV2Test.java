@@ -1131,11 +1131,14 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Message updatedLatestRequestMessage = parentDeciderMessage.clone().withS3VersionId(VERSION_ID);
         updatedLatestRequestMessage.getS3Details().getHistory().add(MessageHistoryEntry.convertToHistoryEntry(
                 MessageChildListEntry.convertToChildListEntry(createMockNotificationMessage(logger))));
+
+        // Exclude requestDetails from expected requestTotalMessageSize
+        long expectedRequestTotalMessageSize = Json.encode(updatedLatestRequestMessage).length() + mockUrlSize;
         // Mock requestDetails having been set in preprocessing.
         updatedLatestRequestMessage.getS3Details().setRequestDetails(originalRequestMessage.createMessageRequestDetailForSelf());
         when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(updatedLatestRequestMessage));
-        long expectedRequestTotalMessageSize = Json.encode(updatedLatestRequestMessage).length() + mockUrlSize;
+
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()

@@ -41,7 +41,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     private MPFMessageStateHolder messageStateHolder;
     // Only applicable for response messages
     private PartitionGroupConfiguration parentPartitionGroupConfiguration;
-    private long originalMessageFileSize;
+    private Long originalMessageFileSize;
 
     /**
      * Getter for message.
@@ -302,8 +302,8 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
      *
      * @return The original message file size
      */
-    public long getOriginalMessageFileSize() {
-        return originalMessageFileSize;
+    public Optional<Long> getOriginalMessageFileSize() {
+        return Optional.ofNullable(originalMessageFileSize);
     }
 
     /**

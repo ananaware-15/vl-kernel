@@ -926,8 +926,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         Optional.ofNullable(parentMessage.getS3Details().getRequestDetails())
                                 .orElse(matchingMessage.getS3Details().getRequestDetails());
                 updatedRequestDetails.setRequestTotalMessageSize(calculateAdjustedTotalMessageSize(parentMessage,
-                        mpfIntermediateMessage.getOriginalMessageFileSize(),
-                        mpfIntermediateMessage.getContextLogger()));
+                        mpfIntermediateMessage.getOriginalMessageFileSize()
+                ));
                 MessageS3Detail updatedS3Details = matchingMessage.getS3Details()
                         .withHistory(parentMessage.getS3Details().getHistory())
                         .withChildList(parentMessage.getS3Details().getChildList())
@@ -1136,18 +1136,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param latestMessage           Latest version of the message to adjust totalMessageSize to
      * @return totalMessageSize for latestMessage.
      */
-    private long calculateAdjustedTotalMessageSize(Message latestMessage, long originalMessageFileSize,
-                                                   ContextLogger logger) {
+    private long calculateAdjustedTotalMessageSize(Message latestMessage, long originalMessageFileSize) {
         return Json.encode(latestMessage)
-                .map(encodedLatestMessage -> {
-                    long val = (latestMessage.getS3Details().getRequestDetails().getRequestTotalMessageSize()
-                            - originalMessageFileSize) + encodedLatestMessage.length();
-                    logger.info("Calculating requestTotalMessageSize. Current requestTotalMessageSize: {}, "
-                                    + "originalMessageFileSize: {}, latest message length: {}, final value: {}",
-                            latestMessage.getS3Details().getRequestDetails().getRequestTotalMessageSize(),
-                            originalMessageFileSize, encodedLatestMessage.length(), val);
-                    return val;
-                })
+                .map(encodedLatestMessage ->
+                        (latestMessage.getS3Details().getRequestDetails().getRequestTotalMessageSize()
+                                - originalMessageFileSize) + encodedLatestMessage.length())
                 .orElse(originalMessageFileSize);
     }
 }

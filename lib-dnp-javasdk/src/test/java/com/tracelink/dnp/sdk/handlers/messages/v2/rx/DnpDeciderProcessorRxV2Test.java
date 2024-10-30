@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -66,7 +67,6 @@ import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -85,6 +85,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
@@ -309,11 +310,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Completable.complete());
         initTLBuilderMock(context, mpfIntermediateMessage);
         initTranslationMocks(message, context, logger);
-    }
-
-    @After
-    public void clean() {
-
     }
 
     @Test
@@ -1107,7 +1103,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         MessageStackEntry parentMessageStackEntry = responseMessage.getStack().get(responseMessage.getStack().size() - 2);
         MessageStackEntry requestMessageStackEntry = MessageUtils.getLatestMessageStackEntry(responseMessage);
         String expectedRequestVersionId = "requestVersionId";
-        requestMessageStackEntry.setS3VersionId(expectedRequestVersionId);
+        Optional.ofNullable(requestMessageStackEntry)
+                .ifPresent(stackEntry -> stackEntry.setS3VersionId(expectedRequestVersionId));
 
         when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -1123,7 +1120,11 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withResponsePartitionKey(PARTITION_KEY2)
                         .withResponsePartitionGroupName(PARTITION_GROUP_NAME2))
                 .withS3VersionId(expectedRequestVersionId);
+        MessageS3Detail originalRequestS3Details = originalRequestMessage.getS3Details();
+        // Get totalMessageSize for message before any s3 details would have been added.
+        originalRequestMessage.setS3Details(null);
         originalRequestMessage.setTotalMessageSize(mockUrlSize + Json.encode(originalRequestMessage).length());
+        originalRequestMessage.setS3Details(originalRequestS3Details);
         when(mpfs3Helper.getAndDecodeS3File(eq(requestMessageStackEntry), eq(false), any(ContextLogger.class)))
                 .thenReturn(Single.just(originalRequestMessage));
 

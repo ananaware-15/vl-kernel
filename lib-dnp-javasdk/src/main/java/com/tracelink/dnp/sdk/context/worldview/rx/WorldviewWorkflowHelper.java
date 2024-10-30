@@ -2512,10 +2512,8 @@ public class WorldviewWorkflowHelper {
     private static Single<JsonObject> validateTransactionWorkflowUpdate(JsonObject transactionWorkflowJson,
                                                                         JsonObject jsonFromStore,
                                                                         ContextLogger contextLogger) {
-        contextLogger.info("Validate transaction, json from store: " + jsonFromStore);
-        contextLogger.info("Validate transaction, new json: " + transactionWorkflowJson);
-        contextLogger.info("isTransactionWorkflowHeaderChangeInvalid: "
-                + isTransactionWorkflowHeaderChangeInvalid(transactionWorkflowJson, jsonFromStore, null));
+        contextLogger.debug("Validate transaction, json from store: " + jsonFromStore);
+        contextLogger.debug("Validate transaction, new json: " + transactionWorkflowJson);
 
         TransactionProcessStatus processStatusFromStore = TransactionProcessStatus
                 .fromValue(jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)

@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -109,7 +110,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
 
-        metricRegistry = new MetricRegistry();
+        metricRegistry = ContainerMetricRegistry.getInstance();
         kafkaMetricRecordSize = metricRegistry.summary(KAFKA_REQUEST_SIZE_BYTES_SUMMARY);
         kafkaMetricTimer = metricRegistry.timer(KAFKA_REQUEST_LATENCY_TIMER);
     }

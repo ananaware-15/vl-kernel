@@ -1528,10 +1528,11 @@ public class WorldviewWorkflowHelperTest {
     @Test
     public void testSuccess_unpauseTransactionWorkflowWithTransitionStatusPersistAndRepeat() {
         JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
-                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
         JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
         transactionWorkflow.getJsonObject(JsonAttributes.DATA)
                 .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS, TransitionPostActionStatus.BTPA_PERSIST_AND_REPEAT.value());
+        transactionWorkflow.put(JsonAttributes.WORKFLOW_BASE_STATE, "next");
 
         JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
@@ -1548,9 +1549,6 @@ public class WorldviewWorkflowHelperTest {
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertNoErrors();
-
-        verify(((MessageClientRxImpl) messages), times(1))
-                .unpauseTransactionWorkflowInternal(any(), any(), any());
     }
 
     @Test

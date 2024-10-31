@@ -41,6 +41,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -59,6 +60,7 @@ import org.reactivestreams.Publisher;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import javax.annotation.Nonnull;
+import java.lang.reflect.Field;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
@@ -402,12 +404,15 @@ public class MPFErrorHandlingUtil {
                                                     JsonObject workflowObject, ContextLogger logger) {
         JsonObject transactionDetails = workflowObject.at(TRANSACTION_DETAILS, JsonObject.class);
 
+        logger.info("ERROR MESSAGE TESTING: transactionDetails + " + transactionDetails.toString());
+
         TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
         if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
             return Completable.complete();
         }
 
         transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
+
         transactionDetails.put(PROCESS_STATUS, status);
         return mpfS3Helper
                 .saveTransactionWorkflowObject(messageInError, moduleContext.getApplicationName(), workflowObject);

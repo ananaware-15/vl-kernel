@@ -9,7 +9,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.config.ResourceConfigurationCollecti
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import io.reactivex.Completable;
@@ -30,7 +30,7 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     private final ResourceConfigurationCollection resourceConfigCollection = new ResourceConfigurationCollection();
 
     private ResourceCircuitBreakerRegistry() {
-        super(createModuleContext(), new MetricRegistry());
+        super(createModuleContext(), ContainerMetricRegistry.getInstance());
 
         // Parse the current config
         Optional.ofNullable(KernelConfigMonitor.getCurrentConfig()).ifPresent(resourceConfigCollection::updateConfig);

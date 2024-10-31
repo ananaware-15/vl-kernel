@@ -200,10 +200,10 @@ public class MPFConfigRetriever implements TLCache {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Type: %s doesn't exist.", messageTypeFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Type: %s", messageTypeFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(messageType -> Json.decodeValue(messageType, ActionFetchMessageTypeMessageTypeTypeDef.class)
@@ -222,7 +222,7 @@ public class MPFConfigRetriever implements TLCache {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Topic: %s", messageTopicFQN);
                         return Single.error(new MPFInternalServerErrorException(errMsg, err));
@@ -246,10 +246,10 @@ public class MPFConfigRetriever implements TLCache {
 
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Service: %s doesn't exist.", messageServiceFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Service: %s", messageServiceFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(messageService -> Json.decodeValue(messageService,
@@ -278,7 +278,7 @@ public class MPFConfigRetriever implements TLCache {
                 })
                 .retryWhen(backoff).toMaybe()
                 .onErrorResumeNext(err -> {
-                    CONTEXT_LOGGER.error("Unable to retrieve appMessageInfo for app: {}", appName);
+                    CONTEXT_LOGGER.error("Unable to retrieve appMessageInfo for app: {}", appName, err);
                     getAppMsgInfoFailuresCounter.increment();
                     return Maybe.empty();
                 })
@@ -367,7 +367,7 @@ public class MPFConfigRetriever implements TLCache {
     protected final BiFunction<Throwable, Integer, Integer> retryMaxAttempts = (err, retryCount) -> {
         if (retryCount > GET_KAFKAINFO_RETRY_MAX_ATTEMPT) {
             CONTEXT_LOGGER.error("RedisClient: hit the maxAttempts {} trying to get the kafka info",
-                    GET_KAFKAINFO_RETRY_MAX_ATTEMPT);
+                    GET_KAFKAINFO_RETRY_MAX_ATTEMPT, err);
             throw new TooManyRetriesException(err);
         }
         CONTEXT_LOGGER.error("retryCount: " + retryCount + " RedisClient: Retrying to get kafka info ", err);

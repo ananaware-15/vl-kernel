@@ -125,6 +125,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingExc
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionWorkflowObject;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.INDEX_DLQ_MESSAGE_TYPE_V_1;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
@@ -342,6 +343,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         JsonObject jsonObject = jsonObjectCaptor.getValue();
         assertEquals(TransactionProcessStatus.RETRYING.toString(),
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
     }
 
     @Test
@@ -359,6 +362,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         JsonObject jsonObject = jsonObjectCaptor.getValue();
         assertEquals(TransactionProcessStatus.RETRYING.toString(),
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
     }
 
     @Test
@@ -373,6 +378,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         JsonObject jsonObject = jsonObjectCaptor.getValue();
         assertEquals(TransactionProcessStatus.RETRYING.toString(),
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
     }
 
     @Test
@@ -387,6 +394,10 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         JsonObject jsonObject = jsonObjectCaptor.getValue();
         assertEquals(TransactionProcessStatus.ERROR.toString(),
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
     }
 
     @Test
@@ -404,6 +415,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         JsonObject jsonObject = jsonObjectCaptor.getValue();
         assertEquals(TransactionProcessStatus.RETRYING.toString(),
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
+
     }
 
     @Test
@@ -421,6 +435,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         JsonObject jsonObject = jsonObjectCaptor.getValue();
         assertEquals(TransactionProcessStatus.ERROR.toString(),
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
     }
 
     @Test
@@ -439,6 +455,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfS3Helper, never()).saveTransactionWorkflowObject(any(Message.class), anyString(), any(JsonObject.class));
+        assertFalse(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
     }
 
     @Test
@@ -454,6 +472,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         JsonObject jsonObject = jsonObjectCaptor.getValue();
         assertEquals(TransactionProcessStatus.ERROR.toString(),
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
     }
 
     @Test
@@ -468,6 +488,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         JsonObject jsonObject = jsonObjectCaptor.getValue();
         assertEquals(TransactionProcessStatus.ERROR.toString(),
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
+                .getString(ERROR_MESSAGE),"app.resource.err"));
     }
 
     @Test

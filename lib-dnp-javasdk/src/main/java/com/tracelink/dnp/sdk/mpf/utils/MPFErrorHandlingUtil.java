@@ -99,6 +99,7 @@ public class MPFErrorHandlingUtil {
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
     public static final String TRANSACTION_DETAILS = "transactionDetails";
     public static final String PROCESS_STATUS = "processStatus";
+    public static final String ERROR_MESSAGE = "errorMessage";
     public static final int DEFAULT_ERROR_CODE = 500;
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
@@ -377,7 +378,7 @@ public class MPFErrorHandlingUtil {
                                                               ContextLogger logger) {
         return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getApplicationName())
                 .flatMapCompletable(workflowObject -> updateWorkflowStatus(messageInError, mpfS3Helper, moduleContext,
-                        error, workflowObject)
+                        error, workflowObject, logger)
                 ).onErrorComplete(err -> {
                     logger.error("Error updating transactionWorkflow object with "
                             + "transactionWorkflowId: " + messageInError.getTransactionObjectId(), err);
@@ -388,16 +389,17 @@ public class MPFErrorHandlingUtil {
     /**
      * Update the associated transaction workflow object.
      *
-     * @param messageInError    Message that encountered an error
-     * @param mpfS3Helper       MPF S3 Helper
-     * @param moduleContext     Module Context
-     * @param error             Encountered Error
-     * @param workflowObject    Object to update
+     * @param messageInError Message that encountered an error
+     * @param mpfS3Helper    MPF S3 Helper
+     * @param moduleContext  Module Context
+     * @param error          Encountered Error
+     * @param workflowObject Object to update
+     * @param logger         Context Logger
      * @return Completable
      */
     private static Completable updateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
                                                     ModuleContext moduleContext, Throwable error,
-                                                    JsonObject workflowObject) {
+                                                    JsonObject workflowObject, ContextLogger logger) {
         JsonObject transactionDetails = workflowObject.at(TRANSACTION_DETAILS, JsonObject.class);
 
         TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
@@ -405,6 +407,7 @@ public class MPFErrorHandlingUtil {
             return Completable.complete();
         }
 
+        transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
         transactionDetails.put(PROCESS_STATUS, status);
         return mpfS3Helper
                 .saveTransactionWorkflowObject(messageInError, moduleContext.getApplicationName(), workflowObject);

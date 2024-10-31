@@ -82,6 +82,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
@@ -691,6 +692,39 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_TAGS);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Single<PutObjectTaggingResponse> putTags(S3TypeEnum s3TypeEnum,
+                                                   String keyRelative,
+                                                   Map<String, String> tagsList,
+                                                   S3Options s3Options) {
+        contextLogger.debug("Invoked putTags on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+
+        // handle empty relativeKey
+        if (isEmpty(keyRelative)) {
+            return Single.error(emptyKeyRelativeException());
+        }
+
+        String versionId = getVersionId(s3TypeEnum, s3Options);
+        Single<PutObjectTaggingResponse> action = getObjectMetadata(s3TypeEnum, keyRelative)
+                .flatMap(metadata -> {
+                    boolean hasAccess = hasAccess(keyRelative, metadata);
+                    if (!hasAccess) {
+                        throw accessDeniedException();
+                    }
+                    return putTagsInternal(s3TypeEnum, keyRelative,
+                            tagsList, versionId)
+                            .onErrorResumeNext(ex ->
+                                    handleExceptionSingle(ex, s3TypeEnum,
+                                            keyRelative, versionId));
+                });
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.PUT_TAGS);
     }
 
     /**

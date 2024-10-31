@@ -396,8 +396,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 jsonObject.at(TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
         assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
                 .getString(ERROR_MESSAGE),"app.resource.err"));
-        assertTrue(StringUtils.contains(jsonObject.at(TRANSACTION_DETAILS, JsonObject.class)
-                .getString(ERROR_MESSAGE),"app.resource.err"));
     }
 
     @Test

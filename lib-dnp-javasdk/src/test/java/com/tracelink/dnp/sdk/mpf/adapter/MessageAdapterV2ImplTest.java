@@ -89,6 +89,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MOCK_APPLICATION_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
@@ -108,12 +109,12 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -276,6 +277,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         mpfs3HelperImpl = mock(MPFS3Helper.class);
         incomingMessage = createMockDeciderMessage(contextLogger);
+        incomingMessage.setMessageService(MOCK_APPLICATION_NAME + ":decider-service-one:v1");
 
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(Message.class), anyString()))
                 .thenReturn(Single.just(getS3IdForMessage()));
@@ -367,6 +369,14 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     @Test
     public void testSkipMessageFromDLQ() {
         incomingMessage.setS3MessageFile("");
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
+    }
+
+    @Test
+    public void testSkipErrorResponseWrongApp() {
+        spiedMessageAdapter.setSkipMessage(false);
+        incomingMessage.setMessageService(DECIDER_MESSAGE_SERVICE);
+        incomingMessage.setMessageClass(MPFMessageClass.ERROR_RESPONSE);
         assertTrue(spiedMessageAdapter.shouldMessageBeSkipped().blockingGet());
     }
 

@@ -404,16 +404,21 @@ public class MPFErrorHandlingUtil {
                                                     JsonObject workflowObject, ContextLogger logger) {
         JsonObject transactionDetails = workflowObject.at(TRANSACTION_DETAILS, JsonObject.class);
 
-        logger.info("ERROR MESSAGE TESTING: transactionDetails + " + transactionDetails.toString());
+        logger.info("ERROR MESSAGE TESTING: transactionDetails: " + transactionDetails.toString());
 
         TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
         if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
             return Completable.complete();
         }
 
+        logger.info("ERROR MESSAGE TESTING: Setting Error Message + " + error.getMessage());
+
         transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
 
         transactionDetails.put(PROCESS_STATUS, status);
+
+        logger.info("ERROR MESSAGE TESTING: Transaction details after error update "
+                + transactionDetails.toString());
         return mpfS3Helper
                 .saveTransactionWorkflowObject(messageInError, moduleContext.getApplicationName(), workflowObject);
     }

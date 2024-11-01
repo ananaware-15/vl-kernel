@@ -10,6 +10,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
+import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -246,4 +247,23 @@ public class Utils {
         return result;
     }
 
+    /**
+     * Returns true if a field is found, false if not.
+     * @param obj       object to check
+     * @param fieldName field name to check for
+     * @return boolean true if found, false if not.
+     */
+    public static boolean hasField(com.tracelink.dnp.utils.parser.JsonObject obj, String fieldName) {
+        if(obj == null) {
+            return false;
+        }
+
+        Class<?> clazz = obj.getClass();
+        try {
+            Field field = clazz.getDeclaredField(fieldName);
+            return field != null;
+        } catch (NoSuchFieldException err) {
+            return false;
+        }
+    }
 }

@@ -21,6 +21,7 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
@@ -180,6 +181,28 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         } else if (checkIfExecuteBtpaCtpa(transaction, tpaStatus)) {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
+
+            boolean testBool = false;
+            context.log().info("ERROR MESSAGE TESTING: Checking if transaction details contains key. "
+                    + "Transaction details: "
+                    + transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
+            if (transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getMap().containsKey("errorMessage")) {
+                context.log().info("ERROR MESSAGE TESTING: Found error message when checking if map contains key");
+                testBool = true;
+            }
+
+            context.log().info("ERROR MESSAGE TESTING: Checking if transaction details hasField. "
+                    + "Transaction details: "
+                    + transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
+            if (Utils.hasField(transaction,"errorMessage")) {
+                context.log().info("ERROR MESSAGE TESTING: Found error message when checking if transaction details hasField");
+                testBool = true;
+            }
+
+            if (testBool) {
+                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put("errorMessage", "placeholder");
+            }
+
             return handleBtpaOperations(
                     message, response, deciderMessage, transaction, context, processStatus, tpaStatus)
                     .flatMap(deciderMessageResponse ->

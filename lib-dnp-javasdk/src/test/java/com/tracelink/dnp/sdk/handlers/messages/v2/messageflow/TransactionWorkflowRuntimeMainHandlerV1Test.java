@@ -37,6 +37,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
@@ -85,7 +86,7 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 /**
  * Created by jlamendola on 08Feb2023
  */
-@PrepareForTest({JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MessageUtils.class, WorldviewWorkflowHelper.class})
+@PrepareForTest({JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MessageUtils.class, WorldviewWorkflowHelper.class, Utils.class})
 @RunWith(PowerMockRunner.class)
 public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelper {
     private TransactionWorkflowRuntimeMainHandlerV1 handler;
@@ -182,6 +183,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         when(WorldviewWorkflowHelper.generateTransactionS3Id(any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.convertGuidToS3Identifier(any(), any())).thenCallRealMethod();
         when(WorldviewWorkflowHelper.isBtpaOperationStatus(any())).thenCallRealMethod();
+
+        PowerMockito.mockStatic(Utils.class);
+        when(Utils.hasField(any(), anyString())).thenCallRealMethod();
 
         JsonObject data = new JsonObject();
         data.put("ExistingAttribute", "AnotherAttribute");

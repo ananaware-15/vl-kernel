@@ -406,14 +406,16 @@ public class MPFErrorHandlingUtil {
 
         logger.info("ERROR MESSAGE TESTING: transactionDetails: " + transactionDetails.toString());
 
+        logger.info("ERROR MESSAGE TESTING: Setting Error Message + " + error.getMessage());
+        transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
         TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
         if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
+            logger.info("ERROR MESSAGE TESTING: Transaction details after error update "
+                    + transactionDetails.toString());
             return Completable.complete();
         }
 
         logger.info("ERROR MESSAGE TESTING: Setting Error Message + " + error.getMessage());
-
-        transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
 
         transactionDetails.put(PROCESS_STATUS, status);
 

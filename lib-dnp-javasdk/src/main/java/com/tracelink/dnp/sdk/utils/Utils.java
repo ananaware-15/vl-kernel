@@ -254,7 +254,7 @@ public class Utils {
      * @return boolean true if found, false if not.
      */
     public static boolean hasField(com.tracelink.dnp.utils.parser.JsonObject obj, String fieldName) {
-        if(obj == null) {
+        if (obj == null) {
             return false;
         }
 

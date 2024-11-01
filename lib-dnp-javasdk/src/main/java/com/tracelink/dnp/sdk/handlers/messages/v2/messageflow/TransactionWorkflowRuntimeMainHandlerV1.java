@@ -195,7 +195,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     + "Transaction details: "
                     + transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
             if (Utils.hasField(transaction,"errorMessage")) {
-                context.log().info("ERROR MESSAGE TESTING: Found error message when checking if transaction details hasField");
+                context.log().info("ERROR MESSAGE TESTING: Found error message when checking "
+                        + "if transaction details hasField");
                 testBool = true;
             }
 

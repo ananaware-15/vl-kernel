@@ -133,7 +133,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-rate-limit</artifactId>
-            <version>1.3.0</version>
+            <version>1.4.0</version>
         </dependency>
 
         <dependency>
@@ -188,7 +188,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-dnp-polyglot</artifactId>
-            <version>1.2.0</version>
+            <version>1.3.0</version>
         </dependency>
 
         <dependency>
@@ -260,7 +260,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-logging</artifactId>
-            <version>1.14.0</version>
+            <version>1.15.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

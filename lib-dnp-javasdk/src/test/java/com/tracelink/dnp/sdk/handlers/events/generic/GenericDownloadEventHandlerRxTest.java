@@ -6,8 +6,6 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
@@ -27,10 +25,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
-import software.amazon.awssdk.services.s3.model.RequestCharged;
-import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.model.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -54,6 +49,7 @@ public class GenericDownloadEventHandlerRxTest {
 
     protected GenericTLObject entryObject;
     private static final WorldviewClientRx worldview = mock(WorldviewClientRx.class);
+    private static final String URL_CONTENTS = "urlcontents";
 
     private static final S3ClientRx s3 = mock(S3ClientRx.class);
 
@@ -68,10 +64,6 @@ public class GenericDownloadEventHandlerRxTest {
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
         when(context.log()).thenReturn(contextLogger);
-
-        ReadResult readResult = mock(ReadResult.class);
-
-        ReadResultEntry readResultEntry = mock(ReadResultEntry.class);
 
         when(context.worldview()).thenReturn(worldview);
         when(worldview.s3()).thenReturn(s3);
@@ -134,6 +126,7 @@ public class GenericDownloadEventHandlerRxTest {
             var response = ListObjectsV2Response.builder().build();
             return Maybe.just(response);
         });
+        when(S3Utils.getObjectSize(any(), isA(S3TypeEnum.class), anyString())).thenReturn(Single.just(1000L));
 
         downloadEventHandlerRx.processEvent(context, entryObject)
                 .test()

@@ -9,8 +9,10 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import io.reactivex.Completable;
+import io.reactivex.CompletableSource;
 import io.reactivex.Single;
-import org.apache.commons.lang.StringUtils;
+import io.reactivex.SingleSource;
+import io.reactivex.schedulers.Schedulers;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.net.URL;
@@ -33,6 +35,10 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     static final String OBJECT_ID  = "objectId";
     static final String S3_FILE_REFERENCE  = "s3FileReference";
     static final Integer PRESIGNED_URL_TIMEOUT_MINUTES  = 60;
+    static final Long SYNCHRONOUS_FILE_SIZE_LIMIT  = 20000L;
+    static final String PENDING_EXTENSION = ".pending";
+    static final String SUCCESS_EXTENSION = ".success";
+
 
 
     /**
@@ -40,6 +46,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
      * This handler searches for the file in Transfer bucket of the application.
      * If the file exists it will return the presigned url of this file.
      * Else it will copy the presigned url from the static bucket to the transfer bucket and return the presigned url.
+     * If the file size is greater than synchronous file size limit it will perform the copy operation asynchronously.
      */
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
@@ -74,12 +81,12 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                 .filter(str -> !str.isEmpty())
                                 .findFirst().orElse("");
                         switch (fileName) {
-                            case ".success":
+                            case SUCCESS_EXTENSION:
                                 return S3Utils.getPresignedUrl(context, S3TypeEnum.TRANSFER, requestId,
                                                 S3Utils.Direction.GET, PRESIGNED_URL_TIMEOUT_MINUTES)
                                         .flatMap(url -> formGenericObject(requestId, clientData, url,
                                                 "COMPLETE",null));
-                            case ".pending":
+                            case PENDING_EXTENSION:
                                 return formGenericObject(requestId, clientData, null,
                                         "PENDING", null);
                             default: // error case when the file does not exist or error file exists
@@ -105,28 +112,75 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
 
     private Single<GenericTLObject> copyFromStaticToTransfer(DnpContextRx context, String requestId, String objectId,
                                                              String fileReference, String clientData) {
-        return S3Utils.getObjectTags(context, S3TypeEnum.STATIC, requestId)
+        return S3Utils.getObjectTags(context, S3TypeEnum.STATIC, fileReference)
                 .doOnError(ex -> context.log().error(
-                        String.format("Error getting tags on file %s//%s",
-                                S3TypeEnum.STATIC, requestId), ex))
+                        String.format("Error getting tags on file %s//%s", S3TypeEnum.STATIC, fileReference), ex))
                 .flatMap(map -> {
                             String objectIdTag = map.get(OBJECT_ID);
                             if (objectIdTag != null && !Objects.equals(objectIdTag, objectId)) {
                                 return Single.error(new ForbiddenException("Unauthorized - wrong objectId"));
                             }
-                            return copyFileToTransferArea(context, requestId, fileReference)
-                                    .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId)))
-                                    .andThen(Single.defer(() -> S3Utils.getPresignedUrl(context,
-                                                    S3TypeEnum.TRANSFER, requestId, S3Utils.Direction.GET,
-                                                    PRESIGNED_URL_TIMEOUT_MINUTES))
-                                            .flatMap(url -> formGenericObject(requestId,
-                                                    clientData, url,"COMPLETE", null)))
+                            return S3Utils.getObjectSize(context, S3TypeEnum.STATIC, fileReference)
+                                    .flatMap(length -> {
+                                        if (length.floatValue() > SYNCHRONOUS_FILE_SIZE_LIMIT) {
+                                            return performAsynchronously(requestId, fileReference, context, clientData);
+                                        } else {
+                                            return performSynchronously(requestId, fileReference, context, clientData);
+                                        }
+                                    })
                                     .onErrorResumeNext(ex -> {
                                         logError(context, ex);
                                         return Single.error(new Exception("Error in download", ex));
                                     });
                             }
                 );
+    }
+
+    private SingleSource<GenericTLObject> performAsynchronously(String requestId, String fileReference,
+                                                                DnpContextRx context, String clientData) {
+        return copyFileToTransferArea(context, requestId, fileReference)
+                .subscribeOn(Schedulers.io())
+                .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId, PENDING_EXTENSION)))
+                .andThen(Single.defer(() -> formGenericObject(requestId,
+                        clientData, null,"PENDING", null)));
+    }
+
+    private CompletableSource createSuccessAndDeletePendingFile(String requestId, DnpContextRx context) {
+
+        return deleteRequestSemaphoreFile(requestId, context, PENDING_EXTENSION)
+                .andThen(createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION));
+    }
+
+
+    private Completable deleteRequestSemaphoreFile(String requestId, DnpContextRx context, String fileExtension) {
+
+        return context.worldview().s3().doesObjectExist(S3TypeEnum.TRANSFER, requestId)
+                .onErrorResumeNext(Single.just(false))
+                .flatMapCompletable(exists -> {
+                    if (exists) {
+                        return Completable.complete();
+                    }
+                    return Single.just(requestId)
+                            .map(URL::new)
+                            .flatMap(url -> context.worldview().s3().deleteObjectV2(
+                                            S3TypeEnum.TRANSFER, url.toString() + fileExtension)
+                                    .doOnError(ex -> context.log().error("Error deleting {}", requestId
+                                            + fileExtension)))
+                            .doOnSuccess(response -> context.log().debug("Completed deletion of "
+                                    + "{} id from transfer bucket", requestId + fileExtension))
+                            .ignoreElement();
+                });
+    }
+
+    private SingleSource<GenericTLObject> performSynchronously(String requestId, String fileReference,
+                                                               DnpContextRx context, String clientData) {
+        return copyFileToTransferArea(context, requestId, fileReference)
+                .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION)))
+                .andThen(Single.defer(() -> S3Utils.getPresignedUrl(context,
+                                S3TypeEnum.TRANSFER, requestId, S3Utils.Direction.GET,
+                                PRESIGNED_URL_TIMEOUT_MINUTES))
+                        .flatMap(url -> formGenericObject(requestId,
+                                clientData, url,"COMPLETE", null)));
     }
 
     /**
@@ -151,11 +205,10 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                             .flatMap(url -> context.worldview().s3().copyObject(
                                     sourceBucket, url.toString(), destinationBucket, requestId)
                                     .doOnError(ex -> context.log().error("Error copying to {}", requestId)))
-                            .doOnSuccess(bytesCopied -> context.log().debug("Completed copy of "
-                                    + "{} id from static bucket, {} bytes.", requestId, bytesCopied))
+                            .doOnSuccess(response -> context.log().debug("Completed copy of "
+                                    + "{} id from static bucket", requestId))
                             .ignoreElement();
                 });
-
     }
 
 
@@ -166,10 +219,10 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
      * @return Completable
      */
 
-    private Completable createRequestSemaphoreFile(DnpContextRx context, String requestId) {
+    private Completable createRequestSemaphoreFile(DnpContextRx context, String requestId, String fileExtension) {
 
         var destinationBucket = S3TypeEnum.TRANSFER;
-        return context.worldview().s3().doesObjectExist(destinationBucket, requestId)
+        return context.worldview().s3().doesObjectExist(destinationBucket, requestId + fileExtension)
                 .onErrorResumeNext(Single.just(false))
                 .flatMapCompletable(exists -> {
                     if (exists) {
@@ -178,10 +231,11 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     return Single.just(requestId)
                             .map(URL::new)
                             .flatMap(path -> context.worldview().s3().putUnmodeledObjectAsBytes(destinationBucket,
-                                            path.toString() + ".success", null)
-                                    .doOnError(ex -> context.log().error("Error writing to {}", requestId)))
-                            .doOnSuccess(bytesCopied -> context.log().debug("Completed creation of "
-                                    + "{}.success file in s3", requestId))
+                                            path.toString() + fileExtension, null)
+                                    .doOnError(ex -> context.log().error("Error writing to {}", requestId
+                                            + fileExtension)))
+                            .doOnSuccess(response -> context.log().debug("Completed creation of "
+                                    + "{} file in s3", requestId + fileExtension))
                             .ignoreElement();
                 });
     }

@@ -314,7 +314,7 @@ public class TLMessagePipelineManager {
     private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.start()
                 .doOnError(err -> contextLogger.error("Failed to start message pipeline {}",
-                        tlMessagePipeline.getName()))
+                        tlMessagePipeline.getName(), err))
                 .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
     }
 

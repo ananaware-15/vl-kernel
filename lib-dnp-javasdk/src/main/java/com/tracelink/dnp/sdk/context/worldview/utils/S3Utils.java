@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.slf4j.helpers.MessageFormatter;
 
 import org.apache.commons.lang3.StringUtils;
@@ -27,6 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CONTEXTUAL_OWNER_ID;
@@ -402,4 +404,20 @@ public class S3Utils {
                 }))
                 .toSingle();
     }
+
+    /***
+     * Get the content size from the S3 object
+     * @param context DnpContextRx
+     * @param type S3Bucket enumeration
+     * @param relativeKey path from application's area
+     * @return Single of Long
+     */
+    public static Single<Long> getObjectSize(DnpContextRx context, S3TypeEnum type, String relativeKey) {
+        return context.worldview().s3().headObject(type, relativeKey)
+                .toSingle()
+                .doOnError(ex -> context.log().error("Could not get headObject from S3 object {}/{}: {}",
+                        type, relativeKey, ex.getMessage()))
+                .map(HeadObjectResponse::contentLength);
+    }
+
 }

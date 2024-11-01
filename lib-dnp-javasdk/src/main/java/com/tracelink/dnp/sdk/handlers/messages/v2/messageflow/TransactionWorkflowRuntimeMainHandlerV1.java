@@ -49,7 +49,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_P
  */
 public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWorkflowRuntimeHandlerRx
         <SingleMessage<TLJsonObject>> {
-    private static final String BTPA_REPEAT_COUNT = "btpaRepeatCount";
+    protected static final String BTPA_REPEAT_COUNT = "btpaRepeatCount";
     private static final String MAX_BTPA_PERSIST_CONFIG = "maxBaseStateTransitionPostActionPersistAndRepeatCount";
     private static final Integer DEFAULT_MAX_BTPA_REPEATS = 101;
     private RedisClient redisClient;

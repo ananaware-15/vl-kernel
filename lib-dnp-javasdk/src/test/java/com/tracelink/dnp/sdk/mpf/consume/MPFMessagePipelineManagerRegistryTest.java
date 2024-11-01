@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wv.utils.util.Guid;
 import io.micrometer.core.instrument.Counter;
+import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -33,6 +34,8 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.ContextTestHelper.mockFeatureToggleClient;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
@@ -49,6 +52,8 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
@@ -299,5 +304,25 @@ public class MPFMessagePipelineManagerRegistryTest {
         TLMessagePipelineManager manager = registry.getTlMessagePipelineManager(appName);
         assertTrue(manager.isModuleContextStale());
         assertEquals(manifestId, manager.getModuleContext().getManifestId());
+    }
+
+    @Test
+    public void testDeploymentFinishedInError() {
+        Set<String> appNames = Set.of("app1", "app2");
+        TLMessagePipelineManager pipelineManager1 = mock(TLMessagePipelineManager.class);
+        when(pipelineManager1.disable()).thenReturn(Completable.complete());
+        TLMessagePipelineManager pipelineManager3 = mock(TLMessagePipelineManager.class);
+        when(pipelineManager3.disable()).thenReturn(Completable.complete());
+        ContextLogger logger = mock(ContextLogger.class);
+        when(pipelineManager1.getContextLogger()).thenReturn(logger);
+        Map<String, TLMessagePipelineManager> pipelineManagerMap = Map.of("app1", pipelineManager1, "app3", pipelineManager3);
+        MPFMessagePipelineManagerRegistry testRegistry = MPFMessagePipelineManagerRegistry.getInstance();
+        Whitebox.setInternalState(testRegistry, "tlMessagePipelineManagers", pipelineManagerMap);
+
+        testRegistry.deploymentFinishedInError(appNames, new Exception()).blockingAwait();
+
+        verify(pipelineManager1).disable();
+        verify(pipelineManager1).setDeploymentErrorShutdown();
+        verify(pipelineManager3, never()).disable();
     }
 }

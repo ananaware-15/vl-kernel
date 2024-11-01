@@ -517,7 +517,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : finished applying config changes"))
                 .flatMap(dd -> triggerDeploymentFinished(affectedApps).andThen(Single.just(dd)))
-                .onErrorResumeNext(ex -> triggerDeploymentFinished(affectedApps).andThen(Single.error(ex)))
+                .onErrorResumeNext(ex -> triggerDeploymentFinishedWithError(affectedApps, ex).andThen(Single.error(ex)))
                 .ignoreElement();
     }
 
@@ -596,6 +596,21 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return pipelineManagerRegistry.deploymentFinished(affectedApps)
                 .doOnComplete(() -> kernelLogger.debug(() -> "Triggered resume after MPF deployment finished"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF deployment finished", ex));
+    }
+
+
+    private Completable triggerDeploymentFinishedWithError(Set<String> affectedApps, Throwable err) {
+        if (affectedApps.isEmpty()) {
+            kernelLogger.debug(() -> "No affected apps to trigger stop for deployment that encountered an error");
+            return Completable.complete();
+        }
+        kernelLogger.debug(() -> "Triggering deployment finished with error for the following apps: "
+                + StringUtils.join(affectedApps, ","));
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
+        return pipelineManagerRegistry.deploymentFinishedInError(affectedApps, err)
+                .doOnComplete(() -> kernelLogger.warn(() -> "Triggered stop after MPF deployment encountered an error"))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger stop after MPF deployment encountered "
+                        + "an error", ex));
     }
 
     private Completable triggerStartupStarted() {

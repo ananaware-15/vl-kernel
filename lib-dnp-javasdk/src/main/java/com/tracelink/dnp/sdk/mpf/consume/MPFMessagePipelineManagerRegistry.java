@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
+import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
@@ -38,6 +39,7 @@ public class MPFMessagePipelineManagerRegistry {
     private Map<String, TLMessagePipelineManager> tlMessagePipelineManagers = new ConcurrentHashMap<>();
     private AtomicBoolean appStartupComplete = new AtomicBoolean(false);
     private Map<String, Long> messageToMemoryConsumed = new ConcurrentHashMap<>();
+    private Set<String> failedDeployments = new ConcurrentHashSet<>();
     private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
     private MpfConfigurationSettingTypeDefinition mpfConfig;
     private boolean messageConsumptionEnabled = true;
@@ -193,14 +195,46 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
+     * Inform the pipeline manager registry that a manifest deployment finished in error
+     *
+     * @param appNames  Affected modules
+     * @param err       Error in module deployment
+     * @return Completable
+     */
+    public Completable deploymentFinishedInError(Set<String> appNames, Throwable err) {
+        return Observable.fromIterable(appNames)
+                .flatMapCompletable(appName -> Optional.ofNullable(tlMessagePipelineManagers.get(appName))
+                        .map(pipelineManager -> {
+                            pipelineManager.getContextLogger().error(String.format("Error encountered during "
+                                    + "deployment of application: %s. Message consumption "
+                                    + "will be stopped for this pod until there is a successful deployment "
+                                    + "of the failed application and module", appName), err);
+                            failedDeployments.add(appName);
+                            pipelineManager.setDeploymentErrorShutdown();
+                            return pipelineManager.disable();
+                        }).orElse(Completable.complete()));
+    }
+
+    /**
      * Signal the pipeline manager to resume pipelines after deployment if the manager exists
      *
-     * @param appName App name to resume manager for
+     * @param appName Module to resume manager for
      * @return Completable
      */
     private Completable resumePipelinesAfterDeployment(String appName) {
         return Optional.ofNullable(tlMessagePipelineManagers.get(appName))
-                .map(manager -> manager.resumePipelinesAfterDeployment(appStartupComplete.get()))
+                .map(manager -> {
+                    if (failedDeployments.contains(appName)) {
+                        manager.getContextLogger().info("Successful deployment for application: {}. "
+                                + "MessagePipeline will restart", appName);
+                        failedDeployments.remove(appName);
+                        manager.clearDeploymentError();
+                        return Completable.complete();
+                    } else {
+                        manager.getContextLogger().info("Match not found for app: {}", appName);
+                    }
+                    return manager.resumePipelinesAfterDeployment(appStartupComplete.get());
+                })
                 .orElse(Completable.complete());
     }
 

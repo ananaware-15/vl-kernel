@@ -403,7 +403,7 @@ public class PrefixLookupManagerVertexTest extends RedisServerForTest {
                 .assertValue(value -> value.getLeft().equals(prefixForPrometheus))
                 .assertValue(value -> value.getRight().equals(PROMETHEUS_OWNER_ID));
 
-        Mockito.verify(mockRedisClient, Mockito.times(2)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
+        Mockito.verify(mockRedisClient, Mockito.times(3)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
         //test getMsgHandlerPrefix() without owner
         redisClient.rxSetHashWithKeyValue(REDIS_MESSAGE_ROUTING_HASH + owner,
                         String.format("%s:%s:%s", app, messageService, messageType),
@@ -420,7 +420,7 @@ public class PrefixLookupManagerVertexTest extends RedisServerForTest {
                 .assertValue(value -> value.getLeft().equals(prefixForOwner))
                 .assertValue(value -> value.getRight().equals(owner));
 
-        Mockito.verify(mockRedisClient, Mockito.times(3)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
+        Mockito.verify(mockRedisClient, Mockito.times(4)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
         //test getMsgHandlerPrefix() with another owner Pfizer
         prefixLookupManager
                 .getMsgHandlerPrefix(app, "Pfizer", messageService, messageType, messageClass)

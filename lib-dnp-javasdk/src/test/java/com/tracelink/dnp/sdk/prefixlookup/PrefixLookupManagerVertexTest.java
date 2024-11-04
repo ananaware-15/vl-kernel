@@ -70,8 +70,15 @@ public class PrefixLookupManagerVertexTest extends RedisServerForTest {
     private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     private static final String NON_PROMETHEUS_OWNER_ID = "3d6dffa8-4063-4205-b60f-6637e60a087b";
 
+    private final String targetPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private final String targetPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
     private final String defaultPrefix4Prometheus = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private final String defaultPrefix4PrometheusTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:prom:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private final String targetPrefix4Traclink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
+    private final String targetPrefix4TraclinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-processing_1.0.0-7:mpf-test:";
     private final String defaultPrefix4Tracelink = "104d5640-2327-4e22-9180-fb421d8c0387:55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+    private final String defaultPrefix4TracelinkTrimmed = "55b20b91-78f8-46ec-90af-53bd9b092e2d:tracelink:module-mpf-test:integration-TL-19976-pause-while-batch-default_1.0.0-7:mpf-test:";
+
     private static final String REGION_CONFIG_KEY = "region";
     private static final String OLYMPUS_ENV_NAME_KEY = "olympus";
     private static final String OLYMPUS_ENV_NAME = "olymtest04";
@@ -90,7 +97,6 @@ public class PrefixLookupManagerVertexTest extends RedisServerForTest {
 
     @BeforeClass
     public static void before() throws Exception {
-        Vertx vertx = VertxHelper.getVertx();
 
         Map<String, Object> configs = new HashMap<>();
         configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
@@ -386,9 +392,9 @@ public class PrefixLookupManagerVertexTest extends RedisServerForTest {
                 .await()
                 .assertError(err -> err instanceof KeyNotFoundException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
-        //test getMsgHandlerPrefix() with owner prometheus.
-        redisClient.rxSetHashWithKeyValue(REDIS_MESSAGE_ROUTING_HASH + PROMETHEUS_OWNER_ID,
-                String.format("%s:%s:%s", app, messageService, messageType),
+        //test getMsgHandlerPrefix() with owner prometheus. falls back to check legacy table
+        redisClient.rxSetHashWithKeyValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH,
+                        String.format("%s:%s:%s:%s", app, PROMETHEUS_OWNER_ID, messageService, messageType),
                 prefixForPrometheus)
                 .flatMap(ign -> {
                     // New lookup manager uses the mocked Redis client to verify
@@ -402,8 +408,19 @@ public class PrefixLookupManagerVertexTest extends RedisServerForTest {
                 .assertNoErrors()
                 .assertValue(value -> value.getLeft().equals(prefixForPrometheus))
                 .assertValue(value -> value.getRight().equals(PROMETHEUS_OWNER_ID));
-
-        Mockito.verify(mockRedisClient, Mockito.times(3)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
+        Mockito.verify(mockRedisClient, Mockito.times(4)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
+        //test getMsgHandlerPrefix() with owner tl
+        redisClient.rxSetHashWithKeyValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH,
+                        String.format("%s:%s:%s:%s", app, owner, messageService, messageType),
+                        prefixForOwner)
+                .flatMap(ign -> prefixLookupManager
+                        .getMsgHandlerPrefix(app, owner, messageService, messageType, messageClass))
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getLeft().equals(prefixForOwner))
+                .assertValue(value -> value.getRight().equals(owner));
+        Mockito.verify(mockRedisClient, Mockito.times(7)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
         //test getMsgHandlerPrefix() without owner
         redisClient.rxSetHashWithKeyValue(REDIS_MESSAGE_ROUTING_HASH + owner,
                         String.format("%s:%s:%s", app, messageService, messageType),
@@ -420,7 +437,7 @@ public class PrefixLookupManagerVertexTest extends RedisServerForTest {
                 .assertValue(value -> value.getLeft().equals(prefixForOwner))
                 .assertValue(value -> value.getRight().equals(owner));
 
-        Mockito.verify(mockRedisClient, Mockito.times(4)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
+        Mockito.verify(mockRedisClient, Mockito.times(8)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
         //test getMsgHandlerPrefix() with another owner Pfizer
         prefixLookupManager
                 .getMsgHandlerPrefix(app, "Pfizer", messageService, messageType, messageClass)
@@ -537,6 +554,106 @@ public class PrefixLookupManagerVertexTest extends RedisServerForTest {
     }
 
     @Test
+    public void lookupDeciderLegacyTest() throws Exception {
+        String app = "app2";
+        String owner = "tl";
+        String messageService = "app2:service";
+        String messageType = "app2:type:v1";
+        MPFMessageClass messageClass = MPFMessageClass.DECIDER_REQUEST;
+
+        prefixLookupManager
+                .getMsgHandlerPrefix(app, owner, messageService, messageType, messageClass)
+                .test()
+                .await()
+                .assertError(err -> err instanceof KeyNotFoundException)
+                .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
+
+        //test getMsgHandlerPrefix() for target decider with owner prometheus
+        redisClient.rxSetHashWithKeyValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH,
+                        String.format("%s:%s:%s:%s", app, PROMETHEUS_OWNER_ID, messageService, messageType),
+                        targetPrefix4Prometheus)
+                .flatMap(ign -> prefixLookupManager
+                        .getMsgHandlerPrefix(app, owner, messageService, messageType, messageClass))
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getLeft().equals(targetPrefix4PrometheusTrimmed))
+                .assertValue(value -> value.getRight().equals(PROMETHEUS_OWNER_ID));
+        Mockito.verify(redisClient, Mockito.times(4)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
+        //negative test getMsgHandlerPrefix() for default decider with owner 00000000-0000-0000-0000-000000000000
+        prefixLookupManager
+                .getMsgHandlerPrefix(app, owner, messageService, "DoesNotExist", messageClass)
+                .test()
+                .await()
+                .assertError(err -> err instanceof KeyNotFoundException)
+                .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
+
+        //positive test getMsgHandlerPrefix() for default decider with owner 00000000-0000-0000-0000-000000000000
+        redisClient.rxSetHashWithKeyValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH,
+                        String.format("%s:%s:%s:%s", app, PROMETHEUS_OWNER_ID, messageService, "*"),
+                        defaultPrefix4Prometheus)
+                .flatMap(ign -> prefixLookupManager
+                        .getMsgHandlerPrefix(app, owner, messageService, "DoesNotExist", messageClass))
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getLeft().equals(defaultPrefix4PrometheusTrimmed))
+                .assertValue(value -> value.getRight().equals(PROMETHEUS_OWNER_ID));
+
+        //positive test getMsgHandlerPrefix() for default decider with owner tl
+        redisClient.rxSetHashWithKeyValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH,
+                        String.format("%s:%s:%s:%s", app, owner, messageService, messageType),
+                        targetPrefix4Traclink)
+                .flatMap(ign -> prefixLookupManager
+                        .getMsgHandlerPrefix(app, owner, messageService, messageType, messageClass))
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getLeft().equals(targetPrefix4TraclinkTrimmed))
+                .assertValue(value -> value.getRight().equals(owner));
+
+        //test getMsgHandlerPrefix() for default decider with owner tl with no default decider defined for tl
+        prefixLookupManager
+                .getMsgHandlerPrefix(app, owner, messageService, "DoesNotExist", messageClass)
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getLeft().equals(defaultPrefix4PrometheusTrimmed))
+                .assertValue(value -> value.getRight().equals(PROMETHEUS_OWNER_ID));
+
+        //test getMsgHandlerPrefix() for default decider with owner tl that has default decider
+        redisClient
+                .rxSetHashWithKeyValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH,
+                        String.format("%s:%s:%s:%s", app, owner, messageService, "*"),
+                        defaultPrefix4Tracelink)
+                .flatMap(ign -> prefixLookupManager
+                        .getMsgHandlerPrefix(app, owner, messageService, "DoesNotExist", messageClass))
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getLeft().equals(defaultPrefix4TracelinkTrimmed))
+                .assertValue(value -> value.getRight().equals(owner));
+
+        //test getMsgHandlerPrefix() for target decider with another owner Pfizer
+        prefixLookupManager
+                .getMsgHandlerPrefix(app, "Pfizer", messageService, messageType, messageClass)
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getLeft().equals(targetPrefix4PrometheusTrimmed))
+                .assertValue(value -> value.getRight().equals(PROMETHEUS_OWNER_ID));
+
+        //test getMsgHandlerPrefix() for default decider with another owner Pfizer
+        prefixLookupManager
+                .getMsgHandlerPrefix(app, "Pfizer", messageService, "DoesNotExist", messageClass)
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getLeft().equals(defaultPrefix4PrometheusTrimmed))
+                .assertValue(value -> value.getRight().equals(PROMETHEUS_OWNER_ID));
+    }
+
+    @Test
     public void lookupDeciderErrorMessageHandlerTest() throws Exception {
         String app = "app1";
         String owner = "tl";
@@ -580,7 +697,7 @@ public class PrefixLookupManagerVertexTest extends RedisServerForTest {
                 .assertNoErrors()
                 .assertValue(value -> value.getLeft().equals(defaultPrefix4Prometheus))
                 .assertValue(value -> value.getRight().equals(PROMETHEUS_OWNER_ID));
-        Mockito.verify(mockRedisClient, Mockito.times(2)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
+        Mockito.verify(mockRedisClient, Mockito.times(3)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
         //test getMsgHandlerPrefix() with owner tl
         redisClient.rxSetHashWithKeyValue(REDIS_MESSAGE_ROUTING_HASH + owner,
                 String.format("%s:%s:%s", app, messageService, MPF_DECIDER_ERROR_MESSAGE_TYPE),
@@ -596,7 +713,7 @@ public class PrefixLookupManagerVertexTest extends RedisServerForTest {
                 .assertNoErrors()
                 .assertValue(value -> value.getLeft().equals(defaultPrefix4Tracelink))
                 .assertValue(value -> value.getRight().equals(owner));
-        Mockito.verify(mockRedisClient, Mockito.times(3)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
+        Mockito.verify(mockRedisClient, Mockito.times(4)).rxGetMultiHashFieldValue(anyString(), anyList(), any());
         //test getMsgHandlerPrefix() with another owner Pfizer
         prefixLookupManager
                 .getErrorMsgHandlerPrefix(app, "pfizer", messageService, moduleContext.getPrefix(), defaultOwner)

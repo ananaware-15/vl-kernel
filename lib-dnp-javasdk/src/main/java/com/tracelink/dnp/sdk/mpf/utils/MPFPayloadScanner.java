@@ -17,6 +17,7 @@ import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataMana
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -120,7 +121,7 @@ public class MPFPayloadScanner implements TLCache {
         Vertx vertx = VertxUtils.getInstance().getVertx().orElseThrow();
         this.sharedData = vertx.sharedData();
         this.redisClient = RedisClientHolder.getInstance(vertx);
-        MetricRegistry metricRegistry = new MetricRegistry();
+        MetricRegistry metricRegistry = ContainerMetricRegistry.getInstance();
         cacheRemovalSizeCounter = metricRegistry.counter("presignedurl.cache.removals",
                 Pair.of("removal.cause", RemovalCause.SIZE.name()));
         cacheSizeCounter = metricRegistry.counter("presignedurl.cache.add");

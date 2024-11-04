@@ -124,7 +124,8 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                             return S3Utils.getObjectSize(context, S3TypeEnum.STATIC, fileReference)
                                     .flatMap(length -> {
                                         if (length.floatValue() > SYNCHRONOUS_FILE_SIZE_LIMIT) {
-                                            return Observable.just(performAsyncCopyIfApplicable(requestId, fileReference, context))
+                                            return Observable.just(performAsyncCopyIfApplicable(requestId,
+                                                            fileReference, context))
                                                     .ignoreElements()
                                                     .andThen(createSuccessAndDeletePendingFile(requestId, context))
                                                     .andThen(formGenericObject(requestId,

@@ -8,7 +8,6 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -237,18 +236,17 @@ public class GenericDownloadEventHandlerRxTest {
         });
 
         when(s3.copyObject(eq(S3TypeEnum.STATIC), anyString(),
-                eq(S3TypeEnum.TRANSFER), anyString())).thenAnswer(inv -> {
-            Thread.sleep(1000);
-            return Single.just(PutObjectResponse.builder()
+                eq(S3TypeEnum.TRANSFER), anyString())).thenAnswer(inv ->
+            Single.just(PutObjectResponse.builder()
                     .eTag("my-tag")
                     .requestCharged(RequestCharged.REQUESTER)
                     .versionId("2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91")
-                    .build());
-        });
+                    .build()));
 
         downloadEventHandlerRx.processEvent(context, entryObject)
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(value -> value.get("fileStatus").toString().equals("PENDING"));
 
         Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
         Mockito.verify(context.worldview().s3(), times(4)).doesObjectExist(isA(S3TypeEnum.class), anyString());

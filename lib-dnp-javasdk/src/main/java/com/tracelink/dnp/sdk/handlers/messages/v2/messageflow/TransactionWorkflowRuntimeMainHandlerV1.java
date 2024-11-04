@@ -200,8 +200,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 testBool = true;
             }
 
-            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put("errorMessage", "placeholder");
-
+            if (testBool) {
+                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put("errorMessage", "placeholder");
+            }
 
             return handleBtpaOperations(
                     message, response, deciderMessage, transaction, context, processStatus, tpaStatus)

@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import io.reactivex.Completable;
-import io.reactivex.CompletableSource;
 import io.reactivex.Single;
 import io.reactivex.SingleSource;
 import io.reactivex.schedulers.Schedulers;
@@ -91,7 +90,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                         "PENDING", null);
                             default: // error case when the file does not exist or error file exists
                                 return context.worldview().s3().getUnmodeledObjectAsBytes(
-                                                S3TypeEnum.TRANSFER, requestId + "err")
+                                                S3TypeEnum.TRANSFER, requestId + ".err")
                                         .doOnError(ex -> context.log().error("Error getting the file "
                                                 + "requested {}", requestId + ".err", ex))
                                         .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
@@ -123,7 +122,11 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                             return S3Utils.getObjectSize(context, S3TypeEnum.STATIC, fileReference)
                                     .flatMap(length -> {
                                         if (length.floatValue() > SYNCHRONOUS_FILE_SIZE_LIMIT) {
-                                            return performAsynchronously(requestId, fileReference, context, clientData);
+                                            return performAsyncCopyIfApplicable(requestId, fileReference, context)
+                                                    .andThen(Completable.defer(() -> createSuccessAndDeletePendingFile(requestId, context)))
+                                                    .andThen(Single.defer(() -> formGenericObject(requestId,
+                                                            clientData, null,"PENDING", null)))
+                                                    .subscribeOn(Schedulers.io());
                                         } else {
                                             return performSynchronously(requestId, fileReference, context, clientData);
                                         }
@@ -136,16 +139,13 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                 );
     }
 
-    private SingleSource<GenericTLObject> performAsynchronously(String requestId, String fileReference,
-                                                                DnpContextRx context, String clientData) {
+    private Completable performAsyncCopyIfApplicable(String requestId, String fileReference,
+                                                                DnpContextRx context) {
         return copyFileToTransferArea(context, requestId, fileReference)
-                .subscribeOn(Schedulers.io())
-                .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId, PENDING_EXTENSION)))
-                .andThen(Single.defer(() -> formGenericObject(requestId,
-                        clientData, null,"PENDING", null)));
+                .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId, PENDING_EXTENSION)));
     }
 
-    private CompletableSource createSuccessAndDeletePendingFile(String requestId, DnpContextRx context) {
+    private Completable createSuccessAndDeletePendingFile(String requestId, DnpContextRx context) {
 
         return deleteRequestSemaphoreFile(requestId, context, PENDING_EXTENSION)
                 .andThen(createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION));

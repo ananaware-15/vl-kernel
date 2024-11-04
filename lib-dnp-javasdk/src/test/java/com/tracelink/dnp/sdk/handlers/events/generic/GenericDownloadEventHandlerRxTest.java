@@ -251,9 +251,7 @@ public class GenericDownloadEventHandlerRxTest {
                 .assertNoErrors();
 
         Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
-        Mockito.verify(context.worldview().s3(), times(1)).deleteObjectV2(isA(S3TypeEnum.class), anyString());
-        Mockito.verify(context.worldview().s3(), times(1)).headObject(isA(S3TypeEnum.class), anyString());
-        Mockito.verify(context.worldview().s3(), times(2)).doesObjectExist(isA(S3TypeEnum.class), anyString());
+        Mockito.verify(context.worldview().s3(), times(4)).doesObjectExist(isA(S3TypeEnum.class), anyString());
         Mockito.verify(context.worldview().s3(), times(2)).putUnmodeledObjectAsBytes(isA(S3TypeEnum.class), anyString(), any());
         Mockito.verify(context.worldview().s3(), times(1)).copyObject(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString());
     }

@@ -67,9 +67,9 @@ public class HandlerConfigurationHelper {
         logger.info("Getconfig for topic '{}': {}", topicName, config);
 
         var handlerConfig = TLCircuitBreakerConfig.fromHandlerConfig(config);
-        logger.info("HandlerConfig for topic '{}': {}", topicName, config);
+        logger.info("HandlerConfig for topic '{}': {}", topicName, handlerConfig);
         handlerConfig.addDependsOn(depends);
-        logger.info("HandleConfigWithDepends for topic '{}': {}", topicName, config);
+        logger.info("HandleConfigWithDepends for topic '{}': {}", topicName, handlerConfig);
         return handlerConfig;
     }
 

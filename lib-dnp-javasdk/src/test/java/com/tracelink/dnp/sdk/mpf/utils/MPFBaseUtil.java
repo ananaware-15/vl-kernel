@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -169,6 +169,9 @@ public class MPFBaseUtil {
     public static final String PARTITION_KEY2 = "partitionKey2";
     public static final String PARENT_PARTITION_GROUP_NAME = "parentPartitionGroupName";
     public static final String PARENT_PARTITION_KEY = "parentPartitionKey";
+    public static final String PARENT_RESPONSE_PARTITION_GROUP_NAME = "parentResponsePartitionGroupName";
+    public static final String PARENT_RESPONSE_PARTITION_KEY = "parentResponsePartitionKey";
+    public static final boolean MOCK_FAIL_INVALID_PG = true;
     public static final String CURRENT_AWS_REGION = Region.US_EAST_1.id();
     public static final boolean IS_MOCK = true;
     public static final String DEAD_LETTER_QUEUE = "deadLetterQueue";
@@ -678,7 +681,9 @@ public class MPFBaseUtil {
                 .withMessagePublishedTime(parentStackEntry.getMessagePublishedTime())
                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                         .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)
-                        .withPartitionKey(PARENT_PARTITION_KEY));
+                        .withPartitionKey(PARENT_PARTITION_KEY)
+                        .withResponsePartitionGroupName(PARENT_RESPONSE_PARTITION_GROUP_NAME)
+                        .withResponsePartitionKey(PARENT_RESPONSE_PARTITION_KEY));
         parentMessage.getS3Details().getChildList().add(MessageChildListEntry
                 .convertToChildListEntry(childMessage).withContextVariables(new HashMap<>()));
         parentMessage.getContext().getHeaders().withDataspace(parentStackEntry.getDataspace())
@@ -807,7 +812,7 @@ public class MPFBaseUtil {
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
                 new MessageOptions(), null, false,
-                stack.get(stack.size() - 1).getMessageProcessingId()).blockingGet();
+                stack.get(0).getMessageProcessingId()).blockingGet();
     }
 
     public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
@@ -922,6 +927,15 @@ public class MPFBaseUtil {
             legacyMessage.getS3Details().getRequestDetails().setRequestPartitionGroupConfiguration(null);
         }
         return legacyMessage;
+    }
+
+    public static PartitionGroupConfiguration createMockPartitionGroupConfiguration() {
+        return new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARTITION_GROUP_NAME)
+                .withPartitionKey(PARTITION_KEY)
+                .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY)
+                .withFailOnInvalidPartitionGroup(MOCK_FAIL_INVALID_PG);
     }
 
     public static TLDeciderReturnV2 createMockReturnWithDeciderResponse() {

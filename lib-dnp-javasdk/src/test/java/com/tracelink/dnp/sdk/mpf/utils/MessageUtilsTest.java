@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -19,6 +20,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -34,7 +36,6 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
-import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wv.utils.util.Guid;
@@ -60,11 +61,17 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
@@ -78,6 +85,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -100,7 +108,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, PojoSchemaUtils.class})
+@PrepareForTest({Utils.class})
 public class MessageUtilsTest extends MPFTestBaseHelper{
 
     private ModuleContext moduleContext;
@@ -735,5 +743,81 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         assertNotEquals(messageOne.getContext().getHeaders().getStack(), messageTwo.getContext().getHeaders().getStack());
         assertEquals(parentProcessingId, messageOne.getParentProcessingId());
         assertEquals(parentProcessingId, messageTwo.getParentProcessingId());
+    }
+
+    @Test
+    public void testCreateResponseMessageWithPartitionGroupConfig() {
+        PartitionGroupConfiguration partitionGroupConfig = new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARTITION_GROUP_NAME2)
+                .withResponsePartitionGroupName(PARTITION_GROUP_NAME)
+                .withFailOnInvalidPartitionGroup(true)
+                .withPartitionKey(PARTITION_KEY2)
+                .withResponsePartitionKey(PARTITION_KEY);
+        MessageRequestDetail messageRequestDetail = new MessageRequestDetail()
+                .withRequestPartitionGroupConfiguration(partitionGroupConfig);
+
+        // both specified on handler return and request, use fields from request
+        Message responseMessage = createResponseMessage(partitionGroupConfig, messageRequestDetail);
+        assertEquals(PARTITION_GROUP_NAME, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // both specified on handler return, neither on request, still use request
+        responseMessage = createResponseMessage(partitionGroupConfig, new MessageRequestDetail());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // neither specified on handler return, both on request, use fields from request
+        responseMessage = createResponseMessage(new PartitionGroupConfiguration(), messageRequestDetail);
+        assertEquals(PARTITION_GROUP_NAME, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // neither specified on handler return, only name on request, use fields from request
+        messageRequestDetail.getRequestPartitionGroupConfiguration().setResponsePartitionKey(null);
+        responseMessage = createResponseMessage(new PartitionGroupConfiguration(), messageRequestDetail);
+        assertEquals(PARTITION_GROUP_NAME, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+        messageRequestDetail.getRequestPartitionGroupConfiguration().setResponsePartitionKey(PARTITION_KEY);
+
+        // neither specified on handler return, neither on request, neither set
+        responseMessage = createResponseMessage(new PartitionGroupConfiguration(), new MessageRequestDetail());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // not specified on handler return and null request details, neither set
+        responseMessage = createResponseMessage(new PartitionGroupConfiguration(), null);
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // not specified on handler return and null request details, neither set
+        responseMessage = createResponseMessage(null, new MessageRequestDetail());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // nulls on both handler and request, neither set
+        responseMessage = createResponseMessage(null, null);
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+    }
+
+    /**
+     * Creates an activity response message where partition group config and message request detail can be specified.
+     *
+     * @param handlerPartitionGroupConfiguration Partition group config specified in handler returning response
+     * @param messageRequestDetail               Message request detail for response
+     * @return Activity response message
+     */
+    private Message createResponseMessage(PartitionGroupConfiguration handlerPartitionGroupConfiguration,
+                                          MessageRequestDetail messageRequestDetail) {
+
+        String messageProcessingId = ACTIVITY_MESSAGE_SERVICE + "-PROCESS-id";
+        Message baseResponseMessage = MPFBaseUtil.createMockActivityResponseMessage(contextLogger, messageProcessingId);
+        return MessageUtils.createResponseMessage(contextLogger, baseResponseMessage.getMessageType(),
+                baseResponseMessage.getMessageService(), new MPFBaseUtil.MessagePayload(),
+                baseResponseMessage.getContext().getHeaders(), MPFBaseUtil.getActivityResponseMessageType(),
+                messageProcessingId, baseResponseMessage.getMessageProcessingStartedTime(),
+                baseResponseMessage.getS3MessageKey(), baseResponseMessage.getDestinationTLRegion(),
+                baseResponseMessage.getOriginatingTLRegion(), handlerPartitionGroupConfiguration, Optional.empty(),
+                baseResponseMessage.getStack(), messageRequestDetail, baseResponseMessage.getTransactionObjectId(),
+                baseResponseMessage.getRetrialConfiguration(), baseResponseMessage.getParentProcessingId());
     }
 }

@@ -74,6 +74,22 @@ public class HandlerConfigurationHelper {
     }
 
     /**
+     * Get the circuit breaker configuration for the given topic & custom CB.
+     *
+     * @param breakerType - Circuit breaker type
+     * @param topicName   - Topic name
+     * @return TLCircuitBreakerConfig
+     */
+    public TLCircuitBreakerConfig getConfigForCustomCB(TLCircuitBreakerType breakerType, String topicName) {
+        Set<String> depends = Sets.newHashSet(globalDependencies);
+        depends.remove(topicName);
+
+        JsonObject topicConfig = Optional.ofNullable(getTopicConfig(topicName)).orElse(new JsonObject());
+        var config = DefaultConfiguration.getConfigForType(breakerType).mergeIn(topicConfig);
+        return TLCircuitBreakerConfig.fromHandlerConfig(config).addDependsOn(depends);
+    }
+
+    /**
      * Updated application configuration.
      *
      * @param data - New config data

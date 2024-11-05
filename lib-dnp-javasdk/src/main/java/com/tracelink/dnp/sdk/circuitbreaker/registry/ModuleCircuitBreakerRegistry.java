@@ -86,7 +86,7 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
             });
         }
 
-        TLCircuitBreakerConfig config = configurationHelper.getConfig(breakerType, name);
+        TLCircuitBreakerConfig config = configurationHelper.getConfigForCustomCB(breakerType, name);
         TLCircuitBreaker breaker = getCircuitBreaker(name, circuitBreakerClassType, config, breakerType);
         return circuitBreakerClassType.cast(breaker);
     }

@@ -615,8 +615,8 @@ public class PrefixLookupManagerVertexTest extends RedisServerForTest {
                 .flatMap(ign -> {
                     PrefixLookupManagerVertex myPrefixLookupManager = PrefixLookupManagerVertex.blockingBuild(
                             SERVERADDR, PORT, vertx, contextLogger, configs);
-                    return myPrefixLookupManager.getMsgHandlerPrefix(app, owner, "DoesNotExist",
-                            messageType, messageClass);
+                    return myPrefixLookupManager.getMsgHandlerPrefix(app, owner, messageService,
+                            "DoesNotExist", messageClass);
                 })
                 .test()
                 .await()

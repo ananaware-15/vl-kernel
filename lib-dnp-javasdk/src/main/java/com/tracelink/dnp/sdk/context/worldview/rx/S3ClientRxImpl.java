@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.context.worldview.utils.Gen2FileAttachmentOperationsUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -43,6 +44,7 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.schema.RftAttachment;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -2182,6 +2184,59 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return  Single.just("");
         }
     }
+
+    /**
+     * internal implementation (should be used for internal calls)
+     *
+     * @param s3TypeEnum      s3TypeEnum
+     * @param keyRelative     keyRelative
+     * @param bytes           payload
+     * @param contentEncoding contentEncoding
+     * @param metadata        metadata
+     * @param update          is an update operation
+     * @return {@code Single<PutObjectResponse>}
+     */
+    private Single<PutObjectResponse> putModeledObjectWithAttachment(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            byte[] bytes,
+            String contentEncoding,
+            Map<String, String> metadata,
+            Boolean update) {
+
+        // prepare the request
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+        PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
+                .serverSideEncryption(ServerSideEncryption.AES256)
+                .bucket(bucket)
+                .key(fullKey)
+                .contentLength((long) bytes.length)
+                .contentEncoding(contentEncoding)
+                .metadata(metadata);
+
+        // handle server side encryption
+        String bucketType = StringUtils.substringAfterLast(bucket, "-");
+        if (bucketMap.get(bucketType).getServerSideEncryption()) {
+            builderRequest.serverSideEncryption(ServerSideEncryption.AES256);
+        }
+
+        // build and execute the request
+        PutObjectRequest request = builderRequest.build();
+        RequestBody body = RequestBody.fromBytes(bytes);
+
+        CompletableFuture<PutObjectResponse> response =
+                s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
+        return ScheduledRxUtils.singleFromFuture(response);
+    }
+    
+    private void performFileAttachmentOperations(S3ClientRx s3ClientRx, Map<String, RftAttachment> rftAttachmentMap,
+                                                 ContextLogger contextLogger) {
+        Gen2FileAttachmentOperationsUtils.removeStageTagAndAddObjectIdAsTag(s3ClientRx, rftAttachmentMap, contextLogger)
+                .blockingGet();
+    }
+
+
 
     /**
      * internal implementation (should be used for internal calls)

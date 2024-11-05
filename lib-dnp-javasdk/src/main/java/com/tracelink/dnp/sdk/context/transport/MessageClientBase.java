@@ -26,7 +26,6 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
-import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -455,9 +454,8 @@ public class MessageClientBase {
                                                 factHolder.getParkBackOffInSeconds(),
                                                 factHolder.getMaxRetryCount()
                                         ))
-                                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                                .withPartitionGroupName(factHolder.getPartitionGroup())
-                                        ), factHolder.getParentProcessingId())
+                                        .withPartitionGroupConfiguration(factHolder.getPartitionGroupConfiguration()),
+                                factHolder.getParentProcessingId())
                         // Set the retry count on the message
                         .map(message -> message.withCurrentRetryCount(
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))

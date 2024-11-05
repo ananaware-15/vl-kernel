@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -9,12 +9,12 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -24,7 +24,6 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -53,7 +52,9 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EVENT_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PROCESSING_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.SERVICE_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockPartitionGroupConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V5;
@@ -76,13 +77,11 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, PojoSchemaUtils.class})
+@PrepareForTest({Utils.class})
 public class MessageTimerUtilsTest extends MPFTestBaseHelper{
 
-    private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
-    private static DnpContextRx context;
 
     @BeforeClass
     public static void beforeClass() {
@@ -109,7 +108,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
                 .thenReturn(contextLogger);
 
-        moduleContext = mock(ModuleContext.class);
+        ModuleContext moduleContext = mock(ModuleContext.class);
         when(moduleContext.getModuleClassLoader()).thenReturn(getClass().getClassLoader());
         mpfIntermediateMessage = new MPFIntermediateMessageV2(MPFBaseUtil.createMockTimerMessage(contextLogger,
                 new HelloRequest()))
@@ -122,8 +121,10 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
     public void createTimerMessageTest() {
         String timerName = "timer-1";
         Long recurringInterval = 120000L;
+        PartitionGroupConfiguration partitionGroupConfiguration = createMockPartitionGroupConfiguration();
         MessageTimerUtils.createTimerMessage(mpfIntermediateMessage.getUpdatedHeader(), timerName,
-                FACT_MESSAGE_TYPE, new HelloRequest(), 60000L, recurringInterval, TimeUnit.MILLISECONDS, new MessageOptions(), contextLogger)
+                FACT_MESSAGE_TYPE, new HelloRequest(), 60000L, recurringInterval, TimeUnit.MILLISECONDS,
+                        new MessageOptions().withPartitionGroupConfiguration(partitionGroupConfiguration), contextLogger)
                 .doOnSuccess(val -> {
                     MessageServiceManagerTimerMessagePayloadV5 timerPayload = Json.decodeValue(val.getPayload(),
                             MessageServiceManagerTimerMessagePayloadV5.class).get();
@@ -157,6 +158,16 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     TimerJsonData timerJsonData = Json.decodeValue(timerPayload.getData().getJsonBlob(),
                             TimerJsonData.class).get();
                     assertEquals(SERVICE_ID, timerJsonData.getServiceId());
+                    assertEquals(partitionGroupConfiguration.getPartitionGroupName(),
+                            timerJsonData.getPartitionGroupConfiguration().getPartitionGroupName());
+                    assertEquals(partitionGroupConfiguration.getPartitionKey(),
+                            timerJsonData.getPartitionGroupConfiguration().getPartitionKey());
+                    assertEquals(partitionGroupConfiguration.getResponsePartitionGroupName(),
+                            timerJsonData.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+                    assertEquals(partitionGroupConfiguration.getResponsePartitionKey(),
+                            timerJsonData.getPartitionGroupConfiguration().getResponsePartitionKey());
+                    assertEquals(partitionGroupConfiguration.getFailOnInvalidPartitionGroup(),
+                            timerJsonData.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
                     assertNull(timerJsonData.getMessageService());
                 })
                 .test().assertNoErrors()
@@ -171,12 +182,15 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         String timerName = "timer-1";
         when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(false);
         MessageTimerUtils.createTimerMessage(mpfIntermediateMessage.getUpdatedHeader(), timerName,
-                        FACT_MESSAGE_TYPE, new HelloRequest(), 60000L, 120000L, null, new MessageOptions(), contextLogger)
+                        FACT_MESSAGE_TYPE, new HelloRequest(), 60000L, 120000L, null,
+                        new MessageOptions().withPartitionGroupConfiguration(new PartitionGroupConfiguration().withPartitionGroupName(PARTITION_GROUP_NAME)),
+                        contextLogger)
                 .doOnSuccess(val -> {
                     MessageServiceManagerTimerMessagePayloadV4 timerMessagePayload = Json.decodeValue(val.getPayload(),
                             MessageServiceManagerTimerMessagePayloadV4.class).get();
                     assertEquals(timerName, timerMessagePayload.getData().getTimerName());
-                    assertEquals(EVENT_ID, (String) timerMessagePayload.getData().getAdditionalProperties().get("parentProcessingId"));
+                    assertEquals(EVENT_ID, timerMessagePayload.getData().getAdditionalProperties().get("parentProcessingId"));
+                    assertEquals(PARTITION_GROUP_NAME, timerMessagePayload.getData().getPartitionGroupName());
                     assertNull(timerMessagePayload.getData().getAdditionalProperties().get("serviceId"));
                 })
                 .test().assertNoErrors()
@@ -191,12 +205,30 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         mpfIntermediateMessage.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration()
                 .withMaxRetryCount(2)
                 .withParkBackOffInSeconds(80000));
+        mpfIntermediateMessage.getMessage().setPartitionGroupConfiguration(MPFBaseUtil.createMockPartitionGroupConfiguration());
         MessageTimerUtils.createTimerMessageForReplay(mpfIntermediateMessage, 6000L, false, null)
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
                 .assertValue(val -> TIMER_MESSAGE_TYPE_V6.equals(val.getMessageType()))
                 .assertValue(val -> EVENT_ID.equals(val.getParentProcessingId()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v5.json".equals(val.getPayloadSchemaName()));
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v5.json".equals(val.getPayloadSchemaName()))
+                .assertValue(val -> {
+                    MessageServiceManagerTimerMessagePayloadV5 timerPayload =
+                            Json.decodeValue(val.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class).get();
+                    TimerJsonData timerJsonData = Json.decodeValue(timerPayload.getData().getJsonBlob(), TimerJsonData.class).get();
+                    assertEquals(Integer.valueOf(2), timerJsonData.getMaxRetryCount());
+                    assertEquals(Long.valueOf(80000), timerJsonData.getParkBackOffInSeconds());
+                    assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getPartitionGroupName(),
+                             timerJsonData.getPartitionGroupConfiguration().getPartitionGroupName());
+                    assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getPartitionKey(),
+                            timerJsonData.getPartitionGroupConfiguration().getPartitionKey());
+                    assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getResponsePartitionGroupName(),
+                            timerJsonData.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+                    assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getResponsePartitionKey(),
+                            timerJsonData.getPartitionGroupConfiguration().getResponsePartitionKey());
+                    assertNull(timerJsonData.getMessageService());
+                    return true;
+                });
     }
 
     @Test

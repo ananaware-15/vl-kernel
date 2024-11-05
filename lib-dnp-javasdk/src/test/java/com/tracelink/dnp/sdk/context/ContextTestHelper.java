@@ -280,6 +280,7 @@ public class ContextTestHelper {
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
         ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(messenger);
         ModuleCollection.removeAll(moduleContext);
+        manualAwsMocks = false;
     }
 
     public static void mockAWSClient() {

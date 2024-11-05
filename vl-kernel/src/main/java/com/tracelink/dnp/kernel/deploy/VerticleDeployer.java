@@ -132,7 +132,8 @@ public class VerticleDeployer {
                                     + "encountered an error"))
                             .doOnError(ex -> logger.error("Failed to trigger stop after MPF deployment encountered "
                                     + "an error", ex))
-                            .toSingleDefault(Pair.of(deploymentData, isoGroup)); // Fallback logic
+                            // Fallback logic
+                            .toSingleDefault(Pair.of(deploymentData.withDeploymentEndInError(true), isoGroup));
                 });
     }
 

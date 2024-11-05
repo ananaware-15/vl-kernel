@@ -56,6 +56,7 @@ import io.reactivex.Single;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.config.ConfigChange;
+import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.http.HttpServer;
@@ -124,6 +125,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final AtomicReference<String> runtimeStartupCompleteMsg = new AtomicReference<>(StringUtils.EMPTY);
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
     private Router router;
+    private Set<String> failedDeployedAppNames = new ConcurrentHashSet<>();
 
     /**
      * Construct TLKernelVerticle.
@@ -516,7 +518,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : finished applying config changes"))
-                .flatMap(dd -> triggerDeploymentFinished(affectedApps).andThen(Single.just(dd)))
+                .flatMap(dd -> {
+                    kernelLogger.debug(() -> String.format("Deployment in progress for apps: %s, "
+                            + "failed to deploy apps: %s", affectedApps, failedDeployedAppNames));
+                    affectedApps.removeAll(failedDeployedAppNames);
+                    return triggerDeploymentFinished(affectedApps).toSingleDefault(dd);
+                })
                 .onErrorResumeNext(ex -> triggerDeploymentFinishedWithError(affectedApps, ex).andThen(Single.error(ex)))
                 .ignoreElement();
     }
@@ -737,6 +744,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
                             storeDeploymentId(res, vd.getLogger());
                             // Save the verticle so we can notify it for reset-cache calls
                             DeploymentData deploymentData = res.getLeft();
+                            if (deploymentData.isDeploymentEndInError()) {
+                                failedDeployedAppNames.add(deploymentData.getModuleContext().getApplicationName());
+                            }
                             moduleKeyToVerticle.put(
                                     deploymentData.getModuleContext().moduleHash(),
                                     deploymentData.getDeployedVerticle());

@@ -21,6 +21,7 @@ public class DeploymentData {
     private String deploymentId;
     private String moduleDefJson;
     private TLApplicationVerticle deployedVerticle;
+    private boolean deploymentEndInError = false;
 
     public ModuleContext getModuleContext() {
         return moduleContext;
@@ -132,5 +133,14 @@ public class DeploymentData {
 
     public String javaDeploymentName() {
         return "java:" + templateVerticle;
+    }
+
+    public boolean isDeploymentEndInError() {
+        return this.deploymentEndInError;
+    }
+
+    public DeploymentData withDeploymentEndInError(boolean deploymentEndInError) {
+        this.deploymentEndInError = deploymentEndInError;
+        return this;
     }
 }

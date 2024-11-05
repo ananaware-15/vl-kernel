@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.circuitbreaker.config;
 
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -20,7 +18,6 @@ public class HandlerConfigurationHelper {
     private final Set<String> globalDependencies = Sets.newConcurrentHashSet();
     private JsonObject topicsConfig;
     private JsonObject baseConfig;
-    private ContextLogger logger;
 
     /**
      * Construct HandlerConfigurationHelper.
@@ -28,18 +25,6 @@ public class HandlerConfigurationHelper {
      * @param moduleContext - Module context
      */
     public HandlerConfigurationHelper(ModuleContext moduleContext) {
-        JsonObject configMap = JsonObject.of(moduleContext.getConfigMap());
-        this.topicsConfig = configMap.getJsonObject(CFG_KEY, new JsonObject());
-        this.baseConfig = getBaseConfig(moduleContext.getKernelConfiguration());
-    }
-
-    /**
-     * Construct HandlerConfigurationHelper.
-     * @param logger - Context logger
-     * @param moduleContext - Module context
-     */
-    public HandlerConfigurationHelper(ContextLogger logger, ModuleContext moduleContext) {
-        this.logger = logger;
         JsonObject configMap = JsonObject.of(moduleContext.getConfigMap());
         this.topicsConfig = configMap.getJsonObject(CFG_KEY, new JsonObject());
         this.baseConfig = getBaseConfig(moduleContext.getKernelConfiguration());
@@ -57,24 +42,16 @@ public class HandlerConfigurationHelper {
      * @return TLCircuitBreakerConfig
      */
     public TLCircuitBreakerConfig getConfig(TLCircuitBreakerType breakerType, String topicName) {
-        logger.info("Getting circuit breaker config for topic '{}' of type '{}'", topicName, breakerType);
         Set<String> depends = Sets.newHashSet(globalDependencies);
         depends.remove(topicName);
-        logger.info("Getting circuit breaker config for topic '{}' with dependencies '{}'",
-                topicName, globalDependencies);
 
         JsonObject config = getConfigForTopic(breakerType, topicName);
-        logger.info("Getconfig for topic '{}': {}", topicName, config);
-
-        var handlerConfig = TLCircuitBreakerConfig.fromHandlerConfig(config);
-        logger.info("HandlerConfig for topic '{}': {}", topicName, handlerConfig);
-        handlerConfig.addDependsOn(depends);
-        logger.info("HandleConfigWithDepends for topic '{}': {}", topicName, handlerConfig);
-        return handlerConfig;
+        return TLCircuitBreakerConfig.fromHandlerConfig(config).addDependsOn(depends);
     }
 
     /**
      * Get the circuit breaker configuration for the given topic & custom CB.
+     * This function will avoid adding handler configs, if overridden via deployment configuration, to module CBs
      *
      * @param breakerType - Circuit breaker type
      * @param topicName   - Topic name
@@ -134,31 +111,19 @@ public class HandlerConfigurationHelper {
 
     private JsonObject getConfigForTopic(TLCircuitBreakerType breakerType, String topicName) {
         JsonObject topicConfig = Optional.ofNullable(getTopicConfig(topicName)).orElse(new JsonObject());
-        logger.info("TopicConfig for topic '{}': {}", topicName, topicConfig);
-
-        var defaultConfig = DefaultConfiguration.getConfigForType(breakerType);
-        logger.info("Default config for topic '{}': {}", topicName, defaultConfig);
-        logger.info("Base config for topic '{}': {}", topicName, baseConfig);
-        defaultConfig.mergeIn(baseConfig).mergeIn(topicConfig);
-        logger.info("Merged config for topic '{}': {}", topicName, defaultConfig);
-        return defaultConfig;
+        return DefaultConfiguration.getConfigForType(breakerType).mergeIn(baseConfig).mergeIn(topicConfig);
     }
 
     private JsonObject getTopicConfig(String topicName) {
         if (topicsConfig.containsKey(topicName)) {
-            var temp = topicsConfig.getJsonObject(topicName);
-            logger.info("versionedTopicsConfig for topic '{}': {}", topicName, temp);
-            return temp;
-        }
-        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
-        if (topicsConfig.containsKey(nonVersionTopicName)) {
-            var temp = topicsConfig.getJsonObject(nonVersionTopicName);
-            logger.info("nonVersiontopicsConfig for topic '{}': {}", topicName, temp);
-            return temp;
+            return topicsConfig.getJsonObject(topicName);
         }
 
-        var temp = topicsConfig.getJsonObject(ANY_TOPIC_KEY);
-        logger.info("Default for topic '{}': {}", topicName, temp);
-        return temp;
+        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+        if (topicsConfig.containsKey(nonVersionTopicName)) {
+            return topicsConfig.getJsonObject(nonVersionTopicName);
+        }
+
+        return topicsConfig.getJsonObject(ANY_TOPIC_KEY);
     }
 }

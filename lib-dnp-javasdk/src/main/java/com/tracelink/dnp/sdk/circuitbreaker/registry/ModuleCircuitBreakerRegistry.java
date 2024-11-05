@@ -38,7 +38,7 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
                                         VerticleMessenger verticleMessenger) {
         super(moduleContext, metricRegistry);
         this.verticleMessenger = verticleMessenger;
-        this.configurationHelper = new HandlerConfigurationHelper(logger, moduleContext);
+        this.configurationHelper = new HandlerConfigurationHelper(moduleContext);
         this.kernelConfigRegistrationId = KernelConfigMonitor.register(this::handleKernelConfigChange);
 
         verticleMessenger.subscribe(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, this::onBreakerTransition);

@@ -476,7 +476,6 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
-        boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, messageService, MPF_DECIDER_ERROR_MESSAGE_TYPE);
         List<String> values = List.of(key);
         logger.debug("Retrieving error message handler routes");
@@ -484,7 +483,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                 .map(results -> {
                     String prefix;
                     String ownerId;
-                    if (!isOwnerPrometheus && !isEmpty(results.get(key))) {
+                    if (!isEmpty(results.get(key))) {
                         prefix = results.get(key);
                         ownerId = owner;
                     } else {

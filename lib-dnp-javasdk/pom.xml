@@ -259,7 +259,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-logging</artifactId>
-            <version>1.15.0</version>
+            <version>1.16.0-CB-PR-54-DRAFT-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

@@ -69,6 +69,7 @@ public class JsSearchResponse {
         return jsSearchHits;
     }
 
+    @JsonProperty("jsSearchHits")
     public void setSearchHits(JsSearchHits jsSearchHits) {
         this.jsSearchHits = jsSearchHits;
     }
@@ -85,6 +86,7 @@ public class JsSearchResponse {
         return jsAggregations;
     }
 
+    @JsonProperty("jsAggregations")
     public void setAggregations(JsAggregations jsAggregations) {
         this.jsAggregations = jsAggregations;
     }

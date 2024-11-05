@@ -210,10 +210,10 @@ public class MPFKafkaProducerTest {
         long otherTotalMessageSize2 = 1000L * 400L;
         List<KafkaOutboundMessageWrapper> outgoingMessages = getOutgoingMessages();
         outgoingMessages.add(new KafkaOutboundMessageWrapper(TOPIC,
-                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null)), "", 0,
+                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null).getMessage()), "", 0,
                 new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), "unknown", otherTotalMessageSize, KB_TO_MB_SIZE_BUCKET));
         outgoingMessages.add(new KafkaOutboundMessageWrapper(TOPIC,
-                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null)), "", 0,
+                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null).getMessage()), "", 0,
                 new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), "unknown", otherTotalMessageSize2, KB_TO_MB_SIZE_BUCKET));
         Counter otherMessageCounter = getProducerMessageCounter(TOPIC, DEFAULT_PARTITION_GROUP, PARTITION, "unknown",
                 KB_TO_MB_SIZE_BUCKET);
@@ -374,7 +374,7 @@ public class MPFKafkaProducerTest {
     private List<KafkaOutboundMessageWrapper> getOutgoingMessagesWithCallingAppName(String callingAppName) {
         List<KafkaOutboundMessageWrapper> retVal = new ArrayList<>();
         retVal.add(new KafkaOutboundMessageWrapper(TOPIC,
-                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null)), "", 0,
+                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null).getMessage()), "", 0,
                 new PartitionGroupConfiguration().withPartitionGroupName(DEFAULT_PARTITION_GROUP), callingAppName, TOTAL_MESSAGE_SIZE, SMALL_SIZE_BUCKET));
         return retVal;
     }
@@ -382,7 +382,7 @@ public class MPFKafkaProducerTest {
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
-                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null)));
+                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)).withMessageStateHolder(null).getMessage()));
         List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
         Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();

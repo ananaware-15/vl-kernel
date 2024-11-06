@@ -155,7 +155,11 @@ public class TLLoaderManager {
                     .getOrElseGet(ex -> null);
             cl = new URLClassLoader(new URL[] { url }, parent);
         }
-        return (URLClassLoader) cl;
+
+        URLClassLoader urlClassLoader = (URLClassLoader) cl;
+        logger.info("Created class loader with URLs {}", Arrays.toString(urlClassLoader.getURLs()));
+
+        return urlClassLoader;
     }
 
     /**

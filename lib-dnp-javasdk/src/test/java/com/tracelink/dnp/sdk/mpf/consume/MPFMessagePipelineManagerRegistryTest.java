@@ -319,7 +319,7 @@ public class MPFMessagePipelineManagerRegistryTest {
         MPFMessagePipelineManagerRegistry testRegistry = MPFMessagePipelineManagerRegistry.getInstance();
         Whitebox.setInternalState(testRegistry, "tlMessagePipelineManagers", pipelineManagerMap);
 
-        testRegistry.deploymentFinishedInError(appNames, new Exception()).blockingAwait();
+        testRegistry.handleDeploymentFinishedInError(appNames, new Exception()).blockingAwait();
 
         verify(pipelineManager1).disable();
         verify(pipelineManager1).setDeploymentErrorShutdown();

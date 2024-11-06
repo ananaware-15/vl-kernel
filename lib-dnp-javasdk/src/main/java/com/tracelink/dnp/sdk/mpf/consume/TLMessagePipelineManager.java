@@ -440,7 +440,7 @@ public class TLMessagePipelineManager {
                         return getPipelineLatestConfig(appName)
                                 .flatMapCompletable(latestConfig -> {
                                     Pair<List<TLMessagePipeline>, List<TLMessagePipeline>> toBeCreatedUpdatedPair =
-                                            getToCreateToUpdatePipelines(latestConfig);
+                                            getPipelinesToCreateAndUpdate(latestConfig);
                                     return modifyPipelineConfigs(getPipelineToDelete(latestConfig),
                                             toBeCreatedUpdatedPair.getLeft(), toBeCreatedUpdatedPair.getRight());
                                 });
@@ -536,7 +536,7 @@ public class TLMessagePipelineManager {
      * @param latestConfigs latest pipeline configs
      * @return pair of list of pipelines to be created and list of pipelines to be updated
      */
-    private Pair<List<TLMessagePipeline>, List<TLMessagePipeline>> getToCreateToUpdatePipelines(
+    private Pair<List<TLMessagePipeline>, List<TLMessagePipeline>> getPipelinesToCreateAndUpdate(
             Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs) {
         List<TLMessagePipeline> toBeCreated = new ArrayList<>();
         List<TLMessagePipeline> toBeUpdated = new ArrayList<>();

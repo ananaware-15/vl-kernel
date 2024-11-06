@@ -145,7 +145,7 @@ public class VerticleDeployerTest {
         Whitebox.setInternalState(spyDeployer, "logger", mockLogger);
 
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = Mockito.mock(MPFMessagePipelineManagerRegistry.class);
-        when(pipelineManagerRegistry.deploymentFinishedInError(any(), any(Throwable.class)))
+        when(pipelineManagerRegistry.handleDeploymentFinishedInError(any(), any(Throwable.class)))
                 .thenReturn(Completable.complete());
 
         mockStatic(MessageRegistries.class);
@@ -166,7 +166,7 @@ public class VerticleDeployerTest {
                 .assertComplete();
 
         verify(mockLogger).error(contains("Error in deploying verticle"), any(RuntimeException.class));
-        verify(pipelineManagerRegistry).deploymentFinishedInError(
+        verify(pipelineManagerRegistry).handleDeploymentFinishedInError(
                 eq(Set.of(deploymentData.getModuleContext().getApplicationName())), any(Throwable.class));
     }
 }

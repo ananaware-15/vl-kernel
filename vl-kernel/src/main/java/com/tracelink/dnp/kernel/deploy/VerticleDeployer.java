@@ -126,14 +126,13 @@ public class VerticleDeployer {
                 .onErrorResumeNext(e -> {
                     logger.error("Error in deploying verticle", e);
                     MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-                    return pipelineManagerRegistry.deploymentFinishedInError(
+                    return pipelineManagerRegistry.handleDeploymentFinishedInError(
                             Set.of(deploymentData.getModuleContext().getApplicationName()), e)
                             .doOnComplete(() -> logger.warn(() -> "Triggered stop after MPF deployment "
                                     + "encountered an error"))
                             .doOnError(ex -> logger.error("Failed to trigger stop after MPF deployment encountered "
                                     + "an error", ex))
-                            // Fallback logic
-                            .toSingleDefault(Pair.of(deploymentData.withDeploymentEndInError(true), isoGroup));
+                            .toSingleDefault(Pair.of(deploymentData, isoGroup)); // Fallback logic
                 });
     }
 

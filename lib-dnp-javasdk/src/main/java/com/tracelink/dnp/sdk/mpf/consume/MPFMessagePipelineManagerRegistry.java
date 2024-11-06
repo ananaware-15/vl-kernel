@@ -197,11 +197,11 @@ public class MPFMessagePipelineManagerRegistry {
     /**
      * Inform the pipeline manager registry that a manifest deployment finished in error
      *
-     * @param appNames  Affected modules
+     * @param appNames  Affected applications
      * @param err       Error in module deployment
      * @return Completable
      */
-    public Completable deploymentFinishedInError(Set<String> appNames, Throwable err) {
+    public Completable handleDeploymentFinishedInError(Set<String> appNames, Throwable err) {
         return Observable.fromIterable(appNames)
                 .flatMapCompletable(appName -> Optional.ofNullable(tlMessagePipelineManagers.get(appName))
                         .map(pipelineManager -> {
@@ -218,23 +218,12 @@ public class MPFMessagePipelineManagerRegistry {
     /**
      * Signal the pipeline manager to resume pipelines after deployment if the manager exists
      *
-     * @param appName Module to resume manager for
+     * @param appName app name to resume manager for
      * @return Completable
      */
     private Completable resumePipelinesAfterDeployment(String appName) {
         return Optional.ofNullable(tlMessagePipelineManagers.get(appName))
-                .map(manager -> {
-                    if (failedDeployments.contains(appName)) {
-                        manager.getContextLogger().info("Successful deployment for application: {}. "
-                                + "MessagePipeline will restart", appName);
-                        failedDeployments.remove(appName);
-                        manager.clearDeploymentError();
-                        return Completable.complete();
-                    } else {
-                        manager.getContextLogger().info("Match not found for app: {}", appName);
-                    }
-                    return manager.resumePipelinesAfterDeployment(appStartupComplete.get());
-                })
+                .map(manager -> manager.resumePipelinesAfterDeployment(appStartupComplete.get()))
                 .orElse(Completable.complete());
     }
 

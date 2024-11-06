@@ -33,6 +33,7 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.DlqMessage;
 import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.MpfDlqManagerIndexDlqMessageTypeDefV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -45,9 +46,11 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.impl.logging.Logger;
@@ -414,22 +417,32 @@ public class MPFErrorHandlingUtil {
 //                    + transactionDetails.toString());
 //            transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
 //        }
+        String[] schemaDetails = Optional.ofNullable(workflowObject.getString(JsonAttributes.SCHEMA_ID)).orElse("")
+                .split(":");
+        Maybe<String> maybeSchema = schemaDetails.length < 2 ? Maybe.empty()
+                : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(schemaDetails[0], schemaDetails[1]);
+        return maybeSchema.toSingle("")
+                .flatMap(schemaString -> StringUtils.isEmpty(schemaString) ? Single.just(new JsonObject())
+                        : JsonObject.fromJson(schemaString).toSingle())
+                .flatMapCompletable(schemaJson -> {
+                    logger.info("ERROR MESSAGE TESTING: Full schema json object output = {}", schemaJson.toString());
+                    transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
+                    TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
+                    if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
+                        logger.info("ERROR MESSAGE TESTING: Transaction details after error update "
+                                + transactionDetails.toString());
+                        return Completable.complete();
+                    }
 
-        transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
-        TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
-        if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
-            logger.info("ERROR MESSAGE TESTING: Transaction details after error update "
-                    + transactionDetails.toString());
-            return Completable.complete();
-        }
+                    logger.info("ERROR MESSAGE TESTING: Setting Error Message + " + error.getMessage());
 
-        logger.info("ERROR MESSAGE TESTING: Setting Error Message + " + error.getMessage());
-
-        transactionDetails.put(PROCESS_STATUS, status);
-        logger.info("ERROR MESSAGE TESTING: Transaction details after error update "
-                + transactionDetails.toString());
-        return mpfS3Helper
-                .saveTransactionWorkflowObject(messageInError, moduleContext.getApplicationName(), workflowObject);
+                    transactionDetails.put(PROCESS_STATUS, status);
+                    logger.info("ERROR MESSAGE TESTING: Transaction details after error update "
+                            + transactionDetails.toString());
+                    return mpfS3Helper
+                            .saveTransactionWorkflowObject(
+                                    messageInError, moduleContext.getApplicationName(), workflowObject);
+                });
     }
 
     /**

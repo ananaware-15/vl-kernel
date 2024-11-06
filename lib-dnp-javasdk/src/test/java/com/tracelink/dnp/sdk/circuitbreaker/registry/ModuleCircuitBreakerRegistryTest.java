@@ -36,6 +36,7 @@ import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.compress.utils.Lists;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -127,6 +128,9 @@ public class ModuleCircuitBreakerRegistryTest {
         Map<String, Object> configMap = Maps.newHashMap();
         configMap.put(CFG_KEY, Maps.newHashMap());
 
+        var handlerCBOverride = new KernelConfigurationSettingsTypeDefinition()
+                .withDefaultHandlerCircuitBreaker(new HandlerCircuitBreakerConfigurationTypeDefinition()
+                        .withOptOutResourceBreakers(List.of(OptOutResourceBreaker.S_3)));
         moduleContext = ModuleContext.builder()
                 .withModuleName(getClass().getSimpleName())
                 .withModuleType(ModuleType.JAVA.name())
@@ -134,6 +138,7 @@ public class ModuleCircuitBreakerRegistryTest {
                 .withApplicationId(uuid())
                 .withManifestId(uuid())
                 .withConfigMap(configMap)
+                .withKernelConfiguration(handlerCBOverride)
                 .build();
 
         verticleMessenger = VerticleMessengerBuilder.builder()
@@ -417,6 +422,7 @@ public class ModuleCircuitBreakerRegistryTest {
                 customBreakerName, TLCircuitBreakerType.MODULE_HEALTH, TLToggleCircuitBreaker.class, true);
         assertThat(toggleBreaker, is(notNullValue()));
         assertThat(toggleBreaker.getDisplayName(), is("moduleHealthCheck"));
+        assertTrue(CollectionUtils.isEmpty(toggleBreaker.getDependsOn()));
 
         // Create second topic breaker
         TLCircuitBreaker breaker2 = registry.getCircuitBreaker(topic2);

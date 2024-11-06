@@ -49,14 +49,12 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -95,7 +93,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EVENT_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PROCESSING_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TWR_TEST_JSON;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityResponseMessage;
@@ -146,9 +148,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({Utils.class, MPFS3Helper.class, Producer.class, JsonSchemaManager.class,
-        MessageAdapterV2Impl.class, MessageClientBase.class, KafkaOutboundMessageWrapper.class, MPFPayloadScanner.class,
-        MPFKafkaProducer.class, RedisClientHolder.class})
+@PrepareForTest({MPFS3Helper.class, JsonSchemaManager.class, MessageAdapterV2Impl.class, MessageClientBase.class,
+        MPFPayloadScanner.class, MPFKafkaProducer.class, RedisClientHolder.class})
 public class MessageClientBaseTest extends MPFTestBaseHelper {
     private MessageClientBase spiedMessageClientBase;
     private MPFS3Helper mpfs3Helper;
@@ -227,12 +228,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
                 .thenCallRealMethod();
         when(MPFS3Helper.getDateFromEpochTime(anyLong())).thenCallRealMethod();
-
-        Producer<Object, String> producer = mock(Producer.class);
-        doNothing().when(producer).sendOffsetsToTransaction(any(Map.class), anyString());
-
-        io.vertx.kafka.client.producer.KafkaProducer<Object, String> kafkaProducerDelegate = mock(io.vertx.kafka.client.producer.KafkaProducer.class);
-        when(kafkaProducerDelegate.unwrap()).thenReturn(producer);
 
         mpfKafkaProducer = mock(MPFKafkaProducer.class);
         when(mpfKafkaProducer.publishKafkaMessage(any(KafkaOutboundMessageWrapper.class)))
@@ -397,6 +392,12 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setHeaderStack("headerStack")
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .setParentProcessingId(PARENT_PROCESSING_ID)
+                .setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                        .withPartitionGroupName(PARTITION_GROUP_NAME)
+                        .withPartitionKey(PARTITION_KEY)
+                        .withFailOnInvalidPartitionGroup(true)
+                        .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                        .withResponsePartitionKey(PARENT_PARTITION_KEY))
                 .build();
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
@@ -409,6 +410,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
         assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
+        assertEquals(PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getPartitionKey());
+        assertTrue(capturedMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertEquals(PARENT_PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+        assertEquals(PARENT_PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionKey());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
                 isNull());
@@ -416,6 +422,68 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
         assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
+        assertEquals(PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getPartitionKey());
+        assertTrue(capturedMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertEquals(PARENT_PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+        assertEquals(PARENT_PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionKey());
+
+        verify(mpfs3Helper).saveMPFMessageToS3(any(), anyString());
+    }
+
+    @Test
+    public void timerPublishRequestLegacyPartitionGroupTest() {
+        MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
+        String stackJson = Json.encode(List.of(messageStackEntry));
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(stackJson)
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .setParentProcessingId(PARENT_PROCESSING_ID)
+                .setPartitionGroup(PARTITION_GROUP_NAME)
+                .build();
+
+        spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        Message capturedMessage = s3MessageCaptor.getValue();
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
+        assertEquals(PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(capturedMessage.getPartitionGroupConfiguration().getPartitionKey());
+        assertFalse(capturedMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertNull(capturedMessage.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+        assertNull(capturedMessage.getPartitionGroupConfiguration().getResponsePartitionKey());
+
+        verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
+                isNull());
+        capturedMessage = kafkaMessageCaptor.getValue();
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
+        assertEquals(PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(capturedMessage.getPartitionGroupConfiguration().getPartitionKey());
+        assertFalse(capturedMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertNull(capturedMessage.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+        assertNull(capturedMessage.getPartitionGroupConfiguration().getResponsePartitionKey());
 
         verify(mpfs3Helper).saveMPFMessageToS3(any(), anyString());
     }

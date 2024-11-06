@@ -58,7 +58,7 @@ public class JsBulkResponse {
     }
 
     public JsBulkResponse withIngestTookInMillis(Long ingestTookInMillis) {
-        this.tookInMillis = ingestTookInMillis;
+        this.ingestTookInMillis = ingestTookInMillis;
         return this;
     }
 
@@ -69,6 +69,7 @@ public class JsBulkResponse {
         return jsBulkItemResponses;
     }
 
+    @JsonProperty("jsBulkItemResponses")
     public void setItems(JsBulkItemResponse[] jsBulkItemResponses) {
         this.jsBulkItemResponses = jsBulkItemResponses;
     }
@@ -92,8 +93,8 @@ public class JsBulkResponse {
         return hasFailures;
     }
 
-    public void setHasFailures(JsBulkItemResponse[] jsBulkItemResponses) {
-        this.jsBulkItemResponses = jsBulkItemResponses;
+    public void setHasFailures(boolean hasFailures) {
+        this.hasFailures = hasFailures;
     }
 
     public JsBulkResponse withHasFailures(boolean hasFailures) {

@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedReques
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
+import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -698,12 +699,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Single<PutObjectTaggingResponse> putTags(S3TypeEnum s3TypeEnum,
-                                                   String keyRelative,
-                                                   Map<String, String> tagsList,
-                                                   S3Options s3Options) {
-        contextLogger.debug("Invoked putTags on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
-                s3TypeEnum, keyRelative);
+    public Single<PutTagsResult> putTags(S3TypeEnum s3TypeEnum,
+                                         String keyRelative,
+                                         Map<String, String> tagsList,
+                                         S3Options s3Options) {
+        contextLogger.debug("Invoked putTags on S3ClientRx, s3TypeEnum:{}, keyRelative:{} with tagsList: {}",
+                s3TypeEnum, keyRelative, tagsList);
 
         // handle empty relativeKey
         if (isEmpty(keyRelative)) {
@@ -711,7 +712,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         String versionId = getVersionId(s3TypeEnum, s3Options);
-        Single<PutObjectTaggingResponse> action = getObjectMetadata(s3TypeEnum, keyRelative)
+        Single<PutTagsResult> action = getObjectMetadata(s3TypeEnum, keyRelative)
                 .flatMap(metadata -> {
                     boolean hasAccess = hasAccess(keyRelative, metadata);
                     if (!hasAccess) {
@@ -719,6 +720,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                     return putTagsInternal(s3TypeEnum, keyRelative,
                             tagsList, versionId)
+                            .map(awsResponse -> new PutTagsResult(awsResponse))
                             .onErrorResumeNext(ex ->
                                     handleExceptionSingle(ex, s3TypeEnum,
                                             keyRelative, versionId));

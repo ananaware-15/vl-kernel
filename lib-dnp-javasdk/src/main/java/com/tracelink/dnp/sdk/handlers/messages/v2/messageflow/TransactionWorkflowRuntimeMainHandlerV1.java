@@ -4,6 +4,7 @@ import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -306,7 +307,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                     JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
                             transaction);
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                            List.of(elasticSearchJson.toString()));
+                            List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
                 })
                 .map(esResponse -> deciderMessage);
     }
@@ -555,7 +556,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context,
                                 transaction);
                         return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                List.of(elasticSearchJson.toString()));
+                                List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2);
                     })
                     .flatMap(esResponse -> Single.just(transaction));
         } else {
@@ -672,7 +673,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, objectId, transaction,
                             S3Options.builder().withEnableOptimisticLocking(true).build())
                     .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                            List.of(elasticSearchJson.toString())))
+                            List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                     .map(putObjectResponse -> {
                         context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
                         return deciderMessage
@@ -751,7 +752,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                                                 message.getPayloadWrapper().getTransactionObjectId(), transaction,
                                                 S3Options.builder().withEnableOptimisticLocking(true).build())
                                         .flatMap(ignored -> context.worldview().elasticsearch()
-                                                .index(ESIndexTypeEnum.MUTABLE, List.of(elasticSearchJson.toString())))
+                                                .index(ESIndexTypeEnum.MUTABLE, List.of(elasticSearchJson.toString()),
+                                                        ESApiVersionEnum.V2))
                                         .map(objectResponse -> deciderMessage
                                                 .withMessageService(messageService).withMessageType(messageType));
                             }));
@@ -817,7 +819,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .flatMap(s3Response -> {
                     JsonObject json = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                            List.of(json.toString()));
+                            List.of(json.toString()), ESApiVersionEnum.V2);
                 })
                 .flatMap(esResponse -> Single.just(new TLRequestMessageV2()
                         .withMessageType(TRANSACTION_WORKFLOW_PAUSE_TYPE)));

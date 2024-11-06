@@ -132,7 +132,7 @@ public class TLLoaderManager {
             Try.run(() -> Thread.sleep(100));
             CountDownLatch countDownLatch = new CountDownLatch(1);
             AtomicReference<ClassLoader> clReference = new AtomicReference<>();
-            Schedulers.io().scheduleDirect(() -> {
+            Schedulers.computation().scheduleDirect(() -> {
                 clReference.set(Thread.currentThread().getContextClassLoader());
                 countDownLatch.countDown();
             });

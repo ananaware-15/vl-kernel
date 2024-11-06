@@ -3,15 +3,13 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.schema.RftAttachment;
 import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import io.reactivex.Single;
 import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Arrays;
@@ -73,4 +71,13 @@ public class Gen2FileAttachmentOperationsUtils {
         return Single.zip(updateOperations, responses -> Arrays.asList((PutObjectTaggingResponse[]) responses));
     }
 
+    public static List<RftAttachment> collectAllFileAttachmentFields(JsonObject jsonData,
+                                                                     List<String> fileAttachmentFieldPaths) {
+        return fileAttachmentFieldPaths
+                .stream()
+                .map(path -> jsonData.at(path,
+                        '/',
+                        RftAttachment.class))
+                .collect(Collectors.toList());
+    }
 }

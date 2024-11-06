@@ -417,13 +417,17 @@ public class MPFErrorHandlingUtil {
 //                    + transactionDetails.toString());
 //            transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
 //        }
-        String[] schemaDetails = Optional.ofNullable(workflowObject.getString(JsonAttributes.SCHEMA_ID)).orElse("")
-                .split(":");
-        Maybe<String> maybeSchema = schemaDetails.length < 2 ? Maybe.empty()
-                : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(schemaDetails[0], schemaDetails[1]);
+        String schemaId = workflowObject.getString(JsonAttributes.SCHEMA_ID);
+        String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION);
+        Maybe<String> maybeSchema = StringUtils.isNotEmpty(schemaId) ? Maybe.empty()
+                : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(
+                        moduleContext.getApplicationName(), String.join(":", schemaId, schemaVersion));
         return maybeSchema.toSingle("")
-                .flatMap(schemaString -> StringUtils.isEmpty(schemaString) ? Single.just(new JsonObject())
-                        : JsonObject.fromJson(schemaString).toSingle())
+                .flatMap(schemaString -> {
+                    logger.info("ERROR MESSAGE TESTING: Schema string from SchemasRepo: {}", schemaString);
+                    return StringUtils.isEmpty(schemaString) ? Single.just(new JsonObject())
+                            : JsonObject.fromJson(schemaString).toSingle();
+                })
                 .flatMapCompletable(schemaJson -> {
                     logger.info("ERROR MESSAGE TESTING: Full schema json object output = {}", schemaJson.toString());
                     transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());

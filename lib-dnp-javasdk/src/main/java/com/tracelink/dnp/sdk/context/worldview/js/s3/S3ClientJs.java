@@ -248,7 +248,7 @@ public class S3ClientJs {
                         keyRelative,
                         tagList,
                         JsS3Options.toS3Options(s3Options))
-                .flatMap(resp -> Single.fromCallable(() -> new PutTagsResult(resp)));
+                .flatMap(resp -> Single.fromCallable(() -> resp));
         return jsJava.toAsyncObject(result);
     }
 
@@ -283,7 +283,7 @@ public class S3ClientJs {
                         keyRelative,
                         tagList,
                         null)
-                .flatMap(resp -> Single.fromCallable(() -> new PutTagsResult(resp)));
+                .flatMap(resp -> Single.fromCallable(() -> resp));
         return jsJava.toAsyncObject(result);
     }
 

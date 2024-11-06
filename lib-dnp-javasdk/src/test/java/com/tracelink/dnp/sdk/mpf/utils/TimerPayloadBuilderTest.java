@@ -21,6 +21,11 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockPartitionGroupConfiguration;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertNull;
@@ -50,7 +55,6 @@ public class TimerPayloadBuilderTest {
     public static final Integer MOCK_MAX_RETRY = 3;
     public static final Integer MOCK_CURRENT_RETRY = 0;
     public static final Long MOCK_PARK_AND_BACK_OFF = 60L;
-    public static final String MOCK_PARTITION_GROUP = "group1";
     public static final String MOCK_MSG_KEY = "msg123";
     public static final String MOCK_TRANSACTION_ID = "transaction123";
     public static final String MOCK_PARENT_PROCESSING_ID = "parent123";
@@ -93,7 +97,10 @@ public class TimerPayloadBuilderTest {
                     assertEquals(MOCK_MAX_RETRY, jsonBlob.getMaxRetryCount());
                     assertEquals(MOCK_CURRENT_RETRY, jsonBlob.getCurrentRetryCount());
                     assertEquals(MOCK_PARK_AND_BACK_OFF, jsonBlob.getParkBackOffInSeconds());
-                    assertEquals(MOCK_PARTITION_GROUP, jsonBlob.getPartitionGroup());
+                    assertEquals(PARTITION_GROUP_NAME, jsonBlob.getPartitionGroupConfiguration().getPartitionGroupName());
+                    assertEquals(PARTITION_KEY, jsonBlob.getPartitionGroupConfiguration().getPartitionKey());
+                    assertEquals(PARENT_PARTITION_GROUP_NAME, jsonBlob.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+                    assertEquals(PARENT_PARTITION_KEY, jsonBlob.getPartitionGroupConfiguration().getResponsePartitionKey());
                     assertEquals(MOCK_MSG_KEY, jsonBlob.getMessageKey());
                     assertEquals(MOCK_TRANSACTION_ID, jsonBlob.getTransactionObjectId());
                     assertEquals(MOCK_PARENT_PROCESSING_ID, jsonBlob.getParentProcessingID());
@@ -125,7 +132,7 @@ public class TimerPayloadBuilderTest {
                     assertEquals(MOCK_MAX_RETRY, timerPayload.getData().getMaxRetryCount());
                     assertEquals(MOCK_CURRENT_RETRY, timerPayload.getData().getCurrentRetryCount());
                     assertEquals(MOCK_PARK_AND_BACK_OFF, timerPayload.getData().getParkBackOffInSeconds());
-                    assertEquals(MOCK_PARTITION_GROUP, timerPayload.getData().getPartitionGroupName());
+                    assertEquals(PARTITION_GROUP_NAME, timerPayload.getData().getPartitionGroupName());
                     assertEquals(MOCK_MSG_KEY, timerPayload.getData().getMessageKey());
                     assertEquals(MOCK_TRANSACTION_ID, timerPayload.getData().getTransactionObjectS3FilePath());
                     assertEquals(MOCK_PARENT_PROCESSING_ID, timerPayload.getData().getAdditionalProperties().get("parentProcessingId"));
@@ -149,7 +156,7 @@ public class TimerPayloadBuilderTest {
                 .withMaxRetryCount(MOCK_MAX_RETRY)
                 .withCurrentRetryCount(MOCK_CURRENT_RETRY)
                 .withParkBackOffInSeconds(MOCK_PARK_AND_BACK_OFF)
-                .withPartitionGroup(MOCK_PARTITION_GROUP)
+                .withPartitionGroupConfiguration(createMockPartitionGroupConfiguration())
                 .withMessageKey(MOCK_MSG_KEY)
                 .withTransactionObjectId(MOCK_TRANSACTION_ID)
                 .withParentProcessingID(MOCK_PARENT_PROCESSING_ID)

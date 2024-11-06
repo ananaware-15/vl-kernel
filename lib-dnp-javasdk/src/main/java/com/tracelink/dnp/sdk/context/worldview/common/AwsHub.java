@@ -12,11 +12,11 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
+import com.tracelink.wv.utils.common.schema.SchemaType;
+import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.regions.Region;
-import com.tracelink.wv.utils.common.schema.SchemaType;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -26,10 +26,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_MAPPINGS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_SCHEMAS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
-import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_MAPPINGS_KEY;
 
 public class AwsHub implements SchemaRepoObserver {
 
@@ -212,19 +212,22 @@ public class AwsHub implements SchemaRepoObserver {
     }
 
     @Override
-    public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
-        logger.debug("New schemas detected, refreshing ClientSchemaManager...");
-        loadNewSchemas(newItems);
-        var newEsMappings = newItems.entrySet().stream()
-                .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
-                .map(Map.Entry::getValue)
-                .map(SchemasRepo::removeTopLevelFields)
-                .collect(Collectors.toList());
-        loadElasticsearchMappings(newEsMappings);
+    public Completable update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+        return Completable.fromAction(() -> {
+            logger.debug("New schemas detected, refreshing ClientSchemaManager...");
+            loadNewSchemas(newItems);
+            var newEsMappings = newItems.entrySet().stream()
+                    .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
+                    .map(Map.Entry::getValue)
+                    .map(SchemasRepo::removeTopLevelFields)
+                    .collect(Collectors.toList());
+            loadElasticsearchMappings(newEsMappings);
+        });
     }
 
     @Override
-    public void remove(SchemasRepo repo, String appName) {
+    public Completable remove(SchemasRepo repo, String appName) {
+        return Completable.complete();
     }
 
     /**

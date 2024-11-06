@@ -108,6 +108,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityOutboundMessage;
@@ -163,7 +165,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, MessageUtils.class, NotificationMessageUtils.class, MPFPayloadScanner.class, MessageAdapterV2Impl.class})
+@PrepareForTest({Utils.class, MPFPayloadScanner.class})
 public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     private final DnpContextRx context = mock(DnpContextRx.class);
@@ -267,8 +269,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         VertxUtils.getInstance().init(VERTX);
         PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(true);
         configurationClient = mock(ConfigurationClient.class);
-        when(configurationClient.getValue(anyString(), anyBoolean(), any(Class.class))).thenReturn(false);
-        when(configurationClient.getValue(anyString(), anyLong(), any(Class.class))).thenReturn(DEFAULT_MAX_BACKOFF_IN_SECONDS);
+        when(configurationClient.getValue(anyString(), anyBoolean(), eq(Boolean.class))).thenReturn(false);
+        when(configurationClient.getValue(anyString(), anyLong(), eq(Long.class))).thenReturn(DEFAULT_MAX_BACKOFF_IN_SECONDS);
         when(context.configuration()).thenReturn(configurationClient);
     }
 
@@ -323,7 +325,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
                             && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime());
-                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().isEmpty());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
 
@@ -542,7 +544,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
                             && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime())
                             && npe.equals(errorPayloadData.getErrorMessage());
-                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().isEmpty());
     }
 
     @Test
@@ -569,7 +571,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
                             && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime())
                             && errorMsg.equals(errorPayloadData.getErrorMessage());
-                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().isEmpty());
     }
 
     @Test
@@ -597,7 +599,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
                             && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime())
                             && errorMsg.equals(errorPayloadData.getErrorMessage());
-                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().isEmpty());
     }
 
     @Test
@@ -649,7 +651,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
                             && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime());
-                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().isEmpty());
         verify(mpfS3Helper, times(0)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
@@ -666,6 +668,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         args.put("key2", "val2");
         intermediateMessageV2.getMessage().withPartitionGroupConfiguration(
                 new PartitionGroupConfiguration().withPartitionGroupName("TestPartition")
+                        .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                        .withResponsePartitionKey(PARENT_PARTITION_KEY)
         );
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,
@@ -702,6 +706,10 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .equals(intermediateMessageV2.getMessage().getPayloadSchemaName()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestPayload()
                         .equals(intermediateMessageV2.getMessage().getPayload()))
+                .assertValue(val -> ((Message) val.get(0)).getPartitionGroupConfiguration().getPartitionKey()
+                        .equals(PARENT_PARTITION_KEY))
+                .assertValue(val -> ((Message) val.get(0)).getPartitionGroupConfiguration().getPartitionGroupName()
+                        .equals(PARENT_PARTITION_GROUP_NAME))
                 .assertValue(val -> {
                     com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data errorPayloadData =
                             Json.decodeValue(((Message) val.get(0)).getPayload(),
@@ -711,7 +719,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
                             && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime())
                             && errorPayloadData.getInitiatingPartitionGroup().equals("TestPartition");
-                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().isEmpty());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
@@ -1125,7 +1133,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageClass()
                         .equals(intermediateMessageV2.getMessage().getMessageClass()))
-                .assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().isEmpty());
     }
 
     @Test
@@ -1354,8 +1362,10 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .withRetrialConfiguration(mockRetrialConfig);
         Message failedMessage = createMockActivityMessage(context.log(), new MPFBaseUtil.MessagePayload()
                 .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
-                .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>()).
-                withRetrialConfiguration(mockRetrialConfig);
+                .withCurrentRetryCount(currentRetryCount)
+                .withStack(new ArrayList<>())
+                .withRetrialConfiguration(mockRetrialConfig)
+                .withPartitionGroupConfiguration(MPFBaseUtil.createMockPartitionGroupConfiguration());
         responseIntermediateMessageV2.setMessage(failedMessage);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
@@ -1375,6 +1385,14 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(Long.valueOf(mockRetrialConfig.getMaxRetryCount()), Long.valueOf(timerJsonData.getMaxRetryCount()));
                     assertEquals(Long.valueOf(mockRetrialConfig.getParkBackOffInSeconds()), timerJsonData.getParkBackOffInSeconds());
                     assertEquals(Integer.valueOf(currentRetryCount + 1), timerJsonData.getCurrentRetryCount());
+                    assertEquals(failedMessage.getPartitionGroupConfiguration().getPartitionKey(),
+                            timerJsonData.getPartitionGroupConfiguration().getPartitionKey());
+                    assertEquals(failedMessage.getPartitionGroupConfiguration().getPartitionGroupName(),
+                            timerJsonData.getPartitionGroupConfiguration().getPartitionGroupName());
+                    assertEquals(failedMessage.getPartitionGroupConfiguration().getResponsePartitionGroupName(),
+                            timerJsonData.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+                    assertEquals(failedMessage.getPartitionGroupConfiguration().getResponsePartitionKey(),
+                            timerJsonData.getPartitionGroupConfiguration().getResponsePartitionKey());
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
                     return true;
                 });
@@ -2189,7 +2207,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         assertEquals(Math.round(Math.pow(2, 0) * CUSTOM_WAIT_INTERVAL), waitInterval);
 
         // Linear backoff
-        when(configurationClient.getValue(anyString(), anyBoolean(), any(Class.class))).thenReturn(true);
+        when(configurationClient.getValue(anyString(), anyBoolean(), eq(Boolean.class))).thenReturn(true);
         waitInterval = MPFErrorHandlingUtil.calculateWaitIntervalSecs(context,
                 new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME, CUSTOM_WAIT_INTERVAL), singleMessage.getPayload().getData().getCurrentRetryCount(),
                 singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds(), singleMessage);

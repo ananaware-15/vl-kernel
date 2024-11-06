@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -126,8 +125,6 @@ public class TLLoaderManager {
 
     static URLClassLoader getCurrentClassLoader(ContextLogger logger) {
         ClassLoader cl = Thread.currentThread().getContextClassLoader();
-        ClassLoader parent = Optional.ofNullable(cl).map(ClassLoader::getParent)
-                .orElseGet(TLLoaderManager.class::getClassLoader);
 
         if (!(cl instanceof URLClassLoader)) {
             // Use a thread from the IO pool to get the context classloader
@@ -145,15 +142,13 @@ public class TLLoaderManager {
                 throw new IllegalStateException("Unable to obtain context classloader within 30 seconds");
             }
             cl = clReference.get();
-            parent = Optional.ofNullable(cl).map(ClassLoader::getParent)
-                    .orElseGet(TLLoaderManager.class::getClassLoader);
         }
 
         if (!(cl instanceof URLClassLoader)) {
             logger.warn("Invalid class loader [{}], creating direct", cl);
             URL url = Try.of(() -> Path.of("com.tracelink.dnp.sdk.TLLauncher").toAbsolutePath().toUri().toURL())
                     .getOrElseGet(ex -> null);
-            cl = new URLClassLoader(new URL[] { url }, parent);
+            cl = new URLClassLoader(new URL[] { url });
         }
 
         URLClassLoader urlClassLoader = (URLClassLoader) cl;

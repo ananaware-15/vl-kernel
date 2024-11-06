@@ -149,7 +149,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         //solution = mock(SolutionClient.class);
         when(context.solution()).thenReturn(solution);
         when(solution.id()).thenReturn("mockSolutionId");
-        when(elasticSearchClientRx.index(any(), any())).thenReturn(mockBulkResponse());
         when(elasticSearchClientRx.index(any(), any(), any())).thenReturn(mockBulkResponse());
         transportClient = spy(TransportClientRx.class);
         Mockito.when(context.transport()).thenReturn(transportClient);
@@ -524,7 +523,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().s3(), times(1))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), any(), any());
         verify(context.worldview().elasticsearch(), times(1))
-                .index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+                .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), any());
     }
 
     @Test
@@ -571,7 +570,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().s3(), times(2))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), any(), any());
         verify(context.worldview().elasticsearch(), times(2))
-                .index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+                .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), any());
     }
 
     @Test
@@ -669,7 +668,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().s3(), times(1))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), any(), any());
         verify(context.worldview().elasticsearch(), times(1))
-                .index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+                .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), any());
     }
 
     @Test
@@ -788,7 +787,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().s3(), times(2))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), eq(updatedFromCtpa), any());
         verify(context.worldview().elasticsearch(), times(2))
-                .index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+                .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), any());
     }
 
     @Test
@@ -955,7 +954,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().s3(), times(1))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), anyString(), eq(existing), any());
         verify(context.worldview().elasticsearch(), times(1))
-                .index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+                .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), any());
         WorldviewWorkflowHelper.executeCustomTransitionPostAction(any(), any(), any());
         verify(s3ClientRx, times(1)).updateModeledObject(any(), any(), any(), any());
     }
@@ -1080,7 +1079,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().s3(), times(1))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), eq(expectedTransaction), any());
         verify(context.worldview().elasticsearch(), times(1))
-                .index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+                .index(eq(ESIndexTypeEnum.MUTABLE), anyList(), any());
     }
 
     @Test
@@ -1108,7 +1107,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         verify(context.worldview().s3(), times(1))
                 .updateModeledObject(eq(S3TypeEnum.STATIC), any(), eq(expectedTransaction), any());
         verify(context.worldview().elasticsearch(), times(1))
-                .index(eq(ESIndexTypeEnum.MUTABLE), any());
+                .index(eq(ESIndexTypeEnum.MUTABLE), any(), any());
     }
 
     @Test

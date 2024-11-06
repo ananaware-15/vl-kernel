@@ -15,6 +15,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
@@ -293,10 +294,8 @@ public class SchemasRepo implements TLCache {
      * @return Completable
      */
     public Completable putSchemasForApp(String appName, ConcurrentMap<String, String> schemas) {
-        return Completable.defer(() -> Completable.fromAction(() -> {
-            schemasCache.put(appName, schemas);
-            notify(appName, schemas);
-        }));
+        return Completable.fromAction(() -> schemasCache.put(appName, schemas))
+                .andThen(Completable.defer(() -> notify(appName, schemas)));
     }
 
     /**
@@ -308,10 +307,8 @@ public class SchemasRepo implements TLCache {
     // TODO Revisit this later upon undeploying manifest all the schemas associated with an app is removed
     //  which is wrong, only the schemas associated with module should be removed
     public Completable removeSchemasForApp(String appName) {
-        return Completable.defer(() -> Completable.fromAction(() -> {
-            schemasCache.remove(appName);
-            notifyRemove(appName);
-        }));
+        return Completable.fromAction(() -> schemasCache.remove(appName))
+                .andThen(Completable.defer(() -> notifyRemove(appName)));
     }
 
     /**
@@ -340,7 +337,7 @@ public class SchemasRepo implements TLCache {
      * @return Completable
      */
     public Completable appendSchemasForApp(String appName, Map<String, String> schemas) {
-        return Completable.defer(() -> Completable.fromAction(() -> {
+        return Single.fromCallable(() -> {
             Map<String, String> newSchemas = Maps.newHashMap();
             schemasCache.compute(appName, (name, map) -> {
                 if (map == null) {
@@ -352,36 +349,39 @@ public class SchemasRepo implements TLCache {
                     return map;
                 }
             });
-            if (!newSchemas.isEmpty()) {
-                notify(appName, newSchemas);
-            }
-        })).doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
-                .onErrorComplete();
+            return newSchemas;
+        }).flatMapCompletable(newSchemas -> notify(appName, newSchemas));
     }
 
-    private void notify(String appName, Map<String, String> newItems) {
+    private Completable notify(String appName, Map<String, String> newItems) {
+        if (MapUtils.isEmpty(newItems)) {
+            return Completable.complete();
+        }
+
         if (!observers.isEmpty()) {
             contextLogger.trace(() -> String.format("Schemas added, notifying %d observers for %s %s",
                     observers.size(), appName, newItems));
         }
 
-        this.observers.forEach(
-                observer -> {
-                    try {
-                        observer.update(this, appName, newItems);
-                        contextLogger.trace("Notification is successful to observer {} for {}",
-                                observer.getClass(), appName);
-                    } catch (Exception ex) {
-                        var errorLog = String.format("Error while notifying observer %s of schema changes for %s",
-                                observer.getClass(), appName);
-                        contextLogger.error(errorLog, ex);
-                    }
-                });
+        List<Completable> updateTasks = observers.stream()
+                .map(observer -> observer.update(this, appName, newItems)
+                        .doOnComplete(() -> contextLogger.trace("Notification is successful to observer {} for {}",
+                                observer.getClass(), appName))
+                        .doOnError(ex -> {
+                            var errorLog = String.format("Error while notifying observer %s of schema changes for %s",
+                                    observer.getClass(), appName);
+                            contextLogger.error(errorLog, ex);
+                        }))
+                .collect(Collectors.toList());
+        return Completable.mergeDelayError(updateTasks);
     }
 
-    private void notifyRemove(String appName) {
+    private Completable notifyRemove(String appName) {
         contextLogger.trace("Application %s removed, notifying %d observers", appName, observers.size());
-        this.observers.forEach(observer -> observer.remove(this, appName));
+        List<Completable> removeTasks = observers.stream()
+                .map(observer -> observer.remove(this, appName))
+                .collect(Collectors.toList());
+        return Completable.mergeDelayError(removeTasks);
     }
 
     /**
@@ -391,9 +391,14 @@ public class SchemasRepo implements TLCache {
      */
     public void addListener(SchemaRepoObserver observer) {
         this.observers.add(observer);
-        this.schemasCache.entrySet().stream()
+        List<Completable> updateTasks = this.schemasCache.entrySet().stream()
                 .filter(entry -> MapUtils.isNotEmpty(entry.getValue()))
-                .forEach(entry -> observer.update(this, entry.getKey(), entry.getValue()));
+                .map(entry -> observer.update(this, entry.getKey(), entry.getValue()))
+                .collect(Collectors.toList());
+        Completable.mergeDelayError(updateTasks)
+                .onErrorComplete()
+                .subscribeOn(Schedulers.io())
+                .subscribe();
     }
 
     /**

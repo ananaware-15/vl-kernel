@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -46,6 +47,8 @@ import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMess
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY2;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -139,12 +142,70 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                         .get(0).getPayload()).get("key").equals("value"))
                 .assertValue(val -> (val.getTimerList()
                         .get(0).getMessageOptions().getPartitionGroupConfiguration().getPartitionGroupName().equals(PARTITION_GROUP_NAME)))
+                .assertValue(val -> null == (val.getTimerList().get(0).getMessageOptions().getPartitionGroupConfiguration()
+                        .getResponsePartitionGroupName()))
+                .assertValue(val -> null == (val.getTimerList().get(0).getMessageOptions().getPartitionGroupConfiguration()
+                        .getResponsePartitionGroupName()))
+                .assertValue(val -> val.getTimerList().get(0).getTimerName().contains("pauseDurationTimer-"));
+    }
+
+    @Test
+    public void defaultHandlerResponsePartitionGroupSuccess() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(150);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put("key", "value");
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE;
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
+                .withCurrentRetryCount(3)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(true))
+                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                        .withPartitionGroupName(PARTITION_GROUP_NAME2)
+                        .withPartitionKey(PARTITION_KEY2));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
+                .withMessageService("test_expose_field").withMessageProcessingStartedTime(11)
+                .withOriginatingTLRegion("origin").withDestinationTLRegion(OTHER_REGION)
+                .withPaused(false);
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV2> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+
+        defaultMpfErrorHandler.processMessage(context, spyPayload)
+                .test()
+                .assertValue(val -> val.getTimerList().get(0).getMessageService().equals(initMsgSrv))
+                .assertValue(val -> val.getTimerList().get(0).getMessageType().equals(initMsgType))
+                .assertValue(val -> val.getTimerList().get(0).getMessageOptions().useOriginalMessageProcessingId())
+                .assertValue(val -> spyPayload.getPayloadWrapper().getPublishedTime() == 10)
+                .assertValue(val -> spyPayload.getPayloadWrapper().getMessageProcessingStartedTime() == 11)
+                .assertValue(val -> spyPayload.getPayloadWrapper().getMessageService().equals("test_expose_field"))
+                .assertValue(val -> spyPayload.getPayloadWrapper().getOriginatingTLRegion().equals("origin"))
+                .assertValue(val -> spyPayload.getPayloadWrapper().getDestinationTLRegion().equals(OTHER_REGION))
+                .assertValue(val -> !spyPayload.getPayloadWrapper().isPaused())
+                .assertValue(val -> val.getTimerList().get(0).getMsUntilExecute() == calculateWaitInterval(payloadV2
+                        .getData().getCurrentRetryCount(), retrialConfiguration.getParkBackOffInSeconds()) * 1000)
+                .assertValue(val -> ((GenericTLObject) val.getTimerList()
+                        .get(0).getPayload()).get("key").equals("value"))
+                .assertValue(val -> (val.getTimerList()
+                        .get(0).getMessageOptions().getPartitionGroupConfiguration().getPartitionGroupName().equals(PARTITION_GROUP_NAME)))
+                .assertValue(val -> (val.getTimerList().get(0).getMessageOptions().getPartitionGroupConfiguration()
+                        .getResponsePartitionGroupName().equals(PARTITION_GROUP_NAME2)))
+                .assertValue(val -> (val.getTimerList().get(0).getMessageOptions().getPartitionGroupConfiguration()
+                        .getResponsePartitionKey().equals(PARTITION_KEY2)))
                 .assertValue(val -> val.getTimerList().get(0).getTimerName().contains("pauseDurationTimer-"));
     }
 
     @Test
     public void defaultHandlerLinearBackoff() {
-        when(context.configuration()).thenReturn(new ConfigurationClientImpl(new JsonObject(Map.of(USE_LINEAR_BACKOFF, true))));
+        when(context.configuration()).thenReturn(new ConfigurationClientImpl(JsonObject.of(Map.of(USE_LINEAR_BACKOFF, true))));
         MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
                 .withMaxRetryCount(3)
                 .withParkBackOffInSeconds(200);
@@ -241,7 +302,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
     @Test
     public void defaultHandlerNonRetryableError() {
-        when(context.configuration()).thenReturn(new ConfigurationClientImpl(new JsonObject(Map.of("isRetryableByDefault", true))));
+        when(context.configuration()).thenReturn(new ConfigurationClientImpl(JsonObject.of((Map.of("isRetryableByDefault", true)))));
         MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
                 .withMaxRetryCount(3)
                 .withParkBackOffInSeconds(200);

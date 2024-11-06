@@ -36,10 +36,10 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
-import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
@@ -63,8 +63,8 @@ import com.tracelink.wv.utils.common.internal.communication.DataWrapper;
 import com.tracelink.wv.utils.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.utils.common.model.query.QueryWithScope;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
-import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.DbUtils;
 import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
@@ -77,6 +77,7 @@ import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -107,50 +108,29 @@ import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWra
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.DELETE;
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.INSERT;
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.SAVE;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .BATCH_WRITE_INVALIDATE_SCOPES;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .BATCH_WRITE_WV_CLIENT_SAVE_MANY;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .INSERT_MANY_CREATE_BATCH;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .INSERT_MANY_INVALIDATE_SCOPES;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .INSERT_MANY_WV_CLIENT_SAVE_MANY;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .INSERT_ONE_CREATE_BATCH;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .INSERT_ONE_INVALIDATE_SCOPES;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .INSERT_ONE_WV_CLIENT_SAVE_MANY;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .SAVE_MANY_INVALIDATE_SCOPES;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.BATCH_WRITE_INVALIDATE_SCOPES;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.BATCH_WRITE_WV_CLIENT_SAVE_MANY;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_CREATE_BATCH;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_INVALIDATE_SCOPES;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_WV_CLIENT_SAVE_MANY;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_CREATE_BATCH;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_INVALIDATE_SCOPES;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_MANY_INVALIDATE_SCOPES;
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_MANY_SAVE_BATCH;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .SAVE_MANY_WV_CLIENT_SAVE_MANY;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .SAVE_ONE_INVALIDATE_SCOPES;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_MANY_WV_CLIENT_SAVE_MANY;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_ONE_INVALIDATE_SCOPES;
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_ONE_SAVE_BATCH;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .SAVE_ONE_WV_CLIENT_SAVE_MANY;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .TOTAL_BATCH_WRITE_WITH_DB_REQUEST;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .TOTAL_FAILED_GET_ONE_WITHOUT_CACHE;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .TOTAL_FAILED_GET_ONE_WITH_CACHE;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .TOTAL_GET_ONE_WITHOUT_CACHE_TIME;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .TOTAL_GET_ONE_WITH_CACHE_TIME;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .TOTAL_INSERT_MANY_WITH_DB_REQUEST;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .TOTAL_INSERT_ONE_WITH_DB_REQUEST;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .TOTAL_SAVE_MANY_WITH_DB_REQUEST;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum
-        .TOTAL_SAVE_ONE_WITH_DB_REQUEST;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.SAVE_ONE_WV_CLIENT_SAVE_MANY;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_WITH_DB_REQUEST;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITHOUT_CACHE;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITH_CACHE;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITHOUT_CACHE_TIME;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITH_CACHE_TIME;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_WITH_DB_REQUEST;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_WITH_DB_REQUEST;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_MANY_WITH_DB_REQUEST;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_WITH_DB_REQUEST;
 import static com.tracelink.wv.utils.common.util.DnpQueryUtils.getModifiedQuery;
 import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
@@ -1165,7 +1145,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     @Override
-    public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+    public Completable update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+        Completable result = Completable.complete();
         // Only update if load is for current app
         if (appName.equalsIgnoreCase(this.appName)) {
             defaultLogger.info("Updating TLDB schema repo {}", newItems.size());
@@ -1176,19 +1157,23 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .collect(Collectors.toList());
 
             defaultLogger.info("Schemas to insert {}", schemas.size());
-            if (schemas.size() > 0) {
-                insertSchema(internalDatabase, SchemaUtils.toRegistryInfoList(schemas).get(), defaultLogger)
-                        .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
-                                schemas.size(), appName, dataspace),
-                                e -> defaultLogger.error("error in loading schema for app {} in dataspace {}.",
-                                        appName, dataspace, e));
+            if (!schemas.isEmpty()) {
+                result = insertSchema(internalDatabase, SchemaUtils.toRegistryInfoList(schemas).get(), defaultLogger)
+                        .doOnSuccess(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
+                                schemas.size(), appName, dataspace))
+                        .doOnError(e -> defaultLogger.error(String.format(
+                                "error in loading schema for app %s in dataspace %s.", appName, dataspace), e))
+                        .ignoreElement();
             }
         }
+
+        return result;
     }
 
     @Override
-    public void remove(SchemasRepo repo, String appName) {
-        // TODO implement schema clean up sometime, currently no fuction on client
+    public Completable remove(SchemasRepo repo, String appName) {
+        // TODO implement schema clean up sometime, currently no function on client
+        return Completable.complete();
     }
 
     @FunctionalInterface

@@ -176,6 +176,7 @@ public class ContextTestHelper {
 
     protected ScheduledExecutorService timerClientExecutorService;
     private final AtomicBoolean messageConsumerRegistered = new AtomicBoolean();
+    private static boolean manualAwsMocks = false;
 
     @BeforeClass
     public static void beforeTestClass() {
@@ -279,6 +280,7 @@ public class ContextTestHelper {
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
         ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(messenger);
         ModuleCollection.removeAll(moduleContext);
+        manualAwsMocks = false;
     }
 
     public static void mockAWSClient() {
@@ -324,14 +326,17 @@ public class ContextTestHelper {
     }
 
     public static void mockAWSClientRx() {
-        mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
-                PowerMockito.mock(ElasticsearchClientRx.class),
-                PowerMockito.mock(MemcachedClientRxImpl.class));
+        if (!manualAwsMocks) {
+            mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
+                    PowerMockito.mock(ElasticsearchClientRx.class),
+                    PowerMockito.mock(MemcachedClientRxImpl.class));
+        }
     }
 
     public static void mockAWSClientRx(S3ClientRx s3ClientRx,
                                        ElasticsearchClientRx elasticsearchClientRx,
                                        MemcachedClientRxImpl memcachedClientRxImpl) {
+        manualAwsMocks = true;
         PowerMockito.spy(DnpContextRxImpl.class);
         Try.run(() -> {
             PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,

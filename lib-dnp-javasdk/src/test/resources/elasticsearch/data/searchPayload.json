@@ -1,0 +1,31 @@
+{
+  "isLuceneQuery": true,
+  "indexType": "MUTABLE",
+  "queryObject": {
+    "maximumResults": 100,
+    "pagingInfo": "",
+    "keyFormat": "PRIMARY_KEY",
+    "predicates": [
+      {
+        "type": "PREDICATE",
+        "logicalOperator": "TRUE",
+        "clauses": [
+          {
+            "type": "TERM",
+            "comparisonOperator": "LUCENE_FTS",
+            "schemaId": "tlqe-jswvtestapp:tlqeS3OS",
+            "ftsInfo": {
+              "sortField": {
+                "sortFieldMap": {
+                  "index-eskw-ext_studentWeight": "ASCENDING"
+                }
+              },
+              "pageIndex": 1,
+              "value": "index-subType:ext_customizedDetails AND indexTlqeESRollNumber-Normal:505"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

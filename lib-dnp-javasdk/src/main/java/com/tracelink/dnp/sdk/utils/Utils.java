@@ -197,7 +197,8 @@ public class Utils {
                 headers.getLicensePlate(),
                 moduleContext)
                 .withContextualOwner(headers.getContextualOwner())
-                .withProcessNetworkId(headers.getProcessNetworkId());
+                .withProcessNetworkId(headers.getProcessNetworkId())
+                .withPartnerNetworkNodeId(headers.getPartnerNetworkNodeId());
     }
 
     private static DnpLoggerFactory.Builder createBuilder(String dataspace,

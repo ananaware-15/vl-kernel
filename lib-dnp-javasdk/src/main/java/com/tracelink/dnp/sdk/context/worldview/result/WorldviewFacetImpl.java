@@ -47,6 +47,26 @@ public class WorldviewFacetImpl implements Facet {
         this.childFacetsCount = worldviewFacetedResult.getChildFacetsCount();
     }
 
+    /**
+     * Constructs a new WorldviewFacetImpl object from a given Facet object.
+     *
+     * @param facet The Facet object to be used for constructing the new object.
+     */
+    public WorldviewFacetImpl(Facet facet) {
+        this.indexName = facet.getIndexName();
+        this.path = facet.getPath();
+        this.matchedDocsCount = facet.getMatchedDocsCount();
+
+        if (facet.getChildFacets() != null) {
+            this.childFacets = facet.getChildFacets().stream()
+                    .map(f -> new FacetedCounterImpl(f.getFacetedName(), f.getMatchedDocsCount()))
+                    .collect(Collectors.toList());
+        } else {
+            this.childFacets = new ArrayList<>();
+        }
+        this.childFacetsCount = facet.getChildFacetsCount();
+    }
+
     @JsFunction(description = "Get the index name",
             parameters = {},
             returnType = @JsReturnType(type = String.class))

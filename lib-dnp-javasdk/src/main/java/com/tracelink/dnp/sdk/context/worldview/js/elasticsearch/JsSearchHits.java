@@ -33,6 +33,7 @@ public class JsSearchHits {
         return jsTotalHits;
     }
 
+    @JsonProperty("jsTotalHits")
     public void setTotalHits(JsTotalHits jsTotalHits) {
         this.jsTotalHits = jsTotalHits;
     }

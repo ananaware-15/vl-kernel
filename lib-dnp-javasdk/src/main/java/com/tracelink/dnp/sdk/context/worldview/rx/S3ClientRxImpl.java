@@ -931,7 +931,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 + "doesn't match with keyRelative prefix: " + key));
                     } else if (s3ClientOwner == null) {
                         return WorldviewWorkflowHelper.validateTransactionWorkflow(jsonObject,
-                                existingObject, operation, key);
+                                existingObject, operation, key, contextLogger);
                     }
                 }
             }

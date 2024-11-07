@@ -55,7 +55,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.luaj.vm2.ast.Str;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
@@ -76,6 +75,7 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT_FOR_QUERY;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -531,6 +531,124 @@ public class TLDBDelegatorTest {
         PowerMockito.verifyPrivate(delegatorSpy, times(1))
                 .invoke("queryWithDbOnly", any(TLDatabaseRx.class), any(com.tracelink.wv.utils.common.model.query.QueryWithScope.class),
                         any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void queryWithIncludeFieldsHavingNestedFields() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        com.tracelink.wv.client.result.ReadResult wvClientReadResult =
+                mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(new String[]{"data/username", "data/base/city", "base/code", "dataVersion", "random"});
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+            Optional<String> res = r.documents().get(0).payload();
+            System.out.println(res.get());
+            String exe  = "{\"data\":{\"username\":\"PENDING\"},\"dataVersion\":1}";
+                    assertEquals(res.get(), exe);
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
+    @Test
+    public void queryWithIncludeFieldsForEmptyDocs() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl();
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(null);
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    assertTrue(r.documents().isEmpty());
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
+    @Test
+    public void queryWithIncludeFieldsAsNull() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(null);
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    Optional<String> res = r.documents().get(0).payload();
+                    System.out.println(res);
+                    String exe  = "{\"schemaId\":\"wv:dnp-user-schema\",\"schemaVersion\":1,\"dataVersion\":1,\"data\":{\"username\":\"PENDING\",\"age\":5},\"id\":\"xxx1\"}";
+                    assertEquals(res.get(), exe);
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
+    @Test
+    public void queryWithIncludeFieldsAsEmpty() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(new String[]{});
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    Optional<String> res = r.documents().get(0).payload();
+                    String exe  = "{\"schemaId\":\"wv:dnp-user-schema\",\"schemaVersion\":1,\"dataVersion\":1,\"data\":{\"username\":\"PENDING\",\"age\":5},\"id\":\"xxx1\"}";
+                    assertEquals(res.get(), exe);
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
     }
 
     @Test

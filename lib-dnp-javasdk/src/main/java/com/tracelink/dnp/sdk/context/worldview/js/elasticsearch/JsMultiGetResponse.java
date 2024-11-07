@@ -34,6 +34,7 @@ public class JsMultiGetResponse {
         return jsMultiGetItemResponses;
     }
 
+    @JsonProperty("jsMultiGetItemResponses")
     public void setResponses(JsMultiGetItemResponse[] jsMultiGetItemResponses) {
         this.jsMultiGetItemResponses = jsMultiGetItemResponses;
     }

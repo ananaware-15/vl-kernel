@@ -360,8 +360,7 @@ public class ElasticsearchClientJs {
     @HostAccess.Export
     public Value translate(TLJsonObject query) throws BadRequestException {
         var result = toLuceneQuery(query)
-                .map(delegate::translate)
-                .blockingGet();
+                .flatMap(delegate::translate);
 
         return jsJava.toAsyncObject(result);
     }

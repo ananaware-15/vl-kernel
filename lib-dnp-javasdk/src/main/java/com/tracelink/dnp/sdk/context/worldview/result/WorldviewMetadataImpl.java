@@ -34,6 +34,20 @@ public class WorldviewMetadataImpl implements Metadata {
         this.dbTxId = metadata.getDbTxId();
     }
 
+    /**
+     * Constructs a new instance of WorldviewMetadataImpl by copying the provided metadata.
+     *
+     * @param metadata The metadata to copy from.
+     */
+    public WorldviewMetadataImpl(Metadata metadata) {
+        this.schemaId = metadata.getSchemaId();
+        this.schemaVersion = metadata.getSchemaVersion();
+        this.primaryKey = metadata.getPrimaryKey();
+        this.dataVersion = metadata.getDataVersion();
+        this.indexTarget = metadata.getIndexTarget();
+        this.dbTxId = metadata.getDbTxId();
+    }
+
     @JsFunction(description = "Schema ID",
             parameters = {},
             returnType = @JsReturnType(type = String.class, description = "Schema ID"))

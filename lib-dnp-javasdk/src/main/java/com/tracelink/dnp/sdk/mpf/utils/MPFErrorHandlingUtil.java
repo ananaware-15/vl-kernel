@@ -418,10 +418,12 @@ public class MPFErrorHandlingUtil {
 //            transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
 //        }
         String schemaId = workflowObject.getString(JsonAttributes.SCHEMA_ID);
-        String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION);
+        String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION) + ".json";
+        String schemaToFetch = String.join(":", schemaId, schemaVersion);
+        logger.info("ERROR MESSAGE TESTING: Fetching schema for [{}]", schemaToFetch);
         Maybe<String> maybeSchema = StringUtils.isNotEmpty(schemaId) ? Maybe.empty()
                 : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(
-                        moduleContext.getApplicationName(), String.join(":", schemaId, schemaVersion));
+                        moduleContext.getApplicationName(), schemaToFetch);
         return maybeSchema.toSingle("")
                 .flatMap(schemaString -> {
                     logger.info("ERROR MESSAGE TESTING: Schema string from SchemasRepo: {}", schemaString);

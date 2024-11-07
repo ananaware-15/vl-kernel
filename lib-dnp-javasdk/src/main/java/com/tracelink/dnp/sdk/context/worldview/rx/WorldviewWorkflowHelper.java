@@ -592,6 +592,10 @@ public class WorldviewWorkflowHelper {
                                                   JsonObject existingObject, RedisClient redisClient,
                                                   String subWorkflowId, String workflowVersionId,
                                                   WorkflowData workflowData) {
+        String newSubState = StringUtils.isBlank(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))
+                ? null
+                : newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE);
+
         return getNextStatesInWorkflowFromRedis(dnpContextRx, subWorkflowId,
                 existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                 existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE), workflowVersionId, redisClient,
@@ -599,8 +603,7 @@ public class WorldviewWorkflowHelper {
                 .map(response -> response.stream()
                         .filter(transition -> {
                                 return StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                                        transition.getBaseState()) && !isSubStateChanged(newObject
-                                        .getString(JsonAttributes.WORKFLOW_SUB_STATE), transition.getSubState());
+                                        transition.getBaseState()) && !isSubStateChanged(newSubState, transition.getSubState());
                             }
                         ).findAny())
                 .flatMapCompletable(matchingTransition -> {

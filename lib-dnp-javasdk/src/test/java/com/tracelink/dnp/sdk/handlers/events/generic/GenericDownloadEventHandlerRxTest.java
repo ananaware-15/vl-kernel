@@ -25,15 +25,37 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import software.amazon.awssdk.services.s3.model.*;
+import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.RequestCharged;
+import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static com.tracelink.dnp.sdk.handlers.events.generic.GenericDownloadEventHandlerRx.PENDING_EXTENSION;
+import static com.tracelink.dnp.sdk.handlers.events.generic.GenericDownloadEventHandlerRx.SUCCESS_EXTENSION;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -50,9 +72,11 @@ public class GenericDownloadEventHandlerRxTest {
     protected GenericTLObject entryObject;
     private static final WorldviewClientRx worldview = mock(WorldviewClientRx.class);
     private static final String URL_CONTENTS = "urlcontents";
-
+    private static final Long COPY_TIME_MS = 3 * 1000L;
     private static final S3ClientRx s3 = mock(S3ClientRx.class);
-
+    private static final ConcurrentHashMap<String, byte[]> s3Contents = new ConcurrentHashMap<>();
+    private static final String S3_FILE_REFERENCE = "path/to/some/file.txt";
+    private static final String REQUEST_ID = "2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91";
     @Before
     public void before() throws Exception {
         Mockito.clearInvocations(s3);
@@ -69,46 +93,134 @@ public class GenericDownloadEventHandlerRxTest {
         when(worldview.s3()).thenReturn(s3);
 
         entryObject = new GenericTLObject()
-                .with("requestId", "http://unittest/2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91")
+                .with("requestId", REQUEST_ID)
                 .with("clientData", "test")
                 .with("objectId", "abc")
-                .with("s3FileReference", "http://unittest/static/default/tlqe-appservices-testapp/ownerid=00000000-0000-0000-0000-000000000000/test");
+                .with("s3FileReference", S3_FILE_REFERENCE);
 
+        s3Contents.clear();
+
+        PowerMockito.mockStatic(S3Utils.class);
+
+        when(S3Utils.getObjectSize(any(), isA(S3TypeEnum.class), anyString())).thenReturn(Single.just(1000L));
+
+        when(s3.getUnmodeledObjectAsBytes(isA(S3TypeEnum.class), anyString())).thenAnswer(i -> {
+            var bucket = i.getArgument(0, S3TypeEnum.class).name();
+            var path = i.getArgument(1, String.class);
+            var key =  bucket + ":" + path;
+            var content = s3Contents.get(key);
+            if (content != null) {
+                context.log().info("Retrieved S3 object: {}", key);
+            } else {
+                context.log().info("No S3 object found: {}", key);
+            }
+            return content == null ? Maybe.empty() : Maybe.just(content);
+        });
 
         when(s3.listObjects(isA(S3TypeEnum.class), anyString(), any())).thenAnswer(i -> {
+            var bucket = i.getArgument(0, S3TypeEnum.class).name();
+            var path = i.getArgument(1, String.class);
+            var contents = s3Contents.keySet().stream()
+                    .filter(key -> key.startsWith(bucket))
+                    .filter(key -> key.contains(path))
+                    .map(key -> "dynamic/default/tlqe-appservices-testapp/ownerid=00000000-0000-0000-0000-000000000000/" + key)
+                    .map(key -> S3Object.builder().key(key).build())
+                    .collect(Collectors.toList());
             var response = ListObjectsV2Response.builder()
-                    .contents(List.of(
-                            S3Object.builder().key("dynamic/default/tlqe-appservices-testapp/ownerid=00000000-0000-0000-0000-000000000000/2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91.success").build()))
+                    .contents(contents)
                     .build();
             return Maybe.just(response);
         });
 
-        PowerMockito.mockStatic(S3Utils.class);
+        var mockTags = Map.of("objectId", "abc");
+        when(s3.getTags(isA(S3TypeEnum.class), anyString())).thenAnswer(i -> {
+            var key = i.getArgument(1, String.class);
+            context.log().info("Mock tags for {}: {}", key,  mockTags);
+            return Maybe.just(mockTags);
+        });
 
-        Map<String, String> mockTags = new HashMap<>();
-        mockTags.put("objectId", "abc");
-        when(s3.getTags(isA(S3TypeEnum.class), anyString())).thenReturn(Maybe.just(mockTags));
+        when(S3Utils.getObjectTags(any(), isA(S3TypeEnum.class), anyString())).thenAnswer(i -> {
+            var key = i.getArgument(2, String.class);
+            context.log().info("Mock tags for {}: {}", key,  mockTags);
+            return Single.just(mockTags);
 
-        when(S3Utils.getObjectTags(any(), isA(S3TypeEnum.class), anyString()))
-                .thenReturn(Single.just(mockTags));
+        });
 
-        when(s3.doesObjectExist(isA(S3TypeEnum.class), anyString())).thenReturn(Single.just(Boolean.FALSE));
         when(S3Utils.getPresignedUrl(any(), any(),
                 any(), any(), anyInt())).thenReturn(Single.just("http://unittest"));
-        when(s3.copyObject(eq(S3TypeEnum.STATIC), anyString(),
-                eq(S3TypeEnum.TRANSFER), anyString())).thenAnswer(inv -> Single.just(PutObjectResponse.builder()
-                        .eTag("my-tag")
-                        .requestCharged(RequestCharged.REQUESTER)
-                        .versionId("2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91")
-                        .build()));
 
-        when(s3.putUnmodeledObjectAsBytes(any(), any(), any())).thenReturn(Single.just(PutObjectResponse.builder().build()));
+        when(s3.copyObject(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString())).thenAnswer(i -> {
+            Thread.sleep(COPY_TIME_MS);
+            var bucket = i.getArgument(2, S3TypeEnum.class).name();
+            var path = i.getArgument(3, String.class);
+            var key = bucket + ":" + path;
+            context.log().info("Mock copyObject {}", key);
+            s3Contents.put(key, new byte[0]);
+            return Single.just(PutObjectResponse.builder()
+                    .eTag("my-tag")
+                    .requestCharged(RequestCharged.REQUESTER)
+                    .versionId("2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91")
+                    .build());
+        });
 
+        when(s3.doesObjectExist(isA(S3TypeEnum.class), any())).thenAnswer(i -> {
+            var bucket = i.getArgument(0, S3TypeEnum.class).name();
+            var path = i.getArgument(1, String.class);
+            var key = bucket + ":" + path;
+            var match = s3Contents.entrySet().stream()
+                    .filter(e -> e.getKey().equals(key))
+                    .findFirst();
+            context.log().info("ObjectExists {} {}", match.isPresent(), key);
+            return Single.just(match.isPresent());
+        });
+
+        when(S3Utils.getPresignedUrl(any(), any(),
+                any(), any(), anyInt())).thenReturn(Single.just("http://unittest"));
+
+        when(s3.copyPresignedURLObject(anyString(), isA(S3TypeEnum.class), any())).thenAnswer(i -> {
+            var bucket = i.getArgument(1, S3TypeEnum.class).name();
+            var path = i.getArgument(2, String.class);
+            var key = bucket + ":" + path;
+            context.log().debug("Copied PresignedUrl {}", key);
+            s3Contents.put(key, new byte[0]);
+            return Single.just(PutObjectResponse.builder().build());
+        });
+
+        when(s3.putModeledObject(isA(S3TypeEnum.class), any(), any())).thenAnswer(i -> {
+            var bucket = i.getArgument(0, S3TypeEnum.class).name();
+            var path = i.getArgument(1, String.class);
+            var bytes = i.getArgument(2, byte[].class);
+            var key = bucket + ":" + path;
+            Thread.sleep(COPY_TIME_MS);
+            context.log().debug("Stored {}", key);
+            s3Contents.put(key, bytes);
+            return Single.just(PutObjectResponse.builder().build());
+        });
+
+        when(s3.putUnmodeledObjectAsBytes(isA(S3TypeEnum.class), any(), any())).thenAnswer(i -> {
+            var bucket = i.getArgument(0, S3TypeEnum.class).name();
+            var path = i.getArgument(1, String.class);
+            var bytes = i.getArgument(2, byte[].class);
+            var key = bucket + ":" + path;
+            context.log().debug("Stored {}", key);
+            s3Contents.put(key, new byte[0]);
+            return Single.just(PutObjectResponse.builder().build());
+        });
+
+        when(s3.deleteObjectV2(isA(S3TypeEnum.class), anyString())).thenAnswer(i -> {
+            var bucket = i.getArgument(0, S3TypeEnum.class).name();
+            var path = i.getArgument(1, String.class);
+            var key = bucket + ":" + path;
+            context.log().debug("Deleted {}", key);
+            s3Contents.remove(key);
+            return Single.just(DeleteObjectResponse.builder().build());
+        });
     }
 
     @Test
     public void processEventSuccess() {
         String dataObject = "test:test";
+
         GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
 
         downloadEventHandlerRx.processEvent(context, entryObject)
@@ -162,6 +274,7 @@ public class GenericDownloadEventHandlerRxTest {
     @Test
     public void processValidationFailed() {
         String dataObject = "test:test";
+
         GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
 
         GenericTLObject obj = new GenericTLObject();
@@ -173,8 +286,8 @@ public class GenericDownloadEventHandlerRxTest {
     @Test
     public void processEventForErrorFile() {
         String dataObject = "test:test";
-        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
 
+        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
         when(s3.listObjects(isA(S3TypeEnum.class), anyString(), any())).thenAnswer(i -> {
             var response = ListObjectsV2Response.builder()
                     .contents(List.of(
@@ -219,44 +332,9 @@ public class GenericDownloadEventHandlerRxTest {
     }
 
     @Test
-    public void processEventForAsyncFlow() {
-        String dataObject = "test:test";
-        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
-        when(s3.listObjects(isA(S3TypeEnum.class), anyString(), any())).thenAnswer(i -> {
-            var response = ListObjectsV2Response.builder().build();
-            return Maybe.just(response);
-        });
-        when(S3Utils.getObjectSize(any(), isA(S3TypeEnum.class), anyString())).thenReturn(Single.just(210000L));
-        when(s3.deleteObjectV2(isA(S3TypeEnum.class), anyString())).thenAnswer(inv -> {
-            DeleteObjectResponse response = DeleteObjectResponse.builder()
-                    .deleteMarker(true)
-                    .versionId("versionId")
-                    .build();
-            return Single.just(response);
-        });
-
-        when(s3.copyObject(eq(S3TypeEnum.STATIC), anyString(),
-                eq(S3TypeEnum.TRANSFER), anyString())).thenAnswer(inv ->
-            Single.just(PutObjectResponse.builder()
-                    .eTag("my-tag")
-                    .requestCharged(RequestCharged.REQUESTER)
-                    .versionId("2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91")
-                    .build()));
-
-        downloadEventHandlerRx.processEvent(context, entryObject)
-                .test()
-                .assertNoErrors()
-                .assertValue(value -> value.get("fileStatus").toString().equals("PENDING"));
-
-        Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
-        Mockito.verify(context.worldview().s3(), times(4)).doesObjectExist(isA(S3TypeEnum.class), anyString());
-        Mockito.verify(context.worldview().s3(), times(2)).putUnmodeledObjectAsBytes(isA(S3TypeEnum.class), anyString(), any());
-        Mockito.verify(context.worldview().s3(), times(1)).copyObject(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString());
-    }
-
-    @Test
     public void processEventObjectIdNotMatch() {
         String dataObject = "test:test";
+        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
         when(S3Utils.getObjectTags(any(), any(), any())).thenReturn(Single.defer(() -> {
             Map<String,String> map = new HashMap<>();
 
@@ -269,7 +347,6 @@ public class GenericDownloadEventHandlerRxTest {
             return Maybe.just(response);
         });
 
-        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
 
         downloadEventHandlerRx.processEvent(context, entryObject)
                 .test()
@@ -279,5 +356,89 @@ public class GenericDownloadEventHandlerRxTest {
 
     }
 
+    @Test
+    public void processEventFullSequenceSync() {
+        String dataObject = "test:test";
+        AtomicLong startTime = new AtomicLong();
+        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
+        downloadEventHandlerRx.processEvent(context, entryObject)
+                .doOnSubscribe(disp -> startTime.set(System.currentTimeMillis()))
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> {
+                    assertEquals("COMPLETE", value.get(GenericDownloadEventHandlerRx.FILE_STATUS));
+                    assertNull(value.get(GenericDownloadEventHandlerRx.ERROR_MESSAGE));
+                    assertNotNull(value.get(GenericDownloadEventHandlerRx.DOWNLOAD_PRESIGNED_URL));
+                    assertTrue(System.currentTimeMillis() - startTime.get() > COPY_TIME_MS);
+                    return true;
+                })
+                .dispose();
+    }
+
+
+    @Test
+    public void processEventFullSequenceAsync() throws InterruptedException {
+        String dataObject = "test:test";
+        AtomicLong startTime = new AtomicLong();
+        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
+
+        when(S3Utils.getObjectSize(any(), isA(S3TypeEnum.class), anyString())).thenReturn(Single.just(GenericDownloadEventHandlerRx.SYNCHRONOUS_FILE_SIZE_LIMIT + 1));
+
+        downloadEventHandlerRx.processEvent(context, entryObject)
+                .doOnSubscribe(disp -> startTime.set(System.currentTimeMillis()))
+                .doOnSubscribe(disp -> context.log().info("Initial call to download handler"))
+                .doOnSuccess(value -> context.log().info("Initial call to download handler completed"))
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> {
+                    assertTrue(System.currentTimeMillis() - startTime.get() < COPY_TIME_MS);
+                    assertEquals("PENDING", value.get(GenericDownloadEventHandlerRx.FILE_STATUS));
+                    assertNull(value.get(GenericDownloadEventHandlerRx.ERROR_MESSAGE));
+                    assertNull(value.get(GenericDownloadEventHandlerRx.DOWNLOAD_PRESIGNED_URL));
+                    return true;
+                })
+                .await(1000, TimeUnit.MILLISECONDS);
+
+        assertTrue(s3Contents.containsKey("TRANSFER:" + REQUEST_ID + ".pending"));
+        assertEquals(1, s3Contents.size());
+
+        downloadEventHandlerRx.processEvent(context, entryObject)
+                .doOnSubscribe(disp -> context.log().info("Second to download handler"))
+                .doOnSuccess(value -> context.log().info("Second call to download handler completed"))
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> {
+                    assertTrue(System.currentTimeMillis() - startTime.get() < COPY_TIME_MS);
+                    assertEquals("PENDING", value.get(GenericDownloadEventHandlerRx.FILE_STATUS));
+                    assertNull(value.get(GenericDownloadEventHandlerRx.ERROR_MESSAGE));
+                    assertNull(value.get(GenericDownloadEventHandlerRx.DOWNLOAD_PRESIGNED_URL));
+                    return true;
+                })
+                .dispose();
+
+        assertTrue(s3Contents.containsKey("TRANSFER:" + REQUEST_ID + PENDING_EXTENSION));
+        assertEquals(1, s3Contents.size());
+
+        Thread.sleep(COPY_TIME_MS + 1000);
+
+        assertEquals(2, s3Contents.size());
+        assertTrue(s3Contents.containsKey("TRANSFER:" + REQUEST_ID ));
+        assertTrue(s3Contents.containsKey("TRANSFER:" + REQUEST_ID + SUCCESS_EXTENSION));
+
+
+        downloadEventHandlerRx.processEvent(context, entryObject)
+                .doOnSubscribe(disp -> context.log().info("Final call to download handler"))
+                .doOnSuccess(value -> context.log().info("Final call to download handler completed"))
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> {
+                    assertTrue(System.currentTimeMillis() - startTime.get() > COPY_TIME_MS);
+                    assertEquals("COMPLETE", value.get(GenericDownloadEventHandlerRx.FILE_STATUS));
+                    assertNull(value.get(GenericDownloadEventHandlerRx.ERROR_MESSAGE));
+                    assertNotNull(value.get(GenericDownloadEventHandlerRx.DOWNLOAD_PRESIGNED_URL));
+                    return true;
+                })
+                .dispose();
+    }
 
 }

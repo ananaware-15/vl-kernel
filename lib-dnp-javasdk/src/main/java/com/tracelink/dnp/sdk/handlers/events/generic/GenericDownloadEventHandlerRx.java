@@ -9,14 +9,12 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import io.reactivex.Completable;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.SingleSource;
-import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang.StringUtils;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
@@ -34,13 +32,15 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     static final String CLIENT_DATA  = "clientData";
     static final String REQUEST_ID  = "requestId";
     static final String OBJECT_ID  = "objectId";
+    static final String FILE_STATUS = "fileStatus";
+    static final String DOWNLOAD_PRESIGNED_URL = "downloadPresignedUrl";
+    static final String ERROR_MESSAGE = "errorMessage";
     static final String S3_FILE_REFERENCE  = "s3FileReference";
     static final Integer PRESIGNED_URL_TIMEOUT_MINUTES  = 60;
     static final Long SYNCHRONOUS_FILE_SIZE_LIMIT  = 20000L;
     static final String PENDING_EXTENSION = ".pending";
     static final String SUCCESS_EXTENSION = ".success";
-
-
+    static final String ERROR_EXTENSION = ".err";
 
     /**
      * Generic download handler for an object
@@ -52,30 +52,25 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
 
-        var requestIdFromEvent = event.get(REQUEST_ID);
-        var objectIdFromEvent = event.get(OBJECT_ID);
-        var fileReferenceFromEvent = event.get(S3_FILE_REFERENCE);
-        var clientDataFromEvent = event.get(CLIENT_DATA);
+        var objectId = (String) event.get(OBJECT_ID);
+        var fileReference = (String) event.get(S3_FILE_REFERENCE);
+        var clientData = (String) event.get(CLIENT_DATA);
 
-        if (objectIdFromEvent == null) {
+        if (StringUtils.isBlank(objectId)) {
             return Single.error(new BadRequestException("Object Id cannot be null for the request"));
         }
-        if (fileReferenceFromEvent == null) {
+        if (StringUtils.isBlank(fileReference)) {
             return Single.error(new BadRequestException("S3 file reference cannot be null for the request"));
         }
+        final String requestId = StringUtils.isBlank((String) event.get(REQUEST_ID))
+                ? String.join("/", fileReference, DnpUtils.uuid())
+                : (String) event.get(REQUEST_ID);
 
-        var fileReference = fileReferenceFromEvent.toString();
-        var objectId = objectIdFromEvent.toString();
-
-        String clientData = Objects.nonNull(clientDataFromEvent) ? clientDataFromEvent.toString() : null;
-        String requestId = Objects.nonNull(requestIdFromEvent)
-                ? requestIdFromEvent.toString()
-                : String.join("/", fileReference, DnpUtils.uuid());
         event.put(REQUEST_ID, requestId);
 
         return context.worldview().s3().listObjects(S3TypeEnum.TRANSFER, requestId, null)
                 .flatMapSingle(list -> {
-                    if (list.hasContents()) {
+                    if (list.hasContents() && !list.contents().isEmpty()) {
                         String fileName = list.contents().stream()
                                 .map(S3Object::key)
                                 .map(this::getRequestSemaphoreSuffix)
@@ -123,42 +118,44 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                             }
                             return S3Utils.getObjectSize(context, S3TypeEnum.STATIC, fileReference)
                                     .flatMap(length -> {
-                                        if (length.floatValue() > SYNCHRONOUS_FILE_SIZE_LIMIT) {
-                                            return Observable.just(performAsyncCopyIfApplicable(requestId,
-                                                            fileReference, context))
-                                                    .ignoreElements()
-                                                    .andThen(createSuccessAndDeletePendingFile(requestId, context))
+                                        if (length > SYNCHRONOUS_FILE_SIZE_LIMIT) {
+                                            return performAsyncCopy(requestId, fileReference, context)
                                                     .andThen(formGenericObject(requestId,
                                                             clientData, null,"PENDING", null));
                                         } else {
-                                            return performSynchronously(requestId, fileReference, context, clientData);
+                                            return performSyncCopy(requestId, fileReference, context, clientData);
                                         }
                                     })
                                     .onErrorResumeNext(ex -> {
                                         logError(context, ex);
                                         return Single.error(new Exception("Error in download", ex));
                                     });
-                            }
+                        }
                 );
     }
 
-    private Disposable performAsyncCopyIfApplicable(String requestId, String fileReference,
-                                                    DnpContextRx context) {
-        return asyncCopyAndFileCreation(requestId, fileReference, context)
-                .subscribeOn(Schedulers.io())
-                .subscribe();
+    private Completable performAsyncCopy(String requestId, String fileReference,
+                                         DnpContextRx context) {
+        return createRequestSemaphoreFile(context, requestId, PENDING_EXTENSION)
+                .doOnComplete(() -> asyncCopy(requestId, fileReference, context)
+                        .doOnSubscribe(disp ->
+                                context.log().debug("Started asynchronous copy of file {}", fileReference))
+                        .doOnComplete(() ->
+                                context.log().debug("Completed asynchronous copy of file."))
+                        .subscribeOn(Schedulers.io())
+                        .subscribe());
     }
 
-    private Completable asyncCopyAndFileCreation(String requestId, String fileReference,
-                                                                DnpContextRx context) {
+    private Completable asyncCopy(String requestId, String fileReference,
+                                  DnpContextRx context) {
         return copyFileToTransferArea(context, requestId, fileReference)
-                .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId, PENDING_EXTENSION)));
+                .andThen(Completable.defer(() -> createSuccessAndDeletePendingFile(requestId, context)));
     }
 
     private Completable createSuccessAndDeletePendingFile(String requestId, DnpContextRx context) {
 
-        return deleteRequestSemaphoreFile(requestId, context, PENDING_EXTENSION)
-                .andThen(createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION));
+        return createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION)
+                .andThen(Completable.defer(() -> deleteRequestSemaphoreFile(requestId, context, PENDING_EXTENSION)));
     }
 
 
@@ -170,20 +167,18 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     if (!exists) {
                         return Completable.complete();
                     }
-                    return Single.just(requestId)
-                            .map(URL::new)
-                            .flatMap(url -> context.worldview().s3().deleteObjectV2(
-                                            S3TypeEnum.TRANSFER, url.toString() + fileExtension)
-                                    .doOnError(ex -> context.log().error("Error deleting {}", requestId
-                                            + fileExtension)))
-                            .doOnSuccess(response -> context.log().debug("Completed deletion of "
-                                    + "{} id from transfer bucket", requestId + fileExtension))
+                    return context.worldview().s3().deleteObjectV2(S3TypeEnum.TRANSFER,
+                                    requestId + fileExtension)
+                            .doOnError(ex -> context.log().error("Error deleting {}", requestId
+                                    + fileExtension))
+                            .doOnSuccess(response -> context.log().debug("Completed deletion of {}from transfer bucket",
+                                    requestId + fileExtension))
                             .ignoreElement();
                 });
     }
 
-    private SingleSource<GenericTLObject> performSynchronously(String requestId, String fileReference,
-                                                               DnpContextRx context, String clientData) {
+    private SingleSource<GenericTLObject> performSyncCopy(String requestId, String fileReference,
+                                                          DnpContextRx context, String clientData) {
         return copyFileToTransferArea(context, requestId, fileReference)
                 .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION)))
                 .andThen(Single.defer(() -> S3Utils.getPresignedUrl(context,
@@ -210,13 +205,11 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     if (exists) {
                         return Completable.complete();
                     }
-                    return Single.just(s3FileReference)
-                            .map(URL::new)
-                            .flatMap(url -> context.worldview().s3().copyObject(
-                                    sourceBucket, url.toString(), destinationBucket, requestId)
-                                    .doOnError(ex -> context.log().error("Error copying to {}", requestId)))
-                            .doOnSuccess(response -> context.log().debug("Completed copy of "
-                                    + "{} id from static bucket", requestId))
+                    return context.worldview().s3().copyObject(sourceBucket,
+                                    s3FileReference, destinationBucket, requestId)
+                            .doOnError(ex -> context.log().error("Error copying to {}", requestId))
+                            .doOnSuccess(response -> context.log().debug("Completed copy of {} from static bucket",
+                                    requestId))
                             .ignoreElement();
                 });
     }
@@ -238,12 +231,10 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     if (exists) {
                         return Completable.complete();
                     }
-                    return Single.just(requestId)
-                            .map(URL::new)
-                            .flatMap(path -> context.worldview().s3().putUnmodeledObjectAsBytes(destinationBucket,
-                                            path.toString() + fileExtension, null)
-                                    .doOnError(ex -> context.log().error("Error writing to {}", requestId
-                                            + fileExtension)))
+                    return context.worldview().s3().putUnmodeledObjectAsBytes(destinationBucket,
+                                    requestId + fileExtension, null)
+                            .doOnError(ex -> context.log().error("Error writing to {}", requestId
+                                    + fileExtension))
                             .doOnSuccess(response -> context.log().debug("Completed creation of "
                                     + "{} file in s3", requestId + fileExtension))
                             .ignoreElement();
@@ -264,9 +255,9 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
 
         var resp = new GenericTLObject().with(REQUEST_ID, requestId)
                 .with(CLIENT_DATA, clientData)
-                .with("downloadPresignedUrl", preSignedUrl)
-                .with("fileStatus", fileStatus)
-                .with("errorMessage", errorMessage);
+                .with(DOWNLOAD_PRESIGNED_URL, preSignedUrl)
+                .with(FILE_STATUS, fileStatus)
+                .with(ERROR_MESSAGE, errorMessage);
         return Single.just(resp);
     }
 

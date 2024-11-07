@@ -419,7 +419,7 @@ public class MPFErrorHandlingUtil {
 //        }
         String schemaId = workflowObject.getString(JsonAttributes.SCHEMA_ID);
         String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION) + ".json";
-        String schemaToFetch = String.join(":", schemaId, schemaVersion);
+        String schemaToFetch = "types/" + String.join(":", schemaId, schemaVersion);
         logger.info("ERROR MESSAGE TESTING: Fetching schema for [{}]", schemaToFetch);
         Maybe<String> maybeSchema = StringUtils.isNotEmpty(schemaId) ? Maybe.empty()
                 : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(

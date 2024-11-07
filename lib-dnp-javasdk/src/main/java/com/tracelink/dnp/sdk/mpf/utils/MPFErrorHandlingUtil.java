@@ -65,6 +65,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 import javax.annotation.Nonnull;
 import java.lang.reflect.Field;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -420,18 +421,28 @@ public class MPFErrorHandlingUtil {
         String schemaId = workflowObject.getString(JsonAttributes.SCHEMA_ID);
         String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION) + ".json";
         String schemaToFetch = "types/" + String.join(":", schemaId, schemaVersion);
-        logger.info("ERROR MESSAGE TESTING: Fetching schema for [{}]", schemaToFetch);
+        logger.info("/*-+-*/SCHEMAS/*-+-*/: Fetching schema for [{}] in {}", schemaToFetch,
+                moduleContext.getApplicationName());
         Maybe<String> maybeSchema = StringUtils.isNotEmpty(schemaId) ? Maybe.empty()
                 : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(
                         moduleContext.getApplicationName(), schemaToFetch);
-        return maybeSchema.toSingle("")
+        Maybe<List<String>> maybeList = SchemasRepo.getInstance(logger)
+                .getListOfTypesAndRelationshipsSchemasForApp(moduleContext.getApplicationName());
+        return maybeList.toSingle(new ArrayList<>())
+                .flatMap(list -> {
+                    logger.info("/*-+-*/SCHEMAS/*-+-*/: List of available schemas: {}", list);
+                    String exists = list.stream().filter(schema -> schema.contains(schemaId)).findAny()
+                            .orElse("NOT FOUND");
+                    logger.info("/*-+-*/SCHEMAS/*-+-*/: Desired schema = [{}]", exists);
+                    return maybeSchema.toSingle("");
+                })
                 .flatMap(schemaString -> {
-                    logger.info("ERROR MESSAGE TESTING: Schema string from SchemasRepo: {}", schemaString);
+                    logger.info("/*-+-*/SCHEMAS/*-+-*/: Schema string from SchemasRepo: {}", schemaString);
                     return StringUtils.isEmpty(schemaString) ? Single.just(new JsonObject())
                             : JsonObject.fromJson(schemaString).toSingle();
                 })
                 .flatMapCompletable(schemaJson -> {
-                    logger.info("ERROR MESSAGE TESTING: Full schema json object output = {}", schemaJson.toString());
+                    logger.info("/*-+-*/SCHEMAS/*-+-*/: Full schema json object output = {}", schemaJson.toString());
                     transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
                     TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
                     if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {

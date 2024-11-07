@@ -4,7 +4,9 @@ import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.InvalidTransitionConditionsException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -119,9 +121,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                 + message.getPayloadWrapper().getTransactionObjectId()
                                 + " transition with transaction: " + transaction);
                         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
-                                        message.getPayloadWrapper().getTransactionObjectId(), transaction)
+                                        message.getPayloadWrapper().getTransactionObjectId(), transaction,
+                                        S3Options.builder().withEnableOptimisticLocking(true).build())
                                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                        List.of(elasticSearchJson.toString())))
+                                        List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                                 .flatMap(response -> Single.just(Pair.of(null, transaction)));
                     } else if (useBeginState) {
                         String transactionObjectId = message.getPayloadWrapper().getTransactionObjectId();
@@ -392,9 +395,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
         context.log().debug("Writing transaction workflow to " + transactionObjectId
                 + " failing with transaction: " + transaction);
-        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction)
+        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction,
+                        S3Options.builder().withEnableOptimisticLocking(true).build())
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                        List.of(elasticSearchJson.toString())))
+                        List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                 .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException("Zero or More than 1"
                         + " Conditional Handlers returned True")));
     }
@@ -457,13 +461,15 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     context.log().debug("Writing transaction workflow to " + keyRelative
                             + " isBegin: " + isBeginTransition + " with transaction: " + transaction);
                     return isBegin
-                            ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction)
-                            : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction);
+                            ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction,
+                            S3Options.builder().withEnableOptimisticLocking(true).build())
+                            : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction,
+                            S3Options.builder().withEnableOptimisticLocking(true).build());
                 })
                 .flatMap(putResponse -> {
                     JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
-                                    List.of(elasticSearchJson.toString()))
+                                    List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2)
                             .map(bulkResponse -> putResponse);
                 });
     }

@@ -603,7 +603,8 @@ public class WorldviewWorkflowHelper {
                 .map(response -> response.stream()
                         .filter(transition -> {
                                 return StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                                        transition.getBaseState()) && !isSubStateChanged(newSubState, transition.getSubState());
+                                        transition.getBaseState())
+                                        && !isSubStateChanged(newSubState, transition.getSubState());
                             }
                         ).findAny())
                 .flatMapCompletable(matchingTransition -> {

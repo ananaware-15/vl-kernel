@@ -130,7 +130,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                         logError(context, ex);
                                         return Single.error(new Exception("Error in download", ex));
                                     });
-                        }
+                            }
                 );
     }
 

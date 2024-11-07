@@ -45,7 +45,7 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
-import com.tracelink.wv.utils.common.util.schema.RftAttachment;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -85,7 +85,6 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
-import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
@@ -120,6 +119,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2FileAttachmentOperationsUtils.collectAllFileAttachmentFields;
 import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -2039,11 +2039,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return getPreviousObjectUrl(keyRelative, s3TypeEnum, update).flatMap(prevUrl -> {
                             return processPipelineRequest(fullKey, jsonObject, action,
                                     customization.get(), rotSchemaInfo.get(), pipelineRequestContext.get())
-                                    .flatMap(contextPack -> putObjectInternal(s3TypeEnum, keyRelative,
+                                    .flatMap(contextPack ->
+                                            putModeledObjectWithAttachments(dnpContextRx.worldview().s3(),
+                                            s3TypeEnum, keyRelative,
                                             bytes,
                                             "application/octet-stream",
                                             metadataToS3,
-                                            update).flatMap(response -> {
+                                            update, schemaId, jsonObject).flatMap(response -> {
                                                 String versionId = response.versionId();
                                                 contextLogger.debug("Version: {}", versionId);
                                                 String prevObjUrl;
@@ -2098,8 +2100,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             }));
                         });
                     } else {
-                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                "application/octet-stream", metadataToS3, update)
+                        return putModeledObjectWithAttachments(dnpContextRx.worldview().s3(),
+                                s3TypeEnum, keyRelative, bytes,
+                                "application/octet-stream",
+                                metadataToS3, update, schemaId, jsonObject)
                                 .doOnSuccess(response ->
                                         contextLogger.debug("VersionId: {}", response.versionId()));
                     }
@@ -2198,44 +2202,30 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param update          is an update operation
      * @return {@code Single<PutObjectResponse>}
      */
-    private Single<PutObjectResponse> putModeledObjectWithAttachment(
+    private Single<PutObjectResponse> putModeledObjectWithAttachments(
+            S3ClientRx s3ClientRx,
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             byte[] bytes,
             String contentEncoding,
             Map<String, String> metadata,
-            Boolean update) {
-
-        // prepare the request
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-        PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
-                .serverSideEncryption(ServerSideEncryption.AES256)
-                .bucket(bucket)
-                .key(fullKey)
-                .contentLength((long) bytes.length)
-                .contentEncoding(contentEncoding)
-                .metadata(metadata);
-
-        // handle server side encryption
-        String bucketType = StringUtils.substringAfterLast(bucket, "-");
-        if (bucketMap.get(bucketType).getServerSideEncryption()) {
-            builderRequest.serverSideEncryption(ServerSideEncryption.AES256);
-        }
-
-        // build and execute the request
-        PutObjectRequest request = builderRequest.build();
-        RequestBody body = RequestBody.fromBytes(bytes);
-
-        CompletableFuture<PutObjectResponse> response =
-                s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
-        return ScheduledRxUtils.singleFromFuture(response);
-    }
-    
-    private void performFileAttachmentOperations(S3ClientRx s3ClientRx, Map<String, RftAttachment> rftAttachmentMap,
-                                                 ContextLogger contextLogger) {
-        Gen2FileAttachmentOperationsUtils.removeStageTagAndAddObjectIdAsTag(s3ClientRx, rftAttachmentMap, contextLogger)
-                .blockingGet();
+            Boolean update,
+            String schemaId,
+            JsonObject jsonObject) {
+        List<String> attachmentFields = clientSchemaManager.attachmentFieldsMap.getIfPresent(schemaId);
+        List<RftFileAttachment> attachmentsFieldsList
+                = collectAllFileAttachmentFields(jsonObject, attachmentFields);
+        return Gen2FileAttachmentOperationsUtils
+                .removeStageTagAndAddObjectIdAsTag(s3ClientRx,
+                        Map.of(jsonObject.getString(ID), attachmentsFieldsList),
+                        contextLogger)
+                .flatMap(taggingResult -> putObjectInternal(s3TypeEnum, keyRelative,
+                        bytes, contentEncoding, metadata, update))
+                .onErrorResumeNext(err -> {
+                    dnpContextRx.log().error("Something went wrong while persisting object to S3", err);
+                    //revert Tagging
+                    return null;
+                });
     }
 
 

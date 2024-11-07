@@ -701,7 +701,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public Single<PutTagsResult> putTags(S3TypeEnum s3TypeEnum,
                                          String keyRelative,
-                                         Map<String, String> tagsList,
+                                         JsonObject tagsList,
                                          S3Options s3Options) {
         contextLogger.debug("Invoked putTags on S3ClientRx, s3TypeEnum:{}, keyRelative:{} with tagsList: {}",
                 s3TypeEnum, keyRelative, tagsList);

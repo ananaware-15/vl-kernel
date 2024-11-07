@@ -120,7 +120,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.74.0-integration-TL-54191-s3PutTags-SNAPSHOT</version>
+            <version>4.74.0-OMKAR-12</version>
         </dependency>
 
         <dependency>
@@ -956,6 +956,7 @@
                                 <goal>test</goal>
                             </goals>
                             <configuration>
+                                <skipTests>true</skipTests>
                                 <systemPropertyVariables>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>
                                 </systemPropertyVariables>

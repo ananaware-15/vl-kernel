@@ -525,7 +525,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     return s3ClientRxUnderTest
                             .putTags(sourceType,
                                     sourceKeyRelative,
-                                    Maps.of("staged", "object").build(),
+                                    new JsonObject().put("staged", "object"),
                                     null);
                 })
                 .flatMap(putTagsResponse -> {
@@ -560,7 +560,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     return s3ClientRxUnderTest
                             .putTags(sourceType,
                                     sourceKeyRelative,
-                                    Maps.of("staged-version1", "object-version1").build(),
+                                    new JsonObject().put("staged-version1", "object-version1"),
                                     S3Options.builder().withVersionId(s.versionId()).build());
                 })
                 .flatMap(putTags1 -> {
@@ -576,7 +576,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     return s3ClientRxUnderTest
                             .putTags(sourceType,
                                     sourceKeyRelative,
-                                    Maps.of("staged-version2", "object-version2").build(),
+                                    new JsonObject().put("staged-version2", "object-version2"),
                                     S3Options.builder().withVersionId(s.versionId()).build())
                             .map(putTags -> s);
                 })

@@ -1308,12 +1308,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<PutObjectTaggingResponse> putTagsInternal(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
-            Map<String, String> tagsList,
+            JsonObject tagsList,
             String versionId) {
         PutObjectTaggingRequest.Builder builder = PutObjectTaggingRequest.builder()
                 .bucket(getBucketByType(s3TypeEnum))
                 .key(generateKey(s3TypeEnum, keyRelative))
-                .tagging(getAWSTaggingFromMap(tagsList));
+                .tagging(getAWSTaggingFromMap(tagsList.mapTo(Map.class).get()));
 
         if (StringUtils.isNotEmpty(versionId)) {
             builder.versionId(versionId);

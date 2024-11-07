@@ -110,14 +110,15 @@ public abstract class TLClasspathHandler extends TLDefaultCommand {
    * @return the created instance
    */
   protected synchronized Vertx create(VertxBuilder builder) {
-    final ClassLoader originalClassLoader = Thread.currentThread().getContextClassLoader();
+    final Thread currentThread = Thread.currentThread();
+    final ClassLoader originalClassLoader = currentThread.getContextClassLoader();
     try {
-      Thread.currentThread().setContextClassLoader(classloader != null ? classloader : getClass().getClassLoader());
+      currentThread.setContextClassLoader(classloader != null ? classloader : getClass().getClassLoader());
       return builder.vertx();
     } catch (Exception e) {
       log.error("Failed to create the vert.x instance", e);
     } finally {
-      Thread.currentThread().setContextClassLoader(originalClassLoader);
+      currentThread.setContextClassLoader(originalClassLoader);
     }
     return null;
   }
@@ -129,14 +130,15 @@ public abstract class TLClasspathHandler extends TLDefaultCommand {
    * @param resultHandler the result handler
    */
   protected synchronized void create(VertxBuilder builder, Handler<AsyncResult<Vertx>> resultHandler) {
-    final ClassLoader originalClassLoader = Thread.currentThread().getContextClassLoader();
+    final Thread currentThread = Thread.currentThread();
+    final ClassLoader originalClassLoader = currentThread.getContextClassLoader();
     try {
-      Thread.currentThread().setContextClassLoader(classloader != null ? classloader : getClass().getClassLoader());
+      currentThread.setContextClassLoader(classloader != null ? classloader : getClass().getClassLoader());
       builder.clusteredVertx(resultHandler);
     } catch (Exception e) {
       log.error("Failed to create the vert.x instance", e);
     } finally {
-      Thread.currentThread().setContextClassLoader(originalClassLoader);
+      currentThread.setContextClassLoader(originalClassLoader);
     }
   }
 
@@ -154,9 +156,10 @@ public abstract class TLClasspathHandler extends TLDefaultCommand {
       manager = newInstance();
     }
 
-    final ClassLoader originalClassLoader = Thread.currentThread().getContextClassLoader();
+    final Thread currentThread = Thread.currentThread();
+    final ClassLoader originalClassLoader = currentThread.getContextClassLoader();
     try {
-      Thread.currentThread().setContextClassLoader(classloader);
+      currentThread.setContextClassLoader(classloader);
       Method method = manager.getClass().getMethod("deploy", String.class, Vertx.class, DeploymentOptions.class,
                   Handler.class);
 
@@ -174,7 +177,7 @@ public abstract class TLClasspathHandler extends TLDefaultCommand {
     } catch (Exception e) {
       log.error("Failed to deploy verticle " + verticle, e);
     } finally {
-      Thread.currentThread().setContextClassLoader(originalClassLoader);
+      currentThread.setContextClassLoader(originalClassLoader);
     }
   }
 }

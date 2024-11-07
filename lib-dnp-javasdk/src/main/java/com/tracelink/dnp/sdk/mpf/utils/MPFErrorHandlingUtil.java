@@ -419,23 +419,14 @@ public class MPFErrorHandlingUtil {
 //            transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
 //        }
         String schemaId = workflowObject.getString(JsonAttributes.SCHEMA_ID);
-        String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION) + ".json";
+        String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION);
         String schemaToFetch = "types/" + String.join(":", schemaId, schemaVersion);
         logger.info("/*-+-*/SCHEMAS/*-+-*/: Fetching schema for [{}] in {}", schemaToFetch,
                 moduleContext.getApplicationName());
         Maybe<String> maybeSchema = StringUtils.isNotEmpty(schemaId) ? Maybe.empty()
                 : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(
                         moduleContext.getApplicationName(), schemaToFetch);
-        Maybe<List<String>> maybeList = SchemasRepo.getInstance(logger)
-                .getListOfTypesAndRelationshipsSchemasForApp(moduleContext.getApplicationName());
-        return maybeList.toSingle(new ArrayList<>())
-                .flatMap(list -> {
-                    logger.info("/*-+-*/SCHEMAS/*-+-*/: List of available schemas: {}", list);
-                    String exists = list.stream().filter(schema -> schema.contains(schemaId)).findAny()
-                            .orElse("NOT FOUND");
-                    logger.info("/*-+-*/SCHEMAS/*-+-*/: Desired schema = [{}]", exists);
-                    return maybeSchema.toSingle("");
-                })
+        return maybeSchema.toSingle("")
                 .flatMap(schemaString -> {
                     logger.info("/*-+-*/SCHEMAS/*-+-*/: Schema string from SchemasRepo: {}", schemaString);
                     return StringUtils.isEmpty(schemaString) ? Single.just(new JsonObject())

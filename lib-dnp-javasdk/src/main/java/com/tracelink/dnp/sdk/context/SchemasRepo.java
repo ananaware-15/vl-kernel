@@ -320,7 +320,10 @@ public class SchemasRepo implements TLCache {
      */
     public Maybe<String> getSchemaForEventAndApp(String appName, String eventName) {
         return getSchemasForApp(appName)
-                .flatMap(mapOfSchemas -> Maybe.fromCallable(() -> mapOfSchemas.get(eventName)))
+                .flatMap(mapOfSchemas -> {
+                    contextLogger.info("/*-+-*/Schema map keys: " + mapOfSchemas.keySet());
+                    return Maybe.fromCallable(() -> mapOfSchemas.get(eventName));
+                })
                 .onErrorResumeNext(e -> {
                     String msg = String.format("Failed to load schema for event: "
                             + "%s and application: %s", eventName, appName);

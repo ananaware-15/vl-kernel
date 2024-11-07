@@ -36,6 +36,7 @@ import org.powermock.reflect.Whitebox;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static com.tracelink.dnp.sdk.context.ContextTestHelper.mockFeatureToggleClient;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
@@ -315,7 +316,9 @@ public class MPFMessagePipelineManagerRegistryTest {
         when(pipelineManager3.disable()).thenReturn(Completable.complete());
         ContextLogger logger = mock(ContextLogger.class);
         when(pipelineManager1.getContextLogger()).thenReturn(logger);
-        Map<String, TLMessagePipelineManager> pipelineManagerMap = Map.of("app1", pipelineManager1, "app3", pipelineManager3);
+        Map<String, TLMessagePipelineManager> pipelineManagerMap = new ConcurrentHashMap<>();
+        pipelineManagerMap.put("app1", pipelineManager1);
+        pipelineManagerMap.put("app3", pipelineManager3);
         MPFMessagePipelineManagerRegistry testRegistry = MPFMessagePipelineManagerRegistry.getInstance();
         Whitebox.setInternalState(testRegistry, "tlMessagePipelineManagers", pipelineManagerMap);
 

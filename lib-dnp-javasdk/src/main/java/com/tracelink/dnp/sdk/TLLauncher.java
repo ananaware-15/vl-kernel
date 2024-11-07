@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
-
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
@@ -16,7 +16,13 @@ import io.vertx.core.impl.logging.LoggerFactory;
 import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
+import org.redisson.api.RedissonClient;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class TLLauncher extends TLLauncherInternal {
@@ -82,6 +88,10 @@ public class TLLauncher extends TLLauncherInternal {
                         .setEnabled(true);
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
+        // Setup backend registry to use the micrometer metrics options for Vert.x metrics.
+        // Needs to be done before creating the Redis client.
+        BackendRegistries.setupBackend(micrometerMetricsOptions);
+
         RedissonClientRegistry.getProvider().getBlockingClient()
                 .doOnSuccess(client -> {
                     var redisClientConfig = RedisClientConfig.getDefaultConfig();
@@ -89,7 +99,17 @@ public class TLLauncher extends TLLauncherInternal {
                     if (PropertiesUtils.isLocal()) {
                         redisClientConfig.setLocal(true);
                     }
-                    this.clusterManager = new RedisClusterManager(client, redisClientConfig);
+                    RedissonClient theClient = client;
+                    try {
+                        // RedisClusterManager expects/requires a pure RedissonClient instance, not a proxy
+                        InvocationHandler handler = Proxy.getInvocationHandler(client);
+                        Field field = CircuitBreakerProxy.class.getDeclaredField("target");
+                        field.setAccessible(true);
+                        theClient = (RedissonClient) field.get(handler);
+                    } catch (NoSuchFieldException | IllegalAccessException ex) {
+                        LOGGER.warn("Failed to retrieve RedissonClient from CircuitBreakerProxy", ex);
+                    }
+                    this.clusterManager = new RedisClusterManager(theClient, redisClientConfig);
                 })
                 .subscribe(ign -> LOGGER.info("Redis Cluster Manager initialized successfully"),
                         ex -> LOGGER.error("Failed to initialize Redis Cluster Manager: ", ex));

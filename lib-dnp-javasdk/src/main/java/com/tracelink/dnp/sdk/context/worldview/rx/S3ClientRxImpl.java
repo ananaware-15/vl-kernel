@@ -34,7 +34,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
-import com.tracelink.dnp.sdk.context.worldview.utils.Gen2FileAttachmentOperationsUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -119,7 +119,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
-import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2FileAttachmentOperationsUtils.collectAllFileAttachmentFields;
+import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.collectAllFileAttachmentFields;
 import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -2215,8 +2215,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         List<String> attachmentFields = clientSchemaManager.attachmentFieldsMap.getIfPresent(schemaId);
         List<RftFileAttachment> attachmentsFieldsList
                 = collectAllFileAttachmentFields(jsonObject, attachmentFields);
-        return Gen2FileAttachmentOperationsUtils
-                .removeStageTagAndAddObjectIdAsTag(s3ClientRx,
+        return Gen2WVFileOperationsUtils
+                .updateTags(s3ClientRx,
                         Map.of(jsonObject.getString(ID), attachmentsFieldsList),
                         contextLogger)
                 .flatMap(taggingResult -> putObjectInternal(s3TypeEnum, keyRelative,

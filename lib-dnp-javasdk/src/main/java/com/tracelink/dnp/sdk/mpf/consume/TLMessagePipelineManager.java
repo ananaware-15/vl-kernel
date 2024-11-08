@@ -16,9 +16,11 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
@@ -30,6 +32,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -63,6 +66,7 @@ public class TLMessagePipelineManager {
     private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);
     private final AtomicInteger consecutiveEmptyPollResponses = new AtomicInteger(0);
     private final AtomicBoolean sqsBackoffInProgress = new AtomicBoolean(true);
+    private final AtomicBoolean deploymentErrorShutdown = new AtomicBoolean(false);
     public static final int DEFAULT_SQS_INITIAL_DELAY_IN_SECONDS = 10;
     public static final int DEFAULT_SQS_RETRIES = 3;
     public static final long DEFAULT_SQS_POLL_INTERVAL_IN_MS = 10000L;
@@ -410,82 +414,151 @@ public class TLMessagePipelineManager {
                                 : DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS));
     }
 
+    void clearDeploymentError() {
+        deploymentErrorShutdown.set(false);
+    }
+
+    void setDeploymentErrorShutdown() {
+        deploymentErrorShutdown.set(true);
+    }
+
     /**
      * Method which gets called every 5 seconds and checks for pipeline config changes for a give app.  It does this by
      * comparing what is currently in Redis and what is stored in messagePipelines member variable. If changes in
      * configuration are found, it will perform the creates / deletes / updates to bring the consumers into alignment
      * with configuration.  This method becomes a no-op if message consumption is globally disabled or if this pipeline
-     * manager has a stale module context (signalling no manifests are deployed).
+     * manager has a stale module context (signalling no manifests are deployed) or there was an error in deployment.
      *
      * @param appName the name of the app to check pipeline configuration changes for
      * @return Completable
      */
     protected Completable checkAndConfigChange(String appName) {
         return Single.fromCallable(() -> MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled()
-                && ! isModuleContextStale())
-                .flatMapCompletable(messageConsumptionEnabled -> messageConsumptionEnabled
-                        ? getMessagePipelineConfigs(appName)
-                        .flatMapCompletable(messagePipeConfigs -> {
-
-                            Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs =
-                                    new HashMap<>();
-                            for (ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline : messagePipeConfigs) {
-                                latestConfigs.put(messagePipeline.getMessagePipelineName(), messagePipeline);
-                            }
-
-                            List<TLMessagePipeline> toBeCreate = new ArrayList<>();
-                            List<TLMessagePipeline> toBeDelete = new ArrayList<>();
-                            List<TLMessagePipeline> toBeUpdate = new ArrayList<>();
-                            // Check for delete
-                            for (TLMessagePipeline tlMessagePipeline : this.messagePipelines.values()) {
-                                if (!latestConfigs.containsKey(tlMessagePipeline.getName())) {
-                                    toBeDelete.add(tlMessagePipeline);
-                                }
-                            }
-                            // Check for create
-                            for (ActionFetchAppMessageInfoMessagePipelineTypeDef newConfig : latestConfigs.values()) {
-                                String pipelineName = newConfig.getMessagePipelineName();
-                                if (!this.messagePipelines.containsKey(pipelineName)) {
-                                    TLMessagePipeline messagePipelineToBeAdd = createMessagePipeline(newConfig,
-                                            deadletterQueueTopicName);
-                                    toBeCreate.add(messagePipelineToBeAdd);
-                                } else {
-                                    ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig =
-                                            messagePipelines.get(pipelineName).getConfig();
-                                    if (!oldConfig.equals(newConfig)) {
-                                        toBeUpdate.add(messagePipelines.get(pipelineName));
-                                    }
-                                }
-                            }
-
-                            Completable sqsQueueUpdateCompletable = CollectionUtils.isEmpty(toBeCreate)
-                                    ? Completable.complete()
-                                    : defineSqsQueues(toBeCreate.stream().map(TLMessagePipeline::getConfig)
-                                    .collect(Collectors.toList()));
-
-                            Completable deleteCompletable = Observable.fromIterable(toBeDelete)
-                                    .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
-
-                            Completable createCompletable = Observable.fromIterable(toBeCreate)
-                                    .flatMapCompletable(pipeline -> startAndStoreMessagePipelineAfterStartup(pipeline,
-                                            MPFMessagePipelineManagerRegistry.getInstance().isAppStartUpComplete()));
-
-                            Completable updateCompletable = Observable.fromIterable(toBeUpdate)
-                                    .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
-
-                            return sqsQueueUpdateCompletable
-                                    .andThen(Completable.defer(() -> deleteCompletable
-                                            .andThen(createCompletable)
-                                            .andThen(updateCompletable)));
-
-                        })
-                        : Completable.complete())
+                && ! isModuleContextStale() && ! deploymentErrorShutdown.get())
+                .flatMapCompletable(messageConsumptionEnabled -> {
+                    if (messageConsumptionEnabled) {
+                        return getPipelineLatestConfig(appName)
+                                .flatMapCompletable(latestConfig -> {
+                                    Pair<List<TLMessagePipeline>, List<TLMessagePipeline>> toBeCreatedUpdatedPair =
+                                            getPipelinesToCreateAndUpdate(latestConfig);
+                                    return modifyPipelineConfigs(getPipelineToDelete(latestConfig),
+                                            toBeCreatedUpdatedPair.getLeft(), toBeCreatedUpdatedPair.getRight());
+                                });
+                    } else {
+                        if (deploymentErrorShutdown.get()) {
+                            DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+                            return Completable.fromAction(() -> metricRegistry.counter(TLMessagePipelineManager.class,
+                                    MetricUtils.CONSUMER_DEPLOYMENT_ERROR_SHUTDOWN_COUNTER).increment());
+                        }
+                        return Completable.complete();
+                    }
+                })
                 .doFinally(() -> vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                         checkAndConfigChange(appName)
                                 .doOnError(err -> contextLogger.error("Failed to check and apply "
                                         + "pipeline config for " + appName, err))
                                 .subscribeOn(Schedulers.io())
                                 .subscribe()));
+    }
+
+    /**
+     * Delete, create, and update pipeline configs
+     *
+     * @param toBeDeleted list of pipelines to delete
+     * @param toBeCreated list of pipelines to create
+     * @param toBeUpdated list of pipelines to updated
+     * @return Completable
+     */
+    private Completable modifyPipelineConfigs(List<TLMessagePipeline> toBeDeleted,
+                                              List<TLMessagePipeline> toBeCreated,
+                                              List<TLMessagePipeline> toBeUpdated) {
+        Completable sqsQueueUpdateCompletable = CollectionUtils.isEmpty(toBeCreated)
+                ? Completable.complete()
+                : defineSqsQueues(toBeCreated.stream().map(TLMessagePipeline::getConfig)
+                .collect(Collectors.toList()));
+
+        Completable deleteCompletable = Observable.fromIterable(toBeDeleted)
+                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+
+        Completable createCompletable = Observable.fromIterable(toBeCreated)
+                .flatMapCompletable(pipeline -> startAndStoreMessagePipelineAfterStartup(pipeline,
+                        MPFMessagePipelineManagerRegistry.getInstance().isAppStartUpComplete()));
+
+        Completable updateCompletable = Observable.fromIterable(toBeUpdated)
+                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+
+        return sqsQueueUpdateCompletable
+                .andThen(Completable.defer(() -> deleteCompletable
+                        .andThen(createCompletable)
+                        .andThen(updateCompletable)));
+    }
+
+    /**
+     * Retrieve the latest pipeline configs from REDIS
+     *
+     * @param appName app name for which to get pipeline configs
+     * @return latest pipeline configs from REDIS
+     */
+    private Single<Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef>> getPipelineLatestConfig(
+            String appName) {
+        return getMessagePipelineConfigs(appName).toSingle()
+                .map(messagePipeConfigs -> {
+                    Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs =
+                            new HashMap<>();
+                    for (ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline : messagePipeConfigs) {
+                        latestConfigs.put(messagePipeline.getMessagePipelineName(), messagePipeline);
+                    }
+                    return latestConfigs;
+                });
+    }
+
+    /**
+     * Get list of pipelines that needs to be deleted
+     *
+     * @param latestConfigs latest pipeline configs
+     * @return list of pipelines to be deleted
+     */
+    private List<TLMessagePipeline> getPipelineToDelete(
+            Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs) {
+        List<TLMessagePipeline> toBeDeleted = new ArrayList<>();
+        for (TLMessagePipeline tlMessagePipeline : this.messagePipelines.values()) {
+            if (!latestConfigs.containsKey(tlMessagePipeline.getName())) {
+                toBeDeleted.add(tlMessagePipeline);
+            }
+        }
+
+        return toBeDeleted;
+    }
+
+    /**
+     * Get list of pipelines that needs to be created or updated
+     *
+     * @param latestConfigs latest pipeline configs
+     * @return pair of list of pipelines to be created and list of pipelines to be updated
+     */
+    private Pair<List<TLMessagePipeline>, List<TLMessagePipeline>> getPipelinesToCreateAndUpdate(
+            Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs) {
+        List<TLMessagePipeline> toBeCreated = new ArrayList<>();
+        List<TLMessagePipeline> toBeUpdated = new ArrayList<>();
+
+        for (ActionFetchAppMessageInfoMessagePipelineTypeDef newConfig : latestConfigs.values()) {
+            String pipelineName = newConfig.getMessagePipelineName();
+            // Check for create
+            if (!this.messagePipelines.containsKey(pipelineName)) {
+                TLMessagePipeline messagePipelineToBeAdd = createMessagePipeline(newConfig,
+                        deadletterQueueTopicName);
+                toBeCreated.add(messagePipelineToBeAdd);
+            } else {
+                // For update
+                ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig =
+                        messagePipelines.get(pipelineName).getConfig();
+                if (!oldConfig.equals(newConfig)) {
+                    toBeUpdated.add(messagePipelines.get(pipelineName));
+                }
+            }
+        }
+
+        return Pair.of(toBeCreated, toBeUpdated);
     }
 
     /**

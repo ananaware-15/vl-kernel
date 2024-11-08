@@ -73,8 +73,13 @@ public class JsQueryObject {
         } catch (Exception e) {
             throw new BadRequestException("QueryObject payload is a invalid json");
         }
-        stripNulls(payLoadJson);
-        json = TLJsonObject.tlFromJson(payLoadJson.toString()).get();
+        try {
+            payLoadJson = JsonUtils.fromString(json.toString());
+            stripNulls(payLoadJson);
+            json = TLJsonObject.tlFromJson(payLoadJson.toString()).get();
+        } catch (Exception e) {
+            throw new BadRequestException("QueryObject payload is a invalid json", e);
+        }
         var payloadMismatchDataTypeMessages = JsonUtils
                 .getInvalidAttributeMessages(QueryObject.class, payLoadJson);
 

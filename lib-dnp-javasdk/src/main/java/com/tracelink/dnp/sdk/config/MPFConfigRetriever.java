@@ -24,7 +24,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -45,6 +45,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TOPICS_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_28356_REDIS_READ_WRITE_MESSAGE_STATE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT;
 
 /**
  * Class to retrieve MPF metadata info from Redis
@@ -58,13 +59,14 @@ public class MPFConfigRetriever implements TLCache {
     protected static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
     private static final int GET_KAFKAINFO_RETRY_MAX_ATTEMPT = 3;
 
-    private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetriever.class);
+    private static final ContextLogger CONTEXT_LOGGER =
+            DnpLoggerFactory.builder().createLogger(MPFConfigRetriever.class);
     private RedisClient redisClient;
     private BootstrapServerCache bootstrapServerCache;
     private Cache<String, String> redisCache;
     private Counter getAppMsgInfoFailuresCounter;
 
-    private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
+    private static final MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
     private volatile boolean initialized = false;
     private TLContext tlContext;
 
@@ -88,7 +90,8 @@ public class MPFConfigRetriever implements TLCache {
             this.redisClient = RedisClientHolder.getInstance(vertx);
             bootstrapServerCache = new BootstrapServerCache(1, 5, TimeUnit.MINUTES);
             this.redisCache = getCache(10_000, 1, TimeUnit.MINUTES);
-            getAppMsgInfoFailuresCounter = new MetricRegistry().counter("appmsginfo.retrieval.failures");
+            getAppMsgInfoFailuresCounter = ContainerMetricRegistry.getInstance()
+                    .counter("appmsginfo.retrieval.failures");
             initialized = true;
         }
     }
@@ -108,10 +111,7 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if new format should be used, else false
      */
     public boolean useNewS3Prefix() {
-        if (Objects.isNull(tlContext)) {
-            throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "
-                    + "flag check");
-        }
+        validateContextForFlagCheck();
         if (tlContext instanceof DnpContextRx) {
             return useNewS3Prefix((DnpContextRx) tlContext);
         } else if (tlContext instanceof DnpContextJs) {
@@ -139,10 +139,7 @@ public class MPFConfigRetriever implements TLCache {
      * @return True if message state in REDIS should be used, false otherwise
      */
     public boolean useMessageStateInRedis() {
-        if (Objects.isNull(tlContext)) {
-            throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "
-                    + "flag check");
-        }
+        validateContextForFlagCheck();
         if (tlContext instanceof DnpContextRx) {
             return useMessageStateInRedis((DnpContextRx) tlContext);
         } else if (tlContext instanceof DnpContextJs) {
@@ -161,6 +158,37 @@ public class MPFConfigRetriever implements TLCache {
     }
 
     /**
+     * Check the FeatureToggleClient to determine whether to use the service ID in timers.
+     *
+     * @return True if service ID in timers should be used, false otherwise
+     */
+    public boolean useServiceIdInTimers() {
+        validateContextForFlagCheck();
+        if (tlContext instanceof DnpContextRx) {
+            return useServiceIdInTimers((DnpContextRx) tlContext);
+        } else if (tlContext instanceof DnpContextJs) {
+            return useServiceIdInTimers(((DnpContextJs) tlContext).contextRx());
+        } else {
+            return useServiceIdInTimers((DnpContext) tlContext);
+        }
+    }
+
+    private boolean useServiceIdInTimers(DnpContextRx context) {
+        return FeatureToggleClient.check(TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT, false, context);
+    }
+
+    private boolean useServiceIdInTimers(DnpContext context) {
+        return FeatureToggleClient.check(TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT, false, context);
+    }
+
+    private void validateContextForFlagCheck() {
+        if (Objects.isNull(tlContext)) {
+            throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "
+                    + "flag check");
+        }
+    }
+
+    /**
      * Fetches the message type configuration based on the FQN.
      *
      * @param messageTypeFQN message type fqn
@@ -172,10 +200,10 @@ public class MPFConfigRetriever implements TLCache {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Type: %s doesn't exist.", messageTypeFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Type: %s", messageTypeFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(messageType -> Json.decodeValue(messageType, ActionFetchMessageTypeMessageTypeTypeDef.class)
@@ -194,7 +222,7 @@ public class MPFConfigRetriever implements TLCache {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Topic: %s", messageTopicFQN);
                         return Single.error(new MPFInternalServerErrorException(errMsg, err));
@@ -218,10 +246,10 @@ public class MPFConfigRetriever implements TLCache {
 
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Service: %s doesn't exist.", messageServiceFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Service: %s", messageServiceFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(messageService -> Json.decodeValue(messageService,
@@ -246,11 +274,11 @@ public class MPFConfigRetriever implements TLCache {
                 .doOnError((exception) -> {
                     String redisRetrievalException = String.format("Retrying the error occurred"
                                    + " while retrieving app config for %s : ", appName);
-                    contextLogger.error(redisRetrievalException, exception);
+                    CONTEXT_LOGGER.error(redisRetrievalException, exception);
                 })
                 .retryWhen(backoff).toMaybe()
                 .onErrorResumeNext(err -> {
-                    contextLogger.error("Unable to retrieve appMessageInfo for app: {}", appName);
+                    CONTEXT_LOGGER.error("Unable to retrieve appMessageInfo for app: {}", appName, err);
                     getAppMsgInfoFailuresCounter.increment();
                     return Maybe.empty();
                 })
@@ -266,14 +294,14 @@ public class MPFConfigRetriever implements TLCache {
      */
     public synchronized Single<String> getKafkaBootstrapServerAddress() {
         String clusterNameServerAddress = TLSystemUtils.getSystemEnvKafkaClusterName();
-        contextLogger.debug("Getting bootstrap server addresses from cluster {}", clusterNameServerAddress);
+        CONTEXT_LOGGER.debug("Getting bootstrap server addresses from cluster {}", clusterNameServerAddress);
         if (TLSystemUtils.LOCALHOST.equals(clusterNameServerAddress)) {
             return Single.just(TLSystemUtils.LOCALHOST);
         } else {
             return getBootstrapFromRedis()
-                    .doOnSuccess(res -> contextLogger.debug("Successfully retrieved bootstrap address from redis {}",
+                    .doOnSuccess(res -> CONTEXT_LOGGER.debug("Successfully retrieved bootstrap address from redis {}",
                             res))
-                    .doOnError(err -> contextLogger.error("RedisClient: Failed to get boostrap address. Retrying: ",
+                    .doOnError(err -> CONTEXT_LOGGER.error("RedisClient: Failed to get boostrap address. Retrying: ",
                             err))
                     .retryWhen(errors -> errors
                             .zipWith(Flowable.range(1, GET_KAFKAINFO_RETRY_MAX_ATTEMPT + 1),
@@ -303,10 +331,10 @@ public class MPFConfigRetriever implements TLCache {
             case APP_MESSAGE_INFO_TABLE:
                 String val = redisCache.getIfPresent(key);
                 if (val != null) {
-                    contextLogger.debug(() -> getCacheLog(true, hashKey, field));
+                    CONTEXT_LOGGER.debug(() -> getCacheLog(true, hashKey, field));
                     return Single.just(val);
                 } else {
-                    contextLogger.debug(() -> getCacheLog(false, hashKey, field));
+                    CONTEXT_LOGGER.debug(() -> getCacheLog(false, hashKey, field));
                     return redisClient.rxGetHashFieldValue(hashKey, field)
                             .doOnSuccess(str -> redisCache.put(key, str));
                 }
@@ -323,26 +351,26 @@ public class MPFConfigRetriever implements TLCache {
     private Single<String> getBootstrapFromRedis() {
         String cachedAddress = bootstrapServerCache.getBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS);
         if (cachedAddress == null) {
-            contextLogger.debug("Cached value for {} not found. Getting from redis", BOOTSTRAP_SERVER_ADDRESS);
+            CONTEXT_LOGGER.debug("Cached value for {} not found. Getting from redis", BOOTSTRAP_SERVER_ADDRESS);
             return redisClient.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
                     .flatMap(address -> {
-                        contextLogger.info("Key: {}, Bootstrap address being stored in cache: {}",
+                        CONTEXT_LOGGER.info("Key: {}, Bootstrap address being stored in cache: {}",
                                 BOOTSTRAP_SERVER_ADDRESS, address);
                         bootstrapServerCache.putBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS, address);
                         return Single.just(address);
                     });
         }
-        contextLogger.debug("Found the cached bootstrap address: {}", cachedAddress);
+        CONTEXT_LOGGER.debug("Found the cached bootstrap address: {}", cachedAddress);
         return Single.just(cachedAddress);
     }
 
     protected final BiFunction<Throwable, Integer, Integer> retryMaxAttempts = (err, retryCount) -> {
         if (retryCount > GET_KAFKAINFO_RETRY_MAX_ATTEMPT) {
-            contextLogger.error("RedisClient: hit the maxAttempts {} trying to get the kafka info",
-                    GET_KAFKAINFO_RETRY_MAX_ATTEMPT);
+            CONTEXT_LOGGER.error("RedisClient: hit the maxAttempts {} trying to get the kafka info",
+                    GET_KAFKAINFO_RETRY_MAX_ATTEMPT, err);
             throw new TooManyRetriesException(err);
         }
-        contextLogger.error("retryCount: " + retryCount + " RedisClient: Retrying to get kafka info ", err);
+        CONTEXT_LOGGER.error("retryCount: " + retryCount + " RedisClient: Retrying to get kafka info ", err);
         return retryCount;
     };
 

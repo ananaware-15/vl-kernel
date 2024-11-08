@@ -1,11 +1,12 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -32,7 +33,7 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
@@ -133,8 +134,8 @@ public class MPFBaseUtil {
 
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE =
             "message-service-manager:submit-message-timer:v1";
-    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V4 =
-            "message-service-manager:submit-message-timer:v4";
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6 =
+            "message-service-manager:submit-message-timer:v6";
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5 =
             "message-service-manager:submit-message-timer:v5";
 
@@ -168,6 +169,9 @@ public class MPFBaseUtil {
     public static final String PARTITION_KEY2 = "partitionKey2";
     public static final String PARENT_PARTITION_GROUP_NAME = "parentPartitionGroupName";
     public static final String PARENT_PARTITION_KEY = "parentPartitionKey";
+    public static final String PARENT_RESPONSE_PARTITION_GROUP_NAME = "parentResponsePartitionGroupName";
+    public static final String PARENT_RESPONSE_PARTITION_KEY = "parentResponsePartitionKey";
+    public static final boolean MOCK_FAIL_INVALID_PG = true;
     public static final String CURRENT_AWS_REGION = Region.US_EAST_1.id();
     public static final boolean IS_MOCK = true;
     public static final String DEAD_LETTER_QUEUE = "deadLetterQueue";
@@ -266,10 +270,10 @@ public class MPFBaseUtil {
                 .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v1.json");
     }
 
-    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV4() {
+    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV6() {
         return getMockMessageType()
-                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V4)
-                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v3.json")
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6)
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v5.json")
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
@@ -677,7 +681,9 @@ public class MPFBaseUtil {
                 .withMessagePublishedTime(parentStackEntry.getMessagePublishedTime())
                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                         .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)
-                        .withPartitionKey(PARENT_PARTITION_KEY));
+                        .withPartitionKey(PARENT_PARTITION_KEY)
+                        .withResponsePartitionGroupName(PARENT_RESPONSE_PARTITION_GROUP_NAME)
+                        .withResponsePartitionKey(PARENT_RESPONSE_PARTITION_KEY));
         parentMessage.getS3Details().getChildList().add(MessageChildListEntry
                 .convertToChildListEntry(childMessage).withContextVariables(new HashMap<>()));
         parentMessage.getContext().getHeaders().withDataspace(parentStackEntry.getDataspace())
@@ -806,7 +812,7 @@ public class MPFBaseUtil {
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
                 new MessageOptions(), null, false,
-                stack.get(stack.size() - 1).getMessageProcessingId()).blockingGet();
+                stack.get(0).getMessageProcessingId()).blockingGet();
     }
 
     public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
@@ -921,6 +927,15 @@ public class MPFBaseUtil {
             legacyMessage.getS3Details().getRequestDetails().setRequestPartitionGroupConfiguration(null);
         }
         return legacyMessage;
+    }
+
+    public static PartitionGroupConfiguration createMockPartitionGroupConfiguration() {
+        return new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARTITION_GROUP_NAME)
+                .withPartitionKey(PARTITION_KEY)
+                .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY)
+                .withFailOnInvalidPartitionGroup(MOCK_FAIL_INVALID_PG);
     }
 
     public static TLDeciderReturnV2 createMockReturnWithDeciderResponse() {
@@ -1094,12 +1109,16 @@ public class MPFBaseUtil {
                         .withPresignedS3MessageFile(transferMessageUri));
     }
 
-    public static MessageServiceManagerTimerMessagePayloadV3 decodeSubmitTimerPayloadV3(String encodedTimerPayload) {
-        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV3.class).get();
+    public static MessageServiceManagerTimerMessagePayloadV5 decodeSubmitTimerPayloadV5(String encodedTimerPayload) {
+        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV5.class).get();
     }
 
-    public static MessageServiceManagerTimerMessagePayloadV3 decodeSubmitTimerPayloadV3(Message message) {
-        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class).get();
+    public static MessageServiceManagerTimerMessagePayloadV5 decodeSubmitTimerPayloadV5(Message message) {
+        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class).get();
+    }
+
+    public static TimerJsonData decodeTimerJsonBlob(String encodedJson) {
+        return Json.decodeValueRelaxed(encodedJson, TimerJsonData.class).get();
     }
 
     public static ForwardingOutboundMpfMessageV1 decodeOutboundPayload(String encodedOutboundPayload) {

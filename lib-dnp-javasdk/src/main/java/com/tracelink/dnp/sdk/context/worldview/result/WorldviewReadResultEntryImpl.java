@@ -40,6 +40,25 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
         }
     }
 
+    /**
+     * Constructs a new instance of WorldviewReadResultEntryImpl based on the provided
+     * com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry.
+     *
+     * @param entry The source ReadResultEntry from which to construct the new instance.
+     */
+    public WorldviewReadResultEntryImpl(com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry entry) {
+        this.primaryKey = entry.primaryKey().orElse(null);
+        this.payload = entry.payload().orElse(null);
+        if (entry.metadata().isPresent()) {
+            this.metadata = new WorldviewMetadataImpl(entry.metadata().get());
+        }
+    }
+
+    public WorldviewReadResultEntryImpl setPayload(String payload) {
+        this.payload = payload;
+        return this;
+    }
+
     @JsProperty(type = String.class,
             name = "primaryKey",
             description = "Entry primary key")

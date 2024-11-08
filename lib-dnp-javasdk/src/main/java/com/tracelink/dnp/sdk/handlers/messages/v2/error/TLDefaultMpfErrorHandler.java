@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
@@ -128,6 +129,10 @@ public class TLDefaultMpfErrorHandler implements
                 waitIntervalSecs);
         String initiatingProcessNetworkId = message.getPayload().getData().getProcessNetworkId();
         dnpContextRx.log().debug("initiatingProcessNetworkId {}", initiatingProcessNetworkId);
+        PartitionGroupConfiguration responsePartitionGroupConfig = Optional.of(message)
+                .map(SingleMessage::getPayloadWrapper)
+                .map(PayloadWrapper::getPartitionGroupConfiguration)
+                .orElse(new PartitionGroupConfiguration());
         MessageOptions messageOptions = new AdminMessageOptions()
                 .withDestinationRegion(message.getPayloadWrapper().getOriginatingTLRegion())
                 .withRetrialConfiguration(retrialConfiguration)
@@ -136,6 +141,8 @@ public class TLDefaultMpfErrorHandler implements
                 .withPartitionGroupConfiguration(
                         new PartitionGroupConfiguration()
                                 .withPartitionGroupName(message.getPayload().getData().getInitiatingPartitionGroup())
+                                .withResponsePartitionGroupName(responsePartitionGroupConfig.getPartitionGroupName())
+                                .withResponsePartitionKey(responsePartitionGroupConfig.getPartitionKey())
                 );
         if (StringUtils.isNotBlank(initiatingProcessNetworkId)) {
             messageOptions.withHeadersOverride(new EventClientRx.HeadersOverride()

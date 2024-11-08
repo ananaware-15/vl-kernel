@@ -138,7 +138,7 @@ public class TLDBQueryLoader implements QueryLoader {
     }
 
     private boolean isCachedPageTokenExpired(String pagingInfo, long creationTime) {
-        if (StringUtils.isEmpty(pagingInfo)) {
+        if (StringUtils.isEmpty(pagingInfo) || pagingInfo.equals("null")) {
             return false;
         }
         Try<PagingInfoDetails> pagingInfoDetails = PagingInfoDetails.getFromString(pagingInfo);

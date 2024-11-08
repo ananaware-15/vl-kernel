@@ -41,6 +41,7 @@ import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
@@ -108,6 +109,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static final String METRIC_EVENT_BUILD_CTX_PREFIX = "event.rx.buildContext.";
     private static final String METRIC_EVENT_HANDLE_PREFIX = "event.rx.handle.";
     private static final String METRIC_EVENT_RESPONSE_PREFIX = "event.rx.buildResponse.";
+    private static final String METRIC_EVENT_TOO_MANY_REQUESTS = "event.rx.ratelimit";
     private static final String FF_RATE_LIMIT = "TL_29013_EventRateLimiting";
     private static final boolean FF_RATE_LIMIT_DEFAULT = false;
     private static final String FF_EVENT_TRACING = "TL_1902_EventTracing";
@@ -453,6 +455,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 request,
                                 eventTopic);
                     } else if (ex instanceof TooManyRequestsException) {
+                        // Increment the too many requests count metric,
+                        // once for the entire container and once for the app module
+                        ContainerMetricRegistry.getInstance().counter(METRIC_EVENT_TOO_MANY_REQUESTS).increment();
+                        metricRegistry.counter(METRIC_EVENT_TOO_MANY_REQUESTS).increment();
+
+                        // Create reply exception
                         replyEx = errorHandlingUtils.createDnpError(
                                 (TooManyRequestsException) ex,
                                 request,

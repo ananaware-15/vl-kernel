@@ -7,16 +7,19 @@
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import org.apache.commons.lang3.StringUtils;
+
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
@@ -36,6 +39,9 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     private String consumerClientId;
     private String consumerBatchId;
     private MPFMessageStateHolder messageStateHolder;
+    // Only applicable for response messages
+    private PartitionGroupConfiguration parentPartitionGroupConfiguration;
+    private Long originalMessageFileSize;
 
     /**
      * Getter for message.
@@ -271,5 +277,41 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
      */
     public void setErrorMessageState() {
         this.messageStateHolder.setErrorMessageState();
+    }
+
+    /**
+     * Get the parent partition group configuration for this message. Empty optional if not applicable.
+     *
+     * @return Optional of parent partition group configuration. Empty optional if not applicable.
+     */
+    public Optional<PartitionGroupConfiguration> getParentPartitionGroupConfiguration() {
+        return Optional.ofNullable(parentPartitionGroupConfiguration);
+    }
+
+    /**
+     * Set parent partition group configuration for the message
+     *
+     * @param parentPartitionGroupConfiguration Parent partition group configuration for the message
+     */
+    public void setParentPartitionGroupConfiguration(PartitionGroupConfiguration parentPartitionGroupConfiguration) {
+        this.parentPartitionGroupConfiguration = parentPartitionGroupConfiguration;
+    }
+
+    /**
+     * Get the original message file size.
+     *
+     * @return The original message file size
+     */
+    public Optional<Long> getOriginalMessageFileSize() {
+        return Optional.ofNullable(originalMessageFileSize);
+    }
+
+    /**
+     * Set the original message file size
+     *
+     * @param originalMessageFileSize The original message file size to set
+     */
+    public void setOriginalMessageFileSize(long originalMessageFileSize) {
+        this.originalMessageFileSize = originalMessageFileSize;
     }
 }

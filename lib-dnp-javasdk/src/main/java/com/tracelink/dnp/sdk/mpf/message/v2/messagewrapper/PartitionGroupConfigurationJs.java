@@ -23,6 +23,8 @@ import org.graalvm.polyglot.HostAccess;
 public class PartitionGroupConfigurationJs {
     private String partitionGroupName;
     private String partitionKey;
+    private String responsePartitionGroupName;
+    private String responsePartitionKey;
     private boolean failOnInvalidPartitionGroup = false;
 
     public PartitionGroupConfigurationJs() {}
@@ -35,6 +37,8 @@ public class PartitionGroupConfigurationJs {
     public PartitionGroupConfigurationJs(PartitionGroupConfiguration partitionGroupConfiguration) {
         this.partitionGroupName = partitionGroupConfiguration.getPartitionGroupName();
         this.partitionKey = partitionGroupConfiguration.getPartitionKey();
+        this.responsePartitionGroupName = partitionGroupConfiguration.getResponsePartitionGroupName();
+        this.responsePartitionKey = partitionGroupConfiguration.getResponsePartitionKey();
         this.failOnInvalidPartitionGroup = partitionGroupConfiguration.getFailOnInvalidPartitionGroup();
     }
 
@@ -87,6 +91,59 @@ public class PartitionGroupConfigurationJs {
     @HostAccess.Export
     public PartitionGroupConfigurationJs withPartitionKey(String partitionKey) {
         this.partitionKey = partitionKey;
+        return this;
+    }
+
+    @HostAccess.Export
+    @JsProperty(type = String.class, name = "responsePartitionGroupName",
+            description = "Gets the response partition group name")
+    @JsonProperty("responsePartitionGroupName")
+    public String getResponsePartitionGroupName() {
+        return responsePartitionGroupName;
+    }
+
+    @HostAccess.Export
+    @JsonProperty("responsePartitionGroupName")
+    public void setResponsePartitionGroupName(String responsePartitionGroupName) {
+        this.responsePartitionGroupName = responsePartitionGroupName;
+    }
+
+    @JsFunction(description = "Set response partition group name and return this object.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "responsePartitionGroupName",
+                            description = "response partition group name")},
+            returnType = @JsReturnType(type = PartitionGroupConfigurationJs.class,
+                    description = "PartitionGroupConfiguration"))
+    @HostAccess.Export
+    public PartitionGroupConfigurationJs withResponsePartitionGroupName(String responsePartitionGroupName) {
+        this.responsePartitionGroupName = responsePartitionGroupName;
+        return this;
+    }
+
+    @HostAccess.Export
+    @JsProperty(type = String.class, name = "responsePartitionKey", description = "Gets the response partition key")
+    @JsonProperty("responsePartitionKey")
+    public String getResponsePartitionKey() {
+        return responsePartitionKey;
+    }
+
+    @HostAccess.Export
+    @JsonProperty("responsePartitionKey")
+    public void setResponsePartitionKey(String responsePartitionKey) {
+        this.responsePartitionKey = responsePartitionKey;
+    }
+
+    @JsFunction(description = "Set response partition key and return this object.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "responsePartitionKey",
+                            description = "response partition key")},
+            returnType = @JsReturnType(type = PartitionGroupConfigurationJs.class,
+                    description = "PartitionGroupConfiguration"))
+    @HostAccess.Export
+    public PartitionGroupConfigurationJs withResponsePartitionKey(String responsePartitionKey) {
+        this.responsePartitionKey = responsePartitionKey;
         return this;
     }
 

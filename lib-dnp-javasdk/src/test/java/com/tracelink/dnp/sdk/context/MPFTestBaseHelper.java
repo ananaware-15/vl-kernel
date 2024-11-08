@@ -412,8 +412,8 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV1()));
 
-        when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV4()));
+        when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV6()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV5()));
@@ -455,9 +455,10 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageType()));
         when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(true);
         when(mpfConfigRetriever.useMessageStateInRedis()).thenReturn(true);
+        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(true);
 
-        when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V4))
-                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV4()));
+        when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V6))
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV6()));
 
         ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
         mpfTestTopicTypeDef.setNumberPartitions(3);

@@ -106,7 +106,7 @@ public class TLDBQueryLoader implements QueryLoader {
                                     lastRetrievedDbTxId = rr.getDbTxId();
                                 }
                                 logger.debug("QueryLoader: load data from db: end");
-                                return new QueryCacheResult(Json.encode(rr), scopeFields);
+                                return new QueryCacheResult(Json.encode(rr), scopeFields, rr.pagingInfo());
                             });
                 });
     }

@@ -236,7 +236,7 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = Promise.class, genericType = GenericTLObject.class,
+            returnType = @JsReturnType(type = Promise.class, genericType = JsPutTagsResult.class,
                     description = "An object containing the response of the tag persist operation"))
     @HostAccess.Export
     public Value putTags(String s3Type,
@@ -272,7 +272,7 @@ public class S3ClientJs {
                             name = "tags",
                             description = "The tags to be persisted for the given object to S3")
             },
-            returnType = @JsReturnType(type = Promise.class, genericType = GenericTLObject.class,
+            returnType = @JsReturnType(type = Promise.class, genericType = JsPutTagsResult.class,
                     description = "An object containing the response of the tag persist operation"))
     @HostAccess.Export
     public Value putTags(String s3Type,

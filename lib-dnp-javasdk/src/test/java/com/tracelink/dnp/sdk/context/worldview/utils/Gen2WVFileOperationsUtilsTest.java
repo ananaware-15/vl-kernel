@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import io.reactivex.Maybe;
@@ -16,6 +17,8 @@ import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 
 import java.util.*;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
+import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.getJsonObjectFromMap;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.Mockito.*;
 
@@ -50,7 +53,9 @@ public class Gen2WVFileOperationsUtilsTest {
         PutObjectTaggingResponse response = PutObjectTaggingResponse.builder().build();
 
         when(s3ClientRx.getTags(any(), eq("s3-reference-1"))).thenReturn(Maybe.just(tags));
-        when(s3ClientRx.putTags(any(), eq("s3-reference-1"), anyMap(), isNull())).thenReturn(Single.just(new PutTagsResult(response)));
+        when(s3ClientRx.putTags(any(), eq("s3-reference-1"),
+                any(), isNull()))
+                .thenReturn(Single.just(new PutTagsResult(response.versionId())));
 
         // Act
         Single<List<PutTagsResult>> result = Gen2WVFileOperationsUtils.updateTags(
@@ -59,7 +64,7 @@ public class Gen2WVFileOperationsUtilsTest {
         // Assert
         List<PutTagsResult> responses = result.blockingGet();
         assertEquals(1, responses.size());
-        verify(contextLogger).info("Tags updated for attachment with key {}", "s3-reference-1");
+        verify(contextLogger).debug("Tags updated for attachment with key {}", "s3-reference-1");
         assertEquals(FileStatus.ATTACHED, attachment.getFileStatus());
     }
 
@@ -86,8 +91,12 @@ public class Gen2WVFileOperationsUtilsTest {
         // Mocking behavior for both attachments
         when(s3ClientRx.getTags(any(), eq("s3-reference-1"))).thenReturn(Maybe.just(tags));
         when(s3ClientRx.getTags(any(), eq("s3-reference-2"))).thenReturn(Maybe.just(tags));
-        when(s3ClientRx.putTags(any(), eq("s3-reference-1"), anyMap(), isNull())).thenReturn(Single.just(new PutTagsResult(response)));
-        when(s3ClientRx.putTags(any(), eq("s3-reference-2"), anyMap(), isNull())).thenReturn(Single.just(new PutTagsResult(response)));
+        when(s3ClientRx.putTags(any(), eq("s3-reference-1"),
+                any(), isNull()))
+                .thenReturn(Single.just(new PutTagsResult(response.versionId())));
+        when(s3ClientRx.putTags(any(), eq("s3-reference-2"),
+                any(), isNull()))
+                .thenReturn(Single.just(new PutTagsResult(response.versionId())));
 
         // Act
         Single<List<PutTagsResult>> result = Gen2WVFileOperationsUtils.updateTags(
@@ -97,8 +106,8 @@ public class Gen2WVFileOperationsUtilsTest {
         List<PutTagsResult> responses = result.blockingGet();
         assertEquals(2, responses.size());  // Verify both attachments were processed
 
-        verify(contextLogger).info("Tags updated for attachment with key {}", "s3-reference-1");
-        verify(contextLogger).info("Tags updated for attachment with key {}", "s3-reference-2");
+        verify(contextLogger).debug("Tags updated for attachment with key {}", "s3-reference-1");
+        verify(contextLogger).debug("Tags updated for attachment with key {}", "s3-reference-2");
 
         assertEquals(FileStatus.ATTACHED, attachment1.getFileStatus());  // Verify status updated for first attachment
         assertEquals(FileStatus.ATTACHED, attachment2.getFileStatus());  // Verify status updated for second attachment
@@ -157,7 +166,9 @@ public class Gen2WVFileOperationsUtilsTest {
         tags.put("staged", "true");
 
         when(s3ClientRx.getTags(any(), eq("s3-reference-1"))).thenReturn(Maybe.just(tags));
-        when(s3ClientRx.putTags(any(), eq("s3-reference-1"), anyMap(), isNull())).thenReturn(Single.error(new RuntimeException("Tagging failed")));
+        when(s3ClientRx.putTags(any(), eq("s3-reference-1"),
+                any(),
+                isNull())).thenReturn(Single.error(new RuntimeException("Tagging failed")));
 
         // Act
         Single<List<PutTagsResult>> result = Gen2WVFileOperationsUtils.updateTags(
@@ -192,8 +203,12 @@ public class Gen2WVFileOperationsUtilsTest {
 
         PutObjectTaggingResponse response = PutObjectTaggingResponse.builder().build();
         // Simulate a failure when updating the tags for the second attachment
-        when(s3ClientRx.putTags(any(), eq("s3-reference-1"), anyMap(), isNull())).thenReturn(Single.error(new RuntimeException("Tagging failed")));
-        when(s3ClientRx.putTags(any(), eq("s3-reference-2"), anyMap(), isNull())).thenReturn(Single.just(new PutTagsResult(response)));
+        when(s3ClientRx.putTags(any(), eq("s3-reference-1"),
+                any(), isNull()))
+                .thenReturn(Single.error(new RuntimeException("Tagging failed")));
+        when(s3ClientRx.putTags(any(), eq("s3-reference-2"),
+                any(), isNull()))
+                .thenReturn(Single.just(new PutTagsResult(response.versionId())));
 
         // Act
         Single<List<PutTagsResult>> result = Gen2WVFileOperationsUtils.updateTags(
@@ -206,7 +221,7 @@ public class Gen2WVFileOperationsUtilsTest {
         // Verify logging for failure
         verify(contextLogger).error("Failed to update tags for attachment with key {}: {}", "s3-reference-1", "Tagging failed");
 
-        verify(contextLogger).info("Tags updated for attachment with key {}", "s3-reference-2");
+        verify(contextLogger).debug("Tags updated for attachment with key {}", "s3-reference-2");
 
         // Verify that the first attachment status was updated to EMPTY
         assertEquals(FileStatus.ERROR, attachment1.getFileStatus());

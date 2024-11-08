@@ -18,6 +18,8 @@ import java.util.Collections;
 import java.util.stream.Stream;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
+
 public class Gen2WVFileOperationsUtils {
 
     /**
@@ -32,9 +34,6 @@ public class Gen2WVFileOperationsUtils {
      */
     public static Single<List<PutTagsResult>> updateTags(
             S3ClientRx s3ClientRx, Map<String, List<RftFileAttachment>> rftAttachmentMap, ContextLogger contextLogger) {
-
-        validateAttachmentsForAllowedStatus(rftAttachmentMap);
-
         List<Single<PutTagsResult>> updateOperations = rftAttachmentMap.entrySet().stream()
                 .flatMap(entry -> buildUpdateOperationsForAttachments(entry, s3ClientRx, contextLogger))
                 .collect(Collectors.toList());
@@ -83,9 +82,7 @@ public class Gen2WVFileOperationsUtils {
 
         return attachments.stream()
                 .filter(attachment ->
-                        attachment.getFileStatus() == FileStatus.UPLOADED
-                                || attachment.getFileStatus() == FileStatus.ATTACHED
-                )
+                        attachment.getFileStatus() == FileStatus.UPLOADED)
                 .map(attachment -> updateTagsForAttachment(s3ClientRx, s3TypeEnum, objectId, attachment,
                         contextLogger));
     }
@@ -121,8 +118,8 @@ public class Gen2WVFileOperationsUtils {
      * @param contextLogger The logger for context-specific logging.
      */
     private static void logFetchedTags(String objectId, Map<String, String> tags, ContextLogger contextLogger) {
-        if (tags.isEmpty()) {
-            contextLogger.warn("No tags found for objectId {}", objectId);
+        if (tags.isEmpty() || !tags.containsKey("staged")) {
+            contextLogger.warn("Tags fetched for {} were empty or did not contain staged tag", objectId);
         } else {
             contextLogger.info("Fetched tags for objectId {}: {}", objectId, tags);
         }
@@ -155,9 +152,9 @@ public class Gen2WVFileOperationsUtils {
             S3ClientRx s3ClientRx, S3TypeEnum s3TypeEnum, RftFileAttachment attachment,
             Map<String, String> updatedTags, ContextLogger contextLogger) {
 
-        return s3ClientRx.putTags(s3TypeEnum, attachment.getS3FileReference(), updatedTags, null)
+        return s3ClientRx.putTags(s3TypeEnum, attachment.getS3FileReference(), getJsonObjectFromMap(updatedTags), null)
                 .doOnSuccess(response -> {
-                    contextLogger.info("Tags updated for attachment with key {}", attachment.getS3FileReference());
+                    contextLogger.debug("Tags updated for attachment with key {}", attachment.getS3FileReference());
                     attachment.setFileStatus(FileStatus.ATTACHED);
                 })
                 .doOnError(error -> {
@@ -165,7 +162,45 @@ public class Gen2WVFileOperationsUtils {
                             attachment.getS3FileReference(), error.getMessage());
                     attachment.setFileStatus(FileStatus.ERROR);
                 })
-                .onErrorResumeNext(Single.just(new PutTagsResult(PutObjectTaggingResponse.builder().build())));
+                .onErrorResumeNext(Single.just(new PutTagsResult(PutObjectTaggingResponse
+                        .builder().build().versionId())));
+    }
+
+    /**
+     * Applies the updated tags for a given attachment, updating its status on success or failure.
+     *
+     * @param s3ClientRx The reactive S3 client.
+     * @param s3TypeEnum The S3 type used for the client operations.
+     * @param attachment The attachment to update.
+     * @param updatedTags The tags to apply.
+     * @param contextLogger The logger for context-specific logging.
+     * @return A Single with the tagging response.
+     */
+    private static Single<PutTagsResult> applyUpdatedTagsForRollback(
+            S3ClientRx s3ClientRx, S3TypeEnum s3TypeEnum, RftFileAttachment attachment,
+            Map<String, String> updatedTags, ContextLogger contextLogger) {
+
+        return s3ClientRx.putTags(s3TypeEnum, attachment.getS3FileReference(), getJsonObjectFromMap(updatedTags), null)
+                .doOnSuccess(response ->
+                        contextLogger.debug("Tags updated for attachment with key {}",
+                                attachment.getS3FileReference()))
+                .doOnError(error ->
+                        contextLogger.error("Failed to update tags for attachment with key {}: {}",
+                                attachment.getS3FileReference(), error.getMessage()))
+                .onErrorResumeNext(Single.just(new PutTagsResult(PutObjectTaggingResponse
+                        .builder().build().versionId())));
+    }
+
+    /***
+     * JsonObject is internally a map.
+     * This function takes in the Map and returns a JsonObject to be used by putTags API.
+     * @param tagsMap Contains K-V pair of the tags.
+     * @return JsonObject containing the tagsMap K-V pairs.
+     */
+    public static JsonObject getJsonObjectFromMap(Map<String, String> tagsMap) {
+        JsonObject updatedTagsObj = new JsonObject();
+        tagsMap.entrySet().stream().forEach(t -> updatedTagsObj.put(t.getKey(), t.getValue()));
+        return updatedTagsObj;
     }
 
     /**
@@ -205,7 +240,8 @@ public class Gen2WVFileOperationsUtils {
                                     contextLogger.warn("Failed to rollback tags for objectId {}: {}",
                                             entry.getKey(), error.getMessage());
                                     // Return a default empty response on error to continue processing.
-                                    return Single.just(new PutTagsResult(PutObjectTaggingResponse.builder().build()));
+                                    return Single.just(new PutTagsResult(PutObjectTaggingResponse
+                                            .builder().build().versionId()));
                                 })))
                 .collect(Collectors.toList());
 
@@ -228,16 +264,16 @@ public class Gen2WVFileOperationsUtils {
 
         return s3ClientRx.getTags(S3TypeEnum.STATIC, attachment.getS3FileReference())
                 .defaultIfEmpty(Collections.emptyMap())
-                .doOnSuccess(tags -> contextLogger.info("Fetched tags for rollback on objectId {}: {}",
+                .doOnSuccess(tags -> contextLogger.debug("Fetched tags for rollback on objectId {}: {}",
                         objectId, tags))
                 .map(Gen2WVFileOperationsUtils::modifyTagsForRollback)
-                .flatMapSingle(updatedTags -> applyUpdatedTags(s3ClientRx, S3TypeEnum.STATIC, attachment,
-                        updatedTags, contextLogger))
+                .flatMapSingle(updatedTags -> applyUpdatedTagsForRollback(s3ClientRx, S3TypeEnum.STATIC,
+                        attachment, updatedTags, contextLogger))
                 .onErrorResumeNext(error -> {
                     contextLogger.warn("Failed to rollback tags for attachment with key {}: {}",
                             attachment.getS3FileReference(), error.getMessage());
                     // Return a default empty response on error to continue processing.
-                    return Single.just(new PutTagsResult(PutObjectTaggingResponse.builder().build()));
+                    return Single.just(new PutTagsResult(PutObjectTaggingResponse.builder().build().versionId()));
                 });
     }
 
@@ -257,16 +293,22 @@ public class Gen2WVFileOperationsUtils {
      * Retrieves all file attachments from specified paths within the given JSON data.
      *
      * @param jsonData the JSON data containing file attachments
-     * @param fileAttachmentFieldPaths list of paths to locate file attachments within the JSON
+     * @param attachmentFieldPaths list of paths to locate file attachments within the JSON
      * @return a list of {@link RftFileAttachment} objects from the specified paths
      */
-    public static List<RftFileAttachment> collectAllFileAttachmentFields(JsonObject jsonData,
-                                                                     List<String> fileAttachmentFieldPaths) {
-        return fileAttachmentFieldPaths
+    public static Map<String, List<RftFileAttachment>> collectFileAttachmentFields(JsonObject jsonData,
+                                                                                   List<String> attachmentFieldPaths) {
+        String objectId = jsonData.getString(ID);
+        var allFileAttachments =  attachmentFieldPaths
                 .stream()
                 .map(path -> jsonData.at(path,
                         '/',
                         RftFileAttachment.class))
                 .collect(Collectors.toList());
+        validateAttachmentsForAllowedStatus(Map.of(objectId, allFileAttachments));
+        return Map.of(objectId, allFileAttachments
+                .stream()
+                .filter(f -> f != null && f.getFileStatus().equals(FileStatus.UPLOADED))
+                .collect(Collectors.toList()));
     }
 }

@@ -119,7 +119,8 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
-import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.collectAllFileAttachmentFields;
+import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.collectFileAttachmentFields;
+import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
 import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -2213,18 +2214,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String schemaId,
             JsonObject jsonObject) {
         List<String> attachmentFields = clientSchemaManager.attachmentFieldsMap.getIfPresent(schemaId);
-        List<RftFileAttachment> attachmentsFieldsList
-                = collectAllFileAttachmentFields(jsonObject, attachmentFields);
+        Map<String, List<RftFileAttachment>> attachmentsFieldsList
+                = collectFileAttachmentFields(jsonObject, attachmentFields);
+
         return Gen2WVFileOperationsUtils
                 .updateTags(s3ClientRx,
-                        Map.of(jsonObject.getString(ID), attachmentsFieldsList),
+                        attachmentsFieldsList,
                         contextLogger)
                 .flatMap(taggingResult -> putObjectInternal(s3TypeEnum, keyRelative,
                         bytes, contentEncoding, metadata, update))
                 .onErrorResumeNext(err -> {
                     dnpContextRx.log().error("Something went wrong while persisting object to S3", err);
-                    //revert Tagging
-                    return null;
+                    return rollBackTags(s3ClientRx, attachmentsFieldsList, contextLogger)
+                            .flatMap(rollbackResponse -> Single.error(err));
                 });
     }
 

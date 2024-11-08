@@ -52,10 +52,11 @@ public class JsQueryObject {
         Iterator<JsonNode> it = node.iterator();
         while (it.hasNext()) {
             JsonNode child = it.next();
-            if (child.isNull())
+            if (child.isNull()) {
                 it.remove();
-            else
+            } else {
                 stripNulls(child);
+            }
         }
     }
 

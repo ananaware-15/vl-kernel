@@ -703,7 +703,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public Single<PutTagsResult> putTags(S3TypeEnum s3TypeEnum,
                                          String keyRelative,
-                                         Map<String, String> tagsList,
+                                         JsonObject tagsList,
                                          S3Options s3Options) {
         contextLogger.debug("Invoked putTags on S3ClientRx, s3TypeEnum:{}, keyRelative:{} with tagsList: {}",
                 s3TypeEnum, keyRelative, tagsList);
@@ -2076,7 +2076,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                 .map(PipelineRequestContext
                                                                         ::getIsLargeObject)
                                                                 .orElse(false);
-                                                        contextLogger.info("S3ClientRxImpl::"
+                                                        contextLogger.debug("S3ClientRxImpl::"
                                                                 + "isLargeObject:{}",isLargeObject);
                                                         if (isLargeObject) {
                                                             var factData = factMessage.getData();
@@ -2086,7 +2086,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                     prevObjUrl);
                                                             factMessage.setData(factData);
                                                         }
-                                                        contextLogger.info("S3ClientRxImpl"
+                                                        contextLogger.debug("S3ClientRxImpl"
                                                                         + "::FactData: {}",
                                                                 factMessage.getData().toString());
                                                         return publishFactMessageRx(factMessage)

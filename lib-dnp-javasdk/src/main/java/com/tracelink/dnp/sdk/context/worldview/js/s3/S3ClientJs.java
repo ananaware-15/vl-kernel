@@ -229,7 +229,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = Map.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "tags",
                             description = "The tags to be persisted for the given object to S3"),
                     @JsParameter(type = JsS3Options.class,
@@ -241,7 +241,7 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value putTags(String s3Type,
                          String keyRelative,
-                         Map<String, String> tagList,
+                         TLJsonObject tagList,
                          TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.putTags(s3TypeEnum,
@@ -268,7 +268,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = Map.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "tags",
                             description = "The tags to be persisted for the given object to S3")
             },
@@ -277,7 +277,7 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value putTags(String s3Type,
                          String keyRelative,
-                         Map<String, String> tagList) {
+                         TLJsonObject tagList) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.putTags(s3TypeEnum,
                         keyRelative,

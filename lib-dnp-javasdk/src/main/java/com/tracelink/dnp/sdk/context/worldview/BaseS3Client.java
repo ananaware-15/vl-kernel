@@ -1308,12 +1308,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<PutObjectTaggingResponse> putTagsInternal(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
-            Map<String, String> tagsList,
+            JsonObject tagsList,
             String versionId) {
         PutObjectTaggingRequest.Builder builder = PutObjectTaggingRequest.builder()
                 .bucket(getBucketByType(s3TypeEnum))
                 .key(generateKey(s3TypeEnum, keyRelative))
-                .tagging(getAWSTaggingFromMap(tagsList));
+                .tagging(getAWSTaggingFromMap(tagsList.mapTo(Map.class).get()));
 
         if (StringUtils.isNotEmpty(versionId)) {
             builder.versionId(versionId);
@@ -2125,12 +2125,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             contextLogger.info(message);
             throw new WvClientException(message);
         }
-        contextLogger.info("Publishing factMessage:{}", factMessage);
+        contextLogger.debug("Publishing factMessage:{}", factMessage);
         String factId = factMessage.getId();
         var messageType = ProcessChainUtils.getDatameshFactMessageType(messageClientRx);
         Completable publishFactCompletable = this.messageClientRx.publishFact(messageType, factMessage)
                 .doOnComplete(() -> {
-                    contextLogger.info("DATA_MESH_PUBLISH: BaseS3Client: Successfully published fact message, "
+                    contextLogger.debug("DATA_MESH_PUBLISH: BaseS3Client: Successfully published fact message, "
                             + "factId: " + factId + " and messageType:" + messageType);
                 })
                 .doOnError(e -> {

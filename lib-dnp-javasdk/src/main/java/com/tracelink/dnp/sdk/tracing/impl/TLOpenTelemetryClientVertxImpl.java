@@ -94,8 +94,7 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
                                     PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE))
                     .onFailure(ex -> logger.warn(
                             formatLog("Failed to end span for event processing", operationInformation), ex));
-        }
-        else {
+        } else {
             logger.warn(formatLog("Tracer is null, not ending span.", operationInformation));
             return Try.success(null);
         }

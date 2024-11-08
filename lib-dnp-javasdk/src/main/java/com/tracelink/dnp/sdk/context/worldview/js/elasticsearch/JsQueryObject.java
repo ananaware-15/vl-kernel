@@ -74,6 +74,7 @@ public class JsQueryObject {
             throw new BadRequestException("QueryObject payload is a invalid json");
         }
         stripNulls(payLoadJson);
+        json = TLJsonObject.tlFromJson(payLoadJson.toString()).get();
         var payloadMismatchDataTypeMessages = JsonUtils
                 .getInvalidAttributeMessages(QueryObject.class, payLoadJson);
 

@@ -722,11 +722,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                     return putTagsInternal(s3TypeEnum, keyRelative,
                             tagsList, versionId)
-                            .map(awsResponse -> new PutTagsResult(awsResponse))
-                            .onErrorResumeNext(ex ->
-                                    handleExceptionSingle(ex, s3TypeEnum,
-                                            keyRelative, versionId));
-                });
+                            .map(awsResponse ->
+                                    new PutTagsResult(awsResponse.versionId()));
+                }).onErrorResumeNext(ex ->
+                        handleExceptionSingle(ex, s3TypeEnum,
+                                keyRelative, versionId));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_TAGS);
     }
@@ -969,7 +969,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 + "doesn't match with keyRelative prefix: " + key));
                     } else if (s3ClientOwner == null) {
                         return WorldviewWorkflowHelper.validateTransactionWorkflow(jsonObject,
-                                existingObject, operation, key);
+                                existingObject, operation, key, contextLogger);
                     }
                 }
             }

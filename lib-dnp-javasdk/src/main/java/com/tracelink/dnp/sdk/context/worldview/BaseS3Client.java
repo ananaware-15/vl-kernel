@@ -1303,7 +1303,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param keyRelative keyRelative
      * @param versionId   versionId
      * @param tagsList   tags
-     * @return GetObjectTaggingResponse Maybe representing object's tags
+     * @return PutObjectTaggingResponse Maybe representing object's tags
      */
     protected Single<PutObjectTaggingResponse> putTagsInternal(
             S3TypeEnum s3TypeEnum,

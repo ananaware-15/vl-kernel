@@ -144,9 +144,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(context.transport().events()).thenReturn(events);
 
         PutObjectResponse putObjectResponse = createPutObjectResponse();
-        PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any()))
+        PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any(), any()))
                 .thenReturn(Single.just(putObjectResponse));
-        PowerMockito.when(s3ClientRx.updateModeledObject(any(), anyString(), any()))
+        PowerMockito.when(s3ClientRx.updateModeledObject(any(), anyString(), any(), any()))
                 .thenReturn(Single.just(putObjectResponse));
         when(context.worldview().elasticsearch()).thenReturn(elasticSearchClientRx);
         when(elasticSearchClientRx.index(any(), any())).thenReturn(mockBulkResponse());
@@ -232,9 +232,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
-        when(s3ClientRx.putModeledObject(any(), any(), any()))
+        when(s3ClientRx.putModeledObject(any(), any(), any(), any()))
                 .thenReturn(Single.just(createPutObjectResponse()));
-        when(s3ClientRx.updateModeledObject(any(), any(), any()))
+        when(s3ClientRx.updateModeledObject(any(), any(), any(), any()))
                 .thenReturn(Single.just(createPutObjectResponse()));
         when(events.send(any(), any(), any(), eq(NetworkAdministrationReadNetworkNodeResponseV1.class)))
                 .thenReturn(Single.just(new NetworkAdministrationReadNetworkNodeResponseV1()

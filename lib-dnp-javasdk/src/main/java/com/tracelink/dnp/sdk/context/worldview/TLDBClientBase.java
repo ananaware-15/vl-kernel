@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -18,18 +17,17 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.utils.common.exception.LuceneInternalIndexNameMissingException;
-import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
-import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
-import com.tracelink.wv.utils.common.schema.SchemaType;
-import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.DbUtils;
+import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -525,11 +523,12 @@ public abstract class TLDBClientBase {
         return pipelineRequestContext.getObjectSchemaName() + "#" + pipelineRequestContext.getObjectId();
     }
 
-    protected Single<ReadResult> getCustomizationAndRetryQuery(
-            Throwable exception, TLDBDelegator dbRx, Query query, TLDBDelegator.ReadContextPack contextPack,
-            BiFunction<Query, TLDBDelegator.ReadContextPack, Single<ReadResult>> queryFunction) {
-        if (exception instanceof LuceneInternalIndexNameMissingException) {
-            var schemaId = ((LuceneInternalIndexNameMissingException) exception).getSchemaId();
+
+    protected Single<TLDBDelegator> getCustomizationSchemasForQuery(
+             TLDBDelegator dbRx, Query query, TLDBDelegator.ReadContextPack contextPack) {
+        Try<String> schemaIdTry = SchemaUtils.extractSchemaId(query);
+        if (schemaIdTry.isSuccess()) {
+            String schemaId = WorldviewDatabaseUtils.toEffectiveSchemaId(schemaIdTry.get());
             var schemaIdsAndSubTypes = List.of(Pair.of(schemaId, TLCustomizationCache.TL_ALL_SUB_TYPES));
             return getCustomization(getSolutionId(),
                     schemaIdsAndSubTypes,
@@ -541,12 +540,15 @@ public abstract class TLDBClientBase {
                                 .collect(Collectors.toList());
                         if (!schemaRegistryInfo.isEmpty()) {
                             return dbRx.insertSchema(schemaRegistryInfo, getContextLogger())
-                                    .flatMap(writeResults -> queryFunction.apply(query, contextPack));
+                                    .flatMap(writeResults -> {
+                                        dbRx.populateSubtypeLuceneFields(query, schemaRegistryInfo, contextPack);
+                                        return Single.just(dbRx);
+                                    });
                         }
-                        return Single.error(exception);
+                        return Single.just(dbRx);
                     });
         }
-        return Single.error(exception);
+        return Single.just(dbRx);
     }
 
     /**

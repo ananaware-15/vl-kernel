@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
@@ -650,6 +651,74 @@ public class TLDBDelegatorTest {
                 }).doOnError(t -> t.printStackTrace())
                 .test().assertNoErrors();
     }
+
+    @Test
+    public void luceneQueryWithIncludeFieldsHavingNestedFields() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        com.tracelink.wv.client.result.ReadResult wvClientReadResult =
+                mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        String schemaId = "wv:dnp-user-schema";
+        Term term = Filters.fts(schemaId, "index-lucene-username:\"sam\"");
+        Query query = Filters.query(term);
+        query.setMaximumResults(5);
+        query.setIncludeFields(new String[]{"data/username", "data/base/city", "base/code", "dataVersion", "random"});
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    Optional<String> res = r.documents().get(0).payload();
+                    System.out.println(res.get());
+                    String exe  = "{\"data\":{\"username\":\"PENDING\"},\"dataVersion\":1}";
+                    assertEquals(res.get(), exe);
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
+    @Test
+    public void queryWithIncludeFieldsHavingID() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        com.tracelink.wv.client.result.ReadResult wvClientReadResult =
+                mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(new String[]{"id"});
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    Optional<String> res = r.documents().get(0).payload();
+                    System.out.println(res.get());
+                    String exe  = "{\"schemaId\":\"wv:dnp-user-schema\",\"schemaVersion\":1,\"dataVersion\":1,\"data\":{\"username\":\"PENDING\",\"age\":5},\"id\":\"xxx1\"}";
+                    assertEquals(res.get(), exe);
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
 
     @Test
     public void queryTest_BothInCache_KeyOnly() {

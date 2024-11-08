@@ -313,8 +313,10 @@ public class EventClientBase {
 
     private Try<TLOperation> initiateSpan(SendEventOperationInformation sendEventOperationInformation) {
         Try<TLOperation> operation;
-        if (header.getEnableTracing()) {
-            operation = openTelemetryClient.sendRequest(sendEventOperationInformation, TracingPolicy.ALWAYS);
+        if (header.getEnableTracing() != null) {
+            operation = header.getEnableTracing()
+                    ? openTelemetryClient.sendRequest(sendEventOperationInformation, TracingPolicy.ALWAYS)
+                    : openTelemetryClient.sendRequest(sendEventOperationInformation, TracingPolicy.PROPAGATE);
         } else {
             operation = openTelemetryClient.sendRequest(sendEventOperationInformation, TracingPolicy.PROPAGATE);
         }

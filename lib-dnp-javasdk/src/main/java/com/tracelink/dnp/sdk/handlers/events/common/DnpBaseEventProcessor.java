@@ -523,7 +523,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toSingle()
                 // Initiate event processing span immediately after the request is deserialized
                 .doOnSuccess(im -> {
-                    if (isTracingEnabled(im.context()) || im.headers().getEnableTracing()) {
+                    if (isTracingFFEnabled(im.context()) || isTracingEnabledForRequest(im)) {
                         tracingEnabledRef.set(true);
                         operationInfoRef.set(buildSpanOperationInfo(im, processingId, topic));
                         initiateSpan(operationInfoRef.get(), im.headers().getEnableTracing())
@@ -536,14 +536,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
                 .flatMapCompletable(this::replyOnSuccess)
                 .doOnEvent(ex -> {
-                    if (tracingEnabledRef.get() && operationRef.get() != null) {
+                    if (operationRef.get() != null) {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                     sample.stop(getEventTimer(METRIC_EVENT_PROCESS_PREFIX, topic, ex));
                 });
     }
 
-    private boolean isTracingEnabled(TLContext ctx) {
+    private boolean isTracingFFEnabled(TLContext ctx) {
         boolean tracingEnabled = false;
         if (ctx instanceof DnpContextRx) {
             DnpContextRx dnpContextRx = (DnpContextRx) ctx;
@@ -555,8 +555,18 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             DnpContext dnpContext = (DnpContext) ctx;
             tracingEnabled = FeatureToggleClient.check(FF_EVENT_TRACING, FF_EVENT_TRACING_DEFAULT, dnpContext);
         }
-        defaultLogger.info("Tracing Enabled: " + tracingEnabled); // TODO switch to debug
+        defaultLogger.debug("Tracing Enabled: " + tracingEnabled);
         return tracingEnabled;
+    }
+
+    private boolean isTracingEnabledForRequest(DnpIntermediateRequest<String> intermediateRequest) {
+        // Protect against potential null headers and null enableTracing value
+        HeadersInternalRequestHeaderV2 headers = intermediateRequest.headers();
+        if (headers == null) {
+            return false;
+        } else {
+            return Boolean.TRUE.equals(headers.getEnableTracing());
+        }
     }
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
@@ -643,9 +653,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Try<TLOperation> initiateSpan(ProcessEventOperationInformation processEventOperationInformation,
-                                          boolean enableTracingFlagEnabled) {
+                                          boolean enableTracingForRequest) {
         Try<TLOperation> operation;
-        if (enableTracingFlagEnabled) {
+        if (enableTracingForRequest) {
             operation = openTelemetryClient.receiveRequest(processEventOperationInformation, TracingPolicy.ALWAYS);
         } else {
             operation = openTelemetryClient.receiveRequest(processEventOperationInformation, TracingPolicy.PROPAGATE);

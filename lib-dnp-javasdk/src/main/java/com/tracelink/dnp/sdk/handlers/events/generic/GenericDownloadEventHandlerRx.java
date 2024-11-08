@@ -232,7 +232,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                         return Completable.complete();
                     }
                     return context.worldview().s3().putUnmodeledObjectAsBytes(destinationBucket,
-                                    requestId + fileExtension, null)
+                                    requestId + fileExtension, new byte[0])
                             .doOnError(ex -> context.log().error("Error writing to {}", requestId
                                     + fileExtension))
                             .doOnSuccess(response -> context.log().debug("Completed creation of "

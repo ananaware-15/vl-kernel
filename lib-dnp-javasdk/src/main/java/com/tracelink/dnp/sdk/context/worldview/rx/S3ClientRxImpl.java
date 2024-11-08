@@ -720,7 +720,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                     return putTagsInternal(s3TypeEnum, keyRelative,
                             tagsList, versionId)
-                            .map(awsResponse -> new PutTagsResult(awsResponse));
+                            .map(awsResponse ->
+                                    new PutTagsResult(awsResponse.versionId()));
                 }).onErrorResumeNext(ex ->
                         handleExceptionSingle(ex, s3TypeEnum,
                                 keyRelative, versionId));

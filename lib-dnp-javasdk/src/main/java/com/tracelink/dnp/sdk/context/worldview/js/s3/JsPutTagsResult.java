@@ -22,8 +22,7 @@ public class JsPutTagsResult extends JsGenericResult {
      */
     public static JsPutTagsResult fromPutTagsResult(PutTagsResult result) {
         return new JsPutTagsResult().withVersionId(result
-                .getPutObjectTaggingResponse()
-                .versionId());
+                .getVersionId());
     }
 
     /**

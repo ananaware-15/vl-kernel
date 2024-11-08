@@ -413,12 +413,6 @@ public class MPFErrorHandlingUtil {
 
         logger.info("ERROR MESSAGE TESTING: Setting Error Message + " + error.getMessage());
 
-//        if (transactionDetails.containsKey("errorMessage")) {
-//            logger.info("ERROR MESSAGE TESTING: found error message on workflow object "
-//                    + "and put it on the transaction details."
-//                    + transactionDetails.toString());
-//            transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] " + error.getMessage());
-//        }
         String schemaId = workflowObject.getString(JsonAttributes.SCHEMA_ID);
         String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION) + ".json";
         String schemaToFetch = "types/" + String.join(":", schemaId, schemaVersion);
@@ -440,12 +434,14 @@ public class MPFErrorHandlingUtil {
                     logger.info("/*-+-*/SCHEMAS/*-+-*/: Full schema json object output = {}", schemaJson.toString());
                     if (Objects.nonNull(schemaJson.at("definitions.transactionDetails.properties.errorMessage.type",
                             String.class))) {
+                        logger.info("ERROR MESSAGE TESTING: Actually updated the transaction details");
                         transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
                                 + error.getMessage());
                     }
                     TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
                     if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
-                        logger.info("ERROR MESSAGE TESTING: Transaction details after error update "
+                        logger.info("ERROR MESSAGE TESTING: Got to part where completable " +
+                                "completes and kicks us before s3 is updated "
                                 + transactionDetails.toString());
                         return Completable.complete();
                     }

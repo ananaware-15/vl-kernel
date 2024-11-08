@@ -79,6 +79,7 @@ import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.jackson.JacksonCodec;
+import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -522,10 +523,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toSingle()
                 // Initiate event processing span immediately after the request is deserialized
                 .doOnSuccess(im -> {
-                    if (isTracingEnabled(im.context())) {
+                    if (isTracingEnabled(im.context()) || im.headers().getEnableTracing()) {
                         tracingEnabledRef.set(true);
                         operationInfoRef.set(buildSpanOperationInfo(im, processingId, topic));
-                        initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                        initiateSpan(operationInfoRef.get(), im.headers().getEnableTracing())
+                                .onSuccess(operationRef::set);
                     }
                 })
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
@@ -640,8 +642,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withInternalRequestHeaders(headers);
     }
 
-    private Try<TLOperation> initiateSpan(ProcessEventOperationInformation processEventOperationInformation) {
-        return openTelemetryClient.receiveRequest(processEventOperationInformation)
+    private Try<TLOperation> initiateSpan(ProcessEventOperationInformation processEventOperationInformation,
+                                          boolean enableTracingFlagEnabled) {
+        Try<TLOperation> operation;
+        if (enableTracingFlagEnabled) {
+            operation = openTelemetryClient.receiveRequest(processEventOperationInformation, TracingPolicy.ALWAYS);
+        } else {
+            operation = openTelemetryClient.receiveRequest(processEventOperationInformation, TracingPolicy.PROPAGATE);
+        }
+        return operation
                 .recover(ex -> {
                     defaultLogger.warn("Failed to initiate span. Proceeding with request processing.", ex);
                     return null;

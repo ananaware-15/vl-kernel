@@ -46,15 +46,17 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * Under the hood, this triggers the creation of a Span in OpenTelemetry.
      *
      * @param operationInformation - the Process Event operation info
+     * @param tracingPolicy        - the Tracing Policy
      * @return Try containing an object (TLOperation) representing the operation
      */
-    public Try<TLOperation> receiveRequest(ProcessEventOperationInformation operationInformation) {
+    public Try<TLOperation> receiveRequest(ProcessEventOperationInformation operationInformation,
+                                           TracingPolicy tracingPolicy) {
         logger.debug(formatLog("TLOpenTelemetryClientVertxImpl: Receiving request...", operationInformation));
         return Try.of(() ->
                         tracer.receiveRequest(
                                 vertx.getDelegate().getOrCreateContext(),
                                 SpanKind.RPC,
-                                TracingPolicy.PROPAGATE,
+                                tracingPolicy,
                                 operationInformation,
                                 operationInformation.getOperationIdentifier(),
                                 operationInformation.getVertxHeaders(),
@@ -92,16 +94,18 @@ public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
      * Notify OpenTelemetry via Vert.x that a request has been sent and is being processed.
      *
      * @param operationInformation - the Send Event operation info
+     * @param tracingPolicy        - the Tracing Policy
      * @return Try containing an object (TLOperation) representing the operation
      */
-    public Try<TLOperation> sendRequest(SendEventOperationInformation operationInformation) {
+    public Try<TLOperation> sendRequest(SendEventOperationInformation operationInformation,
+                                        TracingPolicy tracingPolicy) {
         logger.debug(formatLog("TLOpenTelemetryClientVertxImpl: Sending request...", operationInformation));
         MultiMap headers = (MultiMap) operationInformation.getVertxHeaders();
         return Try.of(() ->
                         tracer.sendRequest(
                                 vertx.getDelegate().getOrCreateContext(),
                                 SpanKind.RPC,
-                                TracingPolicy.PROPAGATE,
+                                tracingPolicy,
                                 operationInformation,
                                 operationInformation.getOperationIdentifier(),
                                 headers::set,

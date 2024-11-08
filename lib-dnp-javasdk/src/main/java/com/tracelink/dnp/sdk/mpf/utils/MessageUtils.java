@@ -52,7 +52,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -501,8 +500,7 @@ public class MessageUtils {
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withPayload(MessageUtils.getPayload(logger, timerHolder.getPayload(), "sendRequest",
                                 translateClient))
-                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                .withPartitionGroupName(timerHolder.getPartitionGroup()))
+                        .withPartitionGroupConfiguration(timerHolder.getPartitionGroupConfiguration())
                         .withTransactionObjectId(timerHolder.getTransactionObjectId()))
                         .withSendNoResponse(finalStack.isEmpty())
                         .withParentProcessingId(timerHolder.getParentProcessingId())
@@ -552,7 +550,8 @@ public class MessageUtils {
         return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)
-                .withPartitionGroupConfiguration(partitionGroupConfiguration)
+                .withPartitionGroupConfiguration(createPartitionGroupConfigurationForResponse(messageRequestDetail,
+                        partitionGroupConfiguration, s3MessageKey, logger))
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
@@ -571,6 +570,51 @@ public class MessageUtils {
                 .withTotalMessageSize(0L)
                 .withRetrialConfiguration(retryConfig)
                 .withMessageState(MPFMessageState.COMPLETED);
+    }
+
+    /**
+     * Create partition group configuration for response based on the request message.
+     * Log a warning if the specified partition group config for a response is different from what will be used.
+     *
+     * @param requestDetail            The details for the corresponding request message.
+     * @param configFromHandlerReturn  The response partition group configuration from the message handler return.
+     * @param logger                   Logger to log warning if specified config is different from what will be used.
+     * @return Partition group configuration to use for response message.
+     */
+    private static PartitionGroupConfiguration createPartitionGroupConfigurationForResponse(
+            MessageRequestDetail requestDetail, PartitionGroupConfiguration configFromHandlerReturn,
+            String messageKey, ContextLogger logger) {
+        PartitionGroupConfiguration responseConfig = Optional.ofNullable(requestDetail)
+                .map(MessageRequestDetail::getRequestPartitionGroupConfiguration)
+                .map(pgConfig -> new PartitionGroupConfiguration()
+                        .withPartitionGroupName(pgConfig.getResponsePartitionGroupName())
+                        .withPartitionKey(pgConfig.getResponsePartitionKey()))
+                .orElse(new PartitionGroupConfiguration());
+
+        if (Objects.nonNull(configFromHandlerReturn)
+                && (willIgnoreProvidedValue(configFromHandlerReturn.getPartitionGroupName(),
+                responseConfig.getPartitionGroupName())
+                || willIgnoreProvidedValue(configFromHandlerReturn.getPartitionKey(),
+                responseConfig.getPartitionKey()))) {
+            logger.warn("Response message {} was specified with partition group '{}' and partition key '{}', but "
+                            + "those will be ignored and it will be published with partition group '{}' and partition "
+                            + "key '{}' as determined by the request message's partition group configuration.",
+                    messageKey, configFromHandlerReturn.getPartitionGroupName(),
+                    configFromHandlerReturn.getPartitionKey(), responseConfig.getPartitionGroupName(),
+                    responseConfig.getPartitionKey());
+        }
+        return responseConfig;
+    }
+
+    /**
+     * Return true if a string was provided but is not equal to stringToUse.
+     *
+     * @param providedString String provided by message handler
+     * @param stringToUse    String that will be used instead of providedString
+     * @return True if providedString is not null and not equal to stringToUse. False otherwise
+     */
+    private static boolean willIgnoreProvidedValue(String providedString, String stringToUse) {
+        return Objects.nonNull(providedString) && !StringUtils.equals(providedString, stringToUse);
     }
 
     /**

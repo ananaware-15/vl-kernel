@@ -85,6 +85,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOrigina
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.unwrapMessageIfOutbound;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class MPFErrorHandlingUtil {
@@ -429,14 +430,15 @@ public class MPFErrorHandlingUtil {
                 .flatMap(list -> {
                     logger.info("/*-+-*/SCHEMAS/*-+-*/: List of available schemas: {}", list);
                     String exists = list.stream().filter(schema -> schema.contains(schemaId)).findAny()
-                            .orElse("NOT FOUND");
+                            //.orElse("NOT FOUND");
+                            .orElse(EMPTY);
                     logger.info("/*-+-*/SCHEMAS/*-+-*/: Desired schema = [{}]", exists);
                     return StringUtils.isEmpty(exists) ? Single.just(new JsonObject())
                             : JsonObject.fromJson(exists).toSingle();
                 })
                 .flatMapCompletable(schemaJson -> {
                     logger.info("/*-+-*/SCHEMAS/*-+-*/: Full schema json object output = {}", schemaJson.toString());
-                    if (Objects.nonNull(schemaJson.at("transactionDetails.properties.errorMessage.type",
+                    if (Objects.nonNull(schemaJson.at("definitions.transactionDetails.properties.errorMessage.type",
                             String.class))) {
                         transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
                                 + error.getMessage());

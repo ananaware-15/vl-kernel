@@ -440,8 +440,8 @@ public class MPFErrorHandlingUtil {
                     }
                     TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
                     if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
-                        logger.info("ERROR MESSAGE TESTING: Got to part where completable " +
-                                "completes and kicks us before s3 is updated "
+                        logger.info("ERROR MESSAGE TESTING: Got to part where completable "
+                                + "completes and kicks us before s3 is updated "
                                 + transactionDetails.toString());
                         return Completable.complete();
                     }

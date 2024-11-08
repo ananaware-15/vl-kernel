@@ -72,6 +72,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.common.util.Guid;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -104,6 +105,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.HashMap;
 
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.APP_OWNER_SOLUTION_ASSOCIATION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
@@ -136,6 +138,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -174,6 +177,7 @@ public class TLDBClientRxPositiveTest {
     private RedisClient redisClient = mock(RedisClient.class);
     private static TLRedisClient tlRedisClient;
     private TLDBMetricRegistry tldbMetricRegistry;
+    private TLCustomizationCache tlCustomizationCache;
     private ModuleContext moduleContext;
     private static Counter counter;
     private static MetricClient metric;
@@ -220,8 +224,10 @@ public class TLDBClientRxPositiveTest {
 
         clientRx = new TLDBProcessorChainRxBase(delegator);
         clientRx = spy(clientRx);
+        tlCustomizationCache = mock(TLCustomizationCache.class);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         Whitebox.setInternalState(clientRx, "tldbMetricRegistry", tldbMetricRegistry);
+        Whitebox.setInternalState(clientRx, "tlCustomizationCache", tlCustomizationCache);
         doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();
         doReturn(spy(Headers.class)).when(dnpContext).headers();
         when(dnpContext.transport().events()).thenReturn(spy(EventClientRx.class));
@@ -941,6 +947,9 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void queryNormalPositiveTest() {
+        when(tlCustomizationCache.getCustomizationFromRedisWithSubType(
+                anyString(),anyList(),any(TLRedisClient.class),any(ContextLogger.class),anyBoolean()))
+                .thenReturn(Single.just(new HashMap<>()));
         Query query = buildSimpleDnpUserNameEQQuery("testUser", "", 10);
         ReadResult queryResult = clientRx.query(query, mockReadContext()).blockingGet();
         assertTargetReadResult(queryResult, TLDatabaseRxPositiveTestImp.MOCKING_QUERY_RESULT);
@@ -959,6 +968,9 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void queryLatestPositiveTest() {
+        when(tlCustomizationCache.getCustomizationFromRedisWithSubType(
+                anyString(), anyList(), any(TLRedisClient.class), any(ContextLogger.class), anyBoolean()))
+                .thenReturn(Single.just(new HashMap<>()));
         Query query = buildSimpleDnpUserNameEQQuery("test", "", 10);
         ReadResult queryResult = clientRx.queryLatest(query, mockReadContext()).blockingGet();
         assertTargetReadResult(queryResult, TLDatabaseRxPositiveTestImp.MOCKING_QUERY_RESULT);

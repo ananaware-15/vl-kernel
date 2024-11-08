@@ -502,9 +502,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> query(Query query, ReadContext readContext) {
         var contextPack = packContext(readContext);
-        return dbRx.query(query, contextPack)
-                .onErrorResumeNext(e -> getCustomizationAndRetryQuery(e, dbRx, query,
-                        contextPack, dbRx::query));
+        return getCustomizationSchemasForQuery(dbRx, query,contextPack)
+                .flatMap(db -> dbRx.query(query, contextPack));
+
     }
 
     @Override
@@ -516,10 +516,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<ReadResult> queryLatest(Query query, ReadContext readContext) {
         var contextPack = packContext(readContext);
-        return wrapInMetricsSingle(dbRx.queryLatest(query, contextPack)
-                        .onErrorResumeNext(e -> getCustomizationAndRetryQuery(e, dbRx, query,
-                                contextPack, dbRx::queryLatest)),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_QUERY_LATEST_REQUEST);
+        var customizationSchemaForQuery = getCustomizationSchemasForQuery(dbRx, query, contextPack)
+                .flatMap(db -> dbRx.queryLatest(query, contextPack));
+        return wrapInMetricsSingle(
+                customizationSchemaForQuery, TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_QUERY_LATEST_REQUEST);
     }
 
     @Override

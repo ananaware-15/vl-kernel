@@ -503,15 +503,11 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                     return redisClient.rxGetMultiHashFieldValue(
                             REDIS_MESSAGE_ROUTING_HASH + PROMETHEUS_OWNER_ID, values, logger)
                             .map(results -> {
-                                String prefix;
-                                String ownerId;
-                                if (!isEmpty(results.get(key))) {
-                                    prefix = results.get(key);
-                                    ownerId = PROMETHEUS_OWNER_ID;
-                                } else {
+                                var prefix = results.get(key);
+                                if (isEmpty(prefix)) {
                                     throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH + owner, key);
                                 }
-                                return Pair.of(prefix, ownerId);
+                                return Pair.of(prefix, PROMETHEUS_OWNER_ID);
                             });
                 })
                 .onErrorResumeNext(err -> {
@@ -547,15 +543,11 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         logger.debug("Retrieving error message handler routes from legacy table");
         return redisClient.rxGetMultiHashFieldValue(REDIS_GLOBAL_MESSAGE_ROUTING_HASH, values, logger)
                 .map(results -> {
-                    String prefix;
-                    String ownerId;
-                    if (!isEmpty(results.get(key))) {
-                        prefix = results.get(key);
-                        ownerId = owner;
-
-                    } else if (!isOwnerPrometheus) {
+                    var prefix = results.get(key);
+                    var ownerId = isOwnerPrometheus ? PROMETHEUS_OWNER_ID : owner;
+                    if (isEmpty(prefix) && !isOwnerPrometheus) {
                         throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH + owner, key);
-                    } else {
+                    } else if (isEmpty(prefix) && isOwnerPrometheus) {
                         prefix = moduleContextPrefix;
                         ownerId = defaultErrorMessageHandlerOwner;
                     }

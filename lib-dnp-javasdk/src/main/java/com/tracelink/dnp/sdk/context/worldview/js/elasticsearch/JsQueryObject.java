@@ -22,6 +22,7 @@ import org.elasticsearch.common.unit.Fuzziness;
 
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -47,6 +48,17 @@ public class JsQueryObject {
     static final String SCHEMAIDS = "schemaIds";
     static final String SCHEMAID = "schemaId";
 
+    private static void stripNulls(JsonNode node) {
+        Iterator<JsonNode> it = node.iterator();
+        while (it.hasNext()) {
+            JsonNode child = it.next();
+            if (child.isNull())
+                it.remove();
+            else
+                stripNulls(child);
+        }
+    }
+
     /**
      * @param json the json  to be converted.
      * @return a QueryObject object.
@@ -60,6 +72,7 @@ public class JsQueryObject {
         } catch (Exception e) {
             throw new BadRequestException("QueryObject payload is a invalid json");
         }
+        stripNulls(payLoadJson);
         var payloadMismatchDataTypeMessages = JsonUtils
                 .getInvalidAttributeMessages(QueryObject.class, payLoadJson);
 

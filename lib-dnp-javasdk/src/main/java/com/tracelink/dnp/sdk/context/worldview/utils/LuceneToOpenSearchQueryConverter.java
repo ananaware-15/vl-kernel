@@ -18,6 +18,7 @@ import com.tracelink.wv.utils.common.model.index.IndexType;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.IndexDef;
 import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
@@ -187,7 +188,7 @@ public class LuceneToOpenSearchQueryConverter {
             String subType = indexSubTypeValues.get(0);
             loadCustomizationFromRedis(schemaId, subType, tlCustomizationCache,
                     solutionId, tlRedisClient, LOGGER);
-            return getCustomizedSchema(clientSchemaManager, schemaId, subType);
+            return getCustomizedSchema(clientSchemaManager, schemaId, subType, solutionId);
         } else {
             return getSchema(clientSchemaManager, schemaId);
         }
@@ -227,11 +228,11 @@ public class LuceneToOpenSearchQueryConverter {
      * @throws Exception if an unexpected error occurs during schema retrieval
      */
     private static Schema getCustomizedSchema(ClientSchemaManager clientSchemaManager, String schemaId,
-                                              String subType) throws Exception {
+                                              String subType, String solutionId) throws Exception {
         String owningAppName = schemaId.split(":")[0];
 
         if (!StringUtils.isEmpty(subType)) {
-            schemaId = owningAppName + ":" + subType;
+            schemaId = solutionId + SchemaUtils.SUBTYPE_KEY_JOINER + owningAppName + ":" + subType;
         }
 
         return getSchema(clientSchemaManager, schemaId);

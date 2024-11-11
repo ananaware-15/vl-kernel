@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -32,9 +31,6 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Single;
-import io.vertx.core.impl.VertxInternal;
-import io.vertx.core.spi.tracing.VertxTracer;
-import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -55,7 +51,8 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.*;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @SuppressWarnings("NewClassNamingConvention")
 @PrepareForTest({EnvironmentUtils.class, TLDBDelegatorsCache.class,
@@ -173,15 +170,6 @@ public class JsVertxTestBase extends JsTestBase {
                     HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
                     return Single.just(Pair.of(hdr, moduleContext.getPrefix()));
                 });
-
-        // Mock tracer
-//        VertxTracer mockedTracer = mock(VertxTracer.class);
-//        VertxInternal vertxInternal = mock(VertxInternal.class);
-//        PowerMockito.when(vertxInternal.tracer()).thenReturn(mockedTracer);
-//        Vertx jsDelegateVertx = jsVerticleDelegate.getVertex();
-//        //PowerMockito.when(jsDelegateVertx.getDelegate()).thenReturn(vertxInternal);
-//        ContextLogger spiedContextLogger = Mockito.spy(ContextLogger.class);
-//        doReturn(vertxInternal).when(jsDelegateVertx).getDelegate();
 
         DnpContextBuilder contextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
                 .withModuleContext(moduleContext)

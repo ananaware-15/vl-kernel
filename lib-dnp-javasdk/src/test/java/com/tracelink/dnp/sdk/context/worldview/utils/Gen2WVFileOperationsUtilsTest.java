@@ -51,7 +51,7 @@ public class Gen2WVFileOperationsUtilsTest {
         RftFileAttachment attachment = new RftFileAttachment();
         attachment.setFileStatus(FileStatus.UPLOADED);
         attachment.setS3FileReference("s3-reference-1");
-        rftAttachmentMap.put(objectId, Collections.singletonList(Pair.of("rftFileAttachment1", attachment)));
+        rftAttachmentMap.put(objectId, Collections.singletonList(Pair.of("/rftFileAttachment1", attachment)));
 
         var jsonObject = new JsonObject()
                 .put("rftFileAttachment1", new JsonObject()
@@ -107,8 +107,8 @@ public class Gen2WVFileOperationsUtilsTest {
                                 .put("fileStatus", "UPLOADED")
                                 .put("s3FileReference", "s3-reference-2")));
 
-        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("data/rftFileAttachment1", attachment1),
-                Pair.of("data/rftFileAttachment2", attachment2)));
+        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1),
+                Pair.of("/data/rftFileAttachment2", attachment2)));
 
         Map<String, String> tags = new HashMap<>();
         tags.put("staged", "true");
@@ -170,7 +170,7 @@ public class Gen2WVFileOperationsUtilsTest {
         var jsonObject = new JsonObject()
                 .put("id", objectId)
                 .put("rftFileAttachment1", new JsonObject().put("fileStatus", "UPLOADING"));
-        var attachmentPaths = List.of("rftFileAttachment1", "rftFileAttachment2", "rftFileAttachment3");
+        var attachmentPaths = List.of("/rftFileAttachment1", "/rftFileAttachment2", "/rftFileAttachment3");
 
         // Act & Assert
         IllegalStateException thrown = Assertions.assertThrows(IllegalStateException.class, () ->
@@ -187,7 +187,7 @@ public class Gen2WVFileOperationsUtilsTest {
         String objectId = "test-object-id";
         RftFileAttachment attachment = new RftFileAttachment();
         attachment.setFileStatus(FileStatus.UPLOADING);  // Non-uploaded status
-        rftAttachmentMap.put(objectId, Collections.singletonList(Pair.of("rftFileAttachment1", attachment)));
+        rftAttachmentMap.put(objectId, Collections.singletonList(Pair.of("/rftFileAttachment1", attachment)));
 
         var jsonObject = new JsonObject()
                 .put("id", objectId)
@@ -235,7 +235,7 @@ public class Gen2WVFileOperationsUtilsTest {
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-1")));
 
-        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("data/rftFileAttachment1", attachment1)));
+        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1)));
 
         Map<String, String> tags = new HashMap<>();
         tags.put("staged", "true");
@@ -287,8 +287,8 @@ public class Gen2WVFileOperationsUtilsTest {
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-2")));
 
-        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("data/rftFileAttachment1", attachment1),
-                Pair.of("data/rftFileAttachment2", attachment2)));
+        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1),
+                Pair.of("/data/rftFileAttachment2", attachment2)));
 
         Map<String, String> tags = new HashMap<>();
         tags.put("staged", "true");
@@ -350,7 +350,7 @@ public class Gen2WVFileOperationsUtilsTest {
         RftFileAttachment attachment = new RftFileAttachment();
         attachment.setFileStatus(FileStatus.UPLOADED);
         attachment.setS3FileReference("s3-reference-1");
-        rftAttachmentMap.put(objectId, Collections.singletonList(Pair.of("rftFileAttachment1", attachment)));
+        rftAttachmentMap.put(objectId, Collections.singletonList(Pair.of("/rftFileAttachment1", attachment)));
 
         var jsonObject = new JsonObject();
 
@@ -403,7 +403,7 @@ public class Gen2WVFileOperationsUtilsTest {
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-2")));
 
-        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("data/rftFileAttachment1", attachment1),
+        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1),
                 Pair.of("data/rftFileAttachment2", attachment2)));
 
         Map<String, String> tags = new HashMap<>();
@@ -472,8 +472,8 @@ public class Gen2WVFileOperationsUtilsTest {
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-2")));
 
-        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("data/rftFileAttachment1", attachment1),
-                Pair.of("data/rftFileAttachment2", attachment2)));
+        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1),
+                Pair.of("/data/rftFileAttachment2", attachment2)));
 
         Map<String, String> tags = new HashMap<>();
         tags.put("staged", "true");
@@ -537,7 +537,7 @@ public class Gen2WVFileOperationsUtilsTest {
                         .put("s3FileReference", "s3-reference-2"));
 
         rftAttachmentMap.put(objectId, Arrays.asList(
-                Pair.of("data/rftFileAttachment2", attachment2)));
+                Pair.of("/data/rftFileAttachment2", attachment2)));
 
         Map<String, String> tags = new HashMap<>();
         tags.put("staged", "true");
@@ -577,7 +577,7 @@ public class Gen2WVFileOperationsUtilsTest {
                         .put("s3FileReference", "s3-reference-2"));
 
         rftAttachmentMap.put(objectId, Arrays.asList(
-                Pair.of("data/rftFileAttachment2", attachment2)));
+                Pair.of("/data/rftFileAttachment2", attachment2)));
 
         Map<String, String> tags = new HashMap<>();
         tags.put("staged", "true");
@@ -621,7 +621,7 @@ public class Gen2WVFileOperationsUtilsTest {
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-1")));
 
-        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("data/rftFileAttachment1", attachment1)));
+        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1)));
 
         Map<String, String> tags = new HashMap<>();
         tags.put("staged", "true");
@@ -669,7 +669,7 @@ public class Gen2WVFileOperationsUtilsTest {
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-1")));
 
-        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("data/rftFileAttachment1", attachment1)));
+        rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1)));
 
         Map<String, String> tags = new HashMap<>();
         tags.put("anotherTag", "someValue");

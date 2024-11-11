@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
@@ -40,6 +41,10 @@ public class Gen2WVFileOperationsUtils {
             S3ClientRx s3ClientRx,
             Map<String, List<Pair<String, RftFileAttachment>>> rftAttachmentMap,
             ContextLogger contextLogger) {
+        if (rftAttachmentMap == null || rftAttachmentMap.size() == 0) {
+            return Single.just(List.of(new PutTagsResult(PutObjectTaggingResponse
+                    .builder().build().versionId())));
+        }
         List<Single<PutTagsResult>> updateOperations = rftAttachmentMap.entrySet().stream()
                 .flatMap(entry -> buildUpdateOperationsForAttachments(jsonObject, entry, s3ClientRx, contextLogger))
                 .collect(Collectors.toList());
@@ -120,6 +125,9 @@ public class Gen2WVFileOperationsUtils {
                         pathAndFileAttachment.getRight(), updatedTags, contextLogger))
                 .map(tagResult -> {
                     String[] path = pathAndFileAttachment.getLeft().split("/");
+                    if (path != null && path.length > 0) {
+                        path = Arrays.copyOfRange(path, 1, path.length);
+                    }
                     replaceFileAttachmentFieldInJsonObject(path, pathAndFileAttachment.getRight(), jsonObject);
                     return tagResult;
                 });
@@ -259,6 +267,10 @@ public class Gen2WVFileOperationsUtils {
             S3ClientRx s3ClientRx, Map<String,
             List<Pair<String, RftFileAttachment>>> rftAttachmentMap,
             ContextLogger contextLogger) {
+        if (rftAttachmentMap == null || rftAttachmentMap.size() == 0) {
+            return Single.just(List.of(new PutTagsResult(PutObjectTaggingResponse
+                    .builder().build().versionId())));
+        }
 
         List<Single<PutTagsResult>> rollbackOperations = rftAttachmentMap.entrySet().stream()
                 .flatMap(entry -> entry.getValue().stream()
@@ -330,6 +342,9 @@ public class Gen2WVFileOperationsUtils {
      */
     public static Map<String, List<Pair<String, RftFileAttachment>>> collectFileAttachmentFields(JsonObject jsonData,
                                                                                    List<String> attachmentFieldPaths) {
+        if (attachmentFieldPaths == null || attachmentFieldPaths.size() == 0) {
+            return Maps.newHashMap();
+        }
         String objectId = jsonData.getString(ID);
         var allFileAttachments =  attachmentFieldPaths
                 .stream()

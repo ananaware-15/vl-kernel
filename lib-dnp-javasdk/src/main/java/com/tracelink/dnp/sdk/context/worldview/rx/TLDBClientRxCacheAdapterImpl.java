@@ -30,6 +30,7 @@ import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_ERROR;
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_HIT;
+import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CACHE_PAGE_AGE;
 
 /**
  * Adapts the memcachedClientRx to the TLDBDelegator, simplifying calls between the TLDBDelegator and the
@@ -207,7 +208,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         logger.debug(
                 "TLDBClientRxCacheAdapterImpl#mapPagingInfoToKey pagingInfo set key '{}' value '{}'",
                 pagingInfoKey, pagingInfoStr);
-        return memcachedClient.set(pagingInfoKey, 21 * 24 * 60 * 60, pagingInfoStr)
+        return memcachedClient.set(pagingInfoKey, MAX_CACHE_PAGE_AGE, pagingInfoStr)
                 .doOnError(throwable -> {
                     logger.error("Failed to add to memcached query pagingInfo " + pagingInfoKey, throwable);
                 })

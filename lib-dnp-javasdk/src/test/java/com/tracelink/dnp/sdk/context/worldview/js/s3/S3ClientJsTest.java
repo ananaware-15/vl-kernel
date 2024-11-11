@@ -115,8 +115,7 @@ public class S3ClientJsTest extends JsTestBase {
 
         jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
 
-        //myTestData = new MyTestData(RandomUtils.nextInt(), uuid(), RandomStringUtils.randomAlphabetic(10));
-        myTestData = new MyTestData(RandomUtils.nextInt(), null, RandomStringUtils.randomAlphabetic(10));
+        myTestData = new MyTestData(RandomUtils.nextInt(), uuid(), RandomStringUtils.randomAlphabetic(10));
     }
 
     @Test

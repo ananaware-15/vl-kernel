@@ -2214,11 +2214,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String schemaId,
             JsonObject jsonObject) {
         List<String> attachmentFields = clientSchemaManager.attachmentFieldsMap.getIfPresent(schemaId);
-        Map<String, List<RftFileAttachment>> attachmentsFieldsList
+        Map<String, List<Pair<String, RftFileAttachment>>> attachmentsFieldsList
                 = collectFileAttachmentFields(jsonObject, attachmentFields);
 
         return Gen2WVFileOperationsUtils
-                .updateTags(s3ClientRx,
+                .updateTags(jsonObject, s3ClientRx,
                         attachmentsFieldsList,
                         contextLogger)
                 .flatMap(taggingResult -> putObjectInternal(s3TypeEnum, keyRelative,

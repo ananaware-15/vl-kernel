@@ -13,7 +13,6 @@
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>
-        <skipTests>true</skipTests>
         <moduleType>library</moduleType>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
@@ -188,7 +187,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-dnp-polyglot</artifactId>
-            <version>1.6.0-integration-TL-53157-remove-stripping-of-null-SNAPSHOT</version>
+            <version>1.6.0-CB-PR-20-DRAFT-SNAPSHOT</version>
         </dependency>
 
         <dependency>

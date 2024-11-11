@@ -25,14 +25,6 @@ public class JsPutTagsResult extends JsGenericResult {
                 .getVersionId());
     }
 
-    /**
-     * @param json the json to be converted a PutTagsResult.
-     * @return a PutTagsResult object.
-     */
-    public static PutTagsResult toPutTagsResult(JsonObject json) {
-        return Optional.ofNullable(json).map(obj -> obj.mapTo(PutTagsResult.class)).orElse(null);
-    }
-
     @JsProperty(type = String.class,
             name = "versionId",
             description = "The version ID of the object on which tags are set")

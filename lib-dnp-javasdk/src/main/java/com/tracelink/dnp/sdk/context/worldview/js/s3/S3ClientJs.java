@@ -213,12 +213,19 @@ public class S3ClientJs {
     }
 
     /**
-     * Puts tags of an object to S3.
+     * Puts tags of an object to S3. This API will:
+     * a. Replace the existing tags on the object. Please read-modify-write to retain existing tags.
+     * b. AWS currently supports a maximum of 10 tags on the object.
+     * c. Tag Key can be maximum of 128 Unicode Characters in length.
+     * d. Allowed characters are letters, numbers, spaces representable in UTF-8,
+     *      and the following characters: _ . : / = + - @
+     * e. Tag Keys are case-sensitive.
      *
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @param tagList     - The tagList of the object to be persisted to S3
-     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
+     * @param s3Options   - The S3Options can be used to set tags on a specific
+     *                      version of the object stored stored in S3.
      * @return An object containing the response of the tag persist operation
      */
     @JsFunction(description = "Puts tags of an object from S3",
@@ -236,7 +243,7 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = Promise.class, genericType = GenericTLObject.class,
+            returnType = @JsReturnType(type = Promise.class, genericType = JsPutTagsResult.class,
                     description = "An object containing the response of the tag persist operation"))
     @HostAccess.Export
     public Value putTags(String s3Type,
@@ -253,8 +260,13 @@ public class S3ClientJs {
     }
 
     /**
-     * Puts tags of an object to S3.
-     *
+     * Puts tags of an object to S3. This API will:
+     * a. Replace the existing tags on the object. Please read-modify-write to retain existing tags.
+     * b. AWS currently supports a maximum of 10 tags on the object.
+     * c. Tag Key can be maximum of 128 Unicode Characters in length.
+     * d. Allowed characters are letters, numbers, spaces representable in UTF-8,
+     *      and the following characters: _ . : / = + - @
+     * e. Tag Keys are case-sensitive.
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @param tagList     - The tagList of the object to be persisted to S3
@@ -272,7 +284,7 @@ public class S3ClientJs {
                             name = "tags",
                             description = "The tags to be persisted for the given object to S3")
             },
-            returnType = @JsReturnType(type = Promise.class, genericType = GenericTLObject.class,
+            returnType = @JsReturnType(type = Promise.class, genericType = JsPutTagsResult.class,
                     description = "An object containing the response of the tag persist operation"))
     @HostAccess.Export
     public Value putTags(String s3Type,

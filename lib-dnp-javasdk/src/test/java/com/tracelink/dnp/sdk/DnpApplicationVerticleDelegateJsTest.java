@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2024. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
@@ -11,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -38,6 +44,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang.StringUtils;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Ignore;
@@ -65,9 +72,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityResponseMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.contains;
@@ -427,7 +436,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString()))
                 .thenReturn(Single.just(""));
         TLMessageProcessor processor = jsVerticleDelegate.messageProcessors.stream()
-                .filter(p -> p instanceof DnpDeciderProcessorJsV2 && ((DnpDeciderProcessorJsV2) p).getMessageService()
+                .filter(p -> p instanceof DnpDeciderProcessorJsV2 && p.getMessageService()
                         .equals("applicationId:name:messagePipelineId:messageServiceType"))
                 .collect(Collectors.toList()).get(0);
 
@@ -438,7 +447,18 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((Message) list.get(1)).getPayload().contains("\"name\":\"test-name\""))
                 .assertValue(list -> ((Message) list.get(1)).getPayload().contains("\"id\":\"test-ID\""))
-                .assertValue(list -> Objects.isNull(((Message) list.get(1)).getPartitionGroupConfiguration()))
+                .assertValue(list -> Objects.isNull(((Message) list.get(1)).getPartitionGroupConfiguration()
+                        .getPartitionGroupName()))
+                .assertValue(list -> Objects.isNull(((Message) list.get(1)).getPartitionGroupConfiguration()
+                        .getPartitionKey()))
+                .assertValue(list -> StringUtils.equals(((Message) list.get(1)).getPartitionGroupConfiguration()
+                                .getResponsePartitionGroupName(),
+                        message.getMessage().getPartitionGroupConfiguration().getPartitionGroupName()))
+                .assertValue(list -> StringUtils.equals(((Message) list.get(1)).getPartitionGroupConfiguration()
+                                .getResponsePartitionKey(),
+                        message.getMessage().getPartitionGroupConfiguration().getPartitionKey()))
+                .assertValue(list -> !(((Message) list.get(1)).getPartitionGroupConfiguration()
+                        .getFailOnInvalidPartitionGroup()))
                 .assertValue(list -> PARTITION_GROUP_NAME.equals(((Message) list.get(0))
                                 .getPartitionGroupConfiguration().getPartitionGroupName()))
                 .assertValue(list -> PARTITION_KEY.equals(((Message) list.get(0))
@@ -493,17 +513,24 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     @Test
     public void invokeProcessOnRegisteredActivityMessageHandlerV2Success() {
         MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateActivityV2InputMessage();
+        message.getMessage().setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY));
         jsVerticleDelegate.messageProcessors.stream()
                 .filter(processor -> processor instanceof DnpActivityProcessorJsV2)
                 .findFirst()
                 .orElseThrow()
                 .processMessage(message, mpfs3Helper)
-                .doOnError(err -> fail(err.getMessage()))
                 .test()
+                .assertNoErrors()
                 .awaitCount(1)
                 .assertValue(val -> !val.isEmpty())
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
-                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""));
+                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""))
+                .assertValue(list -> ((Message) list.get(0)).getPartitionGroupConfiguration().getPartitionGroupName()
+                        .equals(PARENT_PARTITION_GROUP_NAME))
+                .assertValue(list -> ((Message) list.get(0)).getPartitionGroupConfiguration().getPartitionKey()
+                        .equals(PARENT_PARTITION_KEY));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
@@ -568,7 +595,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
-        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockActivityResponseMessage(contextLogger, "mp_id"));
+        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockActivityMessage(contextLogger));
         message.setContextReqs(createMPFContextReqsCarrier());
         message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\"}");
         return message;

@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageFlowStatusTypeDefinition;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 
 import java.util.Objects;
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.PARENT_PROCESSING_ID;
 
@@ -37,7 +39,7 @@ public class TimerPayloadBuilder {
     private Integer maxRetryCount;
     private Integer currentRetryCount;
     private Long parkBackOffInSeconds;
-    private String partitionGroup;
+    private PartitionGroupConfiguration partitionGroupConfiguration;
     private String messageKey;
     private String transactionObjectId;
     private String parentProcessingID;
@@ -104,8 +106,9 @@ public class TimerPayloadBuilder {
         return this;
     }
 
-    public TimerPayloadBuilder withPartitionGroup(String partitionGroup) {
-        this.partitionGroup = partitionGroup;
+    public TimerPayloadBuilder withPartitionGroupConfiguration(
+            PartitionGroupConfiguration partitionGroupConfiguration) {
+        this.partitionGroupConfiguration = partitionGroupConfiguration;
         return this;
     }
 
@@ -161,7 +164,7 @@ public class TimerPayloadBuilder {
                                         .withMaxRetryCount(maxRetryCount)
                                         .withCurrentRetryCount(currentRetryCount)
                                         .withParkBackOffInSeconds(parkBackOffInSeconds)
-                                        .withPartitionGroup(partitionGroup)
+                                        .withPartitionGroupConfiguration(partitionGroupConfiguration)
                                         .withMessageKey(messageKey)
                                         .withTransactionObjectId(transactionObjectId)
                                         .withParentProcessingID(parentProcessingID)
@@ -176,6 +179,9 @@ public class TimerPayloadBuilder {
                                                 .withStack(stack)
                                                 .withJsonBlob(jsonBlob)));
                     } else {
+                        String partitionGroup = Optional.ofNullable(partitionGroupConfiguration)
+                                .map(PartitionGroupConfiguration::getPartitionGroupName)
+                                .orElse(null);
                         return Single.just(new MessageServiceManagerTimerMessagePayloadV4()
                                 .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4
                                         .Data().withTimerName(timerMessage.getTimerName())

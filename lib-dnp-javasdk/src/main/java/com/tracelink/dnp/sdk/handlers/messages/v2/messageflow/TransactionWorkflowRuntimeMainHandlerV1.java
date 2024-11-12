@@ -180,6 +180,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             return pauseTransactionWorkflow(context, transaction, processStatus, message);
         } else if (checkIfExecuteBtpaCtpa(transaction, tpaStatus)) {
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
             return handleBtpaOperations(
                     message, response, deciderMessage, transaction, context, processStatus, tpaStatus)
                     .flatMap(deciderMessageResponse ->

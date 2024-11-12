@@ -69,19 +69,10 @@ public class S3Utils {
      */
     public static JsonObject constructJsonObjectInternal(
             ContextLogger contextLogger, Map<String, String> metadata, String jsonStr) {
-
-        //TODO
-        //Could we during construction of the object add the error message filed if its there????
-        contextLogger.info("ERROR MESSAGE TESTING: metadata from s3: ");
-
         // construct the json object
         JsonObject jsonObject = new JsonObject();
-
         // add metadata
         metadata.keySet().forEach(key -> {
-            //TODO remove
-            contextLogger.info("ERROR MESSAGE TESTING: metadata from s3: key: "
-                    + key.toString() + " value: " + metadata.get(key));
             // schema-defined attributes will have "schema" prefix, need to strip it off
             String valueAsString = metadata.get(key);
             key = key.startsWith(SCHEMA_PREFIX) ? key.substring(SCHEMA_PREFIX.length()) : key;
@@ -120,7 +111,6 @@ public class S3Utils {
             jsonObject.put(JsonAttributes.TRANSACTION_DETAILS,
                     jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
             if (jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey("errorMessage")) {
-                contextLogger.info("ERROR MESSAGE TESTING: found errorMessage key and added it to the json object");
                 jsonObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                         .put("errorMessage", jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .getString("errorMessage"));

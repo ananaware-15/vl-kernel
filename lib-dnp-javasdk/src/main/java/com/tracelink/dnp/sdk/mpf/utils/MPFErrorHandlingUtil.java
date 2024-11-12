@@ -408,49 +408,34 @@ public class MPFErrorHandlingUtil {
                                                     ModuleContext moduleContext, Throwable error,
                                                     JsonObject workflowObject, ContextLogger logger) {
         JsonObject transactionDetails = workflowObject.at(TRANSACTION_DETAILS, JsonObject.class);
-
-        logger.info("ERROR MESSAGE TESTING: transactionDetails: " + transactionDetails.toString());
-
-        logger.info("ERROR MESSAGE TESTING: Setting Error Message + " + error.getMessage());
-
         String schemaId = workflowObject.getString(JsonAttributes.SCHEMA_ID);
         String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION) + ".json";
         String schemaToFetch = "types/" + String.join(":", schemaId, schemaVersion);
-        logger.info("/*-+-*/SCHEMAS/*-+-*/: Fetching schema for [{}] in {}", schemaToFetch,
-                moduleContext.getApplicationName());
+        logger.debug("Fetching schema for [{}] in {}", schemaToFetch, moduleContext.getApplicationName());
         Maybe<String> maybeSchema = StringUtils.isEmpty(schemaId) ? Maybe.empty()
                 : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(
                         moduleContext.getApplicationName(), schemaToFetch);
         return maybeSchema.toSingle("")
                 .flatMap(schemaWeWant -> {
-                    logger.info("/*-+-*/SCHEMAS/*-+-*/: Desired schema = [{}]", schemaWeWant);
+                    logger.debug("Desired schema = [{}]", schemaWeWant);
                     return StringUtils.isEmpty(schemaWeWant) ? Single.just(new JsonObject())
                             : JsonObject.fromJson(schemaWeWant).toSingle();
                 })
                 .flatMapCompletable(schemaJson -> {
-                    logger.info("/*-+-*/SCHEMAS/*-+-*/: Full schema json object output = {}", schemaJson.toString());
                     if (Objects.nonNull(schemaJson.at("definitions.transactionDetails.properties.errorMessage.type",
                             String.class))) {
-                        logger.info("ERROR MESSAGE TESTING: Actually updated the transaction details");
+                        logger.debug("Error message info for transaction will be populated");
                         transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
                                 + error.getMessage());
                     }
                     TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
                     if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
-                        logger.info("ERROR MESSAGE TESTING: Got to part where completable "
-                                + "completes and kicks us before s3 is updated "
-                                + transactionDetails.toString());
+                        logger.debug("Error message info for transaction population skipped");
                         return Completable.complete();
                     }
-
-                    logger.info("ERROR MESSAGE TESTING: Setting Error Message + " + error.getMessage());
-
                     transactionDetails.put(PROCESS_STATUS, status);
-                    logger.info("ERROR MESSAGE TESTING: Transaction details after error update "
-                            + transactionDetails.toString());
-                    return mpfS3Helper
-                            .saveTransactionWorkflowObject(
-                                    messageInError, moduleContext.getApplicationName(), workflowObject);
+                    return mpfS3Helper.saveTransactionWorkflowObject(
+                            messageInError, moduleContext.getApplicationName(), workflowObject);
                 });
     }
 

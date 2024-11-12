@@ -180,31 +180,6 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             return pauseTransactionWorkflow(context, transaction, processStatus, message);
         } else if (checkIfExecuteBtpaCtpa(transaction, tpaStatus)) {
-            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
-
-            boolean testBool = false;
-            context.log().info("ERROR MESSAGE TESTING: Checking if transaction details contains key. "
-                    + "Transaction details: "
-                    + transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
-            if (transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getMap().containsKey("errorMessage")) {
-                context.log().info("ERROR MESSAGE TESTING: Found error message when checking if map contains key");
-                testBool = true;
-            }
-
-            context.log().info("ERROR MESSAGE TESTING: Checking if transaction details hasField. "
-                    + "Transaction details: "
-                    + transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
-            if (Utils.hasField(transaction,"errorMessage")) {
-                context.log().info("ERROR MESSAGE TESTING: Found error message when checking "
-                        + "if transaction details hasField");
-                testBool = true;
-            }
-
-            if (testBool) {
-                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put("errorMessage", "placeholder");
-            }
-
             return handleBtpaOperations(
                     message, response, deciderMessage, transaction, context, processStatus, tpaStatus)
                     .flatMap(deciderMessageResponse ->

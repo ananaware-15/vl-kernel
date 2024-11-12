@@ -1,16 +1,11 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
@@ -321,14 +316,5 @@ public class S3Utils {
                 break;
         }
         return errorCode;
-    }
-
-    public static String getStringifiedJson(Object jsonNode) {
-        ObjectMapper objectMapper = Json.IMPL.getMapper();
-        try {
-            return objectMapper.writeValueAsString(jsonNode);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Failed to parse json " + jsonNode + " to string. " , e);
-        }
     }
 }

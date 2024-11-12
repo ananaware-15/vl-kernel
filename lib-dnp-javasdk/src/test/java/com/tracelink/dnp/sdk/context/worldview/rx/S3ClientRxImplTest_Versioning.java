@@ -47,6 +47,7 @@ import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.rx.impl.MemCacheKey;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+import io.jsonwebtoken.lang.Maps;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -510,6 +511,92 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                                 })).blockingGet();
     }
 
+    @Test
+    public void testPutTagsForS3UnModeledObjectWithoutVersioning() {
+        S3TypeEnum sourceType = S3TypeEnum.STATIC;
+        String sourceKeyRelative = "TEST-DATA/unmodeledObject/Object1";
+
+        //1. Put the object to S3 first:
+        s3ClientRxUnderTest
+                .putUnmodeledObjectAsBytes(sourceType,
+                        sourceKeyRelative,
+                        getTestUnmodeledObject())
+                .flatMap(s -> {
+                    return s3ClientRxUnderTest
+                            .putTags(sourceType,
+                                    sourceKeyRelative,
+                                    new JsonObject().put("staged", "object"),
+                                    null);
+                })
+                .flatMap(putTagsResponse -> {
+
+                    return s3ClientRxUnderTest.getTags(sourceType,
+                                        sourceKeyRelative, null)
+                                .toSingle();
+                })
+                .map(tags -> {
+                    Assert.assertEquals(Set.of(Map.entry("staged", "object")),
+                            tags.entrySet());
+                    return tags;
+                }).blockingGet();
+    }
+
+    @Test
+    public void testPutTagsForS3UnModeledObjectWithVersioning() {
+        S3TypeEnum sourceType = S3TypeEnum.STATIC;
+        String sourceKeyRelative = "TEST-DATA/unmodeledObject/Object200";
+
+        AtomicReference<String> versionNumber1 = new AtomicReference<>("");
+        AtomicReference<String> versionNumber2 = new AtomicReference<>("");
+        //1. Put the object to S3 first:
+        //persist first object.
+        s3ClientRxUnderTest
+                .putUnmodeledObjectAsBytes(sourceType,
+                        sourceKeyRelative,
+                        getTestUnmodeledObject())
+                .flatMap(s -> {
+                    versionNumber1.set(s.versionId());
+                    //persist tag for version 1.
+                    return s3ClientRxUnderTest
+                            .putTags(sourceType,
+                                    sourceKeyRelative,
+                                    new JsonObject().put("staged-version1", "object-version1"),
+                                    S3Options.builder().withVersionId(s.versionId()).build());
+                })
+                .flatMap(putTags1 -> {
+                    //persist object version 2.
+                    return s3ClientRxUnderTest
+                            .updateUnmodeledObjectAsBytes(sourceType,
+                                    sourceKeyRelative,
+                                    getTestUnmodeledObject2());
+                })
+                .flatMap(s -> {
+                    versionNumber2.set(s.versionId());
+                    //persist tags for version 2.
+                    return s3ClientRxUnderTest
+                            .putTags(sourceType,
+                                    sourceKeyRelative,
+                                    new JsonObject().put("staged-version2", "object-version2"),
+                                    S3Options.builder().withVersionId(s.versionId()).build())
+                            .map(putTags -> s);
+                })
+                .flatMap(putObjectResponse -> {
+                    //get tags for version 1.
+                    return s3ClientRxUnderTest.getTags(sourceType,
+                                    sourceKeyRelative, S3Options
+                                            .builder()
+                                            .withVersionId(versionNumber1.get())
+                                            .build())
+                            .toSingle();
+                })
+                .map(tags -> {
+                    //verify the tags for version 1 match.
+                    Assert.assertEquals(Set.of(Map.entry("staged-version1", "object-version1")),
+                            tags.entrySet());
+                    return tags;
+                }).blockingGet();
+    }
+    
     /**
      * To put unmodeled s3 object on old path (without ownerId) for testing purpose
      *

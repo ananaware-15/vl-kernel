@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
@@ -11,9 +12,13 @@ import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
 import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
 import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.polyglot.js.Promise;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsArrayBuffer;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
+import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonArray;
 import org.graalvm.polyglot.HostAccess;
@@ -2084,5 +2089,36 @@ public class S3ClientJs {
         var result = delegate.upsertModeledObject(s3TypeEnum, keyRelative, data, JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
         return jsJava.toAsyncObject(result);
+    }
+
+    @JsFunction(description = "Creates or Replaces an object to S3",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "fileName",
+                            description = "The name of the file without extension"),
+
+                    @JsParameter(type = String.class,
+                            name = "fileExtension",
+                            description = "The file's extension, such as 'txt', 'jpg', etc."),
+
+                    @JsParameter(type = String.class,
+                            name = "mimeType",
+                            description = "The MIME type of the file, such as 'text/plain', 'image/jpeg'"),
+
+                    @JsParameter(type = String.class,
+                            name = "s3FileReference",
+                            description = "The reference to the file in the S3 bucket")
+            },
+            returnType = @JsReturnType(type = String.class,
+                    description = "A stringified json of the RftFileAttachment class."))
+    @HostAccess.Export
+    String createFileAttachment(String fileName, String fileExtension, String mimeType, String s3FileReference) {
+        RftFileAttachment fileAttachment = new RftFileAttachment();
+        fileAttachment.setFileExtension(fileExtension);
+        fileAttachment.setMimeType(mimeType);
+        fileAttachment.getFileName();
+        fileAttachment.setS3FileReference(s3FileReference);
+        fileAttachment.setFileStatus(FileStatus.UPLOADED);
+        return S3Utils.getStringifiedJson(fileAttachment);
     }
 }

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.events.client.models;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.JsonObject;
 
@@ -32,7 +33,9 @@ public class VertxEvent {
      * @param payload - JsonObject of payload
      */
     public VertxEvent(TopicAndDeliveryOptions topicDelivery, TLObject payload) {
-        this(topicDelivery, JsonObject.mapFrom(payload));
+        this(topicDelivery, payload instanceof TLJsonObject
+                ? JsonObject.mapFrom(((TLJsonObject) payload).getMap())
+                : JsonObject.mapFrom(payload));
     }
 
     /**

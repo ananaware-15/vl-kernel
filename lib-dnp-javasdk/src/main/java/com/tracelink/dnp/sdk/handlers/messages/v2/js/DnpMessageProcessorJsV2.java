@@ -47,11 +47,10 @@ public interface DnpMessageProcessorJsV2 extends DnpMessageProcessorJsBase {
      */
     default Single<Boolean> verifyPolicy(JsonObject moduleConfig, String handlerName, ContextLogger defaultLogger,
                                          MPFIntermediateMessageV2 input, TLObject request) {
-        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (this.isEnableHandlerEnforcement(moduleConfig)) {
             return getContext(input.getContext(), defaultLogger)
                     .flatMap(ctx -> ctx.policy().nativeClient()
-                            .verify(PolicyVerifyUtils.normalizeForHandler(handlerName), payload))
+                            .verify(PolicyVerifyUtils.normalizeForHandler(handlerName)))
                     .doOnError(ex ->
                             defaultLogger.error("Policy verification failed for [" + handlerName + "]", ex))
                     .flatMap(isAllowed -> PolicyVerifyUtils.toForbiddenExceptionIfDenied(

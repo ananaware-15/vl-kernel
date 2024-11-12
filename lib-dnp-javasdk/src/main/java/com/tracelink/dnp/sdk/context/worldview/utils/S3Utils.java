@@ -1,11 +1,14 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
@@ -316,5 +319,23 @@ public class S3Utils {
                 break;
         }
         return errorCode;
+    }
+
+    /**
+     * Converts a JSON object to its string representation.
+     *
+     * @param jsonNode The object to be converted to a JSON string. This can be any
+     *                 object that the ObjectMapper can serialize to JSON.
+     * @return A string representation of the input object in JSON format.
+     * @throws RuntimeException If there's an error during the JSON processing,
+     *                          wrapping the original JsonProcessingException.
+     */
+    public static String getStringifiedJson(Object jsonNode) {
+        ObjectMapper objectMapper = Json.IMPL.getMapper();
+        try {
+            return objectMapper.writeValueAsString(jsonNode);
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException("Failed to parse json " + jsonNode, e);
+        }
     }
 }

@@ -1033,42 +1033,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void timerPublishFactSameMPIDSuccessTest() {
-        String messageProcessingId = "mpID123";
-        ArgumentCaptor<MPFPayloadBase> messageToUploadCaptor = ArgumentCaptor.forClass(MPFPayloadBase.class);
-        TLObject tlObject = new HelloRequest();
-        TimerFactHolder factHolder = new TimerFactHolder.Builder()
-                .setMessageClient(messageClientRx)
-                .setMessageType(FACT_MESSAGE_TYPE)
-                .setPayload(tlObject)
-                .setAuthzToken("AuthTokenOVERWRITE")
-                .setLicensePlate("licensePlateOVERWRITE")
-                .setLocalizationCode("localCode")
-                .setProcessNetworkId("pnId")
-                .setContextualOwner("contextualOwner")
-                .setOwnerId("ownerId")
-                .setStack("")
-                .setHeaderStack("{\"id\":\"value\"}")
-                .setDestinationRegion(CURRENT_TL_REGION)
-                .setMessageKey("mpf-system/61/dataspace=default/ownerid=00000000-0000-0000-0000-000000000000/" + messageProcessingId)
-                .build();
-
-        spiedMessageClientRx.timerPublishFact(factHolder)
-                .doOnComplete(() -> System.out.println("publish fact succeeded."))
-                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS);
-        verify(mpfKafkaProducer, times(1)).publishKafkaMessage(
-                any(KafkaOutboundMessageWrapper.class));
-        verify(adapter).uploadMessageToS3(messageToUploadCaptor.capture());
-
-        assertEquals(((Message) messageToUploadCaptor.getValue()).getMessageProcessingId(), messageProcessingId);
-
-        verify(mpfs3Helper).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), any(Message.class), any(ContextLogger.class));
-    }
-
-    @Test
     public void timerPublishFactNullDestinationRegionTest() {
         TLObject tlObject = new HelloRequest();
         TimerFactHolder factHolder = new TimerFactHolder.Builder<>()

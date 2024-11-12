@@ -3,16 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericBrowseEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericDownloadEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericBulkReadEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericCreateEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericDeleteEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericIdentityEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericQueryEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericReadEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericUpdateEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.generic.*;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
@@ -178,6 +169,10 @@ class DefaultEventHandlerRegistrant {
 
                 case DOWNLOAD_ATTACHMENT:
                     handler = new GenericDownloadEventHandlerRx(dataObject);
+                    break;
+
+                case ADD_ATTACHMENT:
+                    handler = new GenericAddAttachmentEventHandlerRx(dataObject);
                     break;
 
                 default:

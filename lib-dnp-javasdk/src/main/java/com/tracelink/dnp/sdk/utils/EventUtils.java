@@ -615,7 +615,8 @@ public class EventUtils {
         BROWSE("browse"),
         BULK_READ("bulkread"),
         IDENTITY("identity"),
-        DOWNLOAD_ATTACHMENT("download-attachment");
+        DOWNLOAD_ATTACHMENT("download-attachment"),
+        ADD_ATTACHMENT("add-attachment");
 
         private final String type;
         private final String prefix;

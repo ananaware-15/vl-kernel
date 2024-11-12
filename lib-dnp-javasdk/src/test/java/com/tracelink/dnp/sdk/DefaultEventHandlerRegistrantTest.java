@@ -138,11 +138,12 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
                 "appModules",
                 mockAppModules("dnp:dnpFoo:v1"));
 
-        // Setup event processors for UPDATE, DELETE, QUERY, BROWSE, IDENTITY and DOWNLOAD-ATTACHMENT
+        // Setup event processors for UPDATE, DELETE, QUERY, BROWSE, IDENTITY, DOWNLOAD-ATTACHMENT, ADD-ATTACHMENT
         List<TLEventProcessor> dnpProcessors = mockEventProcessors("dnp:dnpFoo:v1",
                 EventUtils.DataObjectEventType.UPDATE, EventUtils.DataObjectEventType.DELETE,
                 EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE,
-                EventUtils.DataObjectEventType.IDENTITY, EventUtils.DataObjectEventType.DOWNLOAD_ATTACHMENT);
+                EventUtils.DataObjectEventType.IDENTITY, EventUtils.DataObjectEventType.DOWNLOAD_ATTACHMENT,
+                EventUtils.DataObjectEventType.ADD_ATTACHMENT);
 
         Whitebox.setInternalState(delegateDnp, "eventProcessors", dnpProcessors);
 
@@ -156,7 +157,8 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         List<TLEventProcessor> rxFooProcessors = mockEventProcessors("rx:rxFoo:v1",
                 EventUtils.DataObjectEventType.CREATE, EventUtils.DataObjectEventType.READ,
                 EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE,
-                EventUtils.DataObjectEventType.BULK_READ, EventUtils.DataObjectEventType.DOWNLOAD_ATTACHMENT);
+                EventUtils.DataObjectEventType.BULK_READ, EventUtils.DataObjectEventType.DOWNLOAD_ATTACHMENT,
+                EventUtils.DataObjectEventType.ADD_ATTACHMENT);
 
         // Setup rxBar with CREATE, READ, UPDATE, and DELETE
         List<TLEventProcessor> rxBarProcessors = mockEventProcessors("rx:rxBar:v1",
@@ -197,7 +199,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
 
         // Get generic handler count. Add new generic handler types here
         int genericHandlersTotal = genericHandlerForOneProcessor + genericHandlerForOneProcessor + genericHandlerForOneProcessor
-                + genericHandlerForOneProcessor + genericHandlerForOneProcessor + genericHandlerForOneProcessor
+                + genericHandlerForOneProcessor +  genericHandlerForOneProcessor + genericHandlerForOneProcessor + genericHandlerForOneProcessor
                 + genericHandlerForOneProcessor + genericHandlerForTwoProcessors + genericHandlerForTwoProcessors;
 
         // Make sure the missing events generate generic handlers.

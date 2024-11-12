@@ -32,7 +32,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     static final String CLIENT_DATA  = "clientData";
     static final String REQUEST_ID  = "requestId";
     static final String OBJECT_ID  = "objectId";
-    static final String FILE_STATUS = "fileStatus";
+    static final String FILE_STATUS = "status";
     static final String DOWNLOAD_PRESIGNED_URL = "downloadPresignedUrl";
     static final String ERROR_MESSAGE = "errorMessage";
     static final String S3_FILE_REFERENCE  = "s3FileReference";
@@ -87,9 +87,9 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                         "PENDING", null);
                             default: // error case when the file does not exist or error file exists
                                 return context.worldview().s3().getUnmodeledObjectAsBytes(
-                                                S3TypeEnum.TRANSFER, requestId + ".err")
+                                                S3TypeEnum.TRANSFER, requestId + ERROR_EXTENSION)
                                         .doOnError(ex -> context.log().error("Error getting the file "
-                                                + "requested {}", requestId + ".err", ex))
+                                                + "requested {}", requestId + ERROR_EXTENSION, ex))
                                         .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                                         .flatMapSingle(string -> formGenericObject(requestId, clientData,
                                                 null, "ERROR", string));

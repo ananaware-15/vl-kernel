@@ -6,6 +6,9 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -13,11 +16,11 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.wv.utils.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -27,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
@@ -61,6 +65,41 @@ public class NotificationMessageUtils {
                         != MPFMessageClass.FACT)
                         ? Single.error(new MPFBadRequestException("Invalid messageType for publishFact endpoint."))
                         : Single.just(existingMessageType));
+    }
+
+
+    /**
+     * The method to create a Message instance for publish fact message from executed timer
+     *
+     * @param logger        - context logger for logging
+     * @param header        - HeadersInternalRequestHeaderV2
+     * @param factHolder    - timerFactHolder with header values
+     * @return Message object for sending a fact
+     */
+    public static Single<Message> createFactMessageFromTimer(ContextLogger logger,
+                                                             HeadersInternalRequestHeaderV2 header,
+                                                             TimerFactHolder factHolder) {
+        String messageProcessingId;
+        if (StringUtils.isBlank(factHolder.getMessageKey())) {
+            messageProcessingId = generateFactMessageId(factHolder.getMessageType(), Guid.type1());
+        } else {
+            String[] keySplit = factHolder.getMessageKey().split("/");
+            messageProcessingId = keySplit[keySplit.length - 1];
+        }
+        return createFactMessage(logger,
+                factHolder.getMessageType(),
+                factHolder.getPayload(),
+                MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
+                Optional.empty(),
+                new AdminMessageOptions()
+                        .withDestinationRegion(factHolder.getDestinationRegion())
+                        .withRetrialConfiguration(createRetrialConfiguration(
+                                factHolder.getParkBackOffInSeconds(),
+                                factHolder.getMaxRetryCount()
+                        ))
+                        .withPartitionGroupConfiguration(factHolder.getPartitionGroupConfiguration()),
+                factHolder.getParentProcessingId(),
+                messageProcessingId);
     }
 
     /**
@@ -100,6 +139,28 @@ public class NotificationMessageUtils {
                                                     HeadersInternalRequestHeaderV2 header,
                                                     Optional<TranslateClient> translateClient,
                                                     MessageOptions messageOptions, String parentProcessingId) {
+        return createFactMessage(logger, messageType, payload, header, translateClient, messageOptions,
+                parentProcessingId, generateFactMessageId(messageType, Guid.type1()));
+    }
+
+    /**
+     * The method to create a Message instance for publish fact message
+     *
+     * @param logger                - contextLogger to log errors
+     * @param messageType           - message type
+     * @param payload               - payload
+     * @param header                - Headers for the message being created
+     * @param translateClient       - translateClient
+     * @param messageOptions        - MessageOptions object
+     * @param parentProcessingId    - parent processing id
+     * @param messageProcessingId   - message processing id
+     * @return Message object for sending a fact
+     */
+    public static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
+                                                    HeadersInternalRequestHeaderV2 header,
+                                                    Optional<TranslateClient> translateClient,
+                                                    MessageOptions messageOptions, String parentProcessingId,
+                                                    String messageProcessingId) {
         return MultiRegionMessageUtils.getAvailableTLRegions(logger)
                 .onErrorReturn(err -> List.of())
                 .flatMapCompletable(availableTLRegions ->
@@ -112,7 +173,7 @@ public class NotificationMessageUtils {
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return createFactMessage(logger, messageType, payload, header, translateClient,
-                            currentRegion, messageOptions, parentProcessingId);
+                            currentRegion, messageOptions, parentProcessingId, messageProcessingId);
                 });
     }
 
@@ -127,17 +188,16 @@ public class NotificationMessageUtils {
      * @param currentRegion         - current region where fact will be sent from
      * @param messageOptions        - message options to use to send fact
      * @param parentProcessingId    - the parent processingId
+     * @param messageProcessingId   - message processing id
      * @return Message object for sending a fact
      */
     private static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                                      HeadersInternalRequestHeaderV2 header,
                                                      Optional<TranslateClient> translateClient,
                                                      String currentRegion, MessageOptions messageOptions,
-                                                     String parentProcessingId) {
+                                                     String parentProcessingId, String messageProcessingId) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
-                            String guid = Guid.type1();
-                            String messageProcessingId = generateFactMessageId(messageType, guid);
                             return MessageUtils.createMessage(logger, messageType, null, payload, header,
                                             redisMessageType, messageProcessingId,
                                             MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)

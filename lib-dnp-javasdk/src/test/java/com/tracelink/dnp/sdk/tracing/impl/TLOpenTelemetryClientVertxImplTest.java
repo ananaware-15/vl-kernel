@@ -81,7 +81,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         TLOpenTelemetryClientVertxImpl openTelemetryClient =
                 new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
 
-        openTelemetryClient.receiveRequest(operationInformation)
+        openTelemetryClient.receiveRequest(operationInformation, TracingPolicy.PROPAGATE)
                 .onSuccess(op -> {
                     assertThat(op, notNullValue());
                     verifyReceiveRequestArguments(operationInformation);
@@ -98,7 +98,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         TLOpenTelemetryClientVertxImpl openTelemetryClient =
                 new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
 
-        openTelemetryClient.receiveRequest(operationInformation)
+        openTelemetryClient.receiveRequest(operationInformation, TracingPolicy.PROPAGATE)
                 .onSuccess(op -> fail("Receive Request operation incorrectly succeeded."))
                 .onFailure(ex -> {
                     assertThat(ex.getMessage(), is(SPAN_FAILURE_MESSAGE));
@@ -152,7 +152,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         TLOpenTelemetryClientVertxImpl openTelemetryClient =
                 new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
 
-        openTelemetryClient.sendRequest(operationInformation)
+        openTelemetryClient.sendRequest(operationInformation, TracingPolicy.PROPAGATE)
                 .onSuccess(op -> {
                     assertThat(op, notNullValue());
                     verifySendRequestArguments(operationInformation);
@@ -169,7 +169,7 @@ public class TLOpenTelemetryClientVertxImplTest {
         TLOpenTelemetryClientVertxImpl openTelemetryClient =
                 new TLOpenTelemetryClientVertxImpl(mockedVertx, mockedLogger);
 
-        openTelemetryClient.sendRequest(operationInformation)
+        openTelemetryClient.sendRequest(operationInformation, TracingPolicy.PROPAGATE)
                 .onSuccess(op -> fail("Send Request operation incorrectly succeeded."))
                 .onFailure(ex -> {
                     assertThat(ex.getMessage(), is(SPAN_FAILURE_MESSAGE));

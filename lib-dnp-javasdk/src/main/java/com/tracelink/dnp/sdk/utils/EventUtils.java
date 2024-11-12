@@ -172,6 +172,7 @@ public class EventUtils {
                             .withPartnerNetworkNodeId(existingHeader.getPartnerNetworkNodeId())
                             .withBusinessObjectTypeId(existingHeader.getBusinessObjectTypeId())
                             .withServiceId(existingHeader.getServiceId())
+                            .withEnableTracing(existingHeader.getEnableTracing())
                             .withContext(contextV2)
                             .withIsMock(false);
                 });

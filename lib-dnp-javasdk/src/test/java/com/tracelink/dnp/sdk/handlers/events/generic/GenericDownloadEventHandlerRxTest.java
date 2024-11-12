@@ -325,7 +325,7 @@ public class GenericDownloadEventHandlerRxTest {
         downloadEventHandlerRx.processEvent(context, entryObject)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> value.get("fileStatus").toString().equals("PENDING"));
+                .assertValue(value -> value.get("status").toString().equals("PENDING"));
 
         Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
 

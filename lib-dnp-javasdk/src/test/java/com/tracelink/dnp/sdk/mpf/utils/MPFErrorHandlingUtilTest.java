@@ -265,8 +265,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
         Mockito.when(SchemasRepo.getInstance(any()))
                 .thenReturn(mockedSchemaRepo);
-        Mockito.when(mockedSchemaRepo.getListOfTypesAndRelationshipsSchemasForApp(any(String.class)))
-                .thenReturn(Maybe.just(List.of(TRANSACTION_SCHEMA)));
+        Mockito.when(mockedSchemaRepo.getSchemaForEventAndApp(any(String.class), any()))
+                .thenReturn(Maybe.just(TRANSACTION_SCHEMA));
 
         TransportClientRx clients = mock(TransportClientRx.class);
         EventClientRx eventClient = mock(EventClientRx.class);

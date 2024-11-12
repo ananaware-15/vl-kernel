@@ -94,10 +94,14 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.Tag;
+import software.amazon.awssdk.services.s3.model.Tagging;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
@@ -1293,6 +1297,46 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Maybe<GetObjectTaggingResponse> getTagsInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         return getTagsInternal(s3TypeEnum, keyRelative, null);
     }
+
+    /**
+     * internal implementation of putTags
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param versionId   versionId
+     * @param tagsList   tags
+     * @return PutObjectTaggingResponse Maybe representing object's tags
+     */
+    protected Single<PutObjectTaggingResponse> putTagsInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            JsonObject tagsList,
+            String versionId) {
+        PutObjectTaggingRequest.Builder builder = PutObjectTaggingRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative))
+                .tagging(getAWSTaggingFromMap(tagsList.mapTo(Map.class).get()));
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
+
+        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.putObjectTagging(builder.build()));
+    }
+
+    private Tagging getAWSTaggingFromMap(Map<String, String> tagsList) {
+        return Tagging
+                .builder()
+                .tagSet(tagsList
+                .entrySet().stream()
+                .map(t -> Tag
+                        .builder()
+                        .key(t.getKey())
+                        .value(t.getValue())
+                        .build())
+                .collect(Collectors.toList())).build();
+    }
+
 
     /**
      * internal implementation to get object as bytes

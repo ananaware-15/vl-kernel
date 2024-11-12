@@ -43,8 +43,7 @@ public interface DnpMessageProcessorRxV2 {
                                          MPFIntermediateMessageV2 input, TLObject request) {
         if (this.isEnableHandlerEnforcement(moduleConfig)) {
             return getContext(input.getContext(), defaultLogger)
-                    .flatMap(context -> context.policy().verify(PolicyVerifyUtils.normalizeForHandler(handlerName),
-                            JsonObject.mapFrom(request).orElse(new JsonObject())))
+                    .flatMap(context -> context.policy().verify(PolicyVerifyUtils.normalizeForHandler(handlerName)))
                     .doOnError(ex -> defaultLogger.error("Policy verification failed for [" + handlerName + "]", ex))
                     .flatMap(isAllowed -> PolicyVerifyUtils.toForbiddenExceptionIfDenied(
                             isAllowed, moduleConfig.getString("appName"), handlerName, false));

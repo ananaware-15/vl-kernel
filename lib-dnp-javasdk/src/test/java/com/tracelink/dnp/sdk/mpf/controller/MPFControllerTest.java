@@ -807,68 +807,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void processConsumerRecordProcessorNotFoundUseLegacy() {
-
-        PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
-                Single.just(Pair.of("badPrefix", "ownerId")));
-
-        doReturn(Single.just(createMockNotificationMessage(contextLogger))).when(adapterV2)
-                .updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
-
-        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        verify(adapterV2).retrievePayload();
-        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
-        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV2).uploadMessagesToS3(anyList());
-        verify(adapterV2, atLeastOnce()).setMessageStateInRedis();
-        verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
-                anyString(), any());
-        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
-                any(ContextLogger.class));
-    }
-
-    @Test
-    public void processConsumerRecordProcessorNotFoundUseLegacySuccessNoStack() {
-        PowerMockito.when(prefixLookupManager.getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
-                Single.just(Pair.of("prefix", "ownerId")));
-
-        PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
-                Single.just(Pair.of("badPrefix", "ownerId")));
-
-        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
-                .thenReturn(Completable.complete());
-
-        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors()
-                .assertNoErrors();
-
-        verify(adapterV2).retrievePayload();
-        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
-        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV2).uploadMessagesToS3(anyList());
-        verify(adapterV2).setMessageStateInRedis();
-        verify(adapterV2).processMessage(any(), eq(dnpBaseDeciderProcessor1));
-        verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
-                anyString(), any());
-        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
-                any(ContextLogger.class));
-    }
-
-    @Test
-    public void processConsumerRecordProcessorNotFoundUseLegacyFailureNoStack() {
-        PowerMockito.when(prefixLookupManager.getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
-                Single.just(Pair.of("badPrefix", "ownerId")));
-
+    public void processConsumerRecordProcessorNotFoundFailureNoStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
                 Single.just(Pair.of("badPrefix", "ownerId")));
@@ -886,8 +825,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, atLeastOnce()).setMessageStateInRedis();
         verify(adapterV2, atLeastOnce()).setErrorMessageState();
         verify(adapterV2, never()).processMessage(any(), eq(dnpBaseDeciderProcessor1));
-        verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
-                anyString(), any());
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -939,8 +876,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(prefixLookupManager).getMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
-                anyString(), any());
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).setMessageStateInRedis();
         verify(adapterV2, atLeastOnce()).setErrorMessageState();
@@ -1181,51 +1116,12 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void processErrorMessageHandlerFallBackSuccess_v2() {
-        try {
-            mockErrorAdapterV2();
-        } catch (Exception e) {
-            Assert.fail("Failed to mock error adapter. Error: " + e.getMessage());
-        }
-        PowerMockito.when(prefixLookupManager.getErrorMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
-                anyString(), anyString())).thenReturn(
-                Single.just(Pair.of("prefix", "ownerId")));
-        PowerMockito.when(prefixLookupManager.getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyString())).thenReturn(
-                Single.just(Pair.of("badPrefix", "ownerId")));
-        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
-                .thenReturn(Completable.complete());
-        when(adapterErrorV2.getMessageClass()).thenReturn(MPFMessageClass.ERROR_RESPONSE);
-        when(adapterErrorV2.getDefaultMessageHandlerOwner()).thenReturn(OWNER_ID_2);
-        spiedController.processConsumerRecord(getMockKafkaConsumerRecordErrorMessageV2(), adapterErrorV2)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV2, never()).uploadMessagesToS3(anyList());
-        verify(adapterErrorV2, atLeastOnce()).getDefaultMessageHandlerOwner();
-        verify(adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterErrorV2).uploadMessagesToS3(anyList());
-        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
-                any(ContextLogger.class));
-        verify(prefixLookupManager).getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyString());
-        verify(prefixLookupManager).getErrorMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
-                anyString(), anyString());
-        verify(adapterErrorV2).processMessage(any(), eq(dnpBaseDeciderErrorMessageProcessorV2));
-    }
-
-    @Test
     public void processErrorMessageHandlerFallBackFailure_v2() {
         try {
             mockErrorAdapterV2();
         } catch (Exception e) {
             Assert.fail("Failed to mock error adapter. Error: " + e.getMessage());
         }
-        PowerMockito.when(prefixLookupManager.getErrorMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
-                anyString(), anyString())).thenReturn(
-                Single.just(Pair.of("badPrefix", "ownerId")));
         PowerMockito.when(prefixLookupManager.getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyString())).thenReturn(
                 Single.just(Pair.of("badPrefix", "ownerId")));
@@ -1246,8 +1142,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verify(prefixLookupManager).getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyString());
-        verify(prefixLookupManager).getErrorMsgHandlerPrefixLegacy(anyString(), anyString(), anyString(),
                 anyString(), anyString());
         verify(adapterErrorV2, never()).processMessage(any(), eq(dnpBaseDeciderErrorMessageProcessorV2));
     }

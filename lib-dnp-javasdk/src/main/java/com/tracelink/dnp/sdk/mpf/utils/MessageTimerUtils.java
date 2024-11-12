@@ -8,6 +8,8 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.reflect.TypeToken;
 import com.google.gson.Gson;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -16,14 +18,10 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageFlowStatusTypeDefinition;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.common.util.Guid;
@@ -57,8 +55,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestina
  */
 public class MessageTimerUtils extends NotificationMessageUtils {
 
-    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE =
-            "message-service-manager:submit-message-timer:v4";
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE =
+            "message-service-manager:submit-message-timer:v6";
 
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE =
             "message-service-manager:submit-message-timer:v5";
@@ -71,15 +69,15 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     /**
      * The method to create a Message instance for message timer
      *
-     * @param header             Internal request header
-     * @param timerName          Name of the timer being submitted
-     * @param messageType        Message type of the payload to send when timer expires
-     * @param payload            Payload to send when timer expires
-     * @param msUntilExecute     Time in ms until the timer executes
-     * @param timerRecurInterval How long to wait after timer execution for timer to recur
-     * @param intervalType       TimeUnit of interval
-     * @param messageOptions     Object containing message configuration oarams
-     * @param logger             context logger
+     * @param header                        Internal request header
+     * @param timerName                     Name of the timer being submitted
+     * @param messageType                   Message type of the payload to send when timer expires
+     * @param payload                       Payload to send when timer expires
+     * @param msUntilExecute                Time in ms until the timer executes
+     * @param timerRecurInterval            How long to wait after timer execution for timer to recur
+     * @param intervalType                  TimeUnit of interval
+     * @param messageOptions                Object containing message configuration oarams
+     * @param logger                        context logger
      * @return a single of Message
      */
     public static Single<Message> createTimerMessage(HeadersInternalRequestHeaderV2 header,
@@ -223,7 +221,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                     Message message = intermediateMessage.getMessage();
                     return new TLTimerMessageV2()
                             .withMessageOptions(new MessageOptions()
-                                    .withRetrialConfiguration(message.getRetrialConfiguration()))
+                                    .withRetrialConfiguration(message.getRetrialConfiguration())
+                                    .withPartitionGroupConfiguration(message.getPartitionGroupConfiguration()))
                             .withMessageService(message.getMessageService())
                             .withPayload(payloadJson)
                             .withMessageType(message.getMessageType())
@@ -307,62 +306,40 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         Map<String, Object> finalHeaderStack = headerStack;
         String finalLp = lp;
         List<MessageStackEntry> finalUpdatedMessageStack = updatedMessageStack;
+        boolean useLatestTimerMessageType = MPFConfigRetriever.getInstance().useServiceIdInTimers();
         return Json.encode(timerMessage.getPayload()).toSingle()
-                .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
-                        !StringUtils.isEmpty(messageKey) ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE :
-                                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE,
-                        new MessageServiceManagerTimerMessagePayloadV4()
-                                .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.Data()
-                                        .withTimerName(timerMessage.getTimerName())
-                                        .withMessageType(timerMessage.getMessageType())
-                                        .withMessageService(timerMessage.getMessageService())
-                                        .withPayload(payloadJson)
-                                        .withRunAtTime(System.currentTimeMillis()
-                                                + timerMessage.getMsUntilExecute())
-                                        .withIsRecurring(timerMessage.getRecurIntervalType() != null)
-                                        .withTimerRecurringInterval(timerMessage.getRecurIntervalType() != null
-                                                ? timerMessage.getRecurIntervalType()
-                                                .toMillis(timerMessage.getRecurInterval()) : 0L)
-                                        .withAuthZToken(header.getContext().getAuthzToken())
-                                        .withLicensePlate(finalLp)
-                                        .withLocalizationCode(header.getLocalizationCode())
-                                        .withProcessNetworkIdentifier(finalProcessNetworkId)
-                                        .withContextualOwner(header.getContextualOwner())
-                                        .withMessageKey(StringUtils.isEmpty(messageKey) ? null : messageKey)
-                                        .withOwnerIdentifier(header.getContext().getOwnerId())
-                                        .withStack(Json.encode(finalUpdatedMessageStack).orElse(""))
-                                        .withHeaderStack(Json.encode(finalHeaderStack).orElse(""))
-                                        .withRegion(destinationRegion)
-                                        .withCurrentRetryCount(currentRetryCount)
-                                        .withMaxRetryCount(maxRetryCount)
-                                        .withParkBackOffInSeconds(parkBackOffInSeconds)
-                                        .withTransactionObjectS3FilePath(transactionObjectId)
-                                        .withPartitionGroupName(
-                                                hasPartitionGroupName(timerMessage)
-                                                        ? timerMessage.getMessageOptions()
-                                                        .getPartitionGroupConfiguration().getPartitionGroupName()
-                                                        : null)
-                                        .withMessageFlowStatus(new MessageFlowStatusTypeDefinition())
-                                        .withAdditionalProperty(PARENT_PROCESSING_ID, parentProcessingID)
-                                ),
+                .flatMap(payloadJson -> new TimerPayloadBuilder()
+                        .withAuthZToken(header.getContext().getAuthzToken())
+                        .withLicensePlate(finalLp)
+                        .withLocalizationCode(header.getLocalizationCode())
+                        .withProcessNetworkIdentifier(finalProcessNetworkId)
+                        .withContextualOwner(header.getContextualOwner())
+                        .withMessageKey(messageKey)
+                        .withOwnerIdentifier(header.getContext().getOwnerId())
+                        .withStack(Json.encode(finalUpdatedMessageStack).orElse(""))
+                        .withHeaderStack(Json.encode(finalHeaderStack).orElse(""))
+                        .withDestinationRegion(destinationRegion)
+                        .withCurrentRetryCount(currentRetryCount)
+                        .withMaxRetryCount(maxRetryCount)
+                        .withParkBackOffInSeconds(parkBackOffInSeconds)
+                        .withTransactionObjectId(transactionObjectId)
+                        .withPartitionGroupConfiguration(Optional.ofNullable(timerMessage.getMessageOptions())
+                                .map(MessageOptions::getPartitionGroupConfiguration)
+                                .orElse(null))
+                        .withParentProcessingID(parentProcessingID)
+                        .withServiceId(header.getServiceId())
+                        .withTimerMessage(timerMessage)
+                        .buildTimerPayload())
+                        .flatMap(timerMessagePayload -> NotificationMessageUtils.createFactMessage(contextLogger,
+                                useLatestTimerMessageType
+                                        ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE
+                                        : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE,
+                        timerMessagePayload,
                         header,
                         disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),
                         new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
                                 .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID));
 
-    }
-
-    /**
-     * Return true if the timerMessage has message options with partition group configuration with non blank name.
-     *
-     * @param timerMessage the timer message to look at
-     * @return true if a valid partition group name is present
-     */
-    private static boolean hasPartitionGroupName(TLTimerMessageV2 timerMessage) {
-        return timerMessage.getMessageOptions() != null
-                && timerMessage.getMessageOptions().getPartitionGroupConfiguration() != null
-                && StringUtils.isNotBlank(timerMessage.getMessageOptions()
-                .getPartitionGroupConfiguration().getPartitionGroupName());
     }
 
     /**
@@ -488,7 +465,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @return Decoded message stack
      */
     public static List<MessageStackEntry> decodeMessageStack(
-            MessageServiceManagerTimerMessagePayloadV3 timerMessagePayload) {
+            MessageServiceManagerTimerMessagePayloadV5 timerMessagePayload) {
         return new Gson().fromJson(timerMessagePayload.getData().getStack(),
                 new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
     }

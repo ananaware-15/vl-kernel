@@ -13,6 +13,7 @@ import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -36,6 +37,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
@@ -123,7 +125,14 @@ public class VerticleDeployer {
                 .doOnSuccess(res -> logger.info("Finished deploying"))
                 .onErrorResumeNext(e -> {
                     logger.error("Error in deploying verticle", e);
-                    return Single.just(Pair.of(deploymentData, isoGroup));  // Fallback logic
+                    MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
+                    return pipelineManagerRegistry.handleDeploymentFinishedInError(
+                            Set.of(deploymentData.getModuleContext().getApplicationName()), e)
+                            .doOnComplete(() -> logger.warn(() -> "Triggered stop after MPF deployment "
+                                    + "encountered an error"))
+                            .doOnError(ex -> logger.error("Failed to trigger stop after MPF deployment encountered "
+                                    + "an error", ex))
+                            .toSingleDefault(Pair.of(deploymentData, isoGroup)); // Fallback logic
                 });
     }
 

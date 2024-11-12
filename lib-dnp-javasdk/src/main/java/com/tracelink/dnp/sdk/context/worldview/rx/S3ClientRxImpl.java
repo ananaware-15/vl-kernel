@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedReques
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
+import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -82,6 +83,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
@@ -697,6 +699,40 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
+    public Single<PutTagsResult> putTags(S3TypeEnum s3TypeEnum,
+                                         String keyRelative,
+                                         JsonObject tagsList,
+                                         S3Options s3Options) {
+        contextLogger.debug("Invoked putTags on S3ClientRx, s3TypeEnum:{}, keyRelative:{} with tagsList: {}",
+                s3TypeEnum, keyRelative, tagsList);
+
+        // handle empty relativeKey
+        if (isEmpty(keyRelative)) {
+            return Single.error(emptyKeyRelativeException());
+        }
+
+        String versionId = getVersionId(s3TypeEnum, s3Options);
+        Single<PutTagsResult> action = getObjectMetadata(s3TypeEnum, keyRelative)
+                .flatMap(metadata -> {
+                    boolean hasAccess = hasAccess(keyRelative, metadata);
+                    if (!hasAccess) {
+                        throw accessDeniedException();
+                    }
+                    return putTagsInternal(s3TypeEnum, keyRelative,
+                            tagsList, versionId)
+                            .map(awsResponse ->
+                                    new PutTagsResult(awsResponse.versionId()));
+                }).onErrorResumeNext(ex ->
+                        handleExceptionSingle(ex, s3TypeEnum,
+                                keyRelative, versionId));
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.PUT_TAGS);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public Single<PutObjectResponse> putModeledObject(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
@@ -931,7 +967,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 + "doesn't match with keyRelative prefix: " + key));
                     } else if (s3ClientOwner == null) {
                         return WorldviewWorkflowHelper.validateTransactionWorkflow(jsonObject,
-                                existingObject, operation, key);
+                                existingObject, operation, key, contextLogger);
                     }
                 }
             }
@@ -2036,7 +2072,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                 .map(PipelineRequestContext
                                                                         ::getIsLargeObject)
                                                                 .orElse(false);
-                                                        contextLogger.info("S3ClientRxImpl::"
+                                                        contextLogger.debug("S3ClientRxImpl::"
                                                                 + "isLargeObject:{}",isLargeObject);
                                                         if (isLargeObject) {
                                                             var factData = factMessage.getData();
@@ -2046,7 +2082,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                     prevObjUrl);
                                                             factMessage.setData(factData);
                                                         }
-                                                        contextLogger.info("S3ClientRxImpl"
+                                                        contextLogger.debug("S3ClientRxImpl"
                                                                         + "::FactData: {}",
                                                                 factMessage.getData().toString());
                                                         return publishFactMessageRx(factMessage)

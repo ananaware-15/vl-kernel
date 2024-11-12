@@ -41,6 +41,7 @@ import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
@@ -78,6 +79,7 @@ import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.jackson.JacksonCodec;
+import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -108,6 +110,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static final String METRIC_EVENT_BUILD_CTX_PREFIX = "event.rx.buildContext.";
     private static final String METRIC_EVENT_HANDLE_PREFIX = "event.rx.handle.";
     private static final String METRIC_EVENT_RESPONSE_PREFIX = "event.rx.buildResponse.";
+    private static final String METRIC_EVENT_TOO_MANY_REQUESTS = "event.rx.ratelimit";
     private static final String FF_RATE_LIMIT = "TL_29013_EventRateLimiting";
     private static final boolean FF_RATE_LIMIT_DEFAULT = false;
     private static final String FF_EVENT_TRACING = "TL_1902_EventTracing";
@@ -453,6 +456,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 request,
                                 eventTopic);
                     } else if (ex instanceof TooManyRequestsException) {
+                        // Increment the too many requests count metric,
+                        // once for the entire container and once for the app module
+                        ContainerMetricRegistry.getInstance().counter(METRIC_EVENT_TOO_MANY_REQUESTS).increment();
+                        metricRegistry.counter(METRIC_EVENT_TOO_MANY_REQUESTS).increment();
+
+                        // Create reply exception
                         replyEx = errorHandlingUtils.createDnpError(
                                 (TooManyRequestsException) ex,
                                 request,
@@ -488,12 +497,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 return Single.just(false);
             }
         }).flatMapCompletable(limit -> limit
-                ? rateLimitClient.tryConsume(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
+                ? rateLimitClient.tryConsumeAll(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
                 : Completable.complete());
 
         // In https://tracelink.jira.com/browse/TL-45706 change this entire method to simply be
         //return ENABLE_RATE_LIMITING
-        //        ? rateLimitClient.tryConsume(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
+        //        ? rateLimitClient.tryConsumeAll(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
         //        : Completable.complete());
     }
 
@@ -514,10 +523,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toSingle()
                 // Initiate event processing span immediately after the request is deserialized
                 .doOnSuccess(im -> {
-                    if (isTracingEnabled(im.context())) {
+                    if (isTracingFFEnabled(im.context()) || isTracingEnabledForRequest(im)) {
                         tracingEnabledRef.set(true);
                         operationInfoRef.set(buildSpanOperationInfo(im, processingId, topic));
-                        initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                        initiateSpan(operationInfoRef.get(), im.headers().getEnableTracing())
+                                .onSuccess(operationRef::set);
                     }
                 })
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
@@ -526,14 +536,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
                 .flatMapCompletable(this::replyOnSuccess)
                 .doOnEvent(ex -> {
-                    if (tracingEnabledRef.get() && operationRef.get() != null) {
+                    if (operationRef.get() != null) {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                     sample.stop(getEventTimer(METRIC_EVENT_PROCESS_PREFIX, topic, ex));
                 });
     }
 
-    private boolean isTracingEnabled(TLContext ctx) {
+    private boolean isTracingFFEnabled(TLContext ctx) {
         boolean tracingEnabled = false;
         if (ctx instanceof DnpContextRx) {
             DnpContextRx dnpContextRx = (DnpContextRx) ctx;
@@ -545,8 +555,18 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             DnpContext dnpContext = (DnpContext) ctx;
             tracingEnabled = FeatureToggleClient.check(FF_EVENT_TRACING, FF_EVENT_TRACING_DEFAULT, dnpContext);
         }
-        defaultLogger.info("Tracing Enabled: " + tracingEnabled); // TODO switch to debug
+        defaultLogger.debug("Tracing Enabled: " + tracingEnabled);
         return tracingEnabled;
+    }
+
+    private boolean isTracingEnabledForRequest(DnpIntermediateRequest<String> intermediateRequest) {
+        // Protect against potential null headers and null enableTracing value
+        HeadersInternalRequestHeaderV2 headers = intermediateRequest.headers();
+        if (headers == null) {
+            return false;
+        } else {
+            return Boolean.TRUE.equals(headers.getEnableTracing());
+        }
     }
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
@@ -632,8 +652,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withInternalRequestHeaders(headers);
     }
 
-    private Try<TLOperation> initiateSpan(ProcessEventOperationInformation processEventOperationInformation) {
-        return openTelemetryClient.receiveRequest(processEventOperationInformation)
+    private Try<TLOperation> initiateSpan(ProcessEventOperationInformation processEventOperationInformation,
+                                          boolean enableTracingForRequest) {
+        Try<TLOperation> operation;
+        if (enableTracingForRequest) {
+            operation = openTelemetryClient.receiveRequest(processEventOperationInformation, TracingPolicy.ALWAYS);
+        } else {
+            operation = openTelemetryClient.receiveRequest(processEventOperationInformation, TracingPolicy.PROPAGATE);
+        }
+        return operation
                 .recover(ex -> {
                     defaultLogger.warn("Failed to initiate span. Proceeding with request processing.", ex);
                     return null;

@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import org.apache.commons.collections4.MapUtils;
 
 import java.util.Optional;
 
@@ -221,10 +222,10 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      */
     public Single<Optional<Long>> calculateWaitIntervalSecs(DnpContextJs context, MPFMessageJs payloadWrapper,
                                                    int currentRetryCount, long parkBackOffInSeconds) {
-        boolean linearBackoffConfig = (boolean)moduleContext.getConfigMap()
-                .getOrDefault(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF);
-        long maxBackoffInSeconds = (long) moduleContext.getConfigMap()
-                .getOrDefault(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS);
+        boolean linearBackoffConfig = MapUtils.getBoolean(moduleContext.getConfigMap(), USE_LINEAR_BACKOFF,
+                DEFAULT_USE_LINEAR_BACKOFF);
+        long maxBackoffInSeconds = MapUtils.getLong(moduleContext.getConfigMap(), MAX_BACKOFF_IN_SECONDS,
+                DEFAULT_MAX_BACKOFF_IN_SECONDS);
         if (linearBackoffConfig) {
             long waitInterval = currentRetryCount * 2 * parkBackOffInSeconds;
             if (waitInterval > maxBackoffInSeconds) {
@@ -237,8 +238,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 .doOnSuccess(response -> context.log().debug("Value returned from " + WAIT_INTERVAL_SEC_FUNCTION
                         + " override: {}", response))
                 .map(stringResponse -> {
-                    if (Long.valueOf(stringResponse) > Long.valueOf(maxBackoffInSeconds)) {
-                        return Optional.of((long) maxBackoffInSeconds);
+                    if (Long.parseLong(stringResponse) > maxBackoffInSeconds) {
+                        return Optional.of(maxBackoffInSeconds);
                     } else {
                         return Optional.of(Long.valueOf(stringResponse));
                     }

@@ -40,7 +40,7 @@ abstract class HttpCircuitBreaker extends TLCircuitBreaker {
         this.circuitBreaker.transitionToForcedOpenState();
 
         // Periodic check to see if TLDB container is up and healthy
-        Vertx vertx = VertxUtils.getInstance().getVertx().orElse(Vertx.vertx());
+        Vertx vertx = VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx);
         HttpClient httpClient = vertx.createHttpClient();
         ExponentialRetryRx retry = ResourceCircuitBreakerMonitor.retryBuilder().build();
         var metrics = this.getMetrics();

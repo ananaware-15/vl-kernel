@@ -74,6 +74,72 @@ public class EventUtilsTest extends JavaTestBase {
     }
 
     @Test
+    public void testCreateHeaderV2() {
+        String appName = "environment-manager";
+        String ownerId = uuid();
+        String eventName = "environment-manager:modify-deploymentInformation:v1";
+        String dataSpace = "default";
+        String apiTokenKey = uuid();
+        String apiTokenSecret = uuid();
+        String baseObjectType = "deployment-information";
+        String businessObject = "deployment-information";
+        String businessObjectTypeId = uuid();
+        String contextualOwner = uuid();
+        String correlationId = uuid();
+        boolean enableTracing = true;
+        boolean isMock = false;
+        String licensePlate = "x7D9Yq-0z73nm";
+        String localizationCode = "en-us";
+        String operationType = "modify";
+        String partnerNetworkNodeId = uuid();
+        String processNetworkId = uuid();
+        String serviceId = uuid();
+
+        HeaderContextV2 initialHeaderCtx = new HeaderContextV2().withAppName(appName).withOwnerId(ownerId);
+
+        HeadersInternalRequestHeaderV2 initialHeader = new HeadersInternalRequestHeaderV2()
+                .withContext(initialHeaderCtx)
+                .withEventName(eventName)
+                .withDataspace(dataSpace)
+                .withApiTokenKey(apiTokenKey)
+                .withApiTokenSecret(apiTokenSecret)
+                .withBaseObjectType(baseObjectType)
+                .withBusinessObject(businessObject)
+                .withBusinessObjectTypeId(businessObjectTypeId)
+                .withContextualOwner(contextualOwner)
+                .withCorrelationId(correlationId)
+                .withEnableTracing(enableTracing)
+                .withIsMock(isMock)
+                .withLicensePlate(licensePlate)
+                .withLocalizationCode(localizationCode)
+                .withOperationType(operationType)
+                .withPartnerNetworkNodeId(partnerNetworkNodeId)
+                .withProcessNetworkId(processNetworkId)
+                .withServiceId(serviceId);
+
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+        HeadersInternalRequestHeaderV2 convertedHeader = eventUtils.createHeaderV2(initialHeader);
+
+        assertThat(convertedHeader.getEventName(), is(eventName));
+        assertThat(convertedHeader.getDataspace(), is(dataSpace));
+        assertThat(convertedHeader.getApiTokenKey(), is(apiTokenKey));
+        assertThat(convertedHeader.getApiTokenSecret(), is(apiTokenSecret));
+        assertThat(convertedHeader.getBaseObjectType(), is(baseObjectType));
+        assertThat(convertedHeader.getBusinessObject(), is(businessObject));
+        assertThat(convertedHeader.getBusinessObjectTypeId(), is(businessObjectTypeId));
+        assertThat(convertedHeader.getContextualOwner(), is(contextualOwner));
+        assertThat(convertedHeader.getCorrelationId(), is(correlationId));
+        assertThat(convertedHeader.getEnableTracing(), is(enableTracing));
+        assertThat(convertedHeader.getIsMock(), is(isMock));
+        assertThat(convertedHeader.getLicensePlate(), is(licensePlate));
+        assertThat(convertedHeader.getLocalizationCode(), is(localizationCode));
+        assertThat(convertedHeader.getOperationType(), is(operationType));
+        assertThat(convertedHeader.getPartnerNetworkNodeId(), is(partnerNetworkNodeId));
+        assertThat(convertedHeader.getProcessNetworkId(), is(processNetworkId));
+        assertThat(convertedHeader.getServiceId(), is(serviceId));
+    }
+
+    @Test
     public void testConvertHeadersInternalToExternalV1SuccessEmptyErr() {
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);
 

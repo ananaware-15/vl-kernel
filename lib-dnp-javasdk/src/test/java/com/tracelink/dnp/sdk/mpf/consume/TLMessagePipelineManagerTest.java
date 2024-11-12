@@ -15,11 +15,13 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -28,11 +30,13 @@ import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -48,6 +52,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.CONFIG_
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.NUMBER_OF_CONSUMERS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_DEPLOYMENT_ERROR_SHUTDOWN_COUNTER;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -602,6 +607,24 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         verifyPrivate(powerMockTlMessagePipelineManager, never()).invoke("getMessagePipelineConfigs", any());
         verify(mpfSqsClient, never()).defineSqsQueues(anyList());
+    }
+
+    @Test
+    public void checkAndConfigChange_DeploymentError() throws Exception {
+        when(pipelineManagerRegistry.messageConsumptionEnabled()).thenReturn(true);
+        when(tlMessagePipelineManager.isModuleContextStale()).thenReturn(false);
+        DefaultMetricRegistry metricRegistry = mock(DefaultMetricRegistry.class);
+        when(DefaultMetricRegistry.instance(eq(moduleContext))).thenReturn(metricRegistry);
+        Counter shutdownCounter = mock(Counter.class);
+        when(metricRegistry.counter(eq(TLMessagePipelineManager.class), eq(CONSUMER_DEPLOYMENT_ERROR_SHUTDOWN_COUNTER),
+                ArgumentMatchers.<Pair<String, String>>any())).thenReturn(shutdownCounter);
+        tlMessagePipelineManager.setDeploymentErrorShutdown();
+        tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+        verifyPrivate(powerMockTlMessagePipelineManager, never()).invoke("getMessagePipelineConfigs", any());
+        verify(mpfSqsClient, never()).defineSqsQueues(anyList());
+        verify(metricRegistry).counter(eq(TLMessagePipelineManager.class), eq(CONSUMER_DEPLOYMENT_ERROR_SHUTDOWN_COUNTER),
+                ArgumentMatchers.<Pair<String, String>>any());
+        verify(shutdownCounter).increment();
     }
 
     @Test

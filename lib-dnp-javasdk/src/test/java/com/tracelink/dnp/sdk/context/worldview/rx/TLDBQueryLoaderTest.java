@@ -17,6 +17,7 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CACHE_PAGE_AGE;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
@@ -121,7 +122,7 @@ public class TLDBQueryLoaderTest {
         when(cacheReadMetadata.getCachedQueryScopes()).thenReturn(scopes.getLeft());
         when(cacheReadMetadata.getCurrentQueryScopes()).thenReturn(scopes.getRight());
 
-        when(cacheReadMetadata.getCreationTime()).thenReturn(System.currentTimeMillis()/1000 - (30*60));
+        when(cacheReadMetadata.getCreationTime()).thenReturn(System.currentTimeMillis()/1000 - MAX_CACHE_PAGE_AGE);
         isFreshSingle = loader.isFresh(cacheReadMetadata);
         isFreshSingle.test().assertNoErrors().assertValue(false);
     }

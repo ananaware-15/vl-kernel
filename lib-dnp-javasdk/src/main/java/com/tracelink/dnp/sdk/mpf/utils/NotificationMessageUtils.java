@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -15,12 +16,10 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
-import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.wv.utils.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -97,9 +96,8 @@ public class NotificationMessageUtils {
                                 factHolder.getParkBackOffInSeconds(),
                                 factHolder.getMaxRetryCount()
                         ))
-                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                .withPartitionGroupName(factHolder.getPartitionGroup())
-                        ), factHolder.getParentProcessingId(),
+                        .withPartitionGroupConfiguration(factHolder.getPartitionGroupConfiguration()),
+                factHolder.getParentProcessingId(),
                 messageProcessingId);
     }
 

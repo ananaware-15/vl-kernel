@@ -418,17 +418,14 @@ public class MPFErrorHandlingUtil {
         String schemaToFetch = "types/" + String.join(":", schemaId, schemaVersion);
         logger.info("/*-+-*/SCHEMAS/*-+-*/: Fetching schema for [{}] in {}", schemaToFetch,
                 moduleContext.getApplicationName());
-        Maybe<List<String>> maybeList = SchemasRepo.getInstance(logger)
-                .getListOfTypesAndRelationshipsSchemasForApp(moduleContext.getApplicationName());
-        return maybeList.toSingle(new ArrayList<>())
-                .flatMap(list -> {
-                    logger.info("/*-+-*/SCHEMAS/*-+-*/: List of available schemas: {}", list);
-                    String exists = list.stream().filter(schema -> schema.contains(schemaId)).findAny()
-                            //.orElse("NOT FOUND");
-                            .orElse(EMPTY);
-                    logger.info("/*-+-*/SCHEMAS/*-+-*/: Desired schema = [{}]", exists);
-                    return StringUtils.isEmpty(exists) ? Single.just(new JsonObject())
-                            : JsonObject.fromJson(exists).toSingle();
+        Maybe<String> maybeSchema = StringUtils.isEmpty(schemaId) ? Maybe.empty()
+                : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(
+                        moduleContext.getApplicationName(), schemaToFetch);
+        return maybeSchema.toSingle("")
+                .flatMap(schemaWeWant -> {
+                    logger.info("/*-+-*/SCHEMAS/*-+-*/: Desired schema = [{}]", schemaWeWant);
+                    return StringUtils.isEmpty(schemaWeWant) ? Single.just(new JsonObject())
+                            : JsonObject.fromJson(schemaWeWant).toSingle();
                 })
                 .flatMapCompletable(schemaJson -> {
                     logger.info("/*-+-*/SCHEMAS/*-+-*/: Full schema json object output = {}", schemaJson.toString());

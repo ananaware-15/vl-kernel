@@ -16,7 +16,6 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -106,7 +105,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     protected Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,
                                                             T request,
                                                             String topic) {
-        return verifyPolicy(input, request)
+        return verifyPolicy(input)
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> input.startTimer()
                         .flatMap(in -> handler.processEvent(ctx, request))
@@ -122,12 +121,11 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .doOnError(ex -> context.log().error("Failed to convert TLContext to DnpContextRx", ex));
     }
 
-    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, T request) {
-        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
+    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input) {
         if (handlerEnforcement) {
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().verify(
-                            PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic()), payload))
+                            PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic())))
                     .doOnError(ex -> input.context().log().error("Policy verify failed ["
                             + input.context().headers().event().eventTopic() + "]", ex))
                     .flatMap(this::toForbiddenExceptionIfDenied);

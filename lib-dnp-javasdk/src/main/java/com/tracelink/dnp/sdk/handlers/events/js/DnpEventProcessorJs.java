@@ -16,7 +16,6 @@ import com.tracelink.dnp.polyglot.config.js.JavaScriptOptions;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl;
 import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
@@ -26,7 +25,6 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -131,7 +129,7 @@ public class DnpEventProcessorJs
     protected Single<DnpIntermediateRequest<GenericTLObject>> handleEvent(DnpIntermediateRequest<String> input,
                                                                           GenericTLObject request,
                                                                           String topic) {
-        return verifyPolicy(input, request)
+        return verifyPolicy(input)
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> input.startTimer()
                         .flatMap(in -> processEvent(ctx, request))
@@ -164,13 +162,11 @@ public class DnpEventProcessorJs
                 HANDLER_FUNC, context, request);
     }
 
-    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, GenericTLObject request) {
-        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
+    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input) {
         if (handlerEnforcement) {
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().nativeClient()
-                            .verify(PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic()),
-                                    payload))
+                            .verify(PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic())))
                     .doOnError(ex -> input.context().log().error("Policy verify failed ["
                             + input.context().headers().event().eventTopic() + "]", ex))
                     .flatMap(this::toForbiddenExceptionIfDenied);

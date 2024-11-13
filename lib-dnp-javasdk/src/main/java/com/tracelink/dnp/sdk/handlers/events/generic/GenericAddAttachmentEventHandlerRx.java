@@ -7,10 +7,13 @@ import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.SingleSource;
 import io.reactivex.schedulers.Schedulers;
+import net.minidev.json.JSONObject;
 import org.apache.commons.lang.StringUtils;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
@@ -18,6 +21,10 @@ import java.io.FileNotFoundException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
@@ -51,9 +58,8 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
 
         String clientData = (String) event.get(CLIENT_DATA);
-        String uuid = DnpUtils.uuid();
         if (StringUtils.isBlank((String) event.get(REQUEST_ID))) {
-            String tempRequestId = String.join("/", "attachments" + uuid);
+            String tempRequestId = String.join("/", "attachments" + DnpUtils.uuid());
             event.put(REQUEST_ID, tempRequestId);
             return getPreSignedUrlForUpload(context, tempRequestId, ENCRYPTION_REQUIRED)
                     .flatMap(url -> formGenericObject(tempRequestId, clientData, url, null, null));
@@ -65,7 +71,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                     if (list.hasContents() && !list.contents().isEmpty()) {
                         String fileName = list.contents().stream()
                                 .map(S3Object::key)
-                                .map(key -> getRequestSemaphoreSuffix(key, uuid))
+                                .map(this::getRequestSemaphoreSuffix)
                                 .filter(str -> !str.isEmpty())
                                 .findFirst().orElse("");
                         switch (fileName) {
@@ -157,10 +163,13 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     private Completable asyncCopy(String requestId, DnpContextRx context) {
         return copyFileToStaticArea(context, requestId)
                 .andThen(Completable.defer(() -> createSuccessAndDeletePendingFile(requestId, context)))
-                .andThen(context.worldview().s3().);
+                ;
     }
 
     private Completable createSuccessAndDeletePendingFile(String requestId, DnpContextRx context) {
+        S3ClientRxImpl s3ClientRx = (S3ClientRxImpl) context.worldview().s3();
+        s3ClientRx.putTags(S3TypeEnum.STATIC, requestId, new JsonObject().put("staged", true));
+
         return createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION, new byte[0])
                 .andThen(Completable.defer(() -> deleteRequestSemaphoreFile(requestId, context, TRANSFERRING_EXTENSION)));
     }
@@ -223,8 +232,13 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     }
 
 
-    private String getRequestSemaphoreSuffix(String key, String uuid) {
-        int lastDotIndex = key.lastIndexOf(uuid + '.');
+    private String getRequestSemaphoreSuffix(String key) {
+        List<String> listAllowedFiles = List.of(SUCCESS_EXTENSION, ERROR_EXTENSION, PENDING_EXTENSION);
+        int lastDotIndex = listAllowedFiles.stream()
+                .map(key::lastIndexOf)
+                .filter(index -> index != -1)
+                .findFirst()
+                .orElse(-1);
         return lastDotIndex == -1 ? "" : key.substring(lastDotIndex);
     }
 

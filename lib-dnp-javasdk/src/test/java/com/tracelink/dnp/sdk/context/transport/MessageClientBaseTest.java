@@ -1512,12 +1512,31 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     /**
+     * When replaying a fact, we just resend the original fact after resetting the currentRetryCount.
+     */
+    @Test
+    public void testReplayFailedFact() {
+        runReplayTest(createMockNotificationMessage(contextLogger)
+                .withCurrentRetryCount(4), null, false, false);
+    }
+
+    /**
      * When replaying a request, we just resend the original request "as is".
      * The child list of the caller should be updated.
      */
     @Test
     public void testReplayRequest() {
         runReplayTest(createMockActivityMessage(contextLogger), createMockDeciderMessage(contextLogger), false, false);
+    }
+
+    /**
+     * When replaying a request, we just resend the original request after resetting the currentRetryCount.
+     * The child list of the caller should be updated.
+     */
+    @Test
+    public void testReplayFailedRequest() {
+        runReplayTest(createMockActivityMessage(contextLogger)
+                .withCurrentRetryCount(3), createMockDeciderMessage(contextLogger), false, false);
     }
 
     /**
@@ -1529,6 +1548,18 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     public void testReplayResponse() {
         Message request = createMockDeciderMessage(contextLogger);
         runReplayTest(createMockDeciderResponseMessage(contextLogger, request), request, false, false);
+    }
+
+    /**
+     * When replaying a response, we actually replay the original request.
+     * Verify that the request was properly reconstituted from the S3 details of the response and retry count is reset.
+     * The child list of the caller should be updated.
+     */
+    @Test
+    public void testReplayFailedResponse() {
+        Message request = createMockDeciderMessage(contextLogger);
+        runReplayTest(createMockDeciderResponseMessage(contextLogger, request)
+                .withCurrentRetryCount(6), request, false, false);
     }
 
     /**
@@ -1685,11 +1716,12 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(Math.abs(replayedMessage.getTotalMessageSize() - mockPresignedUrlSize)
                 <= allowedSizeDelta);
 
-        // Verify that context variables and published time are reset
+        // Verify that context variables, published time, and currentRetryCount are reset
         assertTrue(replayedMessage.getContextVariables().isEmpty());
         assertNotEquals(replayedMessage.getMessagePublishedTime(), message.getMessagePublishedTime());
         assertFalse(replayedMessage.getMessageReplayTimes().isEmpty());
         assertEquals(replayedMessage.getMessagePublishedTime(), replayedMessage.getMessageReplayTimes().get(0).longValue());
+        assertEquals(0, replayedMessage.getCurrentRetryCount());
 
         if (message.getMessageClass().isResponse) {
             // For responses, verify that we are replaying the original request.
@@ -1716,7 +1748,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         } else {
             // Verify that the fact or request message was replayed "as-is" except for totalMessageSize and published time and messageReplayedTimes.
-            assertEquals(Json.encode(message.withTotalMessageSize(0)),
+            assertEquals(Json.encode(message.withTotalMessageSize(0).withCurrentRetryCount(0)),
                     Json.encode(replayedMessage.withTotalMessageSize(0)
                             .withMessagePublishedTime(0)
                             .withMessageReplayTimes(List.of()))); // quick and dirty deep equals

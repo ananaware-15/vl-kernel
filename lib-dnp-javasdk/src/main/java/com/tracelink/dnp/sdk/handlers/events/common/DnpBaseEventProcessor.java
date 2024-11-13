@@ -523,10 +523,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toSingle()
                 // Initiate event processing span immediately after the request is deserialized
                 .doOnSuccess(im -> {
-                    if (isTracingFFEnabled(im.context()) || isTracingEnabledForRequest(im)) {
+                    boolean tracingEnabledForRequest = isTracingEnabledForRequest(im);
+                    if (isTracingFFEnabled(im.context()) || tracingEnabledForRequest) {
                         tracingEnabledRef.set(true);
                         operationInfoRef.set(buildSpanOperationInfo(im, processingId, topic));
-                        initiateSpan(operationInfoRef.get(), im.headers().getEnableTracing())
+                        initiateSpan(operationInfoRef.get(), tracingEnabledForRequest)
                                 .onSuccess(operationRef::set);
                     }
                 })

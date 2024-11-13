@@ -52,6 +52,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
+import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -61,6 +62,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.pipeline.rule.RuleValidatorManager;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -92,10 +94,14 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.Tag;
+import software.amazon.awssdk.services.s3.model.Tagging;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
@@ -1293,6 +1299,46 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
+     * internal implementation of putTags
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param versionId   versionId
+     * @param tagsList   tags
+     * @return PutObjectTaggingResponse Maybe representing object's tags
+     */
+    protected Single<PutObjectTaggingResponse> putTagsInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            JsonObject tagsList,
+            String versionId) {
+        PutObjectTaggingRequest.Builder builder = PutObjectTaggingRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative))
+                .tagging(getAWSTaggingFromMap(tagsList.mapTo(Map.class).get()));
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
+
+        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.putObjectTagging(builder.build()));
+    }
+
+    private Tagging getAWSTaggingFromMap(Map<String, String> tagsList) {
+        return Tagging
+                .builder()
+                .tagSet(tagsList
+                .entrySet().stream()
+                .map(t -> Tag
+                        .builder()
+                        .key(t.getKey())
+                        .value(t.getValue())
+                        .build())
+                .collect(Collectors.toList())).build();
+    }
+
+
+    /**
      * internal implementation to get object as bytes
      *
      * @param s3TypeEnum  s3TypeEnum
@@ -1505,7 +1551,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     private Boolean isAlreadyVisitedKey(String keyRelative, String fullKey) {
         if (enableS3BackwardCompatibility
                 && s3FileToBeCheckedOnOldPath.containsKey(keyRelative)
-                && StringUtils.isEmpty(keyRelative)
+                && isEmpty(keyRelative)
                 && fullKey.substring(StringUtils.ordinalIndexOf(fullKey, "/", 3) + 1)
                 .startsWith(PARTITION_BY_OWNER_ID + ownerId)) {
             return true;
@@ -1769,7 +1815,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         if (Objects.nonNull(customization)) {
             JsonNode model = null;
             String modelAsString = customization.getModel();
-            if (StringUtils.isEmpty(modelAsString)) {
+            if (isEmpty(modelAsString)) {
                 contextLogger.debug("objectModel inside customization is empty, hence will skip fact generation");
             } else {
                 model = ProcessChainUtils.convertToJsonNode(modelAsString);
@@ -1970,22 +2016,27 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                               String solutionId,
                                               String subType,
                                               Boolean isUpdate) throws Exception {
+
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
         clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
         String owningAppName = schemaId.split(":")[0];
-        String subtypeName = subType;
-        Schema schema;
-        if (!StringUtils.isEmpty(subType)) {
+        String keyToGetSchema;
+        String subtypeName = "";
+
+        if (!isEmpty(subType)) {
             subtypeName = owningAppName + ":" + subType;
-            schema =  clientSchemaManager.getSchema(subtypeName);
+            keyToGetSchema = solutionId + SchemaUtils.SUBTYPE_KEY_JOINER + subtypeName;
         } else {
-            schema =  clientSchemaManager.getSchema(schemaId, schemaVersion).isEmpty()
-                    ? null : clientSchemaManager.getSchema(schemaId, schemaVersion).get();
+            keyToGetSchema = schemaId;
         }
+
+        Schema schema = clientSchemaManager.getSchema(keyToGetSchema);
+
         if (schema == null) {
-            throw schemaNotFoundException(schemaId, schemaVersion);
+            throw schemaNotFoundException(keyToGetSchema, schemaVersion);
         }
+
         return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
                 isPrimaryObject,
                 solutionId, subtypeName, isUpdate);
@@ -2274,7 +2325,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         //Checking isLargePayload
         Boolean isLargeObject;
-        int payloadSize = objectFromRequestJson.toString().getBytes(StandardCharsets.UTF_8).length;
+        int payloadSize = objectFromRequestJson.toString().getBytes(UTF_8).length;
         contextLogger.debug("objectFromRequestJson:{}, payloadSize:{}", objectFromRequestJson, payloadSize);
         if (payloadSize >= 512000) {
             isLargeObject = true;

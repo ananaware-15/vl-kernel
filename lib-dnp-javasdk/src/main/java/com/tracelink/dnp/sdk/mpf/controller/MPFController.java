@@ -305,7 +305,7 @@ public class MPFController {
         // Clone the input message for processing.
         // If any error happens later, the original message will be put to the configured dead letter queue
         return Single.fromCallable(messageAdapter::cloneMessage)
-                .flatMap(payload -> getMessageProcessors(messageAdapter, payload, false))
+                .flatMap(payload -> getMessageProcessors(messageAdapter, payload))
                 .flatMap(map -> {
                     if (offsetTracker != null) {
                         return offsetTracker.setHandlers(consumerRecord, map);
@@ -514,11 +514,10 @@ public class MPFController {
      * Fetches the message handler FQN's.
      *
      * @param messageAdapter    message adapter
-     * @param useLegacyRoutes   true if route lookup should use legacy table only.
-     *                          false if new table is checked and then legacy if error occurs.
+     *
      * @return map of messageHandlerFQN and ownerId
      */
-    private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter, boolean useLegacyRoutes) {
+    private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
         if (isTransactionWorkflowClass(messageClass) && !messageAdapter.hasCompletedTransactionWorkflow()) {
@@ -540,12 +539,11 @@ public class MPFController {
                         .orElseGet(Set::of);
             }
             return Observable.fromIterable(messageServices)
-                    .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService,
-                            useLegacyRoutes))
+                    .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))
                     .toMap(Pair::getLeft, Pair::getRight);
         } else {
             //Is Error Message Response
-            return includePrefixForFQNForErrorMessage(messageAdapter, useLegacyRoutes)
+            return includePrefixForFQNForErrorMessage(messageAdapter)
                     .flatMap(pair -> {
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
@@ -560,16 +558,15 @@ public class MPFController {
      *
      * @param messageAdapter    message adapter
      * @param mpfPayload        incoming message payload
-     * @param useLegacyRouting  true if route lookup should use legacy table only.
-     *                          false if new table is checked and then legacy if error occurs.
+     *
      * @return list of pairs of message payload and message processor
      */
     private Single<Map<TLMessageProcessor, MPFPayloadBase>> getMessageProcessors(
-            MessageAdapter messageAdapter, MPFPayloadBase mpfPayload, boolean useLegacyRouting) {
+            MessageAdapter messageAdapter, MPFPayloadBase mpfPayload) {
         return Single.just(mpfPayload)
                 .flatMap(messageInternal -> {
                     MPFMessageClass messageClass = messageAdapter.getMessageClass();
-                    return getMessageHandlerFQNs(messageAdapter, useLegacyRouting)
+                    return getMessageHandlerFQNs(messageAdapter)
                             .flatMap(msgHandlerFQNs -> {
                                 TLMessageHandlersRepo repository;
                                 TLMessageHandlerRegistry messageHandlerRegistry = getMessageHandlerRegistry();
@@ -610,14 +607,6 @@ public class MPFController {
                                                         entrySet -> messageAdapter.cloneMessage()
                                                                 .withOwnerId(entrySet.getValue()))
                                                 ));
-                            }).onErrorResumeNext(err -> {
-                                // Check legacy route if no handler is found for current route.
-                                if (err instanceof NotFoundException && !useLegacyRouting) {
-                                    messageAdapter.getMessageLogger().warn("Handler not found for "
-                                            + "handler FQN, Checking routes from legacy table");
-                                    return getMessageProcessors(messageAdapter, mpfPayload, true);
-                                }
-                                return Single.error(err);
                             });
                 });
     }
@@ -686,12 +675,11 @@ public class MPFController {
      *
      * @param messageAdapter     message adapter
      * @param messageServiceName message service name
-     * @param useLegacyRoutes    true if route lookup should use legacy table only.
-     *                           false if new table is checked and then legacy if error occurs.
+     *
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     private Single<Pair<String, String>> includePrefixForFQN(MessageAdapter messageAdapter,
-                                                             String messageServiceName, boolean useLegacyRoutes) {
+                                                             String messageServiceName) {
         String messageType = messageAdapter.getMessageType();
         String owner = messageAdapter.getContextualOwner();
 
@@ -699,11 +687,7 @@ public class MPFController {
             return Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner));
         }
 
-        return useLegacyRoutes ? prefixLookupManager.getMsgHandlerPrefixLegacy(appName, owner, messageServiceName,
-                        messageType, messageAdapter.getMessageClass())
-                .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
-                        messageType), pair.getRight()))
-                : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType,
+        return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType,
                         messageAdapter.getMessageClass())
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
                         messageType), pair.getRight()));
@@ -729,24 +713,17 @@ public class MPFController {
      * Creates the FQN with the prefix.
      *
      * @param messageAdapter    message adapter
-     * @param useLegacyRoutes   true if route lookup should use legacy table only.
-     *                          false if new table is checked and then legacy if error occurs.
+     *
      * @return pair of message handler FQN (with the prefix) and owner id
      */
-    private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter,
-                                                                            boolean useLegacyRoutes) {
+    private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter) {
         String owner = messageAdapter.getContextualOwner();
 
         if (PropertiesUtils.disableRouting()) {
             return Single.just(Pair.of(messageAdapter.getMessageService(), owner));
         }
 
-        return useLegacyRoutes ? prefixLookupManager.getErrorMsgHandlerPrefixLegacy(appName, owner,
-                messageAdapter.getMessageService(), pipelineManager.getModuleContext().getPrefix(),
-                        messageAdapter.getDefaultMessageHandlerOwner())
-                .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER,
-                        messageAdapter.getMessageService()), pair.getRight()))
-                : prefixLookupManager.getErrorMsgHandlerPrefix(appName, owner, messageAdapter.getMessageService(),
+        return prefixLookupManager.getErrorMsgHandlerPrefix(appName, owner, messageAdapter.getMessageService(),
                         pipelineManager.getModuleContext().getPrefix(), messageAdapter.getDefaultMessageHandlerOwner())
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER,
                         messageAdapter.getMessageService()), pair.getRight()));

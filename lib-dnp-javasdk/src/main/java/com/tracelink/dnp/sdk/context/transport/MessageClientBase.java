@@ -443,19 +443,7 @@ public class MessageClientBase {
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
                         ? Completable.error(new IllegalArgumentException("MessageClass is missing for messageType "
                         + redisMessageType.getMessageTypeFqn()))
-                        : NotificationMessageUtils.createFactMessage(logger,
-                                factHolder.getMessageType(),
-                                factHolder.getPayload(),
-                                MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
-                                Optional.empty(),
-                                new AdminMessageOptions()
-                                        .withDestinationRegion(factHolder.getDestinationRegion())
-                                        .withRetrialConfiguration(createRetrialConfiguration(
-                                                factHolder.getParkBackOffInSeconds(),
-                                                factHolder.getMaxRetryCount()
-                                        ))
-                                        .withPartitionGroupConfiguration(factHolder.getPartitionGroupConfiguration()),
-                                factHolder.getParentProcessingId())
+                        : NotificationMessageUtils.createFactMessageFromTimer(logger, header, factHolder)
                         // Set the retry count on the message
                         .map(message -> message.withCurrentRetryCount(
                                 Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
@@ -835,6 +823,8 @@ public class MessageClientBase {
                         estimatedPresignedUrlSize =
                                 message.getTotalMessageSize() - Json.encode(message).orElse("").length();
                     }
+                    // Reset the retry count to allow out-of-pod retries for the replay
+                    message.setCurrentRetryCount(0);
                     // Estimate the size of pre-signed urls based on the message file size.
                     // Replayed message file size will be added when message is published.
                     message.setTotalMessageSize(Math.max(0, estimatedPresignedUrlSize));

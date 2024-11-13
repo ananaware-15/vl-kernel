@@ -1175,6 +1175,95 @@ public class MPFBaseUtil {
         return JsonObject.fromJson(TWR_TEST_JSON);
     }
 
+    public static final String TRANSACTION_SCHEMA = "{\n" +
+            "  \"$schema\" : \"http://json-schema.org/draft-04/schema#\",\n" +
+            "  \"type\" : \"object\",\n" +
+            "  \"schemaType\" : \"TLDB\",\n" +
+            "  \"typeOfSchema\" : \"type\",\n" +
+            "  \"id\" : \"test-workflow-js:testDocumentJs\",\n" +
+            "  \"schemaId\" : \"masterSchema\",\n" +
+            "  \"schemaVersion\" : 1,\n" +
+            "  \"dataVersion\" : 1,\n" +
+            "  \"objectTypeSchemaVersion\" : 1,\n" +
+            "  \"objectTypeSchemaSubversion\" : 1730472478430,\n" +
+            "  \"objectType\" : \"test-workflow:tlqeStaticBaseTransactionDocument\",\n" +
+            "  \"javaInterfaces\" : [ \"com.tracelink.dnp.api.TLObject\" ],\n" +
+            "  \"display\" : {\n" +
+            "    \"name\" : \"TLQE Static Base Transaction Workflow Test Document\",\n" +
+            "    \"description\" : \"TLQE Static Base Transaction Workflow Test Document\",\n" +
+            "    \"icon\" : \"\"\n" +
+            "  },\n" +
+            "  \"definitions\" : {\n" +
+            "    \"dateTimeType\" : {\n" +
+            "      \"$id\" : \"#dateTimeType\",\n" +
+            "      \"type\" : \"integer\",\n" +
+            "      \"format\" : \"utc-millisec\",\n" +
+            "      \"description\" : \"date created in Epoch time format\"\n" +
+            "    },\n" +
+            "    \"displayAttributesType\" : {\n" +
+            "      \"$id\" : \"#displayAttributesType\",\n" +
+            "      \"javaType\" : \"com.tracelink.metadata.model.TLDisplayAttributesV1\",\n" +
+            "      \"type\" : \"object\",\n" +
+            "      \"properties\" : {\n" +
+            "        \"name\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"description\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"icon\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        }\n" +
+            "      },\n" +
+            "      \"required\" : [ \"name\" ],\n" +
+            "      \"additionalProperties\" : false\n" +
+            "    },\n" +
+            "    \"transactionDetails\" : {\n" +
+            "      \"type\" : \"object\",\n" +
+            "      \"properties\" : {\n" +
+            "        \"processStatus\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"pausedMessageProcessingId\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"messageService\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"baseTransitionPostAction\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"customTransitionPostAction\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"transitionPostActionStatus\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"errorMessage\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"isResponseSent\" : {\n" +
+            "          \"type\" : \"boolean\"\n" +
+            "        }\n" +
+            "      },\n" +
+            "      \"required\" : [ \"processStatus\" ],\n" +
+            "      \"additionalProperties\" : false\n" +
+            "    },\n" +
+            "    \"data\" : {\n" +
+            "      \"type\" : \"object\",\n" +
+            "      \"properties\" : {},\n" +
+            "      \"required\" : []\n" +
+            "    },\n" +
+            "    \"testPersonTypeDefinition\" : {},\n" +
+            "    \"tlqeqaworkflowtestpersonTypeDefinition\" : {},\n" +
+            "    \"testFieldTypeDefinition\" : {},\n" +
+            "    \"tlqeqaworkflowtestapproverTypeDefinition\" : {}\n" +
+            "  },\n" +
+            "  \"properties\" : {},\n" +
+            "  \"required\" : [],\n" +
+            "  \"indexes\" : []\n" +
+            "}";
+
     public static final String TWR_TEST_JSON = "{    \n" +
             "\t\t\"id\": \"eff65b36-4d15-4b1f-ad35-fc6e0948fdf9\",\n" +
             "\t\t\"dataVersion\": 1,\n" +

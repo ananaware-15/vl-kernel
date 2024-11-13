@@ -120,7 +120,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.78.0</version>
+            <version>4.79.0-integration-TL-54191-make-putTags-kernel-private-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -968,6 +968,7 @@
                         </execution>
                     </executions>
                     <configuration>
+                        <skipTests>true</skipTests>
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>

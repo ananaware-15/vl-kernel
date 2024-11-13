@@ -696,9 +696,27 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
-     * {@inheritDoc}
+     * Puts the object’s tags stored in Amazon S3 under the specified bucket and key.
+     *
+     * @param s3TypeEnum  S3 compartment type
+     * @param keyRelative message specific suffix string to be appended to keyPrefix
+     * @param tagsList    contains the tags that should be set on the s3 object
+     * @return {@code Single<byte[]>} Representing the object tagging response in the putTags API.
      */
-    @Override
+    public Single<PutTagsResult> putTags(S3TypeEnum s3TypeEnum, String keyRelative, JsonObject tagsList) {
+        return putTags(s3TypeEnum, keyRelative, tagsList, null);
+    }
+
+    /**
+     * Puts the object’s tags stored in Amazon S3 under the specified bucket and key.
+     *
+     * @param s3TypeEnum  S3 compartment type
+     * @param keyRelative message specific suffix string to be appended to keyPrefix
+     * @param tagsList    contains the tags that should be set on the s3 object
+     * @param s3Options   The {@link S3Options} object built using the {@link S3Options.Builder}
+     *                    containing optional information
+     * @return {@code Single<byte[]>} Representing the object tagging response in the putTags API.
+     */
     public Single<PutTagsResult> putTags(S3TypeEnum s3TypeEnum,
                                          String keyRelative,
                                          JsonObject tagsList,

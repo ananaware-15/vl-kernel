@@ -45,6 +45,7 @@ import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -276,7 +277,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             .forEach(request::add);
                     return request;
                 })
-                .flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT))
+                .flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT)
+                        .observeOn(Schedulers.io()))
                 .map(multiGetResponse -> {
                     var filtered = Arrays.stream(multiGetResponse.getResponses())
                             .filter(multiGetItemResponse -> multiGetItemResponse.getResponse().isExists())
@@ -910,6 +912,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private Single<SearchResponse> executeSearchRequest(SearchRequest searchRequest) {
         return restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT)
+                .observeOn(Schedulers.io())
                 .doOnError(error -> contextLogger.error("Error executing search request: {}",
                         error.getMessage(), error))
                 .map(searchResponse -> {
@@ -1186,7 +1189,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         return initialize(isRetryWithNewESClient)
-                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT))
+                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT)
+                        .observeOn(Schedulers.io()))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
 
@@ -1204,7 +1208,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         return initialize(isRetryWithNewESClient)
-                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT))
+                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT)
+                        .observeOn(Schedulers.io()))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
 
@@ -1424,7 +1429,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     new PartitionGroupConfiguration().withPartitionKey(doc.getDocId()))))
                     .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
         } else {
-            return restHighLevelClientRx.rxBulkAsync(bulkRequest, RequestOptions.DEFAULT);
+            return restHighLevelClientRx.rxBulkAsync(bulkRequest, RequestOptions.DEFAULT)
+                    .observeOn(Schedulers.io());
         }
     }
 

@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import io.reactivex.Single;
@@ -145,7 +146,7 @@ public class TLDBClientJsTest extends JsTestBase {
 
         // Mock Read Result Entry
         String readResultEntryPrimaryKey = "primaryKey";
-        String readResultEntryPayload = "payload";
+        String readResultEntryPayload = "{\"id\":\"12345-67890\",\"data\":{\"index\":1,\"isValid\":true,\"name\":\"testTLDBGetOne\"}}";
 
         var wvReadResultEntry = PowerMockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
         PowerMockito.when(wvReadResultEntry.primaryKey()).thenReturn(Optional.of(readResultEntryPrimaryKey));
@@ -214,7 +215,9 @@ public class TLDBClientJsTest extends JsTestBase {
                     assertEquals(1, actualDocuments.size());
                     Map<String, Object> actualDocument = actualDocuments.get(0);
 
-                    assertEquals(readResultEntryPayload, actualDocument.get("payload").toString());
+                    JsonObject payload = JsonObject.of((Map<String, Object>) actualDocument.get("payload"));
+                    JsonObject expectedPayload = JsonObject.fromJson(readResultEntryPayload).get();
+                    assertEquals(expectedPayload, payload);
                     assertEquals(readResultEntryPrimaryKey, actualDocument.get("primaryKey").toString());
 
                     Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");

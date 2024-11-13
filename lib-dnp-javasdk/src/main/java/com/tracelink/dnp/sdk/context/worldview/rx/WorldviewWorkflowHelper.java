@@ -416,6 +416,9 @@ public class WorldviewWorkflowHelper {
             JsonObject newObject, DnpContextRx context, CommonConditionV1 condition,
             WorkflowWorldviewAdapter wvClient, RedisClient redisClient, Timer.Sample timerMeasure,
             String objectIdentifier, Pair<String, String> subWorkflowAndVersion, WorkflowData workflowData) {
+        if (StringUtils.isBlank(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+            newObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+        }
         return Single.just(subWorkflowAndVersion.getRight())
                 .flatMapCompletable(workflowVersionId ->
                         validateTransitionCondition(
@@ -592,14 +595,6 @@ public class WorldviewWorkflowHelper {
                                                   JsonObject existingObject, RedisClient redisClient,
                                                   String subWorkflowId, String workflowVersionId,
                                                   WorkflowData workflowData) {
-//        String newSubState = StringUtils.isBlank(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))
-//                ? null
-//                : newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE);
-
-        if (StringUtils.isBlank(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
-            newObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
-        }
-
         return getNextStatesInWorkflowFromRedis(dnpContextRx, subWorkflowId,
                 existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                 existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE), workflowVersionId, redisClient,

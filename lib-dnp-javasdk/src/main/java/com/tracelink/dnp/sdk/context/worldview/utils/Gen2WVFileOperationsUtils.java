@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -394,9 +396,9 @@ public class Gen2WVFileOperationsUtils {
 
 
     protected static List<Pair<String, RftFileAttachment>> collectAttachmentsFromJsonObject(JsonObject jsonObject,
-                                                                 List<Pair<String, RftFileAttachment>> attachments,
-                                                                 String parentField,
-                                                                 ContextLogger contextLogger) {
+                                                             List<Pair<String, RftFileAttachment>> attachments,
+                                                             String parentField,
+                                                             ContextLogger contextLogger) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
         while (fieldIterator.hasNext()) {
             String field = fieldIterator.next();
@@ -405,31 +407,34 @@ public class Gen2WVFileOperationsUtils {
                     : "/" + field;
             // This field is valid, recursively validate any nested objects
             if (jsonObject.getValue(field) instanceof JsonObject) {
-                JsonObject currentObject = jsonObject.getJsonObject(field);
-                contextLogger.debug("Gen2WVFileOperationsUtils: currentObject: {}", currentObject);
-                var attachment = Json.convertValue(currentObject,
-                        RftFileAttachment.class)
-                        .getOrElseGet((ex) -> {
-                            contextLogger.debug("Gen2WVFileOperationsUtils: exception: {}", ex);
-
-                            return null;
-                        });
-                contextLogger.debug("Gen2WVFileOperationsUtils: attachment: {}", attachment);
-                if (attachment != null) {
-                    contextLogger.debug("Gen2WVFileOperationsUtils: "
-                            + "collectAttachmentsFromJsonObject at path: {} ", absoluteField);
-                    attachments.add(Pair.of(absoluteField, attachment));
-                } else {
-                    contextLogger.debug("Gen2WVFileOperationsUtils: RftAttachment Not found: {} ", absoluteField);
-                    collectAttachmentsFromJsonObject(jsonObject.getJsonObject(field),
-                            attachments, absoluteField, contextLogger);
-                }
+                collectAttachmentsFromJsonObject(jsonObject.getJsonObject(field),
+                        attachments, absoluteField, contextLogger);
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 JsonArray jsonArray = jsonObject.getJsonArray(field);
                 for (int i = 0; i < jsonArray.size(); i++) {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
                         collectAttachmentsFromJsonObject(jsonArray.getJsonObject(i),
                                 attachments, absoluteField + "/" + i, contextLogger);
+                    }
+                }
+            } else {
+                Object currentValueOfField = jsonObject.getValue(field);
+                if (currentValueOfField instanceof String) {
+                    ObjectMapper objectMapper = new ObjectMapper();
+
+                    RftFileAttachment typeObject = null;
+                    try {
+                        JsonNode jsonObj = objectMapper.readTree(currentValueOfField.toString());
+                        typeObject = objectMapper.convertValue(jsonObj, RftFileAttachment.class);
+                    } catch (Exception ex) {
+                        contextLogger.debug("Gen2WVFileOperationsUtils: "
+                                + "ignore field when trying to convert to RftFileAttachment {} ", absoluteField);
+                    }
+
+                    if (typeObject != null) {
+                        contextLogger.debug("Gen2WVFileOperationsUtils: "
+                                + "collectAttachmentsFromJsonObject at path: {} ", absoluteField);
+                        attachments.add(Pair.of(absoluteField, typeObject));
                     }
                 }
             }

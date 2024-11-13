@@ -402,15 +402,19 @@ public class Gen2WVFileOperationsUtils {
             String field = fieldIterator.next();
             String absoluteField = parentField != null && !parentField.isEmpty()
                     ? parentField + "/" + field
-                    : field;
+                    : "/" + field;
             // This field is valid, recursively validate any nested objects
             if (jsonObject.getValue(field) instanceof JsonObject) {
                 JsonObject currentObject = jsonObject.getJsonObject(field);
+                contextLogger.debug("Gen2WVFileOperationsUtils: currentObject: {}", currentObject);
                 var attachment = Json.convertValue(currentObject,
                         RftFileAttachment.class)
                         .getOrElseGet((ex) -> {
+                            contextLogger.debug("Gen2WVFileOperationsUtils: exception: {}", ex);
+
                             return null;
                         });
+                contextLogger.debug("Gen2WVFileOperationsUtils: attachment: {}", attachment);
                 if (attachment != null) {
                     contextLogger.debug("Gen2WVFileOperationsUtils: "
                             + "collectAttachmentsFromJsonObject at path: {} ", absoluteField);

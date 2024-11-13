@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
@@ -92,7 +93,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
-import static org.powermock.api.mockito.PowerMockito.*;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(VertxUnitRunner.class)
 // Changes to the Base Verticle, needs initialization of redisClient to succeed,
@@ -276,7 +278,7 @@ public class TLEventBusClientTest {
         DnpContextRx context = getContext(topic);
         sendEventSuccess(context,
                 topic,
-                req,
+                TLJsonObject.tlMapFrom(req).get(),
                 HelloResponseSchema.class,
                 resp -> {
                     contextLogger.info(">>>> testSend result: {}", resp.getMessage());

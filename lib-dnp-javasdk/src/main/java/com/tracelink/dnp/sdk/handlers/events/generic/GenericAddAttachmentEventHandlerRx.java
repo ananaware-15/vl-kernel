@@ -51,8 +51,9 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
 
         String clientData = (String) event.get(CLIENT_DATA);
+        String uuid = DnpUtils.uuid();
         if (StringUtils.isBlank((String) event.get(REQUEST_ID))) {
-            String tempRequestId = String.join("/", "attachments" + DnpUtils.uuid());
+            String tempRequestId = String.join("/", "attachments" + uuid);
             event.put(REQUEST_ID, tempRequestId);
             return getPreSignedUrlForUpload(context, tempRequestId, ENCRYPTION_REQUIRED)
                     .flatMap(url -> formGenericObject(tempRequestId, clientData, url, null, null));
@@ -64,7 +65,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                     if (list.hasContents() && !list.contents().isEmpty()) {
                         String fileName = list.contents().stream()
                                 .map(S3Object::key)
-                                .map(this::getRequestSemaphoreSuffix)
+                                .map(key -> getRequestSemaphoreSuffix(key, uuid))
                                 .filter(str -> !str.isEmpty())
                                 .findFirst().orElse("");
                         switch (fileName) {
@@ -84,50 +85,54 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                                                 null, "ERROR", string));
                         }
                     } else {
-                        return context.worldview().s3().doesObjectExist(S3TypeEnum.QUARANTINE, requestId)
-                                .onErrorResumeNext(Single.just(false))
-                                .flatMap(exists -> {
-                                    if (exists) {
-                                        return S3Utils.getObjectTags(context, S3TypeEnum.QUARANTINE, requestId)
-                                                .doOnError(ex ->
-                                                        context.log().error(
-                                                                String.format("Error getting tags on file %s//%s", S3TypeEnum.QUARANTINE, requestId), ex))
-                                                .flatMap(map -> {
-                                                    String result = map.get("av-scan");
-                                                    if (StringUtils.isBlank(result)) {
-                                                        return formGenericObject(requestId, clientData, null,
-                                                                UPLOADING_STATUS,null);
-                                                    } else if (!result.equalsIgnoreCase("CLEAN")) {
-                                                        ForbiddenException e = new ForbiddenException("Malware scan failed");
-                                                        createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION, convertExceptionToString(e).getBytes());
-                                                        return Single.error(e);
-                                                    } else {
-                                                        return S3Utils.getObjectSize(context, S3TypeEnum.QUARANTINE, requestId)
-                                                                .flatMap(length -> {
-                                                                    if (length > SYNCHRONOUS_FILE_SIZE_LIMIT) {
-                                                                        return performAsyncCopy(requestId, context)
-                                                                                .andThen(formGenericObject(requestId,
-                                                                                        clientData, null, UPLOADING_STATUS, null));
-                                                                    } else {
-                                                                        return performSyncCopy(requestId, context, clientData);
-                                                                    }
-                                                                })
-                                                                .onErrorResumeNext(ex -> {
-                                                                    logError(context, ex);
-                                                                    return Single.error(new Exception("Error in attachment", ex));
-                                                                });
-                                                    }
-                                                });
-                                    } else {
-                                        FileNotFoundException e = new FileNotFoundException("File not found");
-                                        createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION, convertExceptionToString(e).getBytes());
-                                        return Single.error(e);
-                                    }
-                                });
+                        return performAttachmentOperation(context, requestId, clientData);
                     }
                 })
                 .doOnError(ex -> logError(context, ex));
 
+    }
+
+    private Single<GenericTLObject> performAttachmentOperation(DnpContextRx context, String requestId, String clientData) {
+        return context.worldview().s3().doesObjectExist(S3TypeEnum.QUARANTINE, requestId)
+                .onErrorResumeNext(Single.just(false))
+                .flatMap(exists -> {
+                    if (exists) {
+                        return S3Utils.getObjectTags(context, S3TypeEnum.QUARANTINE, requestId)
+                                .doOnError(ex ->
+                                        context.log().error(String.format("Error getting tags on file %s//%s",
+                                                S3TypeEnum.QUARANTINE, requestId), ex))
+                                .flatMap(map -> {
+                                    String result = map.get("av-scan");
+                                    if (StringUtils.isBlank(result)) {
+                                        return formGenericObject(requestId, clientData, null,
+                                                UPLOADING_STATUS, null);
+                                    } else if (!result.equalsIgnoreCase("CLEAN")) {
+                                        ForbiddenException e = new ForbiddenException("Malware scan failed");
+                                        createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION, convertExceptionToString(e).getBytes());
+                                        return Single.error(e);
+                                    } else {
+                                        return S3Utils.getObjectSize(context, S3TypeEnum.QUARANTINE, requestId)
+                                                .flatMap(length -> {
+                                                    if (length > SYNCHRONOUS_FILE_SIZE_LIMIT) {
+                                                        return performAsyncCopy(requestId, context)
+                                                                .andThen(formGenericObject(requestId,
+                                                                        clientData, null, UPLOADING_STATUS, null));
+                                                    } else {
+                                                        return performSyncCopy(requestId, context, clientData);
+                                                    }
+                                                })
+                                                .onErrorResumeNext(ex -> {
+                                                    logError(context, ex);
+                                                    return Single.error(new Exception("Error in attachment", ex));
+                                                });
+                                    }
+                                });
+                    } else {
+                        FileNotFoundException e = new FileNotFoundException("File not found");
+                        createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION, convertExceptionToString(e).getBytes());
+                        return Single.error(e);
+                    }
+                });
     }
 
     private Completable performAsyncCopy(String requestId, DnpContextRx context) {
@@ -151,7 +156,8 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
     private Completable asyncCopy(String requestId, DnpContextRx context) {
         return copyFileToStaticArea(context, requestId)
-                .andThen(Completable.defer(() -> createSuccessAndDeletePendingFile(requestId, context)));
+                .andThen(Completable.defer(() -> createSuccessAndDeletePendingFile(requestId, context)))
+                .andThen(context.worldview().s3().);
     }
 
     private Completable createSuccessAndDeletePendingFile(String requestId, DnpContextRx context) {
@@ -217,8 +223,8 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     }
 
 
-    private String getRequestSemaphoreSuffix(String key) {
-        int lastDotIndex = key.lastIndexOf('.');
+    private String getRequestSemaphoreSuffix(String key, String uuid) {
+        int lastDotIndex = key.lastIndexOf(uuid + '.');
         return lastDotIndex == -1 ? "" : key.substring(lastDotIndex);
     }
 

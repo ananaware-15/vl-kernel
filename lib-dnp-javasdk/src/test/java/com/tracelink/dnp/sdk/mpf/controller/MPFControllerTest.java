@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
@@ -485,10 +486,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.just(new ArrayList<>())).when(adapterV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
         doReturn(Single.just(new HashMap<>())).when(adapterV2).uploadMessagesToS3(anyList());
-        doReturn(Single.just(
-                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB")))).when(
-                adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        doReturn(Single.just(getMockKafkaOutboundMessageWrappers()))
+                .when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
     }
@@ -506,12 +505,15 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.just(new ArrayList<>())).when(adapterErrorV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
         doReturn(Single.just(new HashMap<>())).when(adapterErrorV2).uploadMessagesToS3(anyList());
-        doReturn(Single.just(
-                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB")))).when(
+        doReturn(Single.just(getMockKafkaOutboundMessageWrappers())).when(
                 adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterErrorV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(Maps.newHashMap()));
+    }
+
+    private List<KafkaOutboundMessageWrapper> getMockKafkaOutboundMessageWrappers() {
+        return List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
+                0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB"));
     }
 
     @Test
@@ -602,6 +604,31 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, times(2)).setErrorMessageState();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecordPublishingErrorUnableToUpdateMessageState() {
+        when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
+                .thenReturn(Single.error(new CompositeException(new KeyNotFoundException("Topic not found"),
+                        new MPFBadRequestException("Topic not found"))))
+                .thenReturn(Single.just(getMockKafkaOutboundMessageWrappers()));
+        when(adapterV2.setMessageStateInRedis())
+                .thenReturn(Completable.error(new RedisTimeoutException("Timeout connecting to redis")));
+
+        when(adapterV2.uploadMessagesToS3(anyList()))
+                .thenReturn(Single.just(Map.of("id", new Message())));
+        adapterV2.getModuleContext().getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, "true");
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertError(RedisTimeoutException.class);
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
+        verify(adapterV2, times(2)).setMessageStateInRedis();
+        verify(adapterV2, times(2)).setErrorMessageState();
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(), any(ContextLogger.class));
     }
 
     @Test

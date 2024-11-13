@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 
@@ -30,7 +31,8 @@ public class JsMultiGetItemResponse {
                 .withType(multiGetItemResponse.getType())
                 .withId(multiGetItemResponse.getId())
                 .withFound(multiGetItemResponse.getResponse().isExists())
-                .withSourceAsMap(multiGetItemResponse.getResponse().getSourceAsMap());
+                .withSourceAsMap((Map<String, Object>) ElasticsearchUtils
+                        .stripOffNullFromMap(multiGetItemResponse.getResponse().getSourceAsMap()));
     }
 
     @JsProperty(type = String.class, name = "index", description = "Item index")

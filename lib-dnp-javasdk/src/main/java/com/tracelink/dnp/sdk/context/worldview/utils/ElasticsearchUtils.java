@@ -15,6 +15,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.ElasticsearchStatusException;
@@ -40,10 +41,12 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.Map;
 import java.util.HashMap;
@@ -58,6 +61,26 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.QUERY_ALL_REGEX;
 
 public class ElasticsearchUtils {
+
+    /**
+     * Stripping off null from the Java Map recursively
+     *
+     * @param object Return value need to be object for handling recursive call
+     * @return a Map without null values, or object as-is if it is not a Map
+     */
+    public static Object stripOffNullFromMap(Object object) {
+        if (object instanceof Map) {
+            Map<String, Object> map = (Map<String, Object>) object;
+            return map.entrySet()
+                    .stream()
+                    .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
+                    .map(entry -> new AbstractMap.SimpleEntry<>(entry.getKey(),
+                            stripOffNullFromMap(entry.getValue())))
+                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        } else {
+            return object;
+        }
+    }
 
     /**
      * Load Elasticsearch mapping using Esmapping input

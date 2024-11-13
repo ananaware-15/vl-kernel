@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
@@ -9,6 +11,7 @@ import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
@@ -90,6 +93,7 @@ public class Gen2WVFileOperationsUtilsTest {
     @Test
     public void test_removeStageTagAndAddObjectIdAsTag_MultipleAttachments_Success() throws Exception {
         // Arrange
+        new HashMap<String, String>().put("some", "val");
         String objectId = "test-object-id";
 
         RftFileAttachment attachment1 = new RftFileAttachment();
@@ -162,7 +166,7 @@ public class Gen2WVFileOperationsUtilsTest {
 
 
     @Test
-    public void test_removeStageTagAndAddObjectIdAsTag_NonUploadedStatus_ThrowsException() {
+    public void test_removeStageTagAndAddObjectIdAsTag_NonUploadedStatus_ThrowsException() throws Exception {
         // Arrange
         String objectId = "test-object-id";
 
@@ -173,9 +177,42 @@ public class Gen2WVFileOperationsUtilsTest {
         IllegalStateException thrown = Assertions.assertThrows(IllegalStateException.class, () ->
                 collectFileAttachmentFields(jsonObject, contextLogger)
         );
+        modifyObject(jsonObject);
+        System.out.println("jsonObject: " + jsonObject);
 
         //Assert exception message
         Assertions.assertEquals("All attachments must have a status of UPLOADED, ATTACHED, or EMPTY for objectId: " + objectId, thrown.getMessage());
+    }
+
+    private static void replaceFileAttachmentFieldInJsonObject(String path,
+                                                               RftFileAttachment attachment,
+                                                               JsonNode jsonObject,
+                                                               ContextLogger contextLogger) {
+        contextLogger.debug("Gen2WVFileOperationsUtils: replaceFileAttachmentFieldInJsonObject at path: {} ", path);
+        String nodeKey = path.substring(path.lastIndexOf("/") + 1);
+        contextLogger.debug("Gen2WVFileOperationsUtils: replaceFileAttachmentFieldInJsonObject nodeKey: {} ", nodeKey);
+        String parentKey = path.substring(0, path.lastIndexOf("/"));
+        contextLogger.debug("Gen2WVFileOperationsUtils: replaceFileAttachmentFieldInJsonObject parentKey: {} ", parentKey);
+        JsonNode parentNode = jsonObject.at(parentKey);
+        contextLogger.debug("Gen2WVFileOperationsUtils: replaceFileAttachmentFieldInJsonObject parentNode: {} ", parentNode);
+        ((ObjectNode) parentNode).putPOJO(nodeKey, attachment);
+        contextLogger.debug("Gen2WVFileOperationsUtils: replaceFileAttachmentFieldInJsonObject after put parentNode: {} ", parentNode);
+    }
+
+    public void modifyObject(JsonObject jsonObject) throws Exception {
+        JsonNode jsonNode = JsonUtils.fromString(jsonObject.toString());
+
+        RftFileAttachment attachment1 = new RftFileAttachment();
+        attachment1.setFileStatus(FileStatus.DEFUNCT);
+        attachment1.setS3FileReference("s3-reference-1");
+        String path = "/data/resume";
+        replaceFileAttachmentFieldInJsonObject(path, attachment1, jsonNode , contextLogger);
+        JsonObject modifiedJsonObject = (JsonObject) JsonObject
+                .fromJson(jsonNode.toString()).get();
+        if (modifiedJsonObject != null && jsonObject != null) {
+            jsonObject.clear().mergeIn(modifiedJsonObject);
+        }
+
     }
 
     @Test

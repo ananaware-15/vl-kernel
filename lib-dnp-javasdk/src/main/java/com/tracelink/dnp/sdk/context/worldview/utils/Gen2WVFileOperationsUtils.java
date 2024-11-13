@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -66,7 +67,7 @@ public class Gen2WVFileOperationsUtils {
                                 s3ClientRx, contextLogger))
                 .collect(Collectors.toList());
 
-        return aggregateResults(updateOperations, jsonObject, jsonNode);
+        return aggregateResults(updateOperations, jsonObject, jsonNode, contextLogger);
     }
 
     /**
@@ -275,17 +276,24 @@ public class Gen2WVFileOperationsUtils {
     private static Single<List<PutTagsResult>> aggregateResults(List<Single<PutTagsResult>>
                                                                                    updateOperations,
                                                                 JsonObject originalJsonObject,
-                                                                JsonNode modifiedJsonNode) {
+                                                                JsonNode modifiedJsonNode,
+                                                                ContextLogger contextLogger) {
         return Single.zip(updateOperations, responses -> {
             // Convert Object[] to List<PutTagsResult>
             return Arrays.stream(responses)
                     .map(response -> (PutTagsResult) response)
                     .collect(Collectors.toList());
         }).doOnSuccess(result -> {
+            contextLogger.info("aggregateResults: originalJsonObject: {} modifiedJsonNode: {}",
+                    originalJsonObject, modifiedJsonNode);
             if (originalJsonObject != null && modifiedJsonNode != null) {
+                contextLogger.info("aggregateResults: originalJsonObject: {} modifiedJsonNode: {}",
+                        originalJsonObject, modifiedJsonNode);
                 JsonObject modifiedJsonObject = (JsonObject) JsonObject
                         .fromJson(modifiedJsonNode.toString()).get();
                 originalJsonObject.clear().mergeIn(modifiedJsonObject);
+                contextLogger.info("aggregateResults: originalJsonObject: {}",
+                        originalJsonObject);
             }
         });
 
@@ -324,7 +332,7 @@ public class Gen2WVFileOperationsUtils {
                                 })))
                 .collect(Collectors.toList());
 
-        return aggregateResults(rollbackOperations, null, null);
+        return aggregateResults(rollbackOperations, null, null, contextLogger);
     }
 
     /**

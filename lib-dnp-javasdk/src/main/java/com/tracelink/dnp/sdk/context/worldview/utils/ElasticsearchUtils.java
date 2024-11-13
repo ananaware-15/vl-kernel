@@ -77,6 +77,10 @@ public class ElasticsearchUtils {
                     .map(entry -> new AbstractMap.SimpleEntry<>(entry.getKey(),
                             stripOffNullFromMap(entry.getValue())))
                     .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        } else if (object instanceof List) {
+                List<Object> list = (List<Object>) object;
+                return list.stream().filter(Objects::nonNull).map(ElasticsearchUtils::stripOffNullFromMap)
+                        .collect(Collectors.toList());
         } else {
             return object;
         }

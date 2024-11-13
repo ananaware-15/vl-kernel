@@ -71,7 +71,6 @@ public class S3Utils {
             ContextLogger contextLogger, Map<String, String> metadata, String jsonStr) {
         // construct the json object
         JsonObject jsonObject = new JsonObject();
-
         // add metadata
         metadata.keySet().forEach(key -> {
             // schema-defined attributes will have "schema" prefix, need to strip it off
@@ -111,6 +110,11 @@ public class S3Utils {
         if (jsonFromStore.containsKey(JsonAttributes.TRANSACTION_DETAILS)) {
             jsonObject.put(JsonAttributes.TRANSACTION_DETAILS,
                     jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
+            if (jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey("errorMessage")) {
+                jsonObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .put("errorMessage", jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                .getString("errorMessage"));
+            }
         }
         if (jsonFromStore.containsKey(DATA_NODE) && jsonFromStore.containsKey(SCHEMA_ID)) {
             jsonObject.put(JsonAttributes.DATA, jsonFromStore.getJsonObject(DATA_NODE));

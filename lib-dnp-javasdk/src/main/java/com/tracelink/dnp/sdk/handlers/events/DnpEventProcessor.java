@@ -16,7 +16,6 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -101,7 +100,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                                                             T request,
                                                             String topic) {
 
-        return verifyPolicy(input, request)
+        return verifyPolicy(input)
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context()).toSingle())
@@ -118,12 +117,11 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .onFailure(ex -> context.log().error("Failed to convert TLContext to DnpContext", ex));
     }
 
-    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, T request) {
-        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
+    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input) {
         if (handlerEnforcement) {
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().verify(
-                            PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic()), payload))
+                            PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic())))
                     .onFailure(ex -> input.context().log().error("Policy verify failed ["
                             + input.context().headers().event().eventTopic() + "]", ex))
                     .toSingle()

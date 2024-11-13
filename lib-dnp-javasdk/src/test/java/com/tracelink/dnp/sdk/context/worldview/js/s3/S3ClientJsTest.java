@@ -1558,4 +1558,26 @@ public class S3ClientJsTest extends JsTestBase {
             return Json.encode(this).orElse("");
         }
     }
+
+    @Test
+    public void createFileAttachmentJson() {
+        String event = createEvent("createFileAttachment",
+                Pair.of("fileName", "someFile"),
+                Pair.of("fileExtension", ".txt"),
+                Pair.of("mimeType", "text/plain"),
+                Pair.of("s3FileReference", "/folder/file")
+                );
+
+        String fileAttachmentJson = "{\"fileName\": \"someFile\",\"fileExtension\": \".txt\",\"mimeType\": \"text/plain\",\"s3FileReference\": \"/folder/file\",\"fileStatus\": \"UPLOADED\"}";
+
+        PowerMockito.when(s3Client.createFileAttachment(anyString(), anyString(), anyString(), anyString())).thenReturn(fileAttachmentJson);
+
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    System.out.println("response" + resp);
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
 }

@@ -2174,4 +2174,30 @@ public class S3ClientJs {
         ).map(JsPutObjectResponse::fromAwsResponse);
         return jsJava.toAsyncObject(result);
     }
+
+    @JsFunction(description = "Creates or Replaces an object to S3",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "fileName",
+                            description = "The name of the file without extension"),
+
+                    @JsParameter(type = String.class,
+                            name = "fileExtension",
+                            description = "The file's extension, such as 'txt', 'jpg', etc."),
+
+                    @JsParameter(type = String.class,
+                            name = "mimeType",
+                            description = "The MIME type of the file, such as 'text/plain', 'image/jpeg'"),
+
+                    @JsParameter(type = String.class,
+                            name = "s3FileReference",
+                            description = "The reference to the file in the S3 bucket")
+            },
+            returnType = @JsReturnType(type = String.class,
+                    genericType = String.class,
+                    description = "A stringified json of the RftFileAttachment class."))
+    @HostAccess.Export
+    public String createFileAttachment(String fileName, String fileExtension, String mimeType, String s3FileReference) {
+        return delegate.createFileAttachment(fileName, fileExtension, mimeType, s3FileReference);
+    }
 }

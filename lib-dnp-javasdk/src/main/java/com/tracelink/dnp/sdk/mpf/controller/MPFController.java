@@ -238,11 +238,8 @@ public class MPFController {
                                         .info("Successfully processed and committed message to kafka "
                                                 + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
                                 .onErrorResumeNext(err -> {
-                                    messageAdapter.setErrorMessageState();
-                                    offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter);
                                     messageAdapter.getMessageLogger().error("Failed to process message."
-                                                    + " Something went wrong, sending message to SQS to retry.",
-                                            err);
+                                                    + " Something went wrong, sending message to SQS to retry.", err);
                                     return Completable.error(err);
                                 }).andThen(Completable.defer(() -> wrapInMetricsCompletable(offsetTracker
                                         .postMessageProcessing(consumerRecord), "message.post.process")))));
@@ -253,10 +250,9 @@ public class MPFController {
             offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter);
             messageAdapter.getMessageLogger().error("Error occurred while processing message with key "
                     + messageAdapter.getS3ObjectId() + ". Sending message to SQS to retry.", err);
-            mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
-                    err).increment(1);
-            long time = sample.get().stop(mpfMetricRegistry
-                    .getTimer("message.post.process.failure"));
+            mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter", err)
+                    .increment(1);
+            long time = sample.get().stop(mpfMetricRegistry.getTimer("message.post.process.failure"));
             mpfMetricRegistry.getFailureTimer("message.post.process", err)
                     .record(time, TimeUnit.NANOSECONDS);
             return Completable.error(err);

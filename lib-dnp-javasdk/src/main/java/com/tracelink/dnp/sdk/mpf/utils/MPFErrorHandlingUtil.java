@@ -937,9 +937,10 @@ public class MPFErrorHandlingUtil {
                                                                  ModuleContext moduleContext) {
         boolean isMessageInErrorResponse = messageInError.getMessageClass().isResponse
                 || messageInError.getMessageClass() == MPFMessageClass.ERROR_RESPONSE;
-        MessageError messageError = getMessageError(error, isMessageInErrorResponse, moduleContext);
-        EnvironmentManagerMpfErrorPayloadV2 errorPayload =
-                getMPFErrorPayload(messageInError, messageError, currentRetryCount);
+        MessageError messageError = getMessageError(error, moduleContext);
+        EnvironmentManagerMpfErrorPayloadV2 errorPayload = getMPFErrorPayload(
+                isMessageInErrorResponse ? latestRequestMessage : messageInError,
+                messageError, currentRetryCount);
         errorPayload.getData().setInitiatingPayload(initiatingPayload);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
@@ -983,7 +984,7 @@ public class MPFErrorHandlingUtil {
     private static Single<Message> createMpfErrorFactMessage(ContextLogger logger, Message messageInError,
                                                              Optional<TranslateClient> translateClient,
                                                              Throwable error, ModuleContext moduleContext) {
-        MessageError messageError = getMessageError(error, false, moduleContext);
+        MessageError messageError = getMessageError(error, moduleContext);
         EnvironmentManagerMpfErrorPayloadV2 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, 0);
         errorPayload.getData().setInitiatingPayload(null);
@@ -1075,17 +1076,16 @@ public class MPFErrorHandlingUtil {
     /**
      * Get MessageError object from Throwable.
      *
-     * @param err        Throwable to build from
-     * @param isResponse True if the throwable was thrown when processing a response message.
-     * @param moduleContext          Module Context to retrieve app config
+     * @param err           Throwable to build from
+     * @param moduleContext Module Context to retrieve app config
      * @return MessageError obj
      */
-    public static MessageError getMessageError(Throwable err, boolean isResponse, ModuleContext moduleContext) {
+    public static MessageError getMessageError(Throwable err, ModuleContext moduleContext) {
         MessageError messageError = new MessageError()
                 .withErrorMessage(StringUtils.isNotEmpty(err.getMessage())
                         ? err.getMessage()
                         : err.getClass().getSimpleName())
-                .withIsRetryableError(!isResponse && !shouldFailImmediately(err, moduleContext))
+                .withIsRetryableError(!shouldFailImmediately(err, moduleContext))
                 .withExceptionClass(err.getClass().getCanonicalName())
                 .withErrorLocalizationKey("")
                 .withErrorCode(Integer.toString(DEFAULT_ERROR_CODE));

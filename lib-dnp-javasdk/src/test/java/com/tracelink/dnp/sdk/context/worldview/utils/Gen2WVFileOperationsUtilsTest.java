@@ -25,6 +25,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 
 import java.util.*;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.collectFileAttachmentFields;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.updateTags;
@@ -59,6 +60,7 @@ public class Gen2WVFileOperationsUtilsTest {
         rftAttachmentMap.put(objectId, Collections.singletonList(Pair.of("/rftFileAttachment1", attachment)));
 
         var jsonObject = new JsonObject()
+                .put(ID, objectId)
                 .put("rftFileAttachment1", new JsonObject()
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-1"));
@@ -75,8 +77,10 @@ public class Gen2WVFileOperationsUtilsTest {
 
         // Act
         Single<List<PutTagsResult>> result = Gen2WVFileOperationsUtils.updateTags(jsonObject,
-                s3ClientRx, rftAttachmentMap, contextLogger);
+                s3ClientRx, Collections.singletonList(Pair.of("/rftFileAttachment1", attachment)), contextLogger);
 
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
         // Assert
         List<PutTagsResult> responses = result.blockingGet();
         assertEquals(1, responses.size());
@@ -105,6 +109,7 @@ public class Gen2WVFileOperationsUtilsTest {
         attachment2.setS3FileReference("s3-reference-2");
 
         var jsonObject = new JsonObject();
+        jsonObject.put(ID, objectId);
         jsonObject.put("data", new JsonObject()
                         .put("rftFileAttachment1", new JsonObject()
                                 .put("fileStatus", "UPLOADED")
@@ -130,11 +135,14 @@ public class Gen2WVFileOperationsUtilsTest {
         when(s3ClientRx.putTags(any(), eq("s3-reference-2"),
                 any(), isNull()))
                 .thenReturn(Single.just(new PutTagsResult(response.versionId())));
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
 
         // Act
         Single<List<PutTagsResult>> result = Gen2WVFileOperationsUtils.updateTags(
                 jsonObject,
-                s3ClientRx, rftAttachmentMap, contextLogger);
+                s3ClientRx, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1),
+                        Pair.of("/data/rftFileAttachment2", attachment2)), contextLogger);
 
         // Assert
         List<PutTagsResult> responses = result.blockingGet();
@@ -257,7 +265,9 @@ public class Gen2WVFileOperationsUtilsTest {
 
 
         var jsonObject = new JsonObject();
-        jsonObject.put("data", new JsonObject()
+        jsonObject
+                .put(ID, objectId)
+                .put("data", new JsonObject()
                 .put("rftFileAttachment1", new JsonObject()
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-1")));
@@ -275,8 +285,9 @@ public class Gen2WVFileOperationsUtilsTest {
         // Act
         Single<List<PutTagsResult>> result = Gen2WVFileOperationsUtils.updateTags(
                 jsonObject,
-                s3ClientRx, rftAttachmentMap, contextLogger);
-
+                s3ClientRx, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1)), contextLogger);
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
         List<PutTagsResult> responses = result.blockingGet();
         assertEquals(1, responses.size());
         verify(contextLogger).error("Gen2WVFileOperationsUtils: Failed to update tags for attachment with key {}: {}", "s3-reference-1", "Tagging failed");
@@ -306,7 +317,9 @@ public class Gen2WVFileOperationsUtilsTest {
         attachment2.setS3FileReference("s3-reference-2");
 
         var jsonObject = new JsonObject();
-        jsonObject.put("data", new JsonObject()
+        jsonObject
+                .put(ID, objectId)
+                .put("data", new JsonObject()
                 .put("rftFileAttachment1", new JsonObject()
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-1"))
@@ -336,8 +349,11 @@ public class Gen2WVFileOperationsUtilsTest {
         // Act
         Single<List<PutTagsResult>> result = Gen2WVFileOperationsUtils.updateTags(
                 jsonObject,
-                s3ClientRx, rftAttachmentMap, contextLogger);
+                s3ClientRx, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1),
+                        Pair.of("/data/rftFileAttachment2", attachment2)), contextLogger);
 
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
         // Assert
         List<PutTagsResult> responses = result.blockingGet();
         assertEquals(2, responses.size());
@@ -397,7 +413,7 @@ public class Gen2WVFileOperationsUtilsTest {
                 any(), isNull()))
                 .thenReturn(Single.just(new PutTagsResult(response.versionId())));
 
-        rollBackTags(s3ClientRx, rftAttachmentMap, contextLogger)
+        rollBackTags(s3ClientRx, Collections.singletonList(Pair.of("/rftFileAttachment1", attachment)), contextLogger)
                 .blockingGet();
 
         verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", attachment.getS3FileReference());
@@ -452,7 +468,8 @@ public class Gen2WVFileOperationsUtilsTest {
                 .thenReturn(Single.error(new RuntimeException("Tagging failure")));
 
         try {
-            rollBackTags(s3ClientRx, rftAttachmentMap, contextLogger)
+            rollBackTags(s3ClientRx, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1),
+                    Pair.of("data/rftFileAttachment2", attachment2)), contextLogger)
                     .blockingGet();
         } catch (Throwable th) {
             fail("rollBackTags shouldnt fail if the putTag operation in it fails");
@@ -492,7 +509,9 @@ public class Gen2WVFileOperationsUtilsTest {
         attachment2.setS3FileReference("s3-reference-2");
 
         var jsonObject = new JsonObject();
-        jsonObject.put("data", new JsonObject()
+        jsonObject
+                .put(ID, objectId)
+                .put("data", new JsonObject()
                 .put("rftFileAttachment1", new JsonObject()
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-1"))
@@ -520,12 +539,17 @@ public class Gen2WVFileOperationsUtilsTest {
                 any(), isNull()))
                 .thenReturn(Single.just(new PutTagsResult(response.versionId())));
 
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
         when(s3ClientRx.putTags(any(), eq("s3-reference-2"),
                 any(), isNull()))
                 .thenReturn(Single.just(new PutTagsResult(response.versionId())));
 
 
-        updateTags(jsonObject, s3ClientRx, rftAttachmentMap, contextLogger).blockingGet();
+        updateTags(jsonObject, s3ClientRx, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1),
+                Pair.of("/data/rftFileAttachment2", attachment2)), contextLogger).blockingGet();
 
         verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", attachment1.getS3FileReference());
 
@@ -559,7 +583,9 @@ public class Gen2WVFileOperationsUtilsTest {
         attachment2.setS3FileReference("s3-reference-2");
 
         var jsonObject = new JsonObject();
-        jsonObject.put("data", new JsonObject())
+        jsonObject
+                .put(ID, objectId)
+                .put("data", new JsonObject())
                 .put("rftFileAttachment2", new JsonObject()
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-2"));
@@ -570,7 +596,8 @@ public class Gen2WVFileOperationsUtilsTest {
         Map<String, String> tags = new HashMap<>();
         tags.put("staged", "true");
 
-
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
         when(s3ClientRx.getTags(any(), eq("s3-reference-2")))
                 .thenReturn(Maybe.error(new RuntimeException("The specified key does not exist.")));
 
@@ -582,7 +609,8 @@ public class Gen2WVFileOperationsUtilsTest {
                 .thenReturn(Single.just(new PutTagsResult(response.versionId())));
 
         RuntimeException thrown = Assertions.assertThrows(RuntimeException.class, () ->
-                updateTags(jsonObject, s3ClientRx, rftAttachmentMap, contextLogger).blockingGet()
+                updateTags(jsonObject, s3ClientRx, Arrays.asList(
+                        Pair.of("/data/rftFileAttachment2", attachment2)), contextLogger).blockingGet()
         );
 
         // Assert exception message
@@ -599,7 +627,9 @@ public class Gen2WVFileOperationsUtilsTest {
         attachment2.setS3FileReference("s3-reference-2");
 
         var jsonObject = new JsonObject();
-        jsonObject.put("data", new JsonObject())
+        jsonObject
+                .put(ID, objectId)
+                .put("data", new JsonObject())
                 .put("rftFileAttachment2", new JsonObject()
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-2"));
@@ -614,13 +644,16 @@ public class Gen2WVFileOperationsUtilsTest {
         when(s3ClientRx.getTags(any(), eq("s3-reference-2")))
                 .thenReturn(Maybe.just(tags));
 
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
         when(s3ClientRx.putTags(any(), eq("s3-reference-2"),
                 any(), isNull()))
                 .thenReturn(Single.error(new AccessDeniedException("Access Denied")));
 
 
         try {
-            updateTags(jsonObject, s3ClientRx, rftAttachmentMap, contextLogger).blockingGet();
+            updateTags(jsonObject, s3ClientRx, Arrays.asList(
+                    Pair.of("/data/rftFileAttachment2", attachment2)), contextLogger).blockingGet();
             fail("Access denied exception should be propagated by the updateTags method");
         } catch (Throwable th) {
             Assertions.assertEquals(AccessDeniedException.class, th.getCause().getClass());
@@ -643,7 +676,9 @@ public class Gen2WVFileOperationsUtilsTest {
 
 
         var jsonObject = new JsonObject();
-        jsonObject.put("data", new JsonObject()
+        jsonObject
+                .put(ID, objectId)
+                .put("data", new JsonObject()
                 .put("rftFileAttachment1", new JsonObject()
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-1")));
@@ -667,7 +702,11 @@ public class Gen2WVFileOperationsUtilsTest {
         tagsToBePutTagged.put("objectId", objectId);
         tagsToBePutTagged.put("anotherTag", "someValue");
 
-        updateTags(jsonObject, s3ClientRx, rftAttachmentMap, contextLogger).blockingGet();
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
+        updateTags(jsonObject, s3ClientRx,
+                Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1)),
+                contextLogger).blockingGet();
 
         verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags to be persisted: {}", tagsToBePutTagged);
 
@@ -691,7 +730,9 @@ public class Gen2WVFileOperationsUtilsTest {
 
 
         var jsonObject = new JsonObject();
-        jsonObject.put("data", new JsonObject()
+        jsonObject
+                .put(ID, objectId)
+                .put("data", new JsonObject()
                 .put("rftFileAttachment1", new JsonObject()
                         .put("fileStatus", "UPLOADED")
                         .put("s3FileReference", "s3-reference-1")));
@@ -705,6 +746,8 @@ public class Gen2WVFileOperationsUtilsTest {
         when(s3ClientRx.getTags(any(), eq("s3-reference-1"))).thenReturn(Maybe.just(tags));
 
 
+        when(s3ClientRx.doesObjectExist(any(), any()))
+                .thenReturn(Single.just(true));
         PutObjectTaggingResponse response = PutObjectTaggingResponse.builder().build();
         when(s3ClientRx.putTags(any(), eq("s3-reference-1"),
                 any(), isNull()))
@@ -714,7 +757,9 @@ public class Gen2WVFileOperationsUtilsTest {
         tagsToBePutTagged.put("objectId", objectId);
         tagsToBePutTagged.put("anotherTag", "someValue");
 
-        updateTags(jsonObject, s3ClientRx, rftAttachmentMap, contextLogger).blockingGet();
+        updateTags(jsonObject, s3ClientRx,
+                Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1)),
+                contextLogger).blockingGet();
 
         verify(contextLogger).warn("Gen2WVFileOperationsUtils: Tags fetched for {} were empty or did not contain staged tag",
                 attachment1.getS3FileReference());

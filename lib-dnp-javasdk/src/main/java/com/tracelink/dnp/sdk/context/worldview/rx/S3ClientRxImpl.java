@@ -2215,9 +2215,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             JsonObject jsonObject) throws Exception {
         List<String> attachmentFields = clientSchemaManager.attachmentFieldsMap.getIfPresent(schemaId);
         contextLogger.debug("attachmentFields from attachmentFieldsMap: {}", attachmentFields);
-        Map<String, List<Pair<String, RftFileAttachment>>> attachmentsFieldsList
+        List<Pair<String, RftFileAttachment>> attachmentsFieldsList
                 = collectFileAttachmentFields(jsonObject, contextLogger);
-
+        String objectID = jsonObject.getString(ID);
         contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList);
 
         return Gen2WVFileOperationsUtils

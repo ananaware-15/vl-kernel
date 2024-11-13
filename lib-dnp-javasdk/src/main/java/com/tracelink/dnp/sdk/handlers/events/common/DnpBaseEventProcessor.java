@@ -655,13 +655,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Try<TLOperation> initiateSpan(ProcessEventOperationInformation processEventOperationInformation,
                                           boolean enableTracingForRequest) {
-        Try<TLOperation> operation;
-        if (enableTracingForRequest) {
-            operation = openTelemetryClient.receiveRequest(processEventOperationInformation, TracingPolicy.ALWAYS);
-        } else {
-            operation = openTelemetryClient.receiveRequest(processEventOperationInformation, TracingPolicy.PROPAGATE);
-        }
-        return operation
+        var tracingPolicy = enableTracingForRequest ? TracingPolicy.ALWAYS : TracingPolicy.PROPAGATE;
+        return openTelemetryClient.receiveRequest(processEventOperationInformation, tracingPolicy)
                 .recover(ex -> {
                     defaultLogger.warn("Failed to initiate span. Proceeding with request processing.", ex);
                     return null;

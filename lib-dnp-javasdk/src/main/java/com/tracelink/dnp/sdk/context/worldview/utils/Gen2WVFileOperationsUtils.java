@@ -413,19 +413,19 @@ public class Gen2WVFileOperationsUtils {
                         });
                 if (attachment != null) {
                     contextLogger.debug("Gen2WVFileOperationsUtils: "
-                            + "collectAttachmentsFromJsonObject at path: {} ", field);
+                            + "collectAttachmentsFromJsonObject at path: {} ", absoluteField);
                     attachments.add(Pair.of(absoluteField, attachment));
                 } else {
-                    contextLogger.debug("Gen2WVFileOperationsUtils: RftAttachment Not found: {} ", field);
+                    contextLogger.debug("Gen2WVFileOperationsUtils: RftAttachment Not found: {} ", absoluteField);
                     collectAttachmentsFromJsonObject(jsonObject.getJsonObject(field),
-                            attachments, parentField, contextLogger);
+                            attachments, absoluteField, contextLogger);
                 }
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 JsonArray jsonArray = jsonObject.getJsonArray(field);
                 for (int i = 0; i < jsonArray.size(); i++) {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
                         collectAttachmentsFromJsonObject(jsonArray.getJsonObject(i),
-                                attachments, parentField + "/" + i, contextLogger);
+                                attachments, absoluteField + "/" + i, contextLogger);
                     }
                 }
             }

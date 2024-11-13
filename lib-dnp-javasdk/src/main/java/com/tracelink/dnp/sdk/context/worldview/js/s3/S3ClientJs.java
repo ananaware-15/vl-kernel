@@ -2197,7 +2197,8 @@ public class S3ClientJs {
                     genericType = String.class,
                     description = "A stringified json of the RftFileAttachment class."))
     @HostAccess.Export
-    public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType, String s3FileReference) {
+    public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
+                                           String s3FileReference) {
         return delegate.createFileAttachmentJson(fileName, fileExtension, mimeType, s3FileReference);
     }
 }

@@ -2198,6 +2198,6 @@ public class S3ClientJs {
                     description = "A stringified json of the RftFileAttachment class."))
     @HostAccess.Export
     public String createFileAttachment(String fileName, String fileExtension, String mimeType, String s3FileReference) {
-        return delegate.createFileAttachment(fileName, fileExtension, mimeType, s3FileReference);
+        return delegate.createFileAttachmentJson(fileName, fileExtension, mimeType, s3FileReference);
     }
 }

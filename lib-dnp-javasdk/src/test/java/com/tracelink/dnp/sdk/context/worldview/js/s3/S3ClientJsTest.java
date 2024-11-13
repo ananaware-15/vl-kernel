@@ -1560,7 +1560,7 @@ public class S3ClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void createFileAttachmentJson() {
+    public void createFileAttachmentJsonTest() {
         String event = createEvent("createFileAttachment",
                 Pair.of("fileName", "someFile"),
                 Pair.of("fileExtension", ".txt"),
@@ -1570,11 +1570,12 @@ public class S3ClientJsTest extends JsTestBase {
 
         String fileAttachmentJson = "{\"fileName\": \"someFile\",\"fileExtension\": \".txt\",\"mimeType\": \"text/plain\",\"s3FileReference\": \"/folder/file\",\"fileStatus\": \"UPLOADED\"}";
 
-        PowerMockito.when(s3Client.createFileAttachment(anyString(), anyString(), anyString(), anyString())).thenReturn(fileAttachmentJson);
+        PowerMockito.when(s3Client.createFileAttachmentJson(anyString(), anyString(), anyString(), anyString())).thenReturn(fileAttachmentJson);
 
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
-                    System.out.println("response" + resp);
+                    var result = respToMap(resp);
+                    assertEquals(fileAttachmentJson, result.get("result"));
                 })
                 .test()
                 .awaitCount(1)

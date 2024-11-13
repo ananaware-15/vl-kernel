@@ -21,6 +21,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -78,16 +79,18 @@ public class Gen2WVFileOperationsUtils {
     private static void
             validateAttachmentStatus(Map<String, List<Pair<String, RftFileAttachment>>> rftAttachmentMap) {
         rftAttachmentMap.forEach((objectId, attachments) -> {
-            boolean allValidStatus = attachments.stream()
-                    .allMatch(attachment ->
-                            attachment.getRight().getFileStatus() == FileStatus.UPLOADED
-                                    || attachment.getRight().getFileStatus() == FileStatus.ATTACHED
-                                    || attachment.getRight().getFileStatus() == FileStatus.EMPTY
-                    );
+            if (attachments != null && attachments.size() > 0) {
+                boolean allValidStatus = attachments.stream()
+                        .allMatch(attachment ->
+                                attachment.getRight().getFileStatus() == FileStatus.UPLOADED
+                                        || attachment.getRight().getFileStatus() == FileStatus.ATTACHED
+                                        || attachment.getRight().getFileStatus() == FileStatus.EMPTY
+                        );
 
-            if (!allValidStatus) {
-                throw new IllegalStateException("All attachments must have a status of UPLOADED, ATTACHED, "
-                        + "or EMPTY for objectId: " + objectId);
+                if (!allValidStatus) {
+                    throw new IllegalStateException("All attachments must have a status of UPLOADED, ATTACHED, "
+                            + "or EMPTY for objectId: " + objectId);
+                }
             }
         });
     }
@@ -135,7 +138,7 @@ public class Gen2WVFileOperationsUtils {
                 + "attempting to getTags on {} {}", s3TypeEnum,
                 pathAndFileAttachment.getRight().getS3FileReference());
         return s3ClientRx.getTags(s3TypeEnum, pathAndFileAttachment.getRight().getS3FileReference())
-                .defaultIfEmpty(Collections.emptyMap())
+                .defaultIfEmpty(new HashMap<>())
                 .doOnSuccess(tags -> logFetchedTags(objectId, tags,
                         pathAndFileAttachment.getRight().getS3FileReference(), contextLogger))
                 .map(tags -> modifyTags(tags, objectId, contextLogger))
@@ -339,7 +342,7 @@ public class Gen2WVFileOperationsUtils {
             S3ClientRx s3ClientRx, String objectId, RftFileAttachment attachment, ContextLogger contextLogger) {
 
         return s3ClientRx.getTags(S3TypeEnum.STATIC, attachment.getS3FileReference())
-                .defaultIfEmpty(Collections.emptyMap())
+                .defaultIfEmpty(new HashMap<>())
                 .doOnSuccess(tags -> contextLogger.debug("Gen2WVFileOperationsUtils: Fetched tags"
                                 + " for rollback on objectId {}: {}",
                         objectId, tags))
@@ -385,6 +388,9 @@ public class Gen2WVFileOperationsUtils {
                 collectAttachmentsFromJsonObject(json,
                         new ArrayList<Pair<String, RftFileAttachment>>(),
                         null, logger);
+        if (attachments == null || attachments.size() == 0) {
+            return Collections.emptyMap();
+        }
         validateAttachmentStatus(Map.of(schemaId, attachments));
         return Map.of(schemaId, attachments
                 .stream()

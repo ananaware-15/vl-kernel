@@ -44,10 +44,12 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
+import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.impl.MemCacheKey;
@@ -2849,6 +2851,26 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 && s3Options.getVersionId() != null
                 ? s3Options.getVersionId()
                 : null;
+    }
+
+    /**
+     * Creates a file attachment object and returns its JSON representation as a string.
+     *
+     * @param fileName The name of the file to be attached.
+     * @param fileExtension The extension of the file (e.g., "txt", "pdf", "jpg").
+     * @param mimeType The MIME type of the file (e.g., "text/plain", "application/pdf", "image/jpeg").
+     * @param s3FileReference The reference to the file in S3 storage.
+     * @return A JSON string representation of the created RftFileAttachment object.
+     */
+    public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
+                                           String s3FileReference) {
+        RftFileAttachment fileAttachment = new RftFileAttachment();
+        fileAttachment.setFileExtension(fileExtension);
+        fileAttachment.setMimeType(mimeType);
+        fileAttachment.setFileName(fileName);
+        fileAttachment.setS3FileReference(s3FileReference);
+        fileAttachment.setFileStatus(FileStatus.UPLOADED);
+        return S3Utils.getStringifiedJson(fileAttachment);
     }
 
 }

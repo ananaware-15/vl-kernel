@@ -4,7 +4,6 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
-import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
@@ -2087,5 +2086,32 @@ public class S3ClientJs {
         var result = delegate.upsertModeledObject(s3TypeEnum, keyRelative, data, JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
         return jsJava.toAsyncObject(result);
+    }
+
+    @JsFunction(description = "Creates a file attachment object and returns its JSON representation as a string.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "fileName",
+                            description = "The name of the file without extension"),
+
+                    @JsParameter(type = String.class,
+                            name = "fileExtension",
+                            description = "The file's extension, such as 'txt', 'jpg', etc."),
+
+                    @JsParameter(type = String.class,
+                            name = "mimeType",
+                            description = "The MIME type of the file, such as 'text/plain', 'image/jpeg'"),
+
+                    @JsParameter(type = String.class,
+                            name = "s3FileReference",
+                            description = "The reference to the file in the S3 bucket")
+            },
+            returnType = @JsReturnType(type = String.class,
+                    genericType = String.class,
+                    description = "A stringified json of the RftFileAttachment class."))
+    @HostAccess.Export
+    public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
+                                           String s3FileReference) {
+        return delegate.createFileAttachmentJson(fileName, fileExtension, mimeType, s3FileReference);
     }
 }

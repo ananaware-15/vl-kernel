@@ -4605,4 +4605,15 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .assertError(BadRequestException.class)
                 .assertErrorMessage("Got back status 400 when attempted to read the pre-signed url object.");
     }
+
+    @Test
+    public void testCreateFileAttachmentJson() {
+        String fileName = "someFile";
+        String fileExtension = ".txt";
+        String mimeType = "text/plain";
+        String s3FileReference= "/folder/file";
+        String expected = "{\"fileName\":\"someFile\",\"fileExtension\":\".txt\",\"mimeType\":\"text/plain\",\"s3FileReference\":\"/folder/file\",\"fileSize\":0,\"fileStatus\":\"UPLOADED\"}";
+        String result = s3ClientRx.createFileAttachmentJson(fileName, fileExtension, mimeType,s3FileReference);
+        assertEquals(expected, result);
+    }
 }

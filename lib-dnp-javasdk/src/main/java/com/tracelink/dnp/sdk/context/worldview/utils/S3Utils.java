@@ -45,6 +45,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.CURRENT_STATE
  * Created by jlamendola on 04Jun2024
  */
 public class S3Utils {
+    static ObjectMapper objectMapper = Json.IMPL.getMapper();
     /**
      * Converts a response form S3 into a proper JsonObject.
      *
@@ -331,11 +332,10 @@ public class S3Utils {
      *                          wrapping the original JsonProcessingException.
      */
     public static String getStringifiedJson(Object jsonNode) {
-        ObjectMapper objectMapper = Json.IMPL.getMapper();
         try {
             return objectMapper.writeValueAsString(jsonNode);
         } catch (JsonProcessingException e) {
-            throw new RuntimeException("Failed to parse json " + jsonNode, e);
+            throw new InternalException("Failed to parse json " + jsonNode, e);
         }
     }
 }

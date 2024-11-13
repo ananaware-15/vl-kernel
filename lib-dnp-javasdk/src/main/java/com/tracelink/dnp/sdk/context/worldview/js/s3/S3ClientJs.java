@@ -2175,7 +2175,7 @@ public class S3ClientJs {
         return jsJava.toAsyncObject(result);
     }
 
-    @JsFunction(description = "Creates or Replaces an object to S3",
+    @JsFunction(description = "Creates a file attachment object and returns its JSON representation as a string.",
             parameters = {
                     @JsParameter(type = String.class,
                             name = "fileName",
@@ -2197,7 +2197,7 @@ public class S3ClientJs {
                     genericType = String.class,
                     description = "A stringified json of the RftFileAttachment class."))
     @HostAccess.Export
-    public String createFileAttachment(String fileName, String fileExtension, String mimeType, String s3FileReference) {
+    public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType, String s3FileReference) {
         return delegate.createFileAttachmentJson(fileName, fileExtension, mimeType, s3FileReference);
     }
 }

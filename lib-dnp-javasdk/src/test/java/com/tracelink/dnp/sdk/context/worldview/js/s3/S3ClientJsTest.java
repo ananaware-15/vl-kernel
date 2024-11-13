@@ -1561,7 +1561,7 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void createFileAttachmentJsonTest() {
-        String event = createEvent("createFileAttachment",
+        String event = createEvent("createFileAttachmentJson",
                 Pair.of("fileName", "someFile"),
                 Pair.of("fileExtension", ".txt"),
                 Pair.of("mimeType", "text/plain"),

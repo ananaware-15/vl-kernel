@@ -2224,8 +2224,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .updateTags(jsonObject, s3ClientRx,
                         attachmentsFieldsList,
                         contextLogger)
+                .doOnEvent((val, ex) -> contextLogger.info("aggregateResults: jsonObject: {}", jsonObject))
                 .flatMap(taggingResult -> putObjectInternal(s3TypeEnum, keyRelative,
-                        bytes, contentEncoding, metadata, update))
+                        jsonObject.toBytes().get(), contentEncoding, metadata, update))
                 .onErrorResumeNext(err -> {
                     dnpContextRx.log().error("Something went wrong while persisting object to S3", err);
                     return rollBackTags(s3ClientRx, attachmentsFieldsList, contextLogger)

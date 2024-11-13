@@ -344,6 +344,17 @@ public class TLDBTestUtils {
                 + "}";
     }
 
+    public static String jsonWithState4(String baseState) {
+        return "{\n"
+                + "\t\"id\": \"123\",\n"
+                + "\t\"dataVersion\": 1,\n"
+                + "\t\"contextualOwnerId\": \"mockContextualOwnerId\",\n"
+                + "\t\"objectType\": \"owner:type:v1\",\n"
+                + "\t\"schemaId\": \"owner:type:v1\",\n"
+                + "\t\"currentBaseState\": \"" + baseState + "\"\n"
+                + "}";
+    }
+
     public static String jsonWithState4(String baseState, String subState) {
         return "{\n"
                 + "\t\"id\": \"101\",\n"

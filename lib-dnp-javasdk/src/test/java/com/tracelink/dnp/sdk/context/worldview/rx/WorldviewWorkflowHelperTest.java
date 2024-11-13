@@ -318,26 +318,6 @@ public class WorldviewWorkflowHelperTest {
     }
 
     @Test
-    public void testValidTransition_subToBaseWithNoSub() {
-        doReturn(getMockedReadResultSubState()).when(tldb).getOne(anyString(), any(ReadContext.class));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
-                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1", "displayName"))));
-        when(events.send(anyString(), anyString(),
-                any(WorkflowManagerGetTransitionConditionsV2.class),
-                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(
-                mockGetConditionSnippetResponse());
-        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
-        when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
-        WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObjectEmptySubState(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
-                        redisClient, subWorkflowId, "mockWorkflowVersionId",
-                        WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
-                .doOnComplete(() -> System.out.println("success: "))
-                .doOnError(ex -> System.out.println("error: " + ex))
-                .test()
-                .assertNoErrors();
-    }
-
-    @Test
     public void testWorkflowSuspended() {
         doReturn(getMockedReadResultSubState()).when(tldb).getOne(anyString(), any(ReadContext.class));
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))

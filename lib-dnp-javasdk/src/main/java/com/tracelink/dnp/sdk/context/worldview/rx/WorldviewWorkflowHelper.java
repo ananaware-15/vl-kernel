@@ -163,6 +163,9 @@ public class WorldviewWorkflowHelper {
                                               WorkflowWorldviewAdapter wvClient,
                                               RedisClient redisClient, String objectIdentifier,
                                               Pair<String, String> subWorkflowIdAndVersion, WorkflowData workflowData) {
+        if (StringUtils.isBlank(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+            newObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+        }
         context.log().debug("Are we bypassing workflow: " + bypassWorkflow);
         return (bypassWorkflow ? Completable.complete()
                 : handleWorkflowConditions(newObject, context, condition, wvClient, redisClient, objectIdentifier,
@@ -416,9 +419,6 @@ public class WorldviewWorkflowHelper {
             JsonObject newObject, DnpContextRx context, CommonConditionV1 condition,
             WorkflowWorldviewAdapter wvClient, RedisClient redisClient, Timer.Sample timerMeasure,
             String objectIdentifier, Pair<String, String> subWorkflowAndVersion, WorkflowData workflowData) {
-        if (StringUtils.isBlank(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
-            newObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
-        }
         return Single.just(subWorkflowAndVersion.getRight())
                 .flatMapCompletable(workflowVersionId ->
                         validateTransitionCondition(

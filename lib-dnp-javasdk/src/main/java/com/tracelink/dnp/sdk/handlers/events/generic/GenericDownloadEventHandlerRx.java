@@ -16,6 +16,7 @@ import org.apache.commons.lang.StringUtils;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 
 public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
@@ -102,7 +103,12 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     }
 
     private String getRequestSemaphoreSuffix(String key) {
-        int lastDotIndex = key.lastIndexOf('.');
+        List<String> listAllowedFiles = List.of(SUCCESS_EXTENSION, ERROR_EXTENSION, PENDING_EXTENSION);
+        int lastDotIndex = listAllowedFiles.stream()
+                .map(key::lastIndexOf)
+                .filter(index -> index != -1)
+                .findFirst()
+                .orElse(-1);
         return lastDotIndex == -1 ? "" : key.substring(lastDotIndex);
     }
 

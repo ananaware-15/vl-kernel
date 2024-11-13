@@ -1,12 +1,17 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
@@ -45,7 +50,7 @@ public class Gen2WVFileOperationsUtilsTest {
     }
 
     @Test
-    public void test_removeStageTagAndAddObjectIdAsTag_AllUploadedStatus_Success() {
+    public void test_removeStageTagAndAddObjectIdAsTag_AllUploadedStatus_Success() throws Exception {
         // Arrange
         String objectId = "test-object-id";
         RftFileAttachment attachment = new RftFileAttachment();
@@ -75,7 +80,7 @@ public class Gen2WVFileOperationsUtilsTest {
         // Assert
         List<PutTagsResult> responses = result.blockingGet();
         assertEquals(1, responses.size());
-        verify(contextLogger).debug("Tags updated for attachment with key {}", "s3-reference-1");
+        verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", "s3-reference-1");
         assertEquals(FileStatus.ATTACHED, attachment.getFileStatus());
         assertEquals(jsonObject
                 .getJsonObject("rftFileAttachment1")
@@ -86,7 +91,7 @@ public class Gen2WVFileOperationsUtilsTest {
     }
 
     @Test
-    public void test_removeStageTagAndAddObjectIdAsTag_MultipleAttachments_Success() {
+    public void test_removeStageTagAndAddObjectIdAsTag_MultipleAttachments_Success() throws Exception {
         // Arrange
         String objectId = "test-object-id";
 
@@ -134,8 +139,8 @@ public class Gen2WVFileOperationsUtilsTest {
         List<PutTagsResult> responses = result.blockingGet();
         assertEquals(2, responses.size());  // Verify both attachments were processed
 
-        verify(contextLogger).debug("Tags updated for attachment with key {}", "s3-reference-1");
-        verify(contextLogger).debug("Tags updated for attachment with key {}", "s3-reference-2");
+        verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", "s3-reference-1");
+        verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", "s3-reference-2");
 
         assertEquals(FileStatus.ATTACHED, attachment1.getFileStatus());  // Verify status updated for first attachment
         assertEquals(FileStatus.ATTACHED, attachment2.getFileStatus());  // Verify status updated for second attachment
@@ -172,12 +177,12 @@ public class Gen2WVFileOperationsUtilsTest {
                 .put("rftFileAttachment1", new JsonObject().put("fileStatus", "UPLOADING"));
         var attachmentPaths = List.of("/rftFileAttachment1", "/rftFileAttachment2", "/rftFileAttachment3");
 
-        // Act & Assert
+         //Act & Assert
         IllegalStateException thrown = Assertions.assertThrows(IllegalStateException.class, () ->
-                collectFileAttachmentFields(jsonObject, attachmentPaths)
+                collectFileAttachmentFields(jsonObject, contextLogger)
         );
 
-        // Assert exception message
+    //         Assert exception message
         Assertions.assertEquals("All attachments must have a status of UPLOADED, ATTACHED, or EMPTY for objectId: " + objectId, thrown.getMessage());
     }
 
@@ -198,11 +203,11 @@ public class Gen2WVFileOperationsUtilsTest {
 
         // Act & Assert
         IllegalStateException thrown = Assertions.assertThrows(IllegalStateException.class, () ->
-                collectFileAttachmentFields(jsonObject, attachmentPaths)
+                collectFileAttachmentFields(jsonObject, contextLogger)
         );
 
-        // Assert exception message
-        Assertions.assertEquals("All attachments must have a status of UPLOADED, ATTACHED, or EMPTY for objectId: " + objectId, thrown.getMessage());
+        Assertions.assertEquals("All attachments must have a status of UPLOADED, ATTACHED, or EMPTY for objectId: " + objectId,
+                thrown.getMessage());
     }
 
     @Test
@@ -213,14 +218,14 @@ public class Gen2WVFileOperationsUtilsTest {
         JsonObject jsonObject = getTestModeledObject();
 
         try {
-            collectFileAttachmentFields(jsonObject, fileAttachmentPaths);
+            collectFileAttachmentFields(jsonObject, contextLogger);
         } catch (Exception ex) {
             fail("Failed while collecting file attachments from payload when the file attachment field does not exist at the path");
         }
     }
 
     @Test
-    public void test_removeStageTagAndAddObjectIdAsTag_SingleAttachment_ErrorUpdatingTags() {
+    public void test_removeStageTagAndAddObjectIdAsTag_SingleAttachment_ErrorUpdatingTags() throws Exception {
         // Arrange
         String objectId = "test-object-id";
 
@@ -252,7 +257,7 @@ public class Gen2WVFileOperationsUtilsTest {
 
         List<PutTagsResult> responses = result.blockingGet();
         assertEquals(1, responses.size());
-        verify(contextLogger).error("Failed to update tags for attachment with key {}: {}", "s3-reference-1", "Tagging failed");
+        verify(contextLogger).error("Gen2WVFileOperationsUtils: Failed to update tags for attachment with key {}: {}", "s3-reference-1", "Tagging failed");
         assertEquals(FileStatus.ERROR, attachment1.getFileStatus());
 
         assertEquals(jsonObject
@@ -266,7 +271,7 @@ public class Gen2WVFileOperationsUtilsTest {
     }
 
     @Test
-    public void test_removeStageTagAndAddObjectIdAsTag_TwoAttachments_ErrorUpdatingTags() {
+    public void test_removeStageTagAndAddObjectIdAsTag_TwoAttachments_ErrorUpdatingTags() throws Exception {
         // Arrange
         String objectId = "test-object-id";
 
@@ -316,9 +321,9 @@ public class Gen2WVFileOperationsUtilsTest {
         assertEquals(2, responses.size());
 
         // Verify logging for failure
-        verify(contextLogger).error("Failed to update tags for attachment with key {}: {}", "s3-reference-1", "Tagging failed");
+        verify(contextLogger).error("Gen2WVFileOperationsUtils: Failed to update tags for attachment with key {}: {}", "s3-reference-1", "Tagging failed");
 
-        verify(contextLogger).debug("Tags updated for attachment with key {}", "s3-reference-2");
+        verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", "s3-reference-2");
 
         // Verify that the first attachment status was updated to ERROR
         assertEquals(FileStatus.ERROR, attachment1.getFileStatus());
@@ -373,7 +378,7 @@ public class Gen2WVFileOperationsUtilsTest {
         rollBackTags(s3ClientRx, rftAttachmentMap, contextLogger)
                 .blockingGet();
 
-        verify(contextLogger).debug("Tags updated for attachment with key {}", attachment.getS3FileReference());
+        verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", attachment.getS3FileReference());
         Assert.assertEquals(attachment.getFileStatus(), FileStatus.UPLOADED);
         assertEquals(jsonObject
                 .getJsonObject("data")
@@ -432,8 +437,9 @@ public class Gen2WVFileOperationsUtilsTest {
         }
 
 
-        verify(contextLogger).debug("Tags updated for attachment with key {}", attachment1.getS3FileReference());
-        verify(contextLogger).error("Failed to update tags for attachment with key {}: {}",
+        verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", attachment1.getS3FileReference());
+        verify(contextLogger).error("Gen2WVFileOperationsUtils: "
+                        + "Failed to update tags for attachment with key {}: {}",
                 attachment2.getS3FileReference(), "Tagging failure");
 
         Assert.assertEquals(attachment1.getFileStatus(), FileStatus.UPLOADED);
@@ -451,7 +457,7 @@ public class Gen2WVFileOperationsUtilsTest {
     }
 
     @Test
-    public void test_stagedTagNotExists_shouldNotFailTheSubsequentPutTagsOperation() {
+    public void test_stagedTagNotExists_shouldNotFailTheSubsequentPutTagsOperation() throws Exception {
         // Arrange
         String objectId = "test-object-id";
 
@@ -499,11 +505,11 @@ public class Gen2WVFileOperationsUtilsTest {
 
         updateTags(jsonObject, s3ClientRx, rftAttachmentMap, contextLogger).blockingGet();
 
-        verify(contextLogger).debug("Tags updated for attachment with key {}", attachment1.getS3FileReference());
+        verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", attachment1.getS3FileReference());
 
-        verify(contextLogger).warn("Tags fetched for {} were empty or did not contain staged tag",
+        verify(contextLogger).warn("Gen2WVFileOperationsUtils: Tags fetched for {} were empty or did not contain staged tag",
                 attachment2.getS3FileReference());
-        verify(contextLogger).debug("Tags updated for attachment with key {}",
+        verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}",
                 attachment2.getS3FileReference());
 
 
@@ -603,10 +609,9 @@ public class Gen2WVFileOperationsUtilsTest {
 
 
 
-    //test1 only the staged tag should be removed. other tags should be retained.
-    //test4 not having staged tag should log a warn message.
+
     @Test
-    public void test_updateTags_onlyRemovesStagedTag() {
+    public void test_updateTags_onlyRemovesStagedTag() throws Exception {
         // Arrange
         String objectId = "test-object-id";
 
@@ -642,7 +647,7 @@ public class Gen2WVFileOperationsUtilsTest {
 
         updateTags(jsonObject, s3ClientRx, rftAttachmentMap, contextLogger).blockingGet();
 
-        verify(contextLogger).debug("Tags to be persisted: {}", tagsToBePutTagged);
+        verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags to be persisted: {}", tagsToBePutTagged);
 
 
         Assert.assertEquals(attachment1.getFileStatus(), FileStatus.ATTACHED);
@@ -654,7 +659,7 @@ public class Gen2WVFileOperationsUtilsTest {
     }
 
     @Test
-    public void test_updateTagsWithoutStagedTag_shouldPrintWarnAndAllowFurtherOperation() {
+    public void test_updateTagsWithoutStagedTag_shouldPrintWarnAndAllowFurtherOperation() throws Exception {
         // Arrange
         String objectId = "test-object-id";
 
@@ -689,10 +694,10 @@ public class Gen2WVFileOperationsUtilsTest {
 
         updateTags(jsonObject, s3ClientRx, rftAttachmentMap, contextLogger).blockingGet();
 
-        verify(contextLogger).warn("Tags fetched for {} were empty or did not contain staged tag",
+        verify(contextLogger).warn("Gen2WVFileOperationsUtils: Tags fetched for {} were empty or did not contain staged tag",
                 attachment1.getS3FileReference());
 
-        verify(contextLogger).debug("Tags to be persisted: {}",
+        verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags to be persisted: {}",
                 tagsToBePutTagged);
 
 
@@ -722,6 +727,78 @@ public class Gen2WVFileOperationsUtilsTest {
                                 .put("fileStatus", "UPLOADED")
                                 .put("s3FileReference", "s3-reference-2")
                         ))
+                .put("lastUpdatedDateTime", 1610666955348L);
+    }
+
+
+    protected static List<Pair<String, RftFileAttachment>> collectAttachmentsFromJsonObject(JsonObject jsonObject,
+                                                                                            List<Pair<String, RftFileAttachment>> attachments,
+                                                                                            String parentField,
+                                                                                            ContextLogger contextLogger) {
+        Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
+        while (fieldIterator.hasNext()) {
+            String field = fieldIterator.next();
+            String absoluteField = parentField != null && !parentField.isEmpty()
+                    ? parentField + "/" + field
+                    : "/" + field;
+            // This field is valid, recursively validate any nested objects
+            if (jsonObject.getValue(field) instanceof JsonObject) {
+                JsonObject currentObject = jsonObject.getJsonObject(field);
+                var attachment = Json.convertValue(currentObject,
+                                RftFileAttachment.class)
+                        .getOrElseGet((ex) -> {
+                            return null;
+                        });
+                if (attachment != null) {
+                    contextLogger.debug("Gen2WVFileOperationsUtils: "
+                            + "collectAttachmentsFromJsonObject at path: {} ", field);
+                    attachments.add(Pair.of(absoluteField, attachment));
+                } else {
+                    contextLogger.debug("Gen2WVFileOperationsUtils: RftAttachment Not found: {} ", field);
+                    collectAttachmentsFromJsonObject(jsonObject.getJsonObject(field),
+                            attachments, absoluteField, contextLogger);
+                }
+            } else if (jsonObject.getValue(field) instanceof JsonArray) {
+                JsonArray jsonArray = jsonObject.getJsonArray(field);
+                for (int i = 0; i < jsonArray.size(); i++) {
+                    if (jsonArray.getValue(i) instanceof JsonObject) {
+                        collectAttachmentsFromJsonObject(jsonArray.getJsonObject(i),
+                                attachments, absoluteField + "/" + i, contextLogger);
+                    }
+                }
+            }
+        }
+        return attachments;
+    }
+
+    public static JsonObject getTestModeledObjectWithArray() {
+        return new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 2)
+                .put("id", "object-id")
+                .put("data", new JsonObject()
+                        .put("lastName", "Duck")
+                        .put("phone", "donald@duck.com")
+                        .put("phone", "1234567890")
+                        .put("resumeFileAttachment", new JsonObject()
+                                .put("fileStatus", "UPLOADED")
+                                .put("s3FileReference", "s3-reference-1")
+                        )
+                        .put("additionalDetails", new JsonArray()
+                                .add(new JsonObject()
+                                        .put("someFile",
+                                                new JsonObject()
+                                                .put("fileStatus", "UPLOADED")
+                                                .put("s3FileReference", "s3-reference-3")))
+                                        )
+                        .put("invoicefile", new JsonObject()
+                                .put("fileStatus", "UPLOADED")
+                                .put("s3FileReference", "s3-reference-2")
+                        )
+                        .put("invoicefile2", new JsonObject()
+                        .put("fileStatus", "UPLOADED")
+                        .put("s3FileReference", "s3-reference-2")
+                ))
                 .put("lastUpdatedDateTime", 1610666955348L);
     }
 

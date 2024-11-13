@@ -119,8 +119,8 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
-import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.collectFileAttachmentFields;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
+import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.collectFileAttachmentFields;
 import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -2212,10 +2212,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Map<String, String> metadata,
             Boolean update,
             String schemaId,
-            JsonObject jsonObject) {
+            JsonObject jsonObject) throws Exception {
         List<String> attachmentFields = clientSchemaManager.attachmentFieldsMap.getIfPresent(schemaId);
+        contextLogger.debug("attachmentFields from attachmentFieldsMap: {}", attachmentFields);
         Map<String, List<Pair<String, RftFileAttachment>>> attachmentsFieldsList
-                = collectFileAttachmentFields(jsonObject, attachmentFields);
+                = collectFileAttachmentFields(jsonObject, contextLogger);
+
+        contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList);
 
         return Gen2WVFileOperationsUtils
                 .updateTags(jsonObject, s3ClientRx,

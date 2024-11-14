@@ -2862,6 +2862,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param s3FileReference The reference to the file in S3 storage.
      * @return A JSON string representation of the created RftFileAttachment object.
      */
+    @Override
     public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
                                            String s3FileReference) {
         RftFileAttachment fileAttachment = new RftFileAttachment();

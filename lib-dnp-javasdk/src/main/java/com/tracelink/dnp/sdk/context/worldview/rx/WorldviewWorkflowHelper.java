@@ -180,8 +180,8 @@ public class WorldviewWorkflowHelper {
         return Observable.fromIterable(helper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
                 .concatMapCompletable(jsonObject -> {
-                    if (jsonObject.containsKey(JsonAttributes.WORKFLOW_SUB_STATE) &&
-                            StringUtils.isEmpty(jsonObject.getValue(JsonAttributes.WORKFLOW_SUB_STATE).toString())){
+                    if (jsonObject.containsKey(JsonAttributes.WORKFLOW_SUB_STATE)
+                            && StringUtils.isEmpty(jsonObject.getValue(JsonAttributes.WORKFLOW_SUB_STATE).toString())) {
                         jsonObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
                     }
                     return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
@@ -204,7 +204,8 @@ public class WorldviewWorkflowHelper {
                                         }));
                             })
                             .onErrorResumeNext(x -> {
-                                helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID) + ":" + x.getMessage());
+                                helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID) + ":"
+                                        + x.getMessage());
                                 return Completable.complete();
                             });
                 })
@@ -2175,8 +2176,8 @@ public class WorldviewWorkflowHelper {
             List<String> sanatizedJsonList = new ArrayList<>();
             for (String json : modifiedJsons) {
                 JsonObject jsonObject = JsonObject.fromJson(json).get();
-                if (jsonObject.containsKey(JsonAttributes.WORKFLOW_SUB_STATE) &&
-                        StringUtils.isEmpty(jsonObject.getValue(JsonAttributes.WORKFLOW_SUB_STATE).toString())){
+                if (jsonObject.containsKey(JsonAttributes.WORKFLOW_SUB_STATE)
+                        && StringUtils.isEmpty(jsonObject.getValue(JsonAttributes.WORKFLOW_SUB_STATE).toString())) {
                     jsonObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
                 }
                 sanatizedJsonList.add(jsonObject.toString());

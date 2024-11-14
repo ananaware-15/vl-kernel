@@ -311,15 +311,11 @@ public class EventClientBase {
     }
 
     private Try<TLOperation> initiateSpan(SendEventOperationInformation sendEventOperationInformation) {
-        Try<TLOperation> operation;
-        if (header.getEnableTracing() != null) {
-            operation = header.getEnableTracing()
-                    ? openTelemetryClient.sendRequest(sendEventOperationInformation, TracingPolicy.ALWAYS)
-                    : openTelemetryClient.sendRequest(sendEventOperationInformation, TracingPolicy.PROPAGATE);
-        } else {
-            operation = openTelemetryClient.sendRequest(sendEventOperationInformation, TracingPolicy.PROPAGATE);
-        }
-        return operation
+        TracingPolicy tracingPolicy = Optional.ofNullable(header.getEnableTracing())
+                .filter(enable -> enable)
+                .map(enable -> TracingPolicy.ALWAYS)
+                .orElse(TracingPolicy.PROPAGATE);
+        return openTelemetryClient.sendRequest(sendEventOperationInformation, tracingPolicy)
                 .recover(ex -> {
                     logger.warn("Failed to initiate span. Proceeding with request processing.", ex);
                     return null;

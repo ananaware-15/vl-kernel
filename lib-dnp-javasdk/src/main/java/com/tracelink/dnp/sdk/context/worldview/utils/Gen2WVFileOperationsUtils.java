@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -32,6 +33,7 @@ import java.util.Collections;
 import java.util.stream.Stream;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.OBJECT_ID_KEYWORD;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
 
 public class Gen2WVFileOperationsUtils {
@@ -62,16 +64,17 @@ public class Gen2WVFileOperationsUtils {
             return Single.just(List.of(new PutTagsResult(PutObjectTaggingResponse
                     .builder().build().versionId())));
         }
+        S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         JsonNode jsonNode = JsonUtils.fromString(jsonObject.toString());
         String objectID = jsonObject.getString(ID);
-        return doAllFileAttachmentsExist(s3ClientRx,
+        return doAllFileAttachmentsExist(s3ClientRxImpl,
                 rftAttachmentsList,
                 contextLogger)
                 .andThen(Single.fromCallable(() -> {
                     List<Single<PutTagsResult>> updateOperations =
                             buildUpdateOperationsForAttachments(jsonNode,
                                     objectID, rftAttachmentsList,
-                                    s3ClientRx, contextLogger)
+                                    s3ClientRxImpl, contextLogger)
                                     .collect(Collectors.toList());
                     return aggregateResults(updateOperations, jsonObject,
                             jsonNode, contextLogger);
@@ -79,7 +82,19 @@ public class Gen2WVFileOperationsUtils {
                 .flatMap(s -> s);
     }
 
-    private static Completable doAllFileAttachmentsExist(S3ClientRx s3ClientRx,
+    private static S3ClientRxImpl getS3ClientRxImplInstance(S3ClientRx s3ClientRx) {
+        S3ClientRxImpl s3ClientRxImpl;
+        if (s3ClientRx instanceof S3ClientRxImpl) {
+            s3ClientRxImpl = (S3ClientRxImpl) s3ClientRx;
+        } else {
+            s3ClientRxImpl = null;
+            throw new IllegalStateException("The S3 Client Impl needs to be passed in "
+                    + "order for file attachments to be processed");
+        }
+        return s3ClientRxImpl;
+    }
+
+    private static Completable doAllFileAttachmentsExist(S3ClientRxImpl s3ClientRx,
                                                         List<Pair<String, RftFileAttachment>> rftAttachmentMap,
                                                         ContextLogger contextLogger) {
         return Observable.fromIterable(rftAttachmentMap)
@@ -141,7 +156,7 @@ public class Gen2WVFileOperationsUtils {
             JsonNode jsonObject,
             String objectId,
             List<Pair<String, RftFileAttachment>> attachments,
-            S3ClientRx s3ClientRx, ContextLogger contextLogger) {
+            S3ClientRxImpl s3ClientRx, ContextLogger contextLogger) {
         S3TypeEnum s3TypeEnum = S3TypeEnum.STATIC;
         return attachments.stream()
                 .filter(attachment ->
@@ -162,7 +177,7 @@ public class Gen2WVFileOperationsUtils {
      * @return A Single representing the putTagging response.
      */
     private static Single<PutTagsResult> updateTagsForAttachment(
-            JsonNode jsonObject, S3ClientRx s3ClientRx, S3TypeEnum s3TypeEnum, String objectId,
+            JsonNode jsonObject, S3ClientRxImpl s3ClientRx, S3TypeEnum s3TypeEnum, String objectId,
             Pair<String, RftFileAttachment> pathAndFileAttachment, ContextLogger contextLogger) {
         contextLogger.debug("Gen2WVFileOperationsUtils: "
                         + "attempting to getTags on {} {}", s3TypeEnum,
@@ -212,7 +227,7 @@ public class Gen2WVFileOperationsUtils {
                                                   String objectId,
                                                   ContextLogger logger) {
         tags.remove("staged");
-        tags.put("objectId", Base64.getEncoder().encodeToString(objectId.getBytes()));
+        tags.put(OBJECT_ID_KEYWORD, Base64.getEncoder().encodeToString(objectId.getBytes()));
         logger.debug("Gen2WVFileOperationsUtils: Tags to be persisted: {}", tags);
         return tags;
     }
@@ -228,7 +243,7 @@ public class Gen2WVFileOperationsUtils {
      * @return A Single with the tagging response.
      */
     private static Single<PutTagsResult> applyUpdatedTags(
-            S3ClientRx s3ClientRx, S3TypeEnum s3TypeEnum, RftFileAttachment attachment,
+            S3ClientRxImpl s3ClientRx, S3TypeEnum s3TypeEnum, RftFileAttachment attachment,
             Map<String, String> updatedTags, ContextLogger contextLogger) {
 
         contextLogger.debug("Gen2WVFileOperationsUtils: Attempting to "
@@ -269,7 +284,7 @@ public class Gen2WVFileOperationsUtils {
      * @return A Single with the tagging response.
      */
     private static Single<PutTagsResult> applyUpdatedTagsForRollback(
-            S3ClientRx s3ClientRx, S3TypeEnum s3TypeEnum, RftFileAttachment attachment,
+            S3ClientRxImpl s3ClientRx, S3TypeEnum s3TypeEnum, RftFileAttachment attachment,
             Map<String, String> updatedTags, ContextLogger contextLogger) {
 
         return s3ClientRx.putTags(s3TypeEnum, attachment.getS3FileReference(), getJsonObjectFromMap(updatedTags), null)
@@ -345,9 +360,10 @@ public class Gen2WVFileOperationsUtils {
             return Single.just(List.of(new PutTagsResult(PutObjectTaggingResponse
                     .builder().build().versionId())));
         }
+        S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         List<Single<PutTagsResult>> rollbackOperations = rftAttachmentMap.stream()
                 .map(attachment ->
-                        rollbackTagsForAttachment(s3ClientRx,
+                        rollbackTagsForAttachment(s3ClientRxImpl,
                                 attachment.getRight(),
                                 contextLogger)
                                 .onErrorResumeNext(error -> {
@@ -371,7 +387,7 @@ public class Gen2WVFileOperationsUtils {
      *          empty response.
      */
     private static Single<PutTagsResult> rollbackTagsForAttachment(
-            S3ClientRx s3ClientRx, RftFileAttachment attachment, ContextLogger contextLogger) {
+            S3ClientRxImpl s3ClientRx, RftFileAttachment attachment, ContextLogger contextLogger) {
 
         return s3ClientRx.getTags(S3TypeEnum.STATIC, attachment.getS3FileReference())
                 .defaultIfEmpty(new HashMap<>())
@@ -399,7 +415,7 @@ public class Gen2WVFileOperationsUtils {
     private static Map<String, String> modifyTagsForRollback(Map<String, String> tags,
                                                              ContextLogger logger) {
         tags.put("staged", "true");
-        tags.remove("objectId");
+        tags.remove(OBJECT_ID_KEYWORD);
         logger.debug("Gen2WVFileOperationsUtils: Tags to be persisted: {}", tags);
         return tags;
     }

@@ -689,7 +689,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         String versionId = getVersionId(s3TypeEnum, s3Options);
         Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectTaggingResponse ->
-                        getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))
+                        getObjectTaggingResponse.tagSet().stream()
+                                .map(tag -> {
+                                    if (tag.key() != null
+                                            && tag.key().contains(OBJECT_ID_KEYWORD)) {
+                                        byte[] decodedBytes = Base64.getDecoder().decode(tag.value());
+                                        String decodedTagValue = new String(decodedBytes);
+                                        return Tag.builder()
+                                                .key(tag.key())
+                                                .value(decodedTagValue)
+                                                .build();
+                                    } else {
+                                        return tag;
+                                    }
+                                }).collect(Collectors.toMap(Tag::key, Tag::value)))
                 .onErrorResumeNext(ex -> {
                     return fallbackWithExceptionHandling(ex, keyRelative,
                             () -> getTags(s3TypeEnum, keyRelative, s3Options),
@@ -2213,6 +2226,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
     }
 
+    private String getAttachmentsCacheKey(JsonObject jsonObject) {
+        String cacheKey = "";
+        if (jsonObject.containsKey(SUBTYPE)
+                && StringUtils.isNotEmpty(jsonObject.getString(SUBTYPE))
+                && jsonObject.containsKey(APP_NAME)) {
+            String appName = jsonObject.getString(APP_NAME);
+            cacheKey = jsonObject.getString(APP_NAME)
+                    + ":" + jsonObject.getString(SUBTYPE);
+        } else {
+            cacheKey = jsonObject.getString(SCHEMA_ID);
+        }
+        return cacheKey;
+    }
+
     /**
      * internal implementation (should be used for internal calls)
      *
@@ -2236,17 +2263,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             JsonObject jsonObject) throws Exception {
         contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap: {}",
                 BaseSchemaManager.attachmentFieldsMap);
-
-        for (Map.Entry<String, List<String>> entry : BaseSchemaManager.attachmentFieldsMap.asMap().entrySet()) {
-            String key = entry.getKey();
-            Object value = entry.getValue();
-            contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap: Key: "
-                    + key + ", Value: " + (value != null ? value : "null"));
-        }
-        List<String> attachmentFields = BaseSchemaManager.attachmentFieldsMap.getIfPresent(schemaId);
+        String cacheKey = getAttachmentsCacheKey(jsonObject);
+        List<String> attachmentFields = BaseSchemaManager.attachmentFieldsMap.getIfPresent(cacheKey);
         contextLogger.debug("attachmentFields from attachmentFieldsMap: {}", attachmentFields);
-        List<Pair<String, RftFileAttachment>> attachmentsFieldsList
-                = collectFileAttachmentFields(jsonObject, contextLogger);
+        List<Pair<String, RftFileAttachment>> attachmentsFieldsList;
+
+        if (attachmentFields != null && attachmentFields.size() > 0) {
+            attachmentsFieldsList = collectFileAttachmentFields(jsonObject, contextLogger);
+        } else {
+            attachmentsFieldsList = new ArrayList<>();
+        }
         contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList);
 
         return Gen2WVFileOperationsUtils

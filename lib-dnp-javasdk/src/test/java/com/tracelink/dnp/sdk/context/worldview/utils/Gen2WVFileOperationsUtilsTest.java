@@ -3,9 +3,9 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -24,6 +24,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 
 import java.util.*;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.OBJECT_ID_KEYWORD;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.collectFileAttachmentFields;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
@@ -36,7 +37,7 @@ import static org.mockito.Mockito.*;
 public class Gen2WVFileOperationsUtilsTest {
 
     @Mock
-    private S3ClientRx s3ClientRx;
+    private S3ClientRxImpl s3ClientRx;
 
     @Mock
     private ContextLogger contextLogger;
@@ -384,7 +385,7 @@ public class Gen2WVFileOperationsUtilsTest {
                         .put("s3FileReference", "s3-reference-1")));
 
         Map<String, String> tags = new HashMap<>();
-        tags.put("objectid", objectId);
+        tags.put(OBJECT_ID_KEYWORD, objectId);
 
         // Mock the responses
         when(s3ClientRx.getTags(any(), eq("s3-reference-1"))).thenReturn(Maybe.just(tags));
@@ -679,7 +680,7 @@ public class Gen2WVFileOperationsUtilsTest {
                 .thenReturn(Single.just(new PutTagsResult(response.versionId())));
 
         Map<String, String> tagsToBePutTagged = new HashMap<>();
-        tagsToBePutTagged.put("objectId", Base64.getEncoder().encodeToString(objectId.getBytes()));
+        tagsToBePutTagged.put(OBJECT_ID_KEYWORD, Base64.getEncoder().encodeToString(objectId.getBytes()));
         tagsToBePutTagged.put("anotherTag", "someValue");
 
         when(s3ClientRx.doesObjectExist(any(), any()))
@@ -734,7 +735,7 @@ public class Gen2WVFileOperationsUtilsTest {
                 .thenReturn(Single.just(new PutTagsResult(response.versionId())));
 
         Map<String, String> tagsToBePutTagged = new HashMap<>();
-        tagsToBePutTagged.put("objectId", Base64.getEncoder().encodeToString(objectId.getBytes()));
+        tagsToBePutTagged.put(OBJECT_ID_KEYWORD, Base64.getEncoder().encodeToString(objectId.getBytes()));
         tagsToBePutTagged.put("anotherTag", "someValue");
 
         updateTags(jsonObject, s3ClientRx,

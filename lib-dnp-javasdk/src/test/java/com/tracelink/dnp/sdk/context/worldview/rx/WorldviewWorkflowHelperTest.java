@@ -1887,6 +1887,16 @@ public class WorldviewWorkflowHelperTest {
         return jsonObject;
     }
 
+
+    private JsonObject mockNewJsonObjectEmptySubState() {
+        JsonObject jsonObject = new JsonObject();
+        jsonObject.put(JsonAttributes.ID, "mockId");
+        jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
+        jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "mockNewBaseState1");
+        jsonObject.put(JsonAttributes.WORKFLOW_SUB_STATE, "");
+        return jsonObject;
+    }
+
     private static Single<ReadResult> getMockedReadResultBaseState() {
 
         MetadataImpl metadataBuilder = new MetadataImpl("schema1", 1, "pk1", 1, "", 0);

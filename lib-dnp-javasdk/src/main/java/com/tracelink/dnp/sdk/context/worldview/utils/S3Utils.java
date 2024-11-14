@@ -1,11 +1,14 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -53,6 +56,8 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.CURRENT_STATE
  * Created by jlamendola on 04Jun2024
  */
 public class S3Utils {
+    protected static ObjectMapper objectMapper = Json.IMPL.getMapper();
+
     /**
      * Converts a response form S3 into a proper JsonObject.
      *
@@ -82,7 +87,6 @@ public class S3Utils {
             ContextLogger contextLogger, Map<String, String> metadata, String jsonStr) {
         // construct the json object
         JsonObject jsonObject = new JsonObject();
-
         // add metadata
         metadata.keySet().forEach(key -> {
             // schema-defined attributes will have "schema" prefix, need to strip it off
@@ -122,6 +126,11 @@ public class S3Utils {
         if (jsonFromStore.containsKey(JsonAttributes.TRANSACTION_DETAILS)) {
             jsonObject.put(JsonAttributes.TRANSACTION_DETAILS,
                     jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
+            if (jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey("errorMessage")) {
+                jsonObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .put("errorMessage", jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                .getString("errorMessage"));
+            }
         }
         if (jsonFromStore.containsKey(DATA_NODE) && jsonFromStore.containsKey(SCHEMA_ID)) {
             jsonObject.put(JsonAttributes.DATA, jsonFromStore.getJsonObject(DATA_NODE));
@@ -420,4 +429,20 @@ public class S3Utils {
                 .map(HeadObjectResponse::contentLength);
     }
 
+    /**
+     * Converts a JSON object to its string representation.
+     *
+     * @param jsonNode The object to be converted to a JSON string. This can be any
+     *                 object that the ObjectMapper can serialize to JSON.
+     * @return A string representation of the input object in JSON format.
+     * @throws RuntimeException If there's an error during the JSON processing,
+     *                          wrapping the original JsonProcessingException.
+     */
+    public static String getStringifiedJson(Object jsonNode) {
+        try {
+            return objectMapper.writeValueAsString(jsonNode);
+        } catch (JsonProcessingException e) {
+            throw new InternalException("Failed to parse json " + jsonNode, e);
+        }
+    }
 }

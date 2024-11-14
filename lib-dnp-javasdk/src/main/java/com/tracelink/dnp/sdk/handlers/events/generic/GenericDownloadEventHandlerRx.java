@@ -16,6 +16,7 @@ import org.apache.commons.lang.StringUtils;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 
 public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
@@ -32,7 +33,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     static final String CLIENT_DATA  = "clientData";
     static final String REQUEST_ID  = "requestId";
     static final String OBJECT_ID  = "objectId";
-    static final String FILE_STATUS = "fileStatus";
+    static final String FILE_STATUS = "status";
     static final String DOWNLOAD_PRESIGNED_URL = "downloadPresignedUrl";
     static final String ERROR_MESSAGE = "errorMessage";
     static final String S3_FILE_REFERENCE  = "s3FileReference";
@@ -87,9 +88,9 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                         "PENDING", null);
                             default: // error case when the file does not exist or error file exists
                                 return context.worldview().s3().getUnmodeledObjectAsBytes(
-                                                S3TypeEnum.TRANSFER, requestId + ".err")
+                                                S3TypeEnum.TRANSFER, requestId + ERROR_EXTENSION)
                                         .doOnError(ex -> context.log().error("Error getting the file "
-                                                + "requested {}", requestId + ".err", ex))
+                                                + "requested {}", requestId + ERROR_EXTENSION, ex))
                                         .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                                         .flatMapSingle(string -> formGenericObject(requestId, clientData,
                                                 null, "ERROR", string));
@@ -102,7 +103,12 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     }
 
     private String getRequestSemaphoreSuffix(String key) {
-        int lastDotIndex = key.lastIndexOf('.');
+        List<String> listAllowedFiles = List.of(SUCCESS_EXTENSION, ERROR_EXTENSION, PENDING_EXTENSION);
+        int lastDotIndex = listAllowedFiles.stream()
+                .map(key::lastIndexOf)
+                .filter(index -> index != -1)
+                .findFirst()
+                .orElse(-1);
         return lastDotIndex == -1 ? "" : key.substring(lastDotIndex);
     }
 

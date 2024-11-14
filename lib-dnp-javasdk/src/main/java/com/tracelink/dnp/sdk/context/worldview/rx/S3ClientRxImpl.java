@@ -2215,6 +2215,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Boolean update,
             String schemaId,
             JsonObject jsonObject) throws Exception {
+        contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap: {}",
+                BaseSchemaManager.attachmentFieldsMap);
+
+        for (Map.Entry<String, List<String>> entry : BaseSchemaManager.attachmentFieldsMap.asMap().entrySet()) {
+            String key = entry.getKey();
+            Object value = entry.getValue();
+            contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap: Key: "
+                    + key + ", Value: " + (value != null ? value : "null"));
+        }
         List<String> attachmentFields = BaseSchemaManager.attachmentFieldsMap.getIfPresent(schemaId);
         contextLogger.debug("attachmentFields from attachmentFieldsMap: {}", attachmentFields);
         List<Pair<String, RftFileAttachment>> attachmentsFieldsList

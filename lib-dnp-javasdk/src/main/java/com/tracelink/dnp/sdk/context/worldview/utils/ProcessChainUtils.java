@@ -18,6 +18,7 @@ import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.rule.FieldRuleValidatorManager;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -221,6 +222,7 @@ public class ProcessChainUtils {
 
     /**
      * inject ownerId and id into payload if missing
+     * removes sub state if empty string
      * @param json - json payload
      * @param ownerId - ownerId from request
      * @param contextLogger - logger
@@ -241,6 +243,11 @@ public class ProcessChainUtils {
                 String id = Guid.type1();
                 objectNode.put(JsonAttributes.ID, id);
             }
+
+            if (objectNode.has(JsonAttributes.WORKFLOW_SUB_STATE)
+                    && StringUtils.isEmpty(objectNode.get(JsonAttributes.WORKFLOW_SUB_STATE).textValue())) {
+                objectNode.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+            }
             return JsonUtils.toJsonString(objectNode);
         }).getOrElseGet(e -> {
             // exception will be trigger in rx chain
@@ -251,6 +258,7 @@ public class ProcessChainUtils {
 
     /**
      * inject ownerId and id into payloads if missing
+     * removes substate field if empty string
      * @param jsons - json payloads
      * @param ownerId - ownerId from request
      * @param contextLogger - logger
@@ -273,6 +281,11 @@ public class ProcessChainUtils {
                     String id = Guid.type1();
                     objectNode.put(JsonAttributes.ID, id);
                 }
+
+                if (objectNode.has(JsonAttributes.WORKFLOW_SUB_STATE)
+                        && StringUtils.isEmpty(objectNode.get(JsonAttributes.WORKFLOW_SUB_STATE).textValue())) {
+                    objectNode.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+                }
                 modifiedJson.add(JsonUtils.toJsonString(objectNode));
             }
             return modifiedJson;
@@ -285,6 +298,7 @@ public class ProcessChainUtils {
 
     /**
      * inject id and ownerId to write batch
+     * removes sub state is empty string
      * @param batch - write batch
      * @param ownerId - ownerId from request
      * @param contextLogger - logger
@@ -315,6 +329,11 @@ public class ProcessChainUtils {
                     if (idNode == null) {
                         String id = Guid.type1();
                         objectNode.put(JsonAttributes.ID, id);
+                    }
+
+                    if (objectNode.has(JsonAttributes.WORKFLOW_SUB_STATE)
+                            && StringUtils.isEmpty(objectNode.get(JsonAttributes.WORKFLOW_SUB_STATE).textValue())) {
+                        objectNode.remove(JsonAttributes.WORKFLOW_SUB_STATE);
                     }
                     modifiedJson.add(JsonUtils.toJsonString(objectNode));
                 }

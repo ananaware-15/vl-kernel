@@ -42,7 +42,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -63,9 +62,7 @@ import org.reactivestreams.Publisher;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import javax.annotation.Nonnull;
-import java.lang.reflect.Field;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -85,7 +82,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOrigina
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.unwrapMessageIfOutbound;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
-import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class MPFErrorHandlingUtil {
@@ -970,7 +966,9 @@ public class MPFErrorHandlingUtil {
         EnvironmentManagerMpfErrorPayloadV2 errorPayload = getMPFErrorPayload(
                 isMessageInErrorResponse ? latestRequestMessage : messageInError,
                 messageError, currentRetryCount);
-        errorPayload.getData().setInitiatingPayload(initiatingPayload);
+        if (Objects.isNull(initiatingPayload)) {
+            errorPayload.getData().setInitiatingPayload(null);
+        }
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
                         .map(redisMessageType -> {

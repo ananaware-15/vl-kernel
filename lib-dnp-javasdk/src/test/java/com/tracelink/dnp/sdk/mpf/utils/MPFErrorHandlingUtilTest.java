@@ -111,6 +111,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PAYLOAD_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TRANSACTION_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
@@ -1213,10 +1214,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
                             EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
-                    return errorPayloadData.getMessageProcessingId().equals(parentDeciderMessage.getMessageProcessingId())
-                            && errorPayloadData.getInitiatingMessageService().equals(parentDeciderMessage.getMessageService())
-                            && errorPayloadData.getInitiatingMessageType().equals(parentDeciderMessage.getMessageType())
-                            && errorPayloadData.getMessageProcessingStartedTime().equals(parentDeciderMessage.getMessageProcessingStartedTime());
+                    assertEquals(errorPayloadData.getMessageProcessingId(), parentDeciderMessage.getMessageProcessingId());
+                    assertEquals(errorPayloadData.getInitiatingMessageService(), parentDeciderMessage.getMessageService());
+                    assertEquals(errorPayloadData.getInitiatingMessageType(), parentDeciderMessage.getMessageType());
+                    assertEquals(errorPayloadData.getMessageProcessingStartedTime().longValue(), parentDeciderMessage.getMessageProcessingStartedTime());
+                    return errorPayloadData.getInitiatingPayload().contains(PARENT_PAYLOAD_ID);
                 });
         assertEquals(responseIntermediateMessageV2.getMessage().getMessageState(), MPFMessageState.ERROR);
     }
@@ -1268,10 +1270,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
                             EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
-                    return errorPayloadData.getMessageProcessingId().equals(parentDeciderMessage.getMessageProcessingId())
-                            && errorPayloadData.getInitiatingMessageService().equals(parentDeciderMessage.getMessageService())
-                            && errorPayloadData.getInitiatingMessageType().equals(parentDeciderMessage.getMessageType())
-                            && errorPayloadData.getMessageProcessingStartedTime().equals(parentDeciderMessage.getMessageProcessingStartedTime());
+                    assertEquals(errorPayloadData.getInitiatingMessageType(), parentDeciderMessage.getMessageType());
+                    assertEquals(errorPayloadData.getMessageProcessingId(), parentDeciderMessage.getMessageProcessingId());
+                    assertEquals(errorPayloadData.getInitiatingMessageService(), parentDeciderMessage.getMessageService());
+                    assertEquals(errorPayloadData.getMessageProcessingStartedTime().longValue(), parentDeciderMessage.getMessageProcessingStartedTime());
+                    return errorPayloadData.getInitiatingPayload().contains(PARENT_PAYLOAD_ID);
                 });
     }
 

@@ -2266,7 +2266,11 @@ public class WorldviewWorkflowHelper {
          * @param modifiedJsons the modified jsons
          */
         public void setModifiedJsons(List<String> modifiedJsons) {
-            this.modifiedJsons = checkForEmptySubState(modifiedJsons);
+            if (null != modifiedJsons && !modifiedJsons.isEmpty()) {
+                this.modifiedJsons = checkForEmptySubState(modifiedJsons);
+            } else {
+                this.modifiedJsons = modifiedJsons;
+            }
         }
 
         /**

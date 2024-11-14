@@ -13,7 +13,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.SingleSource;
 import io.reactivex.schedulers.Schedulers;
-import net.minidev.json.JSONObject;
 import org.apache.commons.lang.StringUtils;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
@@ -21,10 +20,7 @@ import java.io.FileNotFoundException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 
 public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
@@ -39,7 +35,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
     static final String CLIENT_DATA  = "clientData";
     static final String REQUEST_ID  = "requestId";
-    static final String FILE_STATUS = "fileStatus";
+    static final String FILE_STATUS = "status";
     static final String UPLOAD_PRESIGNED_URL = "uploadPresignedUrl";
     static final String S3_FILE_REFERENCE = "s3FileReference";
     static final boolean ENCRYPTION_REQUIRED = false;
@@ -48,10 +44,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     static final String TRANSFERRING_EXTENSION = ".transferring";
     static final String UPLOADING_STATUS = "UPLOADING";
     static final String UPLOADED_STATUS = "UPLOADED";
-
-    static final Long SYNCHRONOUS_FILE_SIZE_LIMIT  = 20000L;
-
-
+    static final Long SYNCHRONOUS_FILE_SIZE_LIMIT  = 2000000L;
 
 
     @Override
@@ -98,7 +91,8 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
     }
 
-    private Single<GenericTLObject> performAttachmentOperation(DnpContextRx context, String requestId, String clientData) {
+    private Single<GenericTLObject> performAttachmentOperation(DnpContextRx context, String requestId,
+                                                               String clientData) {
         return context.worldview().s3().doesObjectExist(S3TypeEnum.QUARANTINE, requestId)
                 .onErrorResumeNext(Single.just(false))
                 .flatMap(exists -> {
@@ -113,31 +107,37 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                                         return formGenericObject(requestId, clientData, null,
                                                 UPLOADING_STATUS, null);
                                     } else if (!result.equalsIgnoreCase("CLEAN")) {
-                                        ForbiddenException e = new ForbiddenException("Malware scan failed");
-                                        createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION, convertExceptionToString(e).getBytes());
-                                        return Single.error(e);
+                                        ForbiddenException exception = new ForbiddenException("Malware scan failed");
+                                        createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
+                                                convertExceptionToString(exception).getBytes());
+                                        return Single.error(exception);
                                     } else {
-                                        return S3Utils.getObjectSize(context, S3TypeEnum.QUARANTINE, requestId)
-                                                .flatMap(length -> {
-                                                    if (length > SYNCHRONOUS_FILE_SIZE_LIMIT) {
-                                                        return performAsyncCopy(requestId, context)
-                                                                .andThen(formGenericObject(requestId,
-                                                                        clientData, null, UPLOADING_STATUS, null));
-                                                    } else {
-                                                        return performSyncCopy(requestId, context, clientData);
-                                                    }
-                                                })
-                                                .onErrorResumeNext(ex -> {
-                                                    logError(context, ex);
-                                                    return Single.error(new Exception("Error in attachment", ex));
-                                                });
+                                        return fileAVStatusClean(context, requestId, clientData);
                                     }
                                 });
                     } else {
-                        FileNotFoundException e = new FileNotFoundException("File not found");
-                        createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION, convertExceptionToString(e).getBytes());
-                        return Single.error(e);
+                        FileNotFoundException exception = new FileNotFoundException("File not found");
+                        createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
+                                convertExceptionToString(exception).getBytes());
+                        return Single.error(exception);
                     }
+                });
+    }
+
+    private Single<GenericTLObject> fileAVStatusClean(DnpContextRx context, String requestId, String clientData) {
+        return S3Utils.getObjectSize(context, S3TypeEnum.QUARANTINE, requestId)
+                .flatMap(length -> {
+                    if (length > SYNCHRONOUS_FILE_SIZE_LIMIT) {
+                        return performAsyncCopy(requestId, context)
+                                .andThen(formGenericObject(requestId,
+                                        clientData, null, UPLOADING_STATUS, null));
+                    } else {
+                        return performSyncCopy(requestId, context, clientData);
+                    }
+                })
+                .onErrorResumeNext(ex -> {
+                    logError(context, ex);
+                    return Single.error(new Exception("Error in attachment", ex));
                 });
     }
 
@@ -154,7 +154,9 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
     private SingleSource<GenericTLObject> performSyncCopy(String requestId, DnpContextRx context, String clientData) {
         return copyFileToStaticArea(context, requestId)
-                .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION, new byte[0])))
+                .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId,
+                        SUCCESS_EXTENSION, new byte[0])))
+                .andThen(Completable.defer(() -> addStagedTag(context, requestId)))
                 .andThen(formGenericObject(requestId,
                         clientData, null, UPLOADED_STATUS, null));
     }
@@ -162,35 +164,40 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
     private Completable asyncCopy(String requestId, DnpContextRx context) {
         return copyFileToStaticArea(context, requestId)
-                .andThen(Completable.defer(() -> createSuccessAndDeletePendingFile(requestId, context)))
-                ;
+                .andThen(Completable.defer(() -> createSuccessAndDeletePendingFile(requestId, context)));
     }
 
     private Completable createSuccessAndDeletePendingFile(String requestId, DnpContextRx context) {
-        S3ClientRxImpl s3ClientRx = (S3ClientRxImpl) context.worldview().s3();
-        s3ClientRx.putTags(S3TypeEnum.STATIC, requestId, new JsonObject().put("staged", true));
-
         return createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION, new byte[0])
-                .andThen(Completable.defer(() -> deleteRequestSemaphoreFile(requestId, context, TRANSFERRING_EXTENSION)));
+                .andThen(Completable.defer(() -> deleteRequestSemaphoreFile(requestId,context,TRANSFERRING_EXTENSION)))
+                .andThen(Completable.defer(() -> addStagedTag(context, requestId)));
     }
 
-
-    private Completable deleteRequestSemaphoreFile(String requestId, DnpContextRx context, String fileExtension) {
-
-        return context.worldview().s3().doesObjectExist(S3TypeEnum.EPHEMERAL, requestId)
+    private Completable addStagedTag(DnpContextRx context, String requestId) {
+        S3ClientRxImpl s3ClientRx = (S3ClientRxImpl) context.worldview().s3();
+        return context.worldview().s3().doesObjectExist(S3TypeEnum.STATIC, requestId)
                 .onErrorResumeNext(Single.just(false))
                 .flatMapCompletable(exists -> {
                     if (!exists) {
                         return Completable.complete();
                     }
-                    return context.worldview().s3().deleteObjectV2(S3TypeEnum.EPHEMERAL,
-                                    requestId + fileExtension)
-                            .doOnError(ex -> context.log().error("Error deleting {}", requestId
-                                    + fileExtension))
-                            .doOnSuccess(response -> context.log().debug("Completed deletion of {}from transfer bucket",
-                                    requestId + fileExtension))
+                    return s3ClientRx.putTags(S3TypeEnum.STATIC, requestId, new JsonObject().put("staged", true))
+                            .doOnError(ex -> context.log().error("Error setting tag on {}", requestId))
+                            .doOnSuccess(response -> context.log().debug("Completed setting tag on {}", requestId))
                             .ignoreElement();
                 });
+    }
+
+
+    private Completable deleteRequestSemaphoreFile(String requestId, DnpContextRx context, String fileExtension) {
+
+        return context.worldview().s3().deleteObjectV2(S3TypeEnum.EPHEMERAL,
+                        requestId + fileExtension)
+                .doOnError(ex -> context.log().error("Error deleting {}", requestId
+                        + fileExtension))
+                .doOnSuccess(response -> context.log().debug("Completed deletion of {}from transfer bucket",
+                        requestId + fileExtension))
+                .ignoreElement();
     }
 
 
@@ -233,7 +240,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
 
     private String getRequestSemaphoreSuffix(String key) {
-        List<String> listAllowedFiles = List.of(SUCCESS_EXTENSION, ERROR_EXTENSION, PENDING_EXTENSION);
+        List<String> listAllowedFiles = List.of(SUCCESS_EXTENSION, ERROR_EXTENSION, TRANSFERRING_EXTENSION);
         int lastDotIndex = listAllowedFiles.stream()
                 .map(key::lastIndexOf)
                 .filter(index -> index != -1)
@@ -246,34 +253,27 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     /**
      * Gather the source and destination path, copy the file if not present to s3
      * @param context       DnpContextRx
-     * @param requestId     download id
+     * @param requestId     attachment id
      * @param fileExtension       String file extension
      * @param message       String message
      * @return Completable
      */
 
-    private Completable createRequestSemaphoreFile(DnpContextRx context, String requestId, String fileExtension, byte[] message) {
+    private Completable createRequestSemaphoreFile(DnpContextRx context, String requestId,
+                                                   String fileExtension, byte[] message) {
 
-        var destinationBucket = S3TypeEnum.TRANSFER;
-        return context.worldview().s3().doesObjectExist(destinationBucket, requestId + fileExtension)
-                .onErrorResumeNext(Single.just(false))
-                .flatMapCompletable(exists -> {
-                    if (exists) {
-                        return Completable.complete();
-                    }
-                    return context.worldview().s3().putUnmodeledObjectAsBytes(destinationBucket,
-                                    requestId + fileExtension, message)
-                            .doOnError(ex -> context.log().error("Error writing to {}", requestId
-                                    + fileExtension))
-                            .doOnSuccess(response -> context.log().debug("Completed creation of "
-                                    + "{} file in s3", requestId + fileExtension))
-                            .ignoreElement();
-                });
+        return context.worldview().s3().putUnmodeledObjectAsBytes(S3TypeEnum.EPHEMERAL,
+                        requestId + fileExtension, message)
+                .doOnError(ex -> context.log().error("Error writing to {}", requestId
+                        + fileExtension))
+                .doOnSuccess(response -> context.log().debug("Completed creation of "
+                        + "{} file in s3", requestId + fileExtension))
+                .ignoreElement();
     }
 
-    private String convertExceptionToString(Exception e) {
+    private String convertExceptionToString(Exception exception) {
         StringWriter sw = new StringWriter();
-        e.printStackTrace(new PrintWriter(sw));
+        exception.printStackTrace(new PrintWriter(sw));
         return sw.toString();
     }
 
@@ -301,8 +301,6 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                             .ignoreElement();
                 });
     }
-
-
 
 
 }

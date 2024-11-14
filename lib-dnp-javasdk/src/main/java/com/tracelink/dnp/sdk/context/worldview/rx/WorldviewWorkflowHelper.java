@@ -163,9 +163,6 @@ public class WorldviewWorkflowHelper {
                                               WorkflowWorldviewAdapter wvClient,
                                               RedisClient redisClient, String objectIdentifier,
                                               Pair<String, String> subWorkflowIdAndVersion, WorkflowData workflowData) {
-        if (StringUtils.isBlank(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
-            newObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
-        }
         context.log().debug("Are we bypassing workflow: " + bypassWorkflow);
         return (bypassWorkflow ? Completable.complete()
                 : handleWorkflowConditions(newObject, context, condition, wvClient, redisClient, objectIdentifier,

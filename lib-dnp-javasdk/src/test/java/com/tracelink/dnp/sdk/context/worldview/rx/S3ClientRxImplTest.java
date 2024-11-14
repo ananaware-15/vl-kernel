@@ -30,8 +30,10 @@ import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.MockHttpResponseImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
@@ -109,12 +111,13 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.rnorth.visibleassertions.VisibleAssertions.assertThrows;
 
 /**
  * Tests for the S3ClientRxImpl class
  */
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
-@PrepareForTest({DefaultMetricRegistry.class})
+@PrepareForTest({DefaultMetricRegistry.class, S3Utils.class})
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
@@ -146,6 +149,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
      */
     @BeforeClass
     public static void createS3ClientUnderTest() throws Exception {
+        PowerMockito.mockStatic(S3Utils.class);
         TestUtils.setupMicrometerMetrics();
 
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
@@ -4604,5 +4608,33 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test()
                 .assertError(BadRequestException.class)
                 .assertErrorMessage("Got back status 400 when attempted to read the pre-signed url object.");
+    }
+
+    @Test
+    public void testCreateFileAttachmentJson() {
+        String fileName = "someFile";
+        String fileExtension = ".txt";
+        String mimeType = "text/plain";
+        String s3FileReference= "/folder/file";
+        String expected = "{\"fileName\":\"someFile\",\"fileExtension\":\".txt\",\"mimeType\":\"text/plain\",\"s3FileReference\":\"/folder/file\",\"fileSize\":0,\"fileStatus\":\"UPLOADED\"}";
+        PowerMockito.when(S3Utils.getStringifiedJson(any())).thenReturn(expected);
+        String result = s3ClientRx.createFileAttachmentJson(fileName, fileExtension, mimeType,s3FileReference);
+        assertEquals(expected, result);
+    }
+
+    @Test
+    public void testCreateFileAttachmentJsonFailureCase() {
+        String fileName = "someFile";
+        String fileExtension = ".txt";
+        String mimeType = "text/plain";
+        String s3FileReference= "/folder/file";
+        String expected = "{\"fileName\":\"someFile\",\"fileExtension\":\".txt\",\"mimeType\":\"text/plain\",\"s3FileReference\":\"/folder/file\",\"fileSize\":0,\"fileStatus\":\"UPLOADED\"}";
+        PowerMockito.when(S3Utils.getStringifiedJson(any())).thenThrow(new InternalException("ERROR"));
+
+        assertThrows(
+                "ERROR",
+                InternalException.class,
+                () -> s3ClientRx.createFileAttachmentJson(fileName, fileExtension, mimeType,s3FileReference)  // lambda representing the method call
+        );
     }
 }

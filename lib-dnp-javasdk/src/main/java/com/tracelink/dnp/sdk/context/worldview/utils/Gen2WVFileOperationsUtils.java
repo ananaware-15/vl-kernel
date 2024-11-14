@@ -22,6 +22,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 
 
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -89,9 +90,8 @@ public class Gen2WVFileOperationsUtils {
                                     attachmentKeyRelative)
                             .map(isExist -> {
                                 if (!isExist) {
-                                    throw new IllegalStateException("The object "
-                                            + attachmentKeyRelative
-                                            + " does not exist in S3");
+                                    throw new IllegalStateException("The file attachment does not exist in S3: "
+                                            + attachmentKeyRelative);
                                 }
                                 return true;
                             });
@@ -212,7 +212,7 @@ public class Gen2WVFileOperationsUtils {
                                                   String objectId,
                                                   ContextLogger logger) {
         tags.remove("staged");
-        tags.put("objectId", objectId);
+        tags.put("objectId", Base64.getEncoder().encodeToString(objectId.getBytes()));
         logger.debug("Gen2WVFileOperationsUtils: Tags to be persisted: {}", tags);
         return tags;
     }

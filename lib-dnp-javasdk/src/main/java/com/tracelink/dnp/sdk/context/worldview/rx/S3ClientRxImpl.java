@@ -726,9 +726,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             tagsList, versionId)
                             .map(awsResponse ->
                                     new PutTagsResult(awsResponse.versionId()));
-                }).onErrorResumeNext(ex ->
-                        handleExceptionSingle(ex, s3TypeEnum,
-                                keyRelative, versionId));
+                }).onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
+                        () -> putTags(s3TypeEnum, keyRelative, tagsList, s3Options),
+                        () -> handleExceptionSingle(ex, s3TypeEnum, keyRelative, versionId),
+                        Single.class));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_TAGS);
     }
@@ -2228,8 +2229,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         jsonObject.toBytes().get(), contentEncoding, metadata, update))
                 .onErrorResumeNext(err -> {
                     dnpContextRx.log().error("Something went wrong while persisting object to S3", err);
-                    return rollBackTags(s3ClientRx, attachmentsFieldsList, contextLogger)
-                            .flatMap(rollbackResponse -> Single.error(err));
+                    if (!(err instanceof IllegalStateException
+                            && err.getMessage().contains("The file attachment does not exist in S3:"))) {
+                        return rollBackTags(s3ClientRx, attachmentsFieldsList, contextLogger)
+                                .flatMap(rollbackResponse -> Single.error(err));
+                    }
+                    return Single.error(err);
                 });
     }
 

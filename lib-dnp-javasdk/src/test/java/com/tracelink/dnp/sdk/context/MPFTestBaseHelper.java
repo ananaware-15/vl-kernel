@@ -163,6 +163,7 @@ public class MPFTestBaseHelper {
     private static final String MSG_SERVICE = "app-name:activity-service:v1";
     private static final String MSG_TYPE = "app-name:activity:v1";
     private static final String DATASPACE = "default";
+    public static final String MOCK_TRANSACTION_SERVICE_FQN = "[mockedMessageServiceFQN]";
     private static final Boolean ignoreSolutionIdLookupException = true;
 
     private static final String MPF_DECIDER_ERROR_MESSAGE_TYPE_VERSIONED = MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1";
@@ -470,6 +471,9 @@ public class MPFTestBaseHelper {
         mpfTestTopicTypeDef.setMessageTopicFqn(MPF_TEST_TOPIC2);
         when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC2))
                 .thenReturn(Single.just(mpfTestTopicTypeDef));
+
+        when(mpfConfigRetriever.getConfigForTransactionWorkflowMessageServices(any()))
+                .thenReturn(Single.just(MOCK_TRANSACTION_SERVICE_FQN));
 
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
         mockStatic(MPFConfigRetriever.class);

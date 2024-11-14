@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -139,13 +140,22 @@ public class MPFController {
             messageAdapter.captureKafkaThrottleMetric();
         })
         .observeOn(Schedulers.io())
-        .andThen(getApplicationHaveTransactionRuntimeService(RedisClientHolder
-                .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
+        .andThen(isTransactionWorkflowClass(messageAdapter.getMessageClass())
+                ? MPFConfigRetriever.getInstance().getConfigForTransactionWorkflowMessageServices(appName)
+                .onErrorResumeNext(err -> {
+                    messageAdapter.setInconclusiveTransactionConfig(true);
+                    Timer.Sample sample = Timer.start();
+                    return updateAndReturnMessageForError(messageAdapter, err, sample)
+                            .flatMapCompletable(messages -> uploadAndPublishMessages(
+                                    messageAdapter, messages, consumerRecord, true, sample))
+                            .andThen(Single.defer(() -> Single.just("")));
+                })
+                : Single.just(""))
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
-                        checkIfNeedToBeSkipped(messageAdapter, messageServices))))
+                        checkIfNeedToBeSkipped(messageAdapter, messageServices)))
         .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
                 .flatMapCompletable(shouldBeSkipped -> {
-                    if (shouldBeSkipped) {
+                    if (shouldBeSkipped && !messageAdapter.isInconclusiveTransactionConfig()) {
                         // skip the record
                         Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
                                 .ifPresent(Counter::increment);
@@ -156,6 +166,11 @@ public class MPFController {
                                 messageAdapter.getMessageLogger().info("Skipping message. Successfully committed"
                                                 + " message to kafka with s3 object id: {}",
                                         messageAdapter.getS3ObjectId()));
+                    } else if (messageAdapter.isInconclusiveTransactionConfig()) {
+                        return messageAdapter.setMessageStateInRedis()
+                                .doOnComplete(() -> messageAdapter.getMessageLogger()
+                                        .info("Successfully processed and committed message to kafka "
+                                                + "with s3 object id: {}", messageAdapter.getS3ObjectId()));
                     } else {
                         return messageAdapter.retrievePayload()
                                 .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord, null)
@@ -218,14 +233,23 @@ public class MPFController {
 
         })
         .observeOn(Schedulers.io())
-        .andThen(getApplicationHaveTransactionRuntimeService(RedisClientHolder
-                .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
+        .andThen(isTransactionWorkflowClass(messageAdapter.getMessageClass())
+                ? MPFConfigRetriever.getInstance().getConfigForTransactionWorkflowMessageServices(appName)
+                .onErrorResumeNext(err -> {
+                    messageAdapter.setInconclusiveTransactionConfig(true);
+                    sample.set(Timer.start());
+                    return updateAndReturnMessageForError(messageAdapter, err, sample.get())
+                            .flatMapCompletable(messages -> uploadAndPublishMessages(
+                                    messageAdapter, messages, consumerRecord, true, sample.get()))
+                            .andThen(Single.defer(() -> Single.just("")));
+                })
+                : Single.just(""))
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
-                        checkIfNeedToBeSkipped(messageAdapter, messageServices))))
+                        checkIfNeedToBeSkipped(messageAdapter, messageServices)))
         .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
                 .flatMapCompletable(shouldBeSkipped -> {
-                    sample.set(Timer.start());
-                    if (shouldBeSkipped) {
+                    if (shouldBeSkipped && !messageAdapter.isInconclusiveTransactionConfig()) {
+                        sample.set(Timer.start());
                         // skip the record
                         Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
                                 .ifPresent(Counter::increment);
@@ -239,7 +263,15 @@ public class MPFController {
                                         messageAdapter.getMessageLogger().debug("Skipping message. Successfully "
                                                         + "committed message to kafka with s3 object id: {}",
                                                 messageAdapter.getS3ObjectId()));
+                    } else if (messageAdapter.isInconclusiveTransactionConfig()) {
+                        return Completable.complete()
+                                .doOnComplete(() ->
+                                        offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter))
+                                .doOnComplete(() -> messageAdapter.getMessageLogger()
+                                        .info("Successfully processed and committed message to kafka "
+                                                + "with s3 object id: {}", messageAdapter.getS3ObjectId()));
                     } else {
+                        sample.set(Timer.start());
                         return messageAdapter.retrievePayload()
                                 .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord,
                                         offsetTracker)
@@ -745,27 +777,6 @@ public class MPFController {
             return Optional.of(Pair.of(message.getMessageProcessingId(), message.getMessageType()));
         }
         return Optional.empty();
-    }
-
-    /**
-     * Checks redis for transaction workflow message services connected to application.
-     *
-     * @param redisClient - redis client
-     * @param applicationName - application name
-     * @param logger - logger
-     * @return String of message services array
-     */
-    private Single<String> getApplicationHaveTransactionRuntimeService(RedisClient redisClient, String applicationName,
-                                                                       ContextLogger logger) {
-        logger.debug("Checking message services for " + applicationName);
-        return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
-                .onErrorResumeNext(err -> {
-                    if (!(err instanceof KeyNotFoundException)) {
-                        logger.error("Error encountered retrieving transaction workflow services from redis "
-                                + "for application: " + applicationName, err);
-                    }
-                    return Single.just("");
-                });
     }
 
     /**

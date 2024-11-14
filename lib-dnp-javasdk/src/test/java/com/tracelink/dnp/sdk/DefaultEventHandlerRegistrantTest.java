@@ -200,7 +200,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         // Get generic handler count. Add new generic handler types here
         int genericHandlersTotal = genericHandlerForOneProcessor + genericHandlerForOneProcessor + genericHandlerForOneProcessor
                 + genericHandlerForOneProcessor +  genericHandlerForOneProcessor + genericHandlerForOneProcessor + genericHandlerForOneProcessor
-                + genericHandlerForOneProcessor + genericHandlerForTwoProcessors + genericHandlerForTwoProcessors;
+                + genericHandlerForTwoProcessors + genericHandlerForTwoProcessors;
 
         // Make sure the missing events generate generic handlers.
         List<TLEventProcessor> eventProcessors = Whitebox.getInternalState(delegateRx, "eventProcessors");

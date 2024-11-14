@@ -70,6 +70,7 @@ public class GenericAddAttachmentEventHandlerRxTest {
     @Before
     public void before() throws Exception {
         Mockito.clearInvocations(s3);
+        Mockito.clearInvocations(s3Imp);
     }
 
     @Before

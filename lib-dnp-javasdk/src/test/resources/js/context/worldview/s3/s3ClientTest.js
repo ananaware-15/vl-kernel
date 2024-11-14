@@ -116,6 +116,9 @@ async function handleEvent(context, event) {
         case 'testIncorrectGetAndPut':
             return await testIncorrectGetAndPut(s3, event);
 
+        case 'createFileAttachmentJson':
+            return await createFileAttachmentJson(s3, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -638,4 +641,12 @@ function stringToArrayBuffer (str) {
     bufView[i] = str.charCodeAt(i)
   }
   return bufView
+}
+
+async function createFileAttachmentJson(s3, event) {
+    let result = await s3.createFileAttachmentJson(event.fileName, event.fileExtension, event.mimeType, event.s3FileReference);
+
+    return {
+        'result': result,
+    };
 }

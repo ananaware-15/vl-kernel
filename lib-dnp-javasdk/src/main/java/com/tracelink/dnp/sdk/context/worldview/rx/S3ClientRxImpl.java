@@ -41,6 +41,7 @@ import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.schema.BaseSchemaManager;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
@@ -2213,18 +2214,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Boolean update,
             String schemaId,
             JsonObject jsonObject) throws Exception {
-        List<String> attachmentFields = clientSchemaManager.attachmentFieldsMap.getIfPresent(schemaId);
+        List<String> attachmentFields = BaseSchemaManager.attachmentFieldsMap.getIfPresent(schemaId);
         contextLogger.debug("attachmentFields from attachmentFieldsMap: {}", attachmentFields);
         List<Pair<String, RftFileAttachment>> attachmentsFieldsList
                 = collectFileAttachmentFields(jsonObject, contextLogger);
-        String objectID = jsonObject.getString(ID);
         contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList);
 
         return Gen2WVFileOperationsUtils
                 .updateTags(jsonObject, s3ClientRx,
                         attachmentsFieldsList,
                         contextLogger)
-                .doOnEvent((val, ex) -> contextLogger.info("aggregateResults: jsonObject: {}", jsonObject))
                 .flatMap(taggingResult -> putObjectInternal(s3TypeEnum, keyRelative,
                         jsonObject.toBytes().get(), contentEncoding, metadata, update))
                 .onErrorResumeNext(err -> {

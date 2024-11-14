@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
@@ -33,6 +34,8 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
 
 public class Gen2WVFileOperationsUtils {
+
+    private static ObjectMapper objectMapper = Json.IMPL.getMapper();
 
     /**
      * Updates S3 object tags by removing the "staged" tag (if present) and adding an "objectId" tag.
@@ -115,7 +118,6 @@ public class Gen2WVFileOperationsUtils {
                         .allMatch(attachment ->
                                 attachment.getRight().getFileStatus() == FileStatus.UPLOADED
                                         || attachment.getRight().getFileStatus() == FileStatus.ATTACHED
-                                        || attachment.getRight().getFileStatus() == FileStatus.EMPTY
                         );
 
                 if (!allValidStatus) {
@@ -456,7 +458,6 @@ public class Gen2WVFileOperationsUtils {
             } else {
                 Object currentValueOfField = jsonObject.getValue(field);
                 if (currentValueOfField instanceof String) {
-                    ObjectMapper objectMapper = new ObjectMapper();
 
                     RftFileAttachment typeObject = null;
                     try {

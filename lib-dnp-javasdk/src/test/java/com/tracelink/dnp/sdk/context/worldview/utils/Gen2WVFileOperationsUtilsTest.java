@@ -679,7 +679,7 @@ public class Gen2WVFileOperationsUtilsTest {
                 .thenReturn(Single.just(new PutTagsResult(response.versionId())));
 
         Map<String, String> tagsToBePutTagged = new HashMap<>();
-        tagsToBePutTagged.put("objectId", objectId);
+        tagsToBePutTagged.put("objectId", Base64.getEncoder().encodeToString(objectId.getBytes()));
         tagsToBePutTagged.put("anotherTag", "someValue");
 
         when(s3ClientRx.doesObjectExist(any(), any()))
@@ -734,7 +734,7 @@ public class Gen2WVFileOperationsUtilsTest {
                 .thenReturn(Single.just(new PutTagsResult(response.versionId())));
 
         Map<String, String> tagsToBePutTagged = new HashMap<>();
-        tagsToBePutTagged.put("objectId", objectId);
+        tagsToBePutTagged.put("objectId", Base64.getEncoder().encodeToString(objectId.getBytes()));
         tagsToBePutTagged.put("anotherTag", "someValue");
 
         updateTags(jsonObject, s3ClientRx,

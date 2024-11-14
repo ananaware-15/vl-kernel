@@ -13,7 +13,6 @@
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>
-        <skipTests>true</skipTests>
         <moduleType>library</moduleType>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
@@ -121,7 +120,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.78.0-integration-TL-55612-createFileAttachment-api-SNAPSHOT</version>
+            <version>4.79.0</version>
         </dependency>
 
         <dependency>
@@ -218,7 +217,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.43.0-CB-PR-234-DRAFT-SNAPSHOT</version>
+            <version>2.43.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

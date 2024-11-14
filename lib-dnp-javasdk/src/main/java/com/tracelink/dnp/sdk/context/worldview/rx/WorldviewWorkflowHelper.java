@@ -179,29 +179,35 @@ public class WorldviewWorkflowHelper {
     public static Completable bulkProcessWorkflow(DnpContextRx context, BulkOperationHelper helper) {
         return Observable.fromIterable(helper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
-                .concatMapCompletable(jsonObject -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
-                                context, jsonObject, helper.getRedisClient(), helper.isBypassWorkflow())
-                        .flatMapCompletable(typeVersionOwner -> {
-                            CommonConditionV1 condition =
-                                    helper.getConditionMap().get(jsonObject.getString(JsonAttributes.ID));
-                            condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());
-                            WorkflowData workflowData = new WorkflowData();
-                            return WorldviewWorkflowHelper.processWorkflow(
-                                            jsonObject, context, helper.isBypassWorkflow(), condition,
-                                            helper.getTldbClient().createWorkflowWorldviewAdapter(),
-                                            helper.getRedisClient(), getPrimaryKey(jsonObject),
-                                            Pair.of(typeVersionOwner.getLeft(), typeVersionOwner.getMiddle()),
-                                            workflowData)
-                                    .andThen(Completable.defer(() -> {
-                                        helper.getWorkflowDataMap().put(WorldviewWorkflowHelper
-                                                .getObjectTypeFromJson(context, jsonObject), workflowData);
-                                        return Completable.complete();
-                                    }));
-                        })
-                        .onErrorResumeNext(x -> {
-                            helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID) + ":" + x.getMessage());
-                            return Completable.complete();
-                        }))
+                .concatMapCompletable(jsonObject -> {
+                    if (jsonObject.containsKey(JsonAttributes.WORKFLOW_SUB_STATE) &&
+                            StringUtils.isEmpty(jsonObject.getValue(JsonAttributes.WORKFLOW_SUB_STATE).toString())){
+                        jsonObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+                    }
+                    return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
+                                    context, jsonObject, helper.getRedisClient(), helper.isBypassWorkflow())
+                            .flatMapCompletable(typeVersionOwner -> {
+                                CommonConditionV1 condition =
+                                        helper.getConditionMap().get(jsonObject.getString(JsonAttributes.ID));
+                                condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());
+                                WorkflowData workflowData = new WorkflowData();
+                                return WorldviewWorkflowHelper.processWorkflow(
+                                                jsonObject, context, helper.isBypassWorkflow(), condition,
+                                                helper.getTldbClient().createWorkflowWorldviewAdapter(),
+                                                helper.getRedisClient(), getPrimaryKey(jsonObject),
+                                                Pair.of(typeVersionOwner.getLeft(), typeVersionOwner.getMiddle()),
+                                                workflowData)
+                                        .andThen(Completable.defer(() -> {
+                                            helper.getWorkflowDataMap().put(WorldviewWorkflowHelper
+                                                    .getObjectTypeFromJson(context, jsonObject), workflowData);
+                                            return Completable.complete();
+                                        }));
+                            })
+                            .onErrorResumeNext(x -> {
+                                helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID) + ":" + x.getMessage());
+                                return Completable.complete();
+                            });
+                })
                 .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
                         ? Completable.complete()
                         : Completable.error(new ValidationException(String.join(",",
@@ -2133,7 +2139,7 @@ public class WorldviewWorkflowHelper {
                                    List<String> errorList,
                                    RedisClient redisClient,
                                    Map<String, WorkflowData> workflowDataMap) {
-            this.modifiedJsons = modifiedJsons;
+            this.modifiedJsons = checkForEmptySubState(modifiedJsons);
             this.bypassWorkflow = bypassWorkflow;
             this.errorList = errorList;
             this.redisClient = redisClient;
@@ -2156,13 +2162,26 @@ public class WorldviewWorkflowHelper {
                                    List<String> badRequestErrorList,
                                    RedisClient redisClient,
                                    Map<String, WorkflowData> workflowDataMap) {
-            this.modifiedJsons = modifiedJsons;
+            this.modifiedJsons = checkForEmptySubState(modifiedJsons);
             this.bypassWorkflow = bypassWorkflow;
             this.errorList = errorList;
             this.badRequestErrorList = badRequestErrorList;
             this.redisClient = redisClient;
             this.conditionMap = buildConditionMap(modifiedJsons);
             this.workflowDataMap = workflowDataMap;
+        }
+
+        private List<String> checkForEmptySubState(List<String> modifiedJsons) {
+            List<String> sanatizedJsonList = new ArrayList<>();
+            for (String json : modifiedJsons) {
+                JsonObject jsonObject = JsonObject.fromJson(json).get();
+                if (jsonObject.containsKey(JsonAttributes.WORKFLOW_SUB_STATE) &&
+                        StringUtils.isEmpty(jsonObject.getValue(JsonAttributes.WORKFLOW_SUB_STATE).toString())){
+                    jsonObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+                }
+                sanatizedJsonList.add(jsonObject.toString());
+            }
+            return sanatizedJsonList;
         }
 
         /**
@@ -2246,7 +2265,7 @@ public class WorldviewWorkflowHelper {
          * @param modifiedJsons the modified jsons
          */
         public void setModifiedJsons(List<String> modifiedJsons) {
-            this.modifiedJsons = modifiedJsons;
+            this.modifiedJsons = checkForEmptySubState(modifiedJsons);
         }
 
         /**

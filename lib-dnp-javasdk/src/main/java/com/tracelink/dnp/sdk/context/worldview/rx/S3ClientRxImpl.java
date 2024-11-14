@@ -44,10 +44,12 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
+import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.impl.MemCacheKey;
@@ -696,9 +698,27 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
-     * {@inheritDoc}
+     * Puts the object’s tags stored in Amazon S3 under the specified bucket and key.
+     *
+     * @param s3TypeEnum  S3 compartment type
+     * @param keyRelative message specific suffix string to be appended to keyPrefix
+     * @param tagsList    contains the tags that should be set on the s3 object
+     * @return {@code Single<byte[]>} Representing the object tagging response in the putTags API.
      */
-    @Override
+    public Single<PutTagsResult> putTags(S3TypeEnum s3TypeEnum, String keyRelative, JsonObject tagsList) {
+        return putTags(s3TypeEnum, keyRelative, tagsList, null);
+    }
+
+    /**
+     * Puts the object’s tags stored in Amazon S3 under the specified bucket and key.
+     *
+     * @param s3TypeEnum  S3 compartment type
+     * @param keyRelative message specific suffix string to be appended to keyPrefix
+     * @param tagsList    contains the tags that should be set on the s3 object
+     * @param s3Options   The {@link S3Options} object built using the {@link S3Options.Builder}
+     *                    containing optional information
+     * @return {@code Single<byte[]>} Representing the object tagging response in the putTags API.
+     */
     public Single<PutTagsResult> putTags(S3TypeEnum s3TypeEnum,
                                          String keyRelative,
                                          JsonObject tagsList,
@@ -2831,6 +2851,27 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 && s3Options.getVersionId() != null
                 ? s3Options.getVersionId()
                 : null;
+    }
+
+    /**
+     * Creates a file attachment object and returns its JSON representation as a string.
+     *
+     * @param fileName The name of the file to be attached.
+     * @param fileExtension The extension of the file (e.g., "txt", "pdf", "jpg").
+     * @param mimeType The MIME type of the file (e.g., "text/plain", "application/pdf", "image/jpeg").
+     * @param s3FileReference The reference to the file in S3 storage.
+     * @return A JSON string representation of the created RftFileAttachment object.
+     */
+    @Override
+    public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
+                                           String s3FileReference) {
+        RftFileAttachment fileAttachment = new RftFileAttachment();
+        fileAttachment.setFileExtension(fileExtension);
+        fileAttachment.setMimeType(mimeType);
+        fileAttachment.setFileName(fileName);
+        fileAttachment.setS3FileReference(s3FileReference);
+        fileAttachment.setFileStatus(FileStatus.UPLOADED);
+        return S3Utils.getStringifiedJson(fileAttachment);
     }
 
 }

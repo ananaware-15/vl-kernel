@@ -2274,10 +2274,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         if (attachmentFields != null && attachmentFields.size() > 0) {
             attachmentsFieldsList = collectFileAttachmentFields(jsonObject, contextLogger);
+            contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList
+                    .stream()
+                    .map(a -> a.getLeft())
+                    .collect(Collectors.joining(", ")));
         } else {
             attachmentsFieldsList = new ArrayList<>();
         }
-        contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList);
 
         return Gen2WVFileOperationsUtils
                 .updateTags(jsonObject, s3ClientRx,

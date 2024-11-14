@@ -119,7 +119,7 @@ public class Gen2WVFileOperationsUtils {
     }
 
     /**
-     * Validates that all attachments have a FileStatus of UPLOADED, ATTACHED, or EMPTY.
+     * Validates that all attachments have a FileStatus of UPLOADED, ATTACHED.
      * If any attachment has a different status, throws an IllegalStateException with details
      * of the first non-compliant objectId.
      *
@@ -136,8 +136,8 @@ public class Gen2WVFileOperationsUtils {
                         );
 
                 if (!allValidStatus) {
-                    throw new IllegalStateException("All attachments must have a status of UPLOADED, ATTACHED, "
-                            + "or EMPTY for objectId: " + objectId);
+                    throw new IllegalStateException("All attachments must have a status of UPLOADED, ATTACHED"
+                            + " for objectId: " + objectId);
                 }
             }
         });

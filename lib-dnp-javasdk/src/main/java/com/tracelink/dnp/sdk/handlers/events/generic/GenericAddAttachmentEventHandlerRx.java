@@ -38,7 +38,6 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     static final String FILE_STATUS = "status";
     static final String UPLOAD_PRESIGNED_URL = "uploadPresignedUrl";
     static final String S3_FILE_REFERENCE = "s3FileReference";
-    static final boolean ENCRYPTION_REQUIRED = false;
     static final String SUCCESS_EXTENSION = ".success";
     static final String ERROR_EXTENSION = ".err";
     static final String TRANSFERRING_EXTENSION = ".transferring";
@@ -54,7 +53,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
         if (StringUtils.isBlank((String) event.get(REQUEST_ID))) {
             String tempRequestId = String.join("/", "attachments" + DnpUtils.uuid());
             event.put(REQUEST_ID, tempRequestId);
-            return getPreSignedUrlForUpload(context, tempRequestId, ENCRYPTION_REQUIRED)
+            return getPreSignedUrlForUpload(context, tempRequestId)
                     .flatMap(url -> formGenericObject(tempRequestId, clientData, url, null, null));
         }
         final String requestId = (String) event.get(REQUEST_ID);
@@ -229,9 +228,9 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
      * @param boolean encrypt
      * @return Single of URL string
      */
-    static Single<String> getPreSignedUrlForUpload(DnpContextRx context, String requestId, boolean encrypt) {
+    static Single<String> getPreSignedUrlForUpload(DnpContextRx context, String requestId) {
 
-        S3Utils.Direction direction = (encrypt ? S3Utils.Direction.PUT_AND_ENCRYPT : S3Utils.Direction.PUT);
+        S3Utils.Direction direction = S3Utils.Direction.PUT;
 
         return S3Utils.getPresignedUrl(context, S3TypeEnum.QUARANTINE,
                         requestId, direction, 10)

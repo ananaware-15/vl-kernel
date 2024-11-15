@@ -233,7 +233,7 @@ public class GenericAddAttachmentEventHandlerRxTest {
 
     @Test
     public void processEventSuccessStatus() {
-        String dataObject = "test:test";
+        String dataObject = "test:test:v1";
 
         GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
 
@@ -254,9 +254,29 @@ public class GenericAddAttachmentEventHandlerRxTest {
         Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
     }
 
+
+    @Test
+    public void processEventRequestIdNotPresent() {
+        String dataObject = "test:test:v1";
+
+        GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
+
+        GenericTLObject entryObj = new GenericTLObject()
+                .with("clientData", "test");
+
+        addAttachmentEventHandlerRx.processEvent(context, entryObj)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> {
+                    assertNotNull(value.get(GenericAddAttachmentEventHandlerRx.REQUEST_ID));
+                    return true;
+                });
+
+    }
+
     @Test
     public void processEventFileNotFound() {
-        String dataObject = "test:test";
+        String dataObject = "test:test:v1";
 
         GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
 
@@ -272,7 +292,7 @@ public class GenericAddAttachmentEventHandlerRxTest {
 
     @Test
     public void processEventTransferringStatus() {
-        String dataObject = "test:test";
+        String dataObject = "test:test:v1";
 
         GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
 
@@ -295,7 +315,7 @@ public class GenericAddAttachmentEventHandlerRxTest {
 
     @Test
     public void processEventNoAvScanTag() {
-        String dataObject = "test:test";
+        String dataObject = "test:test:v1";
 
         GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
 
@@ -311,7 +331,7 @@ public class GenericAddAttachmentEventHandlerRxTest {
 
     @Test()
     public void processEventAvScanNotClean() {
-        String dataObject = "test:test";
+        String dataObject = "test:test:v1";
 
         GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
 
@@ -337,7 +357,7 @@ public class GenericAddAttachmentEventHandlerRxTest {
 
     @Test()
     public void processEventAvScanClean() {
-        String dataObject = "test:test";
+        String dataObject = "test:test:v1";
 
         GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
 
@@ -368,7 +388,7 @@ public class GenericAddAttachmentEventHandlerRxTest {
     @Test()
     public void processEventAvScanCleanAsync() throws InterruptedException {
 
-        String dataObject = "test:test";
+        String dataObject = "test:test:v1";
         AtomicLong startTime = new AtomicLong();
         GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
         when(S3Utils.getObjectSize(any(), isA(S3TypeEnum.class), anyString())).thenReturn(Single.just(GenericAddAttachmentEventHandlerRx.SYNCHRONOUS_FILE_SIZE_LIMIT + 1));

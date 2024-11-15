@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
-import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -52,7 +51,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
         String clientData = (String) event.get(CLIENT_DATA);
         if (StringUtils.isBlank((String) event.get(REQUEST_ID))) {
-            String tempRequestId = String.join("/", "attachments" + DnpUtils.uuid());
+            String tempRequestId = String.join("/", "attachments" , this.objectTypeName, DnpUtils.uuid());
             event.put(REQUEST_ID, tempRequestId);
             return getPreSignedUrlForUpload(context, tempRequestId)
                     .flatMap(url -> formGenericObject(tempRequestId, clientData, url, null, null));
@@ -71,17 +70,16 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                             case SUCCESS_EXTENSION:
                                 return formGenericObject(requestId, clientData, null,
                                         UPLOADED_STATUS,null);
-                            case TRANSFERRING_EXTENSION:
-                                return formGenericObject(requestId, clientData, null,
-                                        UPLOADING_STATUS,null);
-                            default: // error case when error file exists
+                            case ERROR_EXTENSION:
                                 return context.worldview().s3().getUnmodeledObjectAsBytes(
                                                 S3TypeEnum.EPHEMERAL, requestId + ERROR_EXTENSION)
                                         .doOnError(ex -> context.log().error("Error getting the file "
                                                 + "requested {}", requestId + ERROR_EXTENSION, ex))
                                         .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-                                        .flatMapSingle(string -> formGenericObject(requestId, clientData,
-                                                null, "ERROR", string));
+                                        .flatMapSingle(string -> Single.error(new Exception(string)));
+                            default:
+                                return formGenericObject(requestId, clientData, null,
+                                        UPLOADING_STATUS,null);
                         }
                     } else {
                         return performAttachmentOperation(context, requestId, clientData);

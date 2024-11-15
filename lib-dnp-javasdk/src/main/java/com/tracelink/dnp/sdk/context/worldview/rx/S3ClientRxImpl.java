@@ -693,8 +693,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .map(tag -> {
                                     if (tag.key() != null
                                             && tag.key().contains(OBJECT_ID_KEYWORD)) {
+                                        contextLogger.debug("getTags tag.value():" + tag.value());
                                         byte[] decodedBytes = Base64.getDecoder().decode(tag.value());
+                                        contextLogger.debug("getTags decodedBytes:" + Arrays.toString(decodedBytes));
                                         String decodedTagValue = new String(decodedBytes);
+                                        contextLogger.debug("getTags decodedTagValue:" + decodedTagValue);
                                         return Tag.builder()
                                                 .key(tag.key())
                                                 .value(decodedTagValue)

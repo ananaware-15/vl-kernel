@@ -270,19 +270,28 @@ public class Gen2WVFileOperationsUtilsTest {
                 s3ClientRx, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1)), contextLogger);
         when(s3ClientRx.doesObjectExist(any(), any()))
                 .thenReturn(Single.just(true));
-        List<PutTagsResult> responses = result.blockingGet();
-        assertEquals(1, responses.size());
-        verify(contextLogger).error("Gen2WVFileOperationsUtils: Failed to update tags for attachment with key {}: {}", "s3-reference-1", "Tagging failed");
-        assertEquals(FileStatus.ERROR, attachment1.getFileStatus());
+
+        List<PutTagsResult> responses = new ArrayList<>();
+        try {
+            responses = result.blockingGet();
+            fail("Errors in put tags should be propagated by the updateTags method");
+        } catch (RuntimeException re) {
+
+        }
+
+        assertEquals(0, responses.size());
+        verify(contextLogger).error("Gen2WVFileOperationsUtils: Failed to update tags"
+                        + " for attachment with key {}: {}", "s3-reference-1", "Tagging failed");
+        assertEquals(FileStatus.UPLOADED, attachment1.getFileStatus());
 
         assertEquals(jsonObject
                 .getJsonObject("data")
                 .getJsonObject("rftFileAttachment1")
-                .getString("fileStatus"), "ERROR");
+                .getString("fileStatus"), "UPLOADED");
         assertNotEquals(jsonObject
                 .getJsonObject("data")
                 .getJsonObject("rftFileAttachment1")
-                .getString("fileStatus"), "UPLOADED");
+                .getString("fileStatus"), "ERROR");
     }
 
     @Test
@@ -337,43 +346,47 @@ public class Gen2WVFileOperationsUtilsTest {
         when(s3ClientRx.doesObjectExist(any(), any()))
                 .thenReturn(Single.just(true));
         // Assert
-        List<PutTagsResult> responses = result.blockingGet();
-        assertEquals(2, responses.size());
+        List<PutTagsResult> responses = new ArrayList<>();
+        try {
+            responses = result.blockingGet();
+            fail("Put Tags failure exception should be propagated upwards to updateTags and shouldn't be consumed internally");
+        } catch (RuntimeException re) {
+
+        }
+        assertEquals(0, responses.size());
 
         // Verify logging for failure
         verify(contextLogger).error("Gen2WVFileOperationsUtils: Failed to update tags for attachment with key {}: {}", "s3-reference-1", "Tagging failed");
 
-        verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", "s3-reference-2");
-
         // Verify that the first attachment status was updated to ERROR
-        assertEquals(FileStatus.ERROR, attachment1.getFileStatus());
+        assertEquals(FileStatus.UPLOADED, attachment1.getFileStatus());
 
         // Verify that the second attachment's status was updated to ATTACHED
-        assertEquals(FileStatus.ATTACHED, attachment2.getFileStatus());
+        assertEquals(FileStatus.UPLOADED, attachment2.getFileStatus());
 
         assertEquals(jsonObject
+                .getJsonObject("data")
+                .getJsonObject("rftFileAttachment1")
+                .getString("fileStatus"), "UPLOADED");
+        assertNotEquals(jsonObject
                 .getJsonObject("data")
                 .getJsonObject("rftFileAttachment1")
                 .getString("fileStatus"), "ERROR");
-        assertNotEquals(jsonObject
-                .getJsonObject("data")
-                .getJsonObject("rftFileAttachment1")
-                .getString("fileStatus"), "UPLOADED");
         assertEquals(jsonObject
                 .getJsonObject("data")
                 .getJsonObject("rftFileAttachment2")
-                .getString("fileStatus"), "ATTACHED");
+                .getString("fileStatus"), "UPLOADED");
         assertNotEquals(jsonObject
                 .getJsonObject("data")
                 .getJsonObject("rftFileAttachment2")
-                .getString("fileStatus"), "UPLOADED");
+                .getString("fileStatus"), "ATTACHED");
     }
 
     @Test
     public void test_rollbackTags_dontChangeFileStatusForSingleAttachment() {
         String objectId = "test-object-id";
         RftFileAttachment attachment = new RftFileAttachment();
-        attachment.setFileStatus(FileStatus.UPLOADED);
+        attachment.setFileStatus(FileStatus.ATTACHED);
         attachment.setS3FileReference("s3-reference-1");
         rftAttachmentMap.put(objectId, Collections.singletonList(Pair.of("/rftFileAttachment1", attachment)));
 
@@ -381,7 +394,7 @@ public class Gen2WVFileOperationsUtilsTest {
 
         jsonObject.put("data", new JsonObject()
                 .put("rftFileAttachment1", new JsonObject()
-                        .put("fileStatus", "UPLOADED")
+                        .put("fileStatus", "ATTACHED")
                         .put("s3FileReference", "s3-reference-1")));
 
         Map<String, String> tags = new HashMap<>();
@@ -399,11 +412,11 @@ public class Gen2WVFileOperationsUtilsTest {
                 .blockingGet();
 
         verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", attachment.getS3FileReference());
-        Assert.assertEquals(attachment.getFileStatus(), FileStatus.UPLOADED);
+        Assert.assertEquals(attachment.getFileStatus(), FileStatus.ATTACHED);
         assertEquals(jsonObject
                 .getJsonObject("data")
                 .getJsonObject("rftFileAttachment1")
-                .getString("fileStatus"), "UPLOADED");
+                .getString("fileStatus"), "ATTACHED");
     }
 
     @Test
@@ -412,20 +425,20 @@ public class Gen2WVFileOperationsUtilsTest {
         String objectId = "test-object-id";
 
         RftFileAttachment attachment1 = new RftFileAttachment();
-        attachment1.setFileStatus(FileStatus.UPLOADED);
+        attachment1.setFileStatus(FileStatus.ATTACHED);
         attachment1.setS3FileReference("s3-reference-1");
 
         RftFileAttachment attachment2 = new RftFileAttachment();
-        attachment2.setFileStatus(FileStatus.UPLOADED);
+        attachment2.setFileStatus(FileStatus.ATTACHED);
         attachment2.setS3FileReference("s3-reference-2");
 
         var jsonObject = new JsonObject();
         jsonObject.put("data", new JsonObject()
                 .put("rftFileAttachment1", new JsonObject()
-                        .put("fileStatus", "UPLOADED")
+                        .put("fileStatus", "ATTACHED")
                         .put("s3FileReference", "s3-reference-1"))
                 .put("rftFileAttachment2", new JsonObject()
-                        .put("fileStatus", "UPLOADED")
+                        .put("fileStatus", "ATTACHED")
                         .put("s3FileReference", "s3-reference-2")));
 
         rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1),
@@ -454,7 +467,7 @@ public class Gen2WVFileOperationsUtilsTest {
                     Pair.of("data/rftFileAttachment2", attachment2)), contextLogger)
                     .blockingGet();
         } catch (Throwable th) {
-            fail("rollBackTags shouldnt fail if the putTag operation in it fails");
+            fail("rollBackTags shouldnt fail if the putTag operation in it fails. Current failure with error: " + th.getMessage());
         }
 
 
@@ -463,18 +476,18 @@ public class Gen2WVFileOperationsUtilsTest {
                         + "Failed to update tags for attachment with key {}: {}",
                 attachment2.getS3FileReference(), "Tagging failure");
 
-        Assert.assertEquals(attachment1.getFileStatus(), FileStatus.UPLOADED);
-        Assert.assertEquals(attachment2.getFileStatus(), FileStatus.UPLOADED);
+        Assert.assertEquals(attachment1.getFileStatus(), FileStatus.ATTACHED);
+        Assert.assertEquals(attachment2.getFileStatus(), FileStatus.ATTACHED);
 
         assertEquals(jsonObject
                 .getJsonObject("data")
                 .getJsonObject("rftFileAttachment1")
-                .getString("fileStatus"), "UPLOADED");
+                .getString("fileStatus"), "ATTACHED");
 
         assertEquals(jsonObject
                 .getJsonObject("data")
                 .getJsonObject("rftFileAttachment2")
-                .getString("fileStatus"), "UPLOADED");
+                .getString("fileStatus"), "ATTACHED");
     }
 
     @Test

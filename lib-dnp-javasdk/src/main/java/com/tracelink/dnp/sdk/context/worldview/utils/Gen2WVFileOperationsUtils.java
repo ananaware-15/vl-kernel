@@ -65,18 +65,6 @@ public class Gen2WVFileOperationsUtils {
                     .builder().build().versionId())));
         }
 
-        contextLogger.debug("Gen2WVFileOperationsUtils updateTags s3ClientRx (s3ClientRx != null)"
-                + (s3ClientRx != null));
-        contextLogger.debug("Gen2WVFileOperationsUtils updateTags s3ClientRx s3ClientRx.getClass().getName()"
-                + s3ClientRx.getClass().getName());
-        contextLogger.debug("Gen2WVFileOperationsUtils updateTags s3ClientRx (s3ClientRx instanceof S3ClientRx)"
-                + (s3ClientRx instanceof S3ClientRx));
-        contextLogger.debug("Gen2WVFileOperationsUtils updateTags s3ClientRx (s3ClientRx instanceof S3ClientRxImpl)"
-                + (s3ClientRx instanceof S3ClientRxImpl));
-        S3ClientRxImpl s3ClientRx1 = (S3ClientRxImpl)s3ClientRx;
-        contextLogger.debug("Gen2WVFileOperationsUtils updateTags s3ClientRx s3ClientRx.getClass().getName()"
-                +  s3ClientRx1.getClass().getName());
-
         S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         JsonNode jsonNode = JsonUtils.fromString(jsonObject.toString());
         String objectID = jsonObject.getString(ID);
@@ -108,8 +96,8 @@ public class Gen2WVFileOperationsUtils {
     }
 
     private static Completable doAllFileAttachmentsExist(S3ClientRxImpl s3ClientRx,
-                                                        List<Pair<String, RftFileAttachment>> rftAttachmentMap,
-                                                        ContextLogger contextLogger) {
+                                                         List<Pair<String, RftFileAttachment>> rftAttachmentMap,
+                                                         ContextLogger contextLogger) {
         return Observable.fromIterable(rftAttachmentMap)
                 .flatMapSingle(attachment -> {
                     String attachmentKeyRelative =
@@ -274,15 +262,6 @@ public class Gen2WVFileOperationsUtils {
                     contextLogger.error("Gen2WVFileOperationsUtils: Failed to update tags"
                                     + " for attachment with key {}: {}",
                             attachment.getS3FileReference(), error.getMessage());
-                    attachment.setFileStatus(FileStatus.ERROR);
-                })
-                .onErrorResumeNext(err -> {
-                    if (err instanceof AccessDeniedException) {
-                        return Single.error(err);
-                    }
-                    //TODO: when we reach the 10 tags maximum
-                    return Single.just(new PutTagsResult(PutObjectTaggingResponse
-                            .builder().build().versionId()));
                 });
     }
 
@@ -375,6 +354,10 @@ public class Gen2WVFileOperationsUtils {
         }
         S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         List<Single<PutTagsResult>> rollbackOperations = rftAttachmentMap.stream()
+                .filter(attachment -> attachment != null
+                        && attachment
+                        .getRight()
+                        .getFileStatus() == FileStatus.ATTACHED)
                 .map(attachment ->
                         rollbackTagsForAttachment(s3ClientRxImpl,
                                 attachment.getRight(),

@@ -2302,13 +2302,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         jsonObject.toBytes().get(), contentEncoding, metadata, update))
                 .onErrorResumeNext(err -> {
                     dnpContextRx.log().error("Something went wrong while persisting object to S3", err);
-                    if (!(err instanceof IllegalStateException
-                            && err.getMessage().contains("The file attachment does not exist in S3:"))) {
-                        return rollBackTags(((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
-                                attachmentsFieldsList, contextLogger)
-                                .flatMap(rollbackResponse -> Single.error(err));
-                    }
-                    return Single.error(err);
+                    return rollBackTags(((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
+                            attachmentsFieldsList, contextLogger)
+                            .flatMap(rollbackResponse -> Single.error(err));
                 });
     }
 

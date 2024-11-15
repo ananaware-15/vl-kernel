@@ -2172,19 +2172,6 @@ public class WorldviewWorkflowHelper {
             this.workflowDataMap = workflowDataMap;
         }
 
-        private List<String> checkForEmptySubState(List<String> modifiedJsons) {
-            List<String> sanatizedJsonList = new ArrayList<>();
-            for (String json : modifiedJsons) {
-                JsonObject jsonObject = JsonObject.fromJson(json).get();
-                if (jsonObject.containsKey(JsonAttributes.WORKFLOW_SUB_STATE)
-                        && StringUtils.isEmpty(jsonObject.getValue(JsonAttributes.WORKFLOW_SUB_STATE).toString())) {
-                    jsonObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
-                }
-                sanatizedJsonList.add(jsonObject.toString());
-            }
-            return sanatizedJsonList;
-        }
-
         /**
          * Instantiates a new Bulk operation helper.
          *
@@ -2196,7 +2183,7 @@ public class WorldviewWorkflowHelper {
         public BulkOperationHelper(Map<FactGenerator.Action, List<String>> jsonMap, boolean bypassWorkflow,
                                    List<String> errorList,
                                    RedisClient redisClient) {
-            this.jsonMap = jsonMap;
+            this.jsonMap = sanitizeJsonMap(jsonMap);
             this.bypassWorkflow = bypassWorkflow;
             this.errorList = errorList;
             this.redisClient = redisClient;
@@ -2216,13 +2203,50 @@ public class WorldviewWorkflowHelper {
         public BulkOperationHelper(Map<FactGenerator.Action, List<String>> jsonMap, boolean bypassWorkflow,
                                    List<String> errorList, List<String> badRequestErrorList, RedisClient redisClient,
                                    Map<String, WorkflowData> workflowDataMap) {
-            this.jsonMap = jsonMap;
+            this.jsonMap = sanitizeJsonMap(jsonMap);
             this.bypassWorkflow = bypassWorkflow;
             this.errorList = errorList;
             this.badRequestErrorList = badRequestErrorList;
             this.redisClient = redisClient;
             this.conditionMap = buildConditionMap(getBatchWriteWorkflowJsons(jsonMap));
             this.workflowDataMap = workflowDataMap;
+        }
+
+        /**
+         * Removes substate field if an empty value was passed in.
+         *
+         * @param modifiedJsons list of json
+         * @return sanitized list of json
+         */
+        private List<String> checkForEmptySubState(List<String> modifiedJsons) {
+            List<String> sanatizedJsonList = new ArrayList<>();
+            for (String json : modifiedJsons) {
+                JsonObject jsonObject = JsonObject.fromJson(json).get();
+                if (jsonObject.containsKey(JsonAttributes.WORKFLOW_SUB_STATE)
+                        && StringUtils.isEmpty(jsonObject.getValue(JsonAttributes.WORKFLOW_SUB_STATE).toString())) {
+                    jsonObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+                }
+                sanatizedJsonList.add(jsonObject.toString());
+            }
+            return sanatizedJsonList;
+        }
+
+        /**
+         * Removes substate field if an empty value was passed in.
+         *
+         * @param jsonMap json map
+         * @return sanitized json map
+         */
+        private Map<FactGenerator.Action, List<String>> sanitizeJsonMap(Map<FactGenerator.Action, List<String>> jsonMap) {
+            Map<FactGenerator.Action, List<String>> updatedMap = new HashMap<>();
+            for(Map.Entry<FactGenerator.Action, List<String>> entry: jsonMap.entrySet()) {
+                List<String> value = entry.getValue();
+                if (entry.getKey() == FactGenerator.Action.CREATE || entry.getKey() == FactGenerator.Action.UPDATE) {
+                    value = checkForEmptySubState(entry.getValue());
+                }
+                updatedMap.put(entry.getKey(), value);
+            }
+            return updatedMap;
         }
 
         private List<String> getBatchWriteWorkflowJsons(Map<FactGenerator.Action, List<String>> jsonMap) {

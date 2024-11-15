@@ -1173,6 +1173,13 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         args.put("key1", "val1");
         args.put("key2", "val2");
         when(adapter.determineCallerProcessingId()).thenReturn("parent-id");
+        Message originalParentMessage = MPFBaseUtil.createMockParentDeciderMessage(contextLogger, responseMessage, false)
+                .withMessageProcessingId("originalParentProcessingId")
+                .withMessageService("originalParentMessageService");
+        parentDeciderMessage.setS3VersionId("latestVersionId");
+        when(mpfS3Helper.getAndDecodeS3File(eq(MessageUtils.getLatestMessageStackEntry(responseMessage)), eq(false),
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(originalParentMessage));
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,
@@ -1200,24 +1207,24 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
                         .equals("com.tracelink.dnp.api.exceptions.RetryableException"))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
-                        .equals(parentDeciderMessage.getMessageType()))
+                        .equals(originalParentMessage.getMessageType()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageClass()
-                        .equals(parentDeciderMessage.getMessageClass()))
+                        .equals(originalParentMessage.getMessageClass()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageService()
-                        .equals(parentDeciderMessage.getMessageService()))
+                        .equals(originalParentMessage.getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestPayloadSchemaName()
-                        .equals(parentDeciderMessage.getPayloadSchemaName()))
+                        .equals(originalParentMessage.getPayloadSchemaName()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestPayload()
-                        .equals(parentDeciderMessage.getPayload()))
+                        .equals(originalParentMessage.getPayload()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
-                        .equals(parentDeciderMessage.getContext()))
+                        .equals(originalParentMessage.getContext()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
                             EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
-                    assertEquals(errorPayloadData.getMessageProcessingId(), parentDeciderMessage.getMessageProcessingId());
-                    assertEquals(errorPayloadData.getInitiatingMessageService(), parentDeciderMessage.getMessageService());
-                    assertEquals(errorPayloadData.getInitiatingMessageType(), parentDeciderMessage.getMessageType());
-                    assertEquals(errorPayloadData.getMessageProcessingStartedTime().longValue(), parentDeciderMessage.getMessageProcessingStartedTime());
+                    assertEquals(errorPayloadData.getMessageProcessingId(), originalParentMessage.getMessageProcessingId());
+                    assertEquals(errorPayloadData.getInitiatingMessageService(), originalParentMessage.getMessageService());
+                    assertEquals(errorPayloadData.getInitiatingMessageType(), originalParentMessage.getMessageType());
+                    assertEquals(errorPayloadData.getMessageProcessingStartedTime().longValue(), originalParentMessage.getMessageProcessingStartedTime());
                     return errorPayloadData.getInitiatingPayload().contains(PARENT_PAYLOAD_ID);
                 });
         assertEquals(responseIntermediateMessageV2.getMessage().getMessageState(), MPFMessageState.ERROR);

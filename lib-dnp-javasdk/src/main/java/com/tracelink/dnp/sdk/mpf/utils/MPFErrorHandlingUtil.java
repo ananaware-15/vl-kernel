@@ -964,7 +964,7 @@ public class MPFErrorHandlingUtil {
                 || messageInError.getMessageClass() == MPFMessageClass.ERROR_RESPONSE;
         MessageError messageError = getMessageError(error, moduleContext);
         EnvironmentManagerMpfErrorPayloadV2 errorPayload = getMPFErrorPayload(
-                isMessageInErrorResponse ? latestRequestMessage : messageInError,
+                isMessageInErrorResponse ? originalRequestMessage : messageInError,
                 messageError, currentRetryCount);
         if (Objects.isNull(initiatingPayload)) {
             errorPayload.getData().setInitiatingPayload(null);

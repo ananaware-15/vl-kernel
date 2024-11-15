@@ -713,6 +713,10 @@ public class EventUtils {
                         return DataObjectEventType.DOWNLOAD_ATTACHMENT;
                     }
 
+                    if (part.startsWith(DataObjectEventType.ADD_ATTACHMENT.prefix())) {
+                        return DataObjectEventType.ADD_ATTACHMENT;
+                    }
+
                     throw new IllegalArgumentException("Invalid event type for event name: " + eventName);
                 });
     }

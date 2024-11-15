@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -124,6 +125,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     }
 
     private Single<GenericTLObject> fileAVStatusClean(DnpContextRx context, String requestId, String clientData) {
+        context.log().info("performing attach operation since file status is clean for " + requestId );
         return S3Utils.getObjectSize(context, S3TypeEnum.QUARANTINE, requestId)
                 .flatMap(length -> {
                     if (length > SYNCHRONOUS_FILE_SIZE_LIMIT) {
@@ -141,6 +143,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     }
 
     private Completable performAsyncCopy(String requestId, DnpContextRx context) {
+        context.log().info("performing async copy on " + requestId );
         return createRequestSemaphoreFile(context, requestId, TRANSFERRING_EXTENSION, new byte[0])
                 .doOnComplete(() -> asyncCopy(requestId, context)
                         .doOnSubscribe(disp ->
@@ -152,6 +155,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     }
 
     private SingleSource<GenericTLObject> performSyncCopy(String requestId, DnpContextRx context, String clientData) {
+        context.log().info("performing sync copy on " + requestId );
         return copyFileToStaticArea(context, requestId)
                 .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId,
                         SUCCESS_EXTENSION, new byte[0])))
@@ -174,6 +178,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
     private Completable addStagedTag(DnpContextRx context, String requestId) {
         S3ClientRxImpl s3ClientRx = (S3ClientRxImpl) context.worldview().s3();
+        context.log().info("adding staged tag to " + requestId );
         return context.worldview().s3().doesObjectExist(S3TypeEnum.STATIC, requestId)
                 .onErrorResumeNext(Single.just(false))
                 .flatMapCompletable(exists -> {
@@ -190,6 +195,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
     private Completable deleteRequestSemaphoreFile(String requestId, DnpContextRx context, String fileExtension) {
 
+        context.log().info("deleting file from ephemeral " + fileExtension );
         return context.worldview().s3().deleteObjectV2(S3TypeEnum.EPHEMERAL,
                         requestId + fileExtension)
                 .doOnError(ex -> context.log().error("Error deleting {}", requestId
@@ -261,6 +267,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     private Completable createRequestSemaphoreFile(DnpContextRx context, String requestId,
                                                    String fileExtension, byte[] message) {
 
+        context.log().info("creating file in ephemeral " + fileExtension );
         return context.worldview().s3().putUnmodeledObjectAsBytes(S3TypeEnum.EPHEMERAL,
                         requestId + fileExtension, message)
                 .doOnError(ex -> context.log().error("Error writing to {}", requestId
@@ -286,6 +293,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
         var destinationBucket = S3TypeEnum.STATIC;
         var sourceBucket = S3TypeEnum.QUARANTINE;
+        context.log().info("Copying file to static");
         return context.worldview().s3().doesObjectExist(destinationBucket, requestId)
                 .onErrorResumeNext(Single.just(false))
                 .flatMapCompletable(exists -> {

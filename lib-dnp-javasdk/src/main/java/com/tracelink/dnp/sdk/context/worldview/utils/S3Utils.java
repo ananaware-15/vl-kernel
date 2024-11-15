@@ -407,8 +407,7 @@ public class S3Utils {
                                                             S3TypeEnum typeEnum, String relativeKey) {
         return context.worldview().s3().getTags(typeEnum, relativeKey)
                 .switchIfEmpty(Maybe.defer(() -> {
-                    String errMsg = MessageFormatter.format("Failed to get tags for {}/{}",
-                            typeEnum, relativeKey).getMessage();
+                    String errMsg = String.format("Failed to get tags for %s//%s", typeEnum, relativeKey);
                     return Maybe.error(new NotFoundException(errMsg));
                 }))
                 .toSingle();

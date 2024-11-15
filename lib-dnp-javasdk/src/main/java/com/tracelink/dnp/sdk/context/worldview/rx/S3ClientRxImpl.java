@@ -2232,14 +2232,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private String getAttachmentsCacheKey(JsonObject jsonObject) {
         String cacheKey = "";
+        String schemaId = jsonObject.getString(SCHEMA_ID);
         if (jsonObject.containsKey(SUBTYPE)
-                && StringUtils.isNotEmpty(jsonObject.getString(SUBTYPE))
-                && jsonObject.containsKey(APP_NAME)) {
-            String appName = jsonObject.getString(APP_NAME);
-            cacheKey = jsonObject.getString(APP_NAME)
+                && StringUtils.isNotEmpty(jsonObject.getString(SUBTYPE))) {
+            cacheKey = schemaId.split(":")[0]
                     + ":" + jsonObject.getString(SUBTYPE);
         } else {
-            cacheKey = jsonObject.getString(SCHEMA_ID);
+            cacheKey = schemaId;
         }
         return cacheKey;
     }
@@ -2267,16 +2266,26 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             JsonObject jsonObject) throws Exception {
         contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap: {}",
                 BaseSchemaManager.attachmentFieldsMap);
+
+        for (Map.Entry<String, List<String>> entry : BaseSchemaManager.attachmentFieldsMap.asMap().entrySet()) {
+            String key = entry.getKey();
+            Object value = entry.getValue();
+            contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap: Key: "
+                    + key + ", Value: " + (value != null ? value : "null"));
+        }
+
         String cacheKey = getAttachmentsCacheKey(jsonObject);
+        contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap cacheKey: {}",
+                cacheKey);
         List<String> attachmentFields = BaseSchemaManager.attachmentFieldsMap.getIfPresent(cacheKey);
         contextLogger.debug("attachmentFields from attachmentFieldsMap: {}", attachmentFields);
         List<Pair<String, RftFileAttachment>> attachmentsFieldsList;
 
-        if (attachmentFields != null && attachmentFields.size() > 0) {
+        if (attachmentFields != null && !attachmentFields.isEmpty()) {
             attachmentsFieldsList = collectFileAttachmentFields(jsonObject, contextLogger);
             contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList
                     .stream()
-                    .map(a -> a.getLeft())
+                    .map(Pair::getLeft)
                     .collect(Collectors.joining(", ")));
         } else {
             attachmentsFieldsList = new ArrayList<>();

@@ -64,6 +64,19 @@ public class Gen2WVFileOperationsUtils {
             return Single.just(List.of(new PutTagsResult(PutObjectTaggingResponse
                     .builder().build().versionId())));
         }
+
+        contextLogger.debug("Gen2WVFileOperationsUtils updateTags s3ClientRx (s3ClientRx != null)"
+                + (s3ClientRx != null));
+        contextLogger.debug("Gen2WVFileOperationsUtils updateTags s3ClientRx s3ClientRx.getClass().getName()"
+                + s3ClientRx.getClass().getName());
+        contextLogger.debug("Gen2WVFileOperationsUtils updateTags s3ClientRx (s3ClientRx instanceof S3ClientRx)"
+                + (s3ClientRx instanceof S3ClientRx));
+        contextLogger.debug("Gen2WVFileOperationsUtils updateTags s3ClientRx (s3ClientRx instanceof S3ClientRxImpl)"
+                + (s3ClientRx instanceof S3ClientRxImpl));
+        S3ClientRxImpl s3ClientRx1 = (S3ClientRxImpl)s3ClientRx;
+        contextLogger.debug("Gen2WVFileOperationsUtils updateTags s3ClientRx s3ClientRx.getClass().getName()"
+                +  s3ClientRx1.getClass().getName());
+
         S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         JsonNode jsonNode = JsonUtils.fromString(jsonObject.toString());
         String objectID = jsonObject.getString(ID);

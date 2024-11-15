@@ -427,7 +427,7 @@ public class Gen2WVFileOperationsUtils {
     public static List<Pair<String, RftFileAttachment>> collectFileAttachmentFields(JsonObject json,
                                                                                     ContextLogger logger
     ) {
-        String schemaId = json.getString(ID);
+        String objectId = json.getString(ID);
         List<Pair<String, RftFileAttachment>> attachments =
                 collectAttachmentsFromJsonObject(json,
                         new ArrayList<Pair<String, RftFileAttachment>>(),
@@ -435,7 +435,7 @@ public class Gen2WVFileOperationsUtils {
         if (attachments == null || attachments.size() == 0) {
             return Collections.emptyList();
         }
-        validateAttachmentStatus(Map.of(schemaId, attachments));
+        validateAttachmentStatus(Map.of(objectId, attachments));
         return attachments
                 .stream()
                 .filter(f -> f != null

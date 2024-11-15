@@ -702,9 +702,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 .key(tag.key())
                                                 .value(decodedTagValue)
                                                 .build();
-                                    } else {
-                                        return tag;
-                                    }
+                                    } 
+                                    return tag;
                                 }).collect(Collectors.toMap(Tag::key, Tag::value)))
                 .onErrorResumeNext(ex -> {
                     return fallbackWithExceptionHandling(ex, keyRelative,
@@ -2298,10 +2297,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .updateTags(jsonObject, ((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
                         attachmentsFieldsList,
                         contextLogger)
-                .flatMap(taggingResult -> putObjectInternal(s3TypeEnum, keyRelative,
-                        jsonObject.toBytes().get(), contentEncoding, metadata, update))
+                .flatMap(taggingResult ->
+                        putObjectInternal(s3TypeEnum, keyRelative,
+                                jsonObject.toBytes().get(), contentEncoding, metadata, update)
+                                .doOnError(err ->
+                                        dnpContextRx.log().error("Something went wrong while persisting object to S3", err)))
                 .onErrorResumeNext(err -> {
-                    dnpContextRx.log().error("Something went wrong while persisting object to S3", err);
                     if (!(err instanceof IllegalStateException
                             && err.getMessage().contains("The file attachment does not exist in S3:"))) {
                         return rollBackTags(((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),

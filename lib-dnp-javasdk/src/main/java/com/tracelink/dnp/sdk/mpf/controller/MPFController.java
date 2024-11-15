@@ -164,31 +164,19 @@ public class MPFController {
                                                 .info("Successfully processed and committed message to kafka "
                                                         + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
                                         .onErrorResumeNext(err -> {
-                                            messageAdapter.setErrorMessageState();
-                                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                                                return messageAdapter.setMessageStateInRedis()
-                                                        .andThen(Completable.defer(() -> Completable.error(err)));
-                                            }
                                             messageAdapter.getMessageLogger().error("Failed to process message."
-                                                    + " Something went wrong, committing the message with exception",
+                                                            + " Something went wrong, sending message to SQS to retry.",
                                                     err);
-                                            // TODO For notification handlers, only retry those failed ones
-                                            return messageAdapter.setMessageStateInRedis();
+                                            return Completable.error(err);
                                         })));
                     }
                 }))
         .onErrorResumeNext(err -> {
             messageAdapter.setErrorMessageState();
-            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
-                                + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
-                        err);
-                return messageAdapter.setMessageStateInRedis()
-                        .andThen(Completable.defer(() -> Completable.error(err)));
-            }
-            messageAdapter.getMessageLogger().error("Error occurred while processing message before reaching Adapter. "
-                    + "Committing message with exception.", err);
-            return messageAdapter.setMessageStateInRedis();
+            messageAdapter.getMessageLogger().error("Error occurred while processing message with key "
+                    + messageAdapter.getS3ObjectId() + ". Sending message to SQS to retry.", err);
+            return messageAdapter.setMessageStateInRedis()
+                    .andThen(Completable.defer(() -> Completable.error(err)));
         })
         .observeOn(Schedulers.io());
     }
@@ -206,8 +194,8 @@ public class MPFController {
      * @return Completable
      */
     public Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
-                                                                    MessageAdapter messageAdapter,
-                                                                    OffsetTracker offsetTracker) {
+                                                                MessageAdapter messageAdapter,
+                                                                OffsetTracker offsetTracker) {
         AtomicReference<Timer.Sample> sample = new AtomicReference<>();
         return Completable.fromAction(() -> {
             messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
@@ -250,15 +238,9 @@ public class MPFController {
                                         .info("Successfully processed and committed message to kafka "
                                                 + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
                                 .onErrorResumeNext(err -> {
-                                    messageAdapter.setErrorMessageState();
-                                    offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter);
-                                    if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                                        return Completable.error(err);
-                                    }
                                     messageAdapter.getMessageLogger().error("Failed to process message."
-                                            + " Something went wrong, committing the message with exception", err);
-                                    // TODO For notification handlers, only retry those failed ones
-                                    return Completable.complete();
+                                                    + " Something went wrong, sending message to SQS to retry.", err);
+                                    return Completable.error(err);
                                 }).andThen(Completable.defer(() -> wrapInMetricsCompletable(offsetTracker
                                         .postMessageProcessing(consumerRecord), "message.post.process")))));
                     }
@@ -266,25 +248,14 @@ public class MPFController {
         .onErrorResumeNext(err -> {
             messageAdapter.setErrorMessageState();
             offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter);
-            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
-                                + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
-                        err);
-                return Completable.error(err);
-            }
-            messageAdapter.getMessageLogger().error("Error occurred while processing message. "
-                    + "Committing message with exception.", err);
-            mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
-                    err).increment(1);
-            long time = sample.get().stop(mpfMetricRegistry
-                    .getTimer("message.post.process.failure"));
+            messageAdapter.getMessageLogger().error("Error occurred while processing message with key "
+                    + messageAdapter.getS3ObjectId() + ". Sending message to SQS to retry.", err);
+            mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter", err)
+                    .increment(1);
+            long time = sample.get().stop(mpfMetricRegistry.getTimer("message.post.process.failure"));
             mpfMetricRegistry.getFailureTimer("message.post.process", err)
                     .record(time, TimeUnit.NANOSECONDS);
-            return offsetTracker.setHandlers(consumerRecord, Map.of())
-                    .flatMapCompletable(procAndPayload ->
-                            wrapInMetricsCompletable(offsetTracker
-                                            .postMessageProcessing(consumerRecord, true),
-                                    "message.post.process"));
+            return Completable.error(err);
         })
         .observeOn(Schedulers.io());
     }
@@ -349,10 +320,9 @@ public class MPFController {
                 .ifPresent(Counter::increment);
         // If exception happened, mark the message with error message type and return message to send to DLQ
         messageAdapter.getMessageLogger().error("Marking message failed", err);
-        mpfMetricRegistry.getFailureCounter("message.process.consumer.record.failure.counter",
-                err).increment(1);
-        long time = sample.stop(mpfMetricRegistry
-                .getTimer("message.process.consumer.record.failure"));
+        mpfMetricRegistry.getFailureCounter("message.process.consumer.record.failure.counter", err)
+                .increment(1);
+        long time = sample.stop(mpfMetricRegistry.getTimer("message.process.consumer.record.failure"));
         mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure", err)
                 .record(time, TimeUnit.NANOSECONDS);
         if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {

@@ -375,11 +375,11 @@ public class OffsetTracker {
                     var messageIdTypePairs = handlerAndRecords.getValue()
                             .stream().map(record -> ret.getMiddle().get(record).getMessageProcessingIdTypePair())
                             .collect(Collectors.toList());
-                    var messageAdapters = handlerAndRecords.getValue()
-                            .stream().map(record -> ret.getMiddle().get(record).getMessageAdapter())
-                            .filter(Objects::nonNull)
-                            .distinct()
-                            .collect(Collectors.toList());
+
+                    Map<MessageAdapter, KafkaConsumerRecord<String, String>> messageAdapterRecordMap = new HashMap<>();
+                    handlerAndRecords.getValue()
+                            .forEach(record -> Optional.ofNullable(ret.getMiddle().get(record).getMessageAdapter())
+                                    .ifPresent(adapter -> messageAdapterRecordMap.put(adapter, record)));
                     if (messageHandler instanceof DnpBaseMessageProcessorV2) {
                         var handler = (DnpBaseMessageProcessorV2<?>) messageHandler;
                         return handler.buildTlContextForPreCommitHook(handler.getBuilderType(), contextReqs,
@@ -420,8 +420,8 @@ public class OffsetTracker {
                                             .build();
                                     return backoff.apply(errors);
                                 }).onErrorResumeNext(err -> {
-                                    if (!messageAdapters.isEmpty()) {
-                                        messageAdapters.forEach(MessageAdapter::setErrorMessageState);
+                                    if (!messageAdapterRecordMap.isEmpty()) {
+                                        messageAdapterRecordMap.keySet().forEach(MessageAdapter::setErrorMessageState);
                                     }
                                     if (isS3ThrottlingException(err)) {
                                         contextLogger.warn("S3 rate-limiting exception encountered during preCommitHook"
@@ -435,13 +435,19 @@ public class OffsetTracker {
                                     }
                                     return Completable.error(err);
                                 }).andThen(Completable.defer(() -> {
-                                    List<Completable> redisWrites =  messageAdapters.stream()
-                                            .map(MessageAdapter::setMessageStateInRedis).collect(Collectors.toList());
+                                    List<Completable> redisWrites = messageAdapterRecordMap.entrySet().stream()
+                                            .map(adapterRecordEntry ->
+                                                    adapterRecordEntry.getKey().setMessageStateInRedis()
+                                                    .doOnError(err -> adapterRecordEntry.getValue().getDelegate()
+                                                            .record().headers()
+                                                            .add(PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER, TRUE
+                                                                    .toString().getBytes(StandardCharsets.UTF_8))))
+                                            .collect(Collectors.toList());
                                     if (!redisWrites.isEmpty()) {
                                         contextLogger.debug("MPF_BATCH: Completed preCommitHook on handler. "
                                                 + "Writing MessageStates to redis");
                                     }
-                                    return Completable.merge(redisWrites);
+                                    return Completable.mergeDelayError(redisWrites);
                                 }));
                     }
                     return Completable.complete();

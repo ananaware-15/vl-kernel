@@ -33,6 +33,7 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.DlqMessage;
 import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.MpfDlqManagerIndexDlqMessageTypeDefV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -41,12 +42,15 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.impl.logging.Logger;
@@ -59,7 +63,9 @@ import org.reactivestreams.Publisher;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import javax.annotation.Nonnull;
+import java.lang.reflect.Field;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -79,6 +85,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOrigina
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.unwrapMessageIfOutbound;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class MPFErrorHandlingUtil {
@@ -99,6 +106,7 @@ public class MPFErrorHandlingUtil {
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
     public static final String TRANSACTION_DETAILS = "transactionDetails";
     public static final String PROCESS_STATUS = "processStatus";
+    public static final String ERROR_MESSAGE = "errorMessage";
     public static final int DEFAULT_ERROR_CODE = 500;
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
@@ -377,7 +385,7 @@ public class MPFErrorHandlingUtil {
                                                               ContextLogger logger) {
         return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getApplicationName())
                 .flatMapCompletable(workflowObject -> updateWorkflowStatus(messageInError, mpfS3Helper, moduleContext,
-                        error, workflowObject)
+                        error, workflowObject, logger)
                 ).onErrorComplete(err -> {
                     logger.error("Error updating transactionWorkflow object with "
                             + "transactionWorkflowId: " + messageInError.getTransactionObjectId(), err);
@@ -388,26 +396,47 @@ public class MPFErrorHandlingUtil {
     /**
      * Update the associated transaction workflow object.
      *
-     * @param messageInError    Message that encountered an error
-     * @param mpfS3Helper       MPF S3 Helper
-     * @param moduleContext     Module Context
-     * @param error             Encountered Error
-     * @param workflowObject    Object to update
+     * @param messageInError Message that encountered an error
+     * @param mpfS3Helper    MPF S3 Helper
+     * @param moduleContext  Module Context
+     * @param error          Encountered Error
+     * @param workflowObject Object to update
+     * @param logger         Context Logger
      * @return Completable
      */
     private static Completable updateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
                                                     ModuleContext moduleContext, Throwable error,
-                                                    JsonObject workflowObject) {
+                                                    JsonObject workflowObject, ContextLogger logger) {
         JsonObject transactionDetails = workflowObject.at(TRANSACTION_DETAILS, JsonObject.class);
-
-        TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
-        if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
-            return Completable.complete();
-        }
-
-        transactionDetails.put(PROCESS_STATUS, status);
-        return mpfS3Helper
-                .saveTransactionWorkflowObject(messageInError, moduleContext.getApplicationName(), workflowObject);
+        String schemaId = workflowObject.getString(JsonAttributes.SCHEMA_ID);
+        String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION) + ".json";
+        String schemaToFetch = "types/" + String.join(":", schemaId, schemaVersion);
+        logger.debug("Fetching schema for [{}] in {}", schemaToFetch, moduleContext.getApplicationName());
+        Maybe<String> maybeSchema = StringUtils.isEmpty(schemaId) ? Maybe.empty()
+                : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(
+                        moduleContext.getApplicationName(), schemaToFetch);
+        return maybeSchema.toSingle("")
+                .flatMap(schemaWeWant -> {
+                    logger.debug("Desired schema = [{}]", schemaWeWant);
+                    return StringUtils.isEmpty(schemaWeWant) ? Single.just(new JsonObject())
+                            : JsonObject.fromJson(schemaWeWant).toSingle();
+                })
+                .flatMapCompletable(schemaJson -> {
+                    if (Objects.nonNull(schemaJson.at("definitions.transactionDetails.properties.errorMessage.type",
+                            String.class))) {
+                        logger.debug("Error message info for transaction will be populated");
+                        transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
+                                + error.getMessage());
+                    }
+                    TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
+                    if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
+                        logger.debug("Error message info for transaction population skipped");
+                        return Completable.complete();
+                    }
+                    transactionDetails.put(PROCESS_STATUS, status);
+                    return mpfS3Helper.saveTransactionWorkflowObject(
+                            messageInError, moduleContext.getApplicationName(), workflowObject);
+                });
     }
 
     /**

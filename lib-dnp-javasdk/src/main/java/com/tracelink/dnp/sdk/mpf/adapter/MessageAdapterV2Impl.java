@@ -786,6 +786,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         messageStateToUpdate.setMessageProcessingIdKey(determineMessageProcessingIdToUpdate());
         return redisClient.setKeyWithExpiry(messageStateToUpdate.getMessageStateKeyForRedis(), messageStateExpiryInSec,
                         messageStateToUpdate.getMessageStateValueForRedis(), messageLogger)
+                .doOnError(err -> messageLogger.error("Failed to update message state in Redis with key '"
+                        + messageStateToUpdate.getMessageStateKeyForRedis() + "' and value '"
+                        + messageStateToUpdate.getMessageStateValueForRedis() + "'", err))
                 .ignoreElement();
     }
 }

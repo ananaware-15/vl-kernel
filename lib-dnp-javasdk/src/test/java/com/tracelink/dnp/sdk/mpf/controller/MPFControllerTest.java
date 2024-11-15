@@ -19,10 +19,6 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
@@ -35,23 +31,12 @@ import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
-import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
-import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
-import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
-import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TLTransactionWorkflowRuntimeHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
@@ -67,21 +52,16 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
-import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.exceptions.CompositeException;
 import io.vertx.core.json.Json;
@@ -173,7 +153,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
  * Test class for MPFController.
@@ -185,14 +164,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
-        "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({WorldviewClientRxImpl.class,
-        TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class, TimerClientRxImpl.class,
-        TransportClientRxImpl.class, MPFKafkaProducer.class, MPFController.class,
-        MessageAdapterV2Impl.class, VaultKeyLoader.class, TLDeciderHandlersRepo.class, SolutionIdCache.class,
-        SMClientRxFactory.class, JsonSchemaManager.class, MPFErrorHandlingUtil.class, RedisClientHolder.class,
-        DnpBaseMessageProcessorV2.class
-})
+        "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
+@PrepareForTest({MPFKafkaProducer.class, MessageAdapterV2Impl.class, JsonSchemaManager.class, RedisClientHolder.class})
 public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -205,7 +178,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static MessageAdapterV2Impl adapterErrorV2;
     private static OffsetTracker offsetTracker;
     private static TLMessagePipelineManager pipelineManager;
-    private int s3ThrottlingErrorCount;
     private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1;
     private DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2;
 
@@ -449,7 +421,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         pipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         pipelineManager.setContextReqs(contextReqs);
-        s3ThrottlingErrorCount = 0;
 
         TLErrorDeciderTest errorDeciderHandler = new TLErrorDeciderTest();
         DnpMessageProcessorV2Builder messageProcessorV2Builder =
@@ -469,51 +440,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         handlerRegistry.getErrorHandlers().addErrorHandler(dnpBaseDeciderErrorMessageProcessorV2);
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
-
-        TLAuthzTokenClient tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
-        when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Single.just(tlAuthzTokenClient));
-
-        TLAuthzTokenFactory tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
-        when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class)))
-                .thenReturn(Single.just(tlAuthzTokenClient));
-
-        mockStatic(TLAuthzTokenFactory.class);
-        when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
-
-        TimerClientRxImpl timerClientRx = mock(TimerClientRxImpl.class);
-        mockStatic(TimerClientRxImpl.class);
-        whenNew(TimerClientRxImpl.class).withAnyArguments().thenReturn(timerClientRx);
-
-        TransportClientRxImpl transportClientRx = mock(TransportClientRxImpl.class);
-        EventClientRxImpl eventClientRx = mock(EventClientRxImpl.class);
-        when(transportClientRx.events()).thenReturn(eventClientRx);
-        mockStatic(TransportClientRxImpl.class);
-        whenNew(TransportClientRxImpl.class).withAnyArguments().thenReturn(transportClientRx);
-
-        VaultClient vaultClient = mock(VaultClient.class);
-        mockStatic(SMClientRxFactory.class);
-        when(SMClientRxFactory.getInstance(any(), any(), any())).thenReturn(Maybe.just(vaultClient));
-        when(vaultClient.initialize()).thenReturn(Completable.complete());
-
-        WorldviewClientRxImpl worldviewClientRxImpl = mock(WorldviewClientRxImpl.class);
-
-        WorldviewClientRxImpl.WALRxClientBuilder walRxClientBuilder = mock(WorldviewClientRxImpl.WALRxClientBuilder.class);
-        when(walRxClientBuilder.withTLDB(any(TLDBClientRx.class))).thenReturn(walRxClientBuilder);
-        when(walRxClientBuilder.withMemcached(any(MemcachedClientRx.class))).thenReturn(walRxClientBuilder);
-        when(walRxClientBuilder.withS3(any(S3ClientRx.class))).thenReturn(walRxClientBuilder);
-        when(walRxClientBuilder.withElasticsearch(any(ElasticsearchClientRx.class))).thenReturn(walRxClientBuilder);
-        when(walRxClientBuilder.build()).thenReturn(worldviewClientRxImpl);
-
-        mockStatic(WorldviewClientRxImpl.class);
-        when(WorldviewClientRxImpl.builder()).thenReturn(walRxClientBuilder);
-
-        TLDBDelegator tldbDelegator = mock(TLDBDelegator.class);
-        TLDBDelegatorsCache tldbDelegatorCache = mock(TLDBDelegatorsCache.class);
-        when(tldbDelegatorCache.getClient(any(Vertx.class), any(ModuleContext.class), any(DbConfig.class)))
-                .thenReturn(Maybe.just(tldbDelegator));
-
-        mockStatic(TLDBDelegatorsCache.class);
-        when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbDelegatorCache);
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
         MPFKafkaConfig consumerConfig = new MPFKafkaConfig()
@@ -552,10 +478,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.just(new ArrayList<>())).when(adapterV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
         doReturn(Single.just(new HashMap<>())).when(adapterV2).uploadMessagesToS3(anyList());
-        doReturn(Single.just(
-                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB")))).when(
-                adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        doReturn(Single.just(getMockKafkaOutboundMessageWrappers()))
+                .when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
     }
@@ -573,12 +497,15 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Single.just(new ArrayList<>())).when(adapterErrorV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
         doReturn(Single.just(new HashMap<>())).when(adapterErrorV2).uploadMessagesToS3(anyList());
-        doReturn(Single.just(
-                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB")))).when(
+        doReturn(Single.just(getMockKafkaOutboundMessageWrappers())).when(
                 adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterErrorV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(Maps.newHashMap()));
+    }
+
+    private List<KafkaOutboundMessageWrapper> getMockKafkaOutboundMessageWrappers() {
+        return List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
+                0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB"));
     }
 
     @Test
@@ -661,15 +588,39 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertError(CompositeException.class);
         verify(adapterV2).retrievePayload();
         verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
         verify(adapterV2).setMessageStateInRedis();
         verify(adapterV2, times(2)).setErrorMessageState();
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
-        verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
-                any(ContextLogger.class));
+        verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecordPublishingErrorUnableToUpdateMessageState() {
+        when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
+                .thenReturn(Single.error(new CompositeException(new KeyNotFoundException("Topic not found"),
+                        new MPFBadRequestException("Topic not found"))))
+                .thenReturn(Single.just(getMockKafkaOutboundMessageWrappers()));
+        when(adapterV2.setMessageStateInRedis())
+                .thenReturn(Completable.error(new RedisTimeoutException("Timeout connecting to redis")));
+
+        when(adapterV2.uploadMessagesToS3(anyList()))
+                .thenReturn(Single.just(Map.of("id", new Message())));
+        adapterV2.getModuleContext().getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, "true");
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertError(RedisTimeoutException.class);
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
+        verify(adapterV2, times(2)).setMessageStateInRedis();
+        verify(adapterV2, times(2)).setErrorMessageState();
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(), any(ContextLogger.class));
     }
 
     @Test
@@ -921,6 +872,29 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 any(ContextLogger.class));
     }
 
+    @Test
+    public void processConsumerRecordWithBatchProcessingPublishingErrorUnableToPublishToDLQ() {
+        when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
+                .thenReturn(Single.error(new CompositeException(new KeyNotFoundException("Topic not found"),
+                        new MPFBadRequestException("Topic not found"))));
+
+        when(adapterV2.uploadMessagesToS3(anyList()))
+                .thenReturn(Single.just(Map.of("id", new Message())));
+        adapterV2.getModuleContext().getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, "true");
+        spiedController.processConsumerRecordWithBatchProcessing(getMockKafkaConsumerRecordV2(), adapterV2,
+                        offsetTracker)
+                .test()
+                .awaitCount(1)
+                .assertError(CompositeException.class);
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
+        verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
+        verify(adapterV2, times(2)).setErrorMessageState();
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(), any(ContextLogger.class));
+        verify(offsetTracker, never()).postMessageProcessing(any(KafkaConsumerRecord.class), anyBoolean());
+    }
 
     @Test
     public void processConsumerRecordBatchProcessingProcessMessageS3ThrottlingException() {
@@ -940,8 +914,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
-        verify(adapterV2, times(2)).setErrorMessageState();
-        verify(offsetTracker, times(2)).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+        verify(adapterV2, times(1)).setErrorMessageState();
+        verify(offsetTracker, times(1)).setMessageAdapterOnMessageTracker(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaProducer, never()).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verify(offsetTracker, never()).postMessageProcessing(any(KafkaConsumerRecord.class), anyBoolean());

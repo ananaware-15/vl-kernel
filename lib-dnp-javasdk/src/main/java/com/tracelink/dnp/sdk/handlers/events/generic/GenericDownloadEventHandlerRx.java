@@ -69,6 +69,15 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
 
         event.put(REQUEST_ID, requestId);
 
+        String appName = StringUtils.substringBefore(this.dataObject, ":");
+        String eventName = appName + ":read-" + this.objectTypeName + ":v" + this.schemaVersion;
+        context.transport().events().send(eventName, event)
+                .doOnSuccess(response -> context.log().debug("Received response from : [{}]", response))
+                .onErrorResumeNext(ign -> {
+                    context.log().debug("Error getting response");
+                    return Single.error(new ForbiddenException("Unauthorized"));
+                });
+
         return context.worldview().s3().listObjects(S3TypeEnum.TRANSFER, requestId, null)
                 .flatMapSingle(list -> {
                     if (list.hasContents() && !list.contents().isEmpty()) {

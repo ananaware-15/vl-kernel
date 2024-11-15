@@ -23,7 +23,7 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
         this.eventType = eventType;
         this.input = EventUtils.constructRequestEvent(dataObject, eventType);
         this.output = EventUtils.constructResponseEvent(dataObject, eventType);
-        this.objectTypeName = EventUtils.convertDataObjectToObjectTypeName(schemaId);
+        this.objectTypeName = EventUtils.convertSchemaIdToObjectTypeName(schemaId);
     }
 
     public String getDataObject() {

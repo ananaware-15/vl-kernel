@@ -3,6 +3,9 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -12,6 +15,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.junit.Before;
@@ -77,6 +81,8 @@ public class GenericDownloadEventHandlerRxTest {
     private static final ConcurrentHashMap<String, byte[]> s3Contents = new ConcurrentHashMap<>();
     private static final String S3_FILE_REFERENCE = "path/to/some/file.txt";
     private static final String REQUEST_ID = "2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91";
+    private static final TransportClientRx transportClient = mock(TransportClientRx.class);
+    private static final EventClientRx eventClient = mock(EventClientRx.class);
     @Before
     public void before() throws Exception {
         Mockito.clearInvocations(s3);
@@ -91,6 +97,9 @@ public class GenericDownloadEventHandlerRxTest {
 
         when(context.worldview()).thenReturn(worldview);
         when(worldview.s3()).thenReturn(s3);
+
+        when(context.transport()).thenReturn(transportClient);
+        when(context.transport().events()).thenReturn(eventClient);
 
         entryObject = new GenericTLObject()
                 .with("requestId", REQUEST_ID)
@@ -116,6 +125,12 @@ public class GenericDownloadEventHandlerRxTest {
             }
             return content == null ? Maybe.empty() : Maybe.just(content);
         });
+
+        var response1 = new GenericTLObject()
+                .with("objectId", "abc");
+
+        when(context.transport().events().send(anyString(), isA(GenericTLObject.class)))
+                .thenReturn(Json.encode(response1).toSingle());
 
         when(s3.listObjects(isA(S3TypeEnum.class), anyString(), any())).thenAnswer(i -> {
             var bucket = i.getArgument(0, S3TypeEnum.class).name();
@@ -219,7 +234,7 @@ public class GenericDownloadEventHandlerRxTest {
 
     @Test
     public void processEventSuccess() {
-        String dataObject = "test:test";
+        String dataObject = "test:test:v1";
 
         GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
 

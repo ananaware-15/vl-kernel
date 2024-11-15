@@ -88,7 +88,7 @@ public class EventUtils {
         this.schemaManager = utils.schemaManager;
     }
 
-    public static String convertDataObjectToObjectTypeName(String schemaId) {
+    public static String convertSchemaIdToObjectTypeName(String schemaId) {
         return Try.of(() -> StringUtils.substringAfterLast(schemaId, ":")).orElse("");
     }
 

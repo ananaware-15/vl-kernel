@@ -2295,7 +2295,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         return Gen2WVFileOperationsUtils
-                .updateTags(jsonObject, s3ClientRx,
+                .updateTags(jsonObject, ((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
                         attachmentsFieldsList,
                         contextLogger)
                 .flatMap(taggingResult -> putObjectInternal(s3TypeEnum, keyRelative,

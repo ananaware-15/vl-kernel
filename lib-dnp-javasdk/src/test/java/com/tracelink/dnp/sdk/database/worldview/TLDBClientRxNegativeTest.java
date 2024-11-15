@@ -330,32 +330,6 @@ public class TLDBClientRxNegativeTest {
     }
 
     @Test
-    public void saveOneBlankSubStateFailedNegativeTest() {
-        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
-                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "sub"));
-        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
-        WriteContext mockContext = mockWriteContext();
-
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
-                .thenReturn(Single.just(List.of(new WorkflowState("new", null,
-                        "baseDisplayName", "subDisplayName"))));
-        when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionConditionsV2.class),
-            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
-        when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionActionsV1.class),
-            eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
-        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
-                true));
-        try {
-            clientRx.saveOne(TLDBTestUtils.jsonWithState("new", ""), mockContext).blockingGet();
-            fail(FAILURE_MESSAGE);
-        } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
-        }
-    }
-
-    @Test
     public void insertOneValidationFailedNegativeTest() {
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("Begin", "sub"));

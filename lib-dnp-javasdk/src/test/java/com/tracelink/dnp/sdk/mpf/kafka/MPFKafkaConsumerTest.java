@@ -1610,10 +1610,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void testConsumerRebalancingFailure() throws Exception {
-        when(controller.processConsumerRecord(any(), any()))
-                .thenReturn(Completable.error(new MPFReBalancingInProgressException("Errrrror")))
-                .thenReturn(Completable.error(new MPFReBalancingInProgressException("err")))
-                .thenReturn(Completable.complete());
+        when(spiedMpfKafkaConsumer.processRecords(anyList(), anyInt()))
+                .thenReturn(Single.error(new MPFReBalancingInProgressException("Errrrror")))
+                .thenReturn(Single.error(new MPFReBalancingInProgressException("err")))
+                .thenReturn(Single.just(List.of()));
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
@@ -1634,10 +1634,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void testConsumerReBalancingBatchProcessingReBalancingFailure() throws Exception {
-        when(controller.processConsumerRecordWithBatchProcessing(any(), any(), any(OffsetTracker.class)))
-                .thenReturn(Completable.error(new MPFReBalancingInProgressException("Errrrror")))
-                .thenReturn(Completable.error(new MPFReBalancingInProgressException("err")))
-                .thenReturn(Completable.complete());
+        when(spiedBatchMpfKafkaConsumer.processRecords(anyList(), anyInt()))
+                .thenReturn(Single.error(new MPFReBalancingInProgressException("Errrrror")))
+                .thenReturn(Single.error(new MPFReBalancingInProgressException("err")))
+                .thenReturn(Single.just(List.of()));
 
         assertFalse(spiedBatchMpfKafkaConsumer.isShuttingDown());
 
@@ -2051,7 +2051,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         when(controller.processConsumerRecord(any(), any()))
                 .thenReturn(Completable.error(MPFBaseUtil.getMockS3ThrottlingException()))
-                .thenReturn(Completable.error(MPFBaseUtil.getMockS3ThrottlingException()))
+                .thenReturn(Completable.error(new Exception("Any escaped exception")))
                 .thenReturn(Completable.complete());
 
         spiedMpfKafkaConsumer.startPoll(true)
@@ -2081,7 +2081,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(controller.processConsumerRecordWithBatchProcessing(any(), any(MessageAdapter.class),
                 any(OffsetTracker.class)))
                 .thenReturn(Completable.error(MPFBaseUtil.getMockS3ThrottlingException()))
-                .thenReturn(Completable.error(MPFBaseUtil.getMockS3ThrottlingException()))
+                .thenReturn(Completable.error(new Exception("Any escaped exception")))
                 .thenReturn(Completable.complete());
 
         spiedBatchMpfKafkaConsumer.startPoll(true)

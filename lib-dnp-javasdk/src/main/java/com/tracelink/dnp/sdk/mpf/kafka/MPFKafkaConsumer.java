@@ -932,12 +932,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .onErrorResumeNext(throwable -> {
                                     if (MPFErrorHandlingUtil.isS3ThrottlingException(throwable)) {
                                         incrementS3ThrottlingExceptionCounter();
-                                        pair.getLeft().getDelegate().record().headers().add(
-                                                S3_EXCEPTION_ENCOUNTERED_HEADER,
-                                                TRUE.toString().getBytes(StandardCharsets.UTF_8));
-                                        return Single.just(Pair.of(pair.getLeft(), Timer.start()));
                                     }
-                                    return Single.error(throwable);
+                                    pair.getLeft().getDelegate().record().headers().add(
+                                            S3_EXCEPTION_ENCOUNTERED_HEADER,
+                                            TRUE.toString().getBytes(StandardCharsets.UTF_8));
+                                    return Single.just(Pair.of(pair.getLeft(), Timer.start()));
                                 }))
                 .toList()
                 .flatMap(kafkaRecordTimerSamplePairs -> Observable.fromIterable(kafkaRecordTimerSamplePairs)

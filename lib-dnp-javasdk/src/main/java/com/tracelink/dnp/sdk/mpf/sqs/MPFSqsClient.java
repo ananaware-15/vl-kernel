@@ -44,8 +44,8 @@ import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequestEntry;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchResponse;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
-import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 import software.amazon.awssdk.services.sqs.model.ListQueuesRequest;
+import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
@@ -671,7 +671,8 @@ public class MPFSqsClient {
                 .map(TLMessagePipeline::getConfig)
                 .collect(Collectors.toList());
         if (CollectionUtils.isEmpty(messagePipelineConfigs)) {
-            getLogger().warn("No message pipeline is defined for {}, so default SQS configs will be used");
+            getLogger().warn("No message pipeline is defined for {}, so default SQS configs will be used",
+                    getAppName());
             return new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                     .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
                             .withMpfSqsRetries(MPF_SQS_RETRIES_DEFAULT)

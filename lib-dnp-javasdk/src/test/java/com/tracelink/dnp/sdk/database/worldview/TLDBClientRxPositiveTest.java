@@ -382,6 +382,50 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
+    public void insertOneSubStateToBaseNoSubStatePositiveTest() {
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
+
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events()
+                .sendTransition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "baseDisplayName"))));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
+                true));
+
+        WriteResult actualResult = clientRx
+                .insertOne(TLDBTestUtils.jsonWithState("TestSecondState", ""), mockContext).blockingGet();
+
+        assertEquals(expectedResult, actualResult);
+
+        verify(dnpContext.transport().events(), never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(dnpContext.transport().events(), times(1)).sendTransition(any());
+        verify(dnpContext.transport().messages(), times(1))
+                .publishFact(eq(TRANSITION_MESSAGE), any(WorkflowManagerActionTransitionMessageV1.class));
+        String writeJson = JsonObject.fromJson(TLDBTestUtils.jsonWithState4("TestSecondState"))
+                .get().toString();
+        verify(delegator, times(1)).insertOne(eq(writeJson), any(), anyMap());
+        ArgumentCaptor<CommonTransitionV1> argument = ArgumentCaptor.forClass(CommonTransitionV1.class);
+        verify(dnpContext.transport().events()).sendTransition(argument.capture());
+        assertNull(argument.getValue().getData().getFromState().getSubState());
+        assertNull(argument.getValue().getData().getToState().getSubState());
+
+        ArgumentCaptor<List<String>> companyArg = ArgumentCaptor.forClass(List.class);
+        verify(redisClient, times(4)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
+        assertTrue(companyArg.getAllValues().get(0).get(0).contains(CONTEXTUAL_OWNER));
+    }
+
+    @Test
     public void insertOnePositiveTestMpfV2() {
         when(dnpContext.transport().messages().getMpfVersion()).thenReturn(MPFVersion.V2);
         doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
@@ -563,6 +607,45 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
+    public void saveOneSubStateToBaseNoSubStatePositiveTest() {
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
+
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
+        when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "baseDisplayName"))));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
+                true));
+
+        WriteResult actualResult = clientRx.saveOne(TLDBTestUtils.jsonWithState3("TestSecondState", ""), mockContext).blockingGet();
+
+        assertEquals(expectedResult, actualResult);
+
+        verify(dnpContext.transport().events(),
+                times(1)).sendCondition(any());
+        verify(dnpContext.transport().events(),
+                times(1)).sendTransition(any());
+        verify(dnpContext.transport().messages(),
+                times(1)).publishFact(anyString(), any());
+    }
+
+    @Test
     public void saveOneSubTypeConditionSuccessfulPositiveTest() {
         doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
@@ -718,6 +801,51 @@ public class TLDBClientRxPositiveTest {
                 .thenReturn(Single.just(new CommonTransitionResponseV1()
                     .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
                             .withIsTransitionSuccess(true))));
+
+        WriteResult writeResult = clientRx.insertMany(docs, mockWriteContext(), false).blockingGet();
+        assertEquals(expectedResult, writeResult);
+
+        verify(dnpContext.transport().events(),
+                times(2)).sendTransition(any());
+        verify(dnpContext.transport().messages(),
+                times(2)).publishFact(anyString(), any());
+    }
+
+    @Test
+    public void insertManySubStateToBaseNoSubStateTest() {
+        List<String> docs = List.of(
+                TLDBTestUtils.jsonWithState("TestSecondState", ""),
+                TLDBTestUtils.jsonWithState2("TestSecondState", "")
+        );
+
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getBatchInsertWriteResult(), true);
+
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), eq(REDIS_REBUILD_FLAG)))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), anyString()))
+                .thenReturn(Single.just("false"));
+
+        when(redisClient.rxGetMultiHashFieldValue(eq(String.join(":",
+                WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID)), anyList()))
+                .thenReturn(Single.just(Map.of("workflow:object:v1", "mockSubWorkflowId",
+                        "owner:type:v1", "mockSubWorkflowId",
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "baseDisplayName"))));
+
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class)))
+                .thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any()))
+                .thenReturn(mockJavascriptResponse(true));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+        when(dnpContext.transport().events().sendTransition(any()))
+                .thenReturn(Single.just(new CommonTransitionResponseV1()
+                        .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
+                                .withIsTransitionSuccess(true))));
 
         WriteResult writeResult = clientRx.insertMany(docs, mockWriteContext(), false).blockingGet();
         assertEquals(expectedResult, writeResult);
@@ -917,6 +1045,57 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
+    public void saveManySubStateToBaseNoSubStateTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getBatchInsertWriteResult(), true);
+
+        com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState4("TestInitialState1"));
+        com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState4("TestInitialState2"));
+        doReturn(Single.just(result1), Single.just(result2)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
+        when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+        when(redisClient.rxGetMultiHashFieldValue(eq(String.join(":",
+                WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID)), anyList()))
+                .thenReturn(Single.just(Map.of("workflow:object:v1", "mockSubWorkflowId",
+                        "owner:type:v1", "mockSubWorkflowId",
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "baseDisplayName"))),
+                        Single.just(List.of(new WorkflowState("TestSecondState2", "baseDisplayName2"))));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
+                true));
+
+        List<String> jsons = new ArrayList<>();
+        jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", ""));
+        jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", ""));
+        WriteResult actualResult = clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
+
+        assertEquals(expectedResult, actualResult);
+
+        verify(internalTLDB,
+                times(1)).saveMany(any(), any());
+        verify(dnpContext.transport().events(),
+                times(2)).sendCondition(any());
+        verify(dnpContext.transport().events(),
+                times(2)).sendTransition(any());
+        verify(dnpContext.transport().messages(),
+                times(2)).publishFact(anyString(), any());
+    }
+
+    @Test
     public void deleteManyPositiveTest() {
         DeleteResult deleteResult = clientRx.deleteMany(randomKeys(2), mockWriteContext()).blockingGet();
         assertTargetDeleteBatchResult(deleteResult, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
@@ -1041,6 +1220,77 @@ public class TLDBClientRxPositiveTest {
         List<String> updateJsons = new ArrayList<>();
         updateJsons.add(TLDBTestUtils.jsonWithState3("TestSecondState", "newSub"));
         updateJsons.add(TLDBTestUtils.jsonWithState4("TestSecondState2", "newSub2"));
+
+        List<String> deleteJsons = new ArrayList<>();
+        deleteJsons.add(TLDBTestUtils.deleteKey1());
+        deleteJsons.add(TLDBTestUtils.deleteKey2());
+
+        WriteBatch batch = clientRx.createWriteBatch();
+        batch.create(createJsons);
+        batch.update(updateJsons);
+        batch.delete(deleteJsons);
+
+        BatchWriteResult actualResult = clientRx.batchWrite(batch, mockWriteContext(), false).blockingGet();
+        assertTargetWriteResult(actualResult, TLDBTestUtils.getBatchWriteResultWorkflowProcessing());
+
+        verify(internalTLDB,
+                times(1)).saveMany(any(), any());
+        verify(dnpContext.transport().events(),
+                times(2)).sendCondition(any());
+        verify(dnpContext.transport().events(),
+                times(4)).sendTransition(any());
+        verify(dnpContext.transport().messages(),
+                times(4)).publishFact(anyString(), any());
+    }
+
+    @Test
+    public void batchWriteSubStateToBaseNoSubStateTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchWriteResultWorkflowProcessing())).when(internalTLDB).saveMany(any(),any());
+        com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState4("TestInitialState1"));
+        com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState4("TestInitialState2"));
+        doReturn(Single.just(result1), Single.just(result2)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
+        when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), eq(REDIS_REBUILD_FLAG)))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), anyString()))
+                .thenReturn(Single.just("false"));
+        when(redisClient.rxGetMultiHashFieldValue(eq(String.join(":",
+                WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID)), anyList()))
+                .thenReturn(Single.just(Map.of("workflow:object:v1", "mockSubWorkflowId",
+                        "owner:type:v1", "mockSubWorkflowId",
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("FirstState", "baseDisplayName"))),
+                        Single.just(List.of(new WorkflowState("FirstState", "baseDisplayName"))),
+                        Single.just(List.of(new WorkflowState("TestSecondState", "baseDisplayName"))),
+                        Single.just(List.of(new WorkflowState("TestSecondState2", "baseDisplayName2"))));
+
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
+                true));
+
+        List<String> createJsons = new ArrayList<>();
+        createJsons.add(TLDBTestUtils.getRegularJson());
+        createJsons.add(TLDBTestUtils.getRegularJson2());
+
+        List<String> updateJsons = new ArrayList<>();
+        updateJsons.add(TLDBTestUtils.jsonWithState3("TestSecondState", ""));
+        updateJsons.add(TLDBTestUtils.jsonWithState4("TestSecondState2", ""));
 
         List<String> deleteJsons = new ArrayList<>();
         deleteJsons.add(TLDBTestUtils.deleteKey1());

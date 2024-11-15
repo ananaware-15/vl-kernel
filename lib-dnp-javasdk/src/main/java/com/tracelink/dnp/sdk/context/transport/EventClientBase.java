@@ -39,7 +39,6 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Timer;
@@ -48,10 +47,10 @@ import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.reactivex.functions.Function;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.MultiMap;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.JsonObject;
-import io.vertx.core.MultiMap;
 import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -312,15 +311,11 @@ public class EventClientBase {
     }
 
     private Try<TLOperation> initiateSpan(SendEventOperationInformation sendEventOperationInformation) {
-        Try<TLOperation> operation;
-        if (header.getEnableTracing() != null) {
-            operation = header.getEnableTracing()
-                    ? openTelemetryClient.sendRequest(sendEventOperationInformation, TracingPolicy.ALWAYS)
-                    : openTelemetryClient.sendRequest(sendEventOperationInformation, TracingPolicy.PROPAGATE);
-        } else {
-            operation = openTelemetryClient.sendRequest(sendEventOperationInformation, TracingPolicy.PROPAGATE);
-        }
-        return operation
+        TracingPolicy tracingPolicy = Optional.ofNullable(header.getEnableTracing())
+                .filter(enable -> enable)
+                .map(enable -> TracingPolicy.ALWAYS)
+                .orElse(TracingPolicy.PROPAGATE);
+        return openTelemetryClient.sendRequest(sendEventOperationInformation, tracingPolicy)
                 .recover(ex -> {
                     logger.warn("Failed to initiate span. Proceeding with request processing.", ex);
                     return null;
@@ -365,8 +360,10 @@ public class EventClientBase {
                                            TLObject payload,
                                            HeadersInternalRequestHeaderV2 headerV2,
                                            Map<String, String> overrideHeadersMap) {
-        return Single.just(Optional.ofNullable(payload))
-                .flatMap(header -> createHeaderInfo(topic, appName, headerV2, overrideHeadersMap))
+        if (payload == null) {
+            return Single.error(new BadRequestException("Payload cannot be null"));
+        }
+        return createHeaderInfo(topic, appName, headerV2, overrideHeadersMap)
                 .flatMap(this::createDeliveryOptions)
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
@@ -381,8 +378,10 @@ public class EventClientBase {
                                            String appName,
                                            String payload,
                                            Map<String, String> overrideHeadersMap) {
-        return Single.just(Optional.ofNullable(payload))
-                .flatMap(header -> createHeaderInfo(topic, appName, overrideHeadersMap))
+        if (StringUtils.isEmpty(payload)) {
+            return Single.error(new BadRequestException("Payload cannot be null or empty"));
+        }
+        return createHeaderInfo(topic, appName, overrideHeadersMap)
                 .flatMap(this::createDeliveryOptions)
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",

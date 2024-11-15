@@ -44,10 +44,12 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
+import com.tracelink.wv.utils.pipeline.rule.validator.FileStatus;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.impl.MemCacheKey;
@@ -696,9 +698,27 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
-     * {@inheritDoc}
+     * Puts the object’s tags stored in Amazon S3 under the specified bucket and key.
+     *
+     * @param s3TypeEnum  S3 compartment type
+     * @param keyRelative message specific suffix string to be appended to keyPrefix
+     * @param tagsList    contains the tags that should be set on the s3 object
+     * @return {@code Single<byte[]>} Representing the object tagging response in the putTags API.
      */
-    @Override
+    public Single<PutTagsResult> putTags(S3TypeEnum s3TypeEnum, String keyRelative, JsonObject tagsList) {
+        return putTags(s3TypeEnum, keyRelative, tagsList, null);
+    }
+
+    /**
+     * Puts the object’s tags stored in Amazon S3 under the specified bucket and key.
+     *
+     * @param s3TypeEnum  S3 compartment type
+     * @param keyRelative message specific suffix string to be appended to keyPrefix
+     * @param tagsList    contains the tags that should be set on the s3 object
+     * @param s3Options   The {@link S3Options} object built using the {@link S3Options.Builder}
+     *                    containing optional information
+     * @return {@code Single<byte[]>} Representing the object tagging response in the putTags API.
+     */
     public Single<PutTagsResult> putTags(S3TypeEnum s3TypeEnum,
                                          String keyRelative,
                                          JsonObject tagsList,
@@ -1801,8 +1821,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
         var workflowDataBlob = new WorkflowData();
+        if (StringUtils.isEmpty(originalJsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+            originalJsonObject.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+        }
+        JsonObject modifiedJsonObject = originalJsonObject;
         return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(this.dnpContextRx,
-                        originalJsonObject, this.redisClient, bypassWorkflow)
+                        modifiedJsonObject, this.redisClient, bypassWorkflow)
                 .flatMap(subWorkflowVersionOwner -> {
                     WorkflowState fromState;
                     if (update) {
@@ -1815,14 +1839,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         fromState = new WorkflowState()
                                 .withBaseState(BEGIN_STATE);
                     }
-                    condition.withId(originalJsonObject.getString("id"))
+                    condition.withId(modifiedJsonObject.getString("id"))
                             .withData(new Data()
-                                    .withObjectType(originalJsonObject.getString(JsonAttributes.OBJECT_TYPE))
-                                    .withPayloadRef(originalJsonObject.toString())
+                                    .withObjectType(modifiedJsonObject.getString(JsonAttributes.OBJECT_TYPE))
+                                    .withPayloadRef(modifiedJsonObject.toString())
                                     .withToState(new WorkflowState()
-                                            .withBaseState(originalJsonObject
+                                            .withBaseState(modifiedJsonObject
                                                     .getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                            .withSubState(originalJsonObject
+                                            .withSubState(modifiedJsonObject
                                                     .getString(JsonAttributes.WORKFLOW_SUB_STATE)))
                                     .withFromState(fromState));
                     if (Objects.nonNull(objectFromStore)) {
@@ -1835,22 +1859,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     isWorkflowObject.set(StringUtils.isNotEmpty(subWorkflowAndVersion.getRight()));
                     if (isWorkflowObject.get() && s3ClientOwner != S3ClientOwner.TRACELINK_TWF) {
                         if (update) {
-                            return WorldviewWorkflowHelper.processWorkflow(originalJsonObject,
+                            return WorldviewWorkflowHelper.processWorkflow(modifiedJsonObject,
                                     this.dnpContextRx, bypassWorkflow, condition, workflowS3Adapter,
                                     this.redisClient, keyRelative, subWorkflowAndVersion, workflowDataBlob)
-                                    .toSingleDefault(originalJsonObject);
+                                    .toSingleDefault(modifiedJsonObject);
                         } else {
-                            return WorldviewWorkflowHelper.beginTransition(originalJsonObject.encode().get(),
+                            return WorldviewWorkflowHelper.beginTransition(modifiedJsonObject.encode().get(),
                                     this.dnpContextRx, bypassWorkflow, condition, this.redisClient,
                                             subWorkflowAndVersion, workflowDataBlob)
-                                    .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
+                                    .map(transitionedJsonObject -> JsonObject.fromJson(transitionedJsonObject).get());
                         }
                     } else {
                         contextLogger.debug("S3 WORKFLOW: After ownerCheck, with: " + condition);
-                        return Single.just(originalJsonObject);
+                        return Single.just(modifiedJsonObject);
                     }
                 })
-                .flatMap(jsonObject -> putObjectIntoS3(s3TypeEnum, keyRelative, originalJsonObject, update,
+                .flatMap(jsonObject -> putObjectIntoS3(s3TypeEnum, keyRelative, modifiedJsonObject, update,
                             objectFromStore, jsonObject))
                 .flatMap(result -> {
                     if (isWorkflowObject.get()) {
@@ -1870,10 +1894,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 .flatMap(pair -> {
                     if (pair.getRight().getMap().isEmpty()
-                            || Objects.equals(pair.getRight().getMap(), originalJsonObject.getMap())) {
+                            || Objects.equals(pair.getRight().getMap(), modifiedJsonObject.getMap())) {
                         return Single.just(pair.getLeft());
                     } else {
-                        return putObjectIntoS3(s3TypeEnum, keyRelative, originalJsonObject, update,
+                        return putObjectIntoS3(s3TypeEnum, keyRelative, modifiedJsonObject, update,
                                 objectFromStore, pair.getRight());
                     }
                 });
@@ -2831,6 +2855,27 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 && s3Options.getVersionId() != null
                 ? s3Options.getVersionId()
                 : null;
+    }
+
+    /**
+     * Creates a file attachment object and returns its JSON representation as a string.
+     *
+     * @param fileName The name of the file to be attached.
+     * @param fileExtension The extension of the file (e.g., "txt", "pdf", "jpg").
+     * @param mimeType The MIME type of the file (e.g., "text/plain", "application/pdf", "image/jpeg").
+     * @param s3FileReference The reference to the file in S3 storage.
+     * @return A JSON string representation of the created RftFileAttachment object.
+     */
+    @Override
+    public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
+                                           String s3FileReference) {
+        RftFileAttachment fileAttachment = new RftFileAttachment();
+        fileAttachment.setFileExtension(fileExtension);
+        fileAttachment.setMimeType(mimeType);
+        fileAttachment.setFileName(fileName);
+        fileAttachment.setS3FileReference(s3FileReference);
+        fileAttachment.setFileStatus(FileStatus.UPLOADED);
+        return S3Utils.getStringifiedJson(fileAttachment);
     }
 
 }

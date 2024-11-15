@@ -4,7 +4,6 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
-import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.polyglot.PolyglotInterop;
@@ -209,93 +208,6 @@ public class S3ClientJs {
         var result = delegate.getTags(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .defaultIfEmpty(Maps.newHashMap())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toAsyncObject(result);
-    }
-
-    /**
-     * Puts tags of an object to S3. This API will:
-     * a. Replace the existing tags on the object. Please read-modify-write to retain existing tags.
-     * b. AWS currently supports a maximum of 10 tags on the object.
-     * c. Tag Key can be maximum of 128 Unicode Characters in length.
-     * d. Allowed characters are letters, numbers, spaces representable in UTF-8,
-     *      and the following characters: _ . : / = + - @
-     * e. Tag Keys are case-sensitive.
-     *
-     * @param s3Type      - S3 compartment type
-     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
-     * @param tagList     - The tagList of the object to be persisted to S3
-     * @param s3Options   - The S3Options can be used to set tags on a specific
-     *                      version of the object stored stored in S3.
-     * @return An object containing the response of the tag persist operation
-     */
-    @JsFunction(description = "Puts tags of an object from S3",
-            parameters = {
-                    @JsParameter(type = JsS3Type.class,
-                            name = "s3Type",
-                            description = "S3 compartment type"),
-                    @JsParameter(type = String.class,
-                            name = "keyRelative",
-                            description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = GenericTLObject.class,
-                            name = "tags",
-                            description = "The tags to be persisted for the given object to S3"),
-                    @JsParameter(type = JsS3Options.class,
-                            name = "s3Options",
-                            description = "An options object containing optional parameters")
-            },
-            returnType = @JsReturnType(type = Promise.class, genericType = JsPutTagsResult.class,
-                    description = "An object containing the response of the tag persist operation"))
-    @HostAccess.Export
-    public Value putTags(String s3Type,
-                         String keyRelative,
-                         TLJsonObject tagList,
-                         TLJsonObject s3Options) {
-        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.putTags(s3TypeEnum,
-                        keyRelative,
-                        tagList,
-                        JsS3Options.toS3Options(s3Options))
-                .flatMap(resp -> Single.fromCallable(() -> JsPutTagsResult.fromPutTagsResult(resp)));
-        return jsJava.toAsyncObject(result);
-    }
-
-    /**
-     * Puts tags of an object to S3. This API will:
-     * a. Replace the existing tags on the object. Please read-modify-write to retain existing tags.
-     * b. AWS currently supports a maximum of 10 tags on the object.
-     * c. Tag Key can be maximum of 128 Unicode Characters in length.
-     * d. Allowed characters are letters, numbers, spaces representable in UTF-8,
-     *      and the following characters: _ . : / = + - @
-     * e. Tag Keys are case-sensitive.
-     * @param s3Type      - S3 compartment type
-     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
-     * @param tagList     - The tagList of the object to be persisted to S3
-     * @return An object containing the response of the tag persist operation
-     */
-    @JsFunction(description = "Puts tags of an object from S3",
-            parameters = {
-                    @JsParameter(type = JsS3Type.class,
-                            name = "s3Type",
-                            description = "S3 compartment type"),
-                    @JsParameter(type = String.class,
-                            name = "keyRelative",
-                            description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = GenericTLObject.class,
-                            name = "tags",
-                            description = "The tags to be persisted for the given object to S3")
-            },
-            returnType = @JsReturnType(type = Promise.class, genericType = JsPutTagsResult.class,
-                    description = "An object containing the response of the tag persist operation"))
-    @HostAccess.Export
-    public Value putTags(String s3Type,
-                         String keyRelative,
-                         TLJsonObject tagList) {
-        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.putTags(s3TypeEnum,
-                        keyRelative,
-                        tagList,
-                        null)
-                .flatMap(resp -> Single.fromCallable(() -> JsPutTagsResult.fromPutTagsResult(resp)));
         return jsJava.toAsyncObject(result);
     }
 
@@ -2174,5 +2086,32 @@ public class S3ClientJs {
         var result = delegate.upsertModeledObject(s3TypeEnum, keyRelative, data, JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
         return jsJava.toAsyncObject(result);
+    }
+
+    @JsFunction(description = "Creates a file attachment object and returns its JSON representation as a string.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "fileName",
+                            description = "The name of the file without extension"),
+
+                    @JsParameter(type = String.class,
+                            name = "fileExtension",
+                            description = "The file's extension, such as 'txt', 'jpg', etc."),
+
+                    @JsParameter(type = String.class,
+                            name = "mimeType",
+                            description = "The MIME type of the file, such as 'text/plain', 'image/jpeg'"),
+
+                    @JsParameter(type = String.class,
+                            name = "s3FileReference",
+                            description = "The reference to the file in the S3 bucket")
+            },
+            returnType = @JsReturnType(type = String.class,
+                    genericType = String.class,
+                    description = "A stringified json of the RftFileAttachment class."))
+    @HostAccess.Export
+    public String createFileAttachmentJson(String fileName, String fileExtension, String mimeType,
+                                           String s3FileReference) {
+        return delegate.createFileAttachmentJson(fileName, fileExtension, mimeType, s3FileReference);
     }
 }

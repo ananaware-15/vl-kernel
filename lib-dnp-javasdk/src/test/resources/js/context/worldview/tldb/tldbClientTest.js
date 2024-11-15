@@ -28,6 +28,7 @@ async function getOne(context, event) {
     for (const document of getOneResult.documents) {
         console.log('getOneResult.documents[0].payload = ' + document.payload);
         console.log('getOneResult.documents[0].primaryKey = ' + document.primaryKey);
+        document.payload = JSON.parse(document.payload);
 
         // Metadata
         console.log('getOneResult.documents[0].metadata.schemaVersion = ' + document.metadata.schemaVersion);

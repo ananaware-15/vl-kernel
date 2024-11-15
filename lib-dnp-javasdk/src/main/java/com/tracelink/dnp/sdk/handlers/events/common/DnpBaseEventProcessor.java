@@ -523,10 +523,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toSingle()
                 // Initiate event processing span immediately after the request is deserialized
                 .doOnSuccess(im -> {
-                    if (isTracingFFEnabled(im.context()) || isTracingEnabledForRequest(im)) {
+                    boolean tracingEnabledForRequest = isTracingEnabledForRequest(im);
+                    if (isTracingFFEnabled(im.context()) || tracingEnabledForRequest) {
                         tracingEnabledRef.set(true);
                         operationInfoRef.set(buildSpanOperationInfo(im, processingId, topic));
-                        initiateSpan(operationInfoRef.get(), im.headers().getEnableTracing())
+                        initiateSpan(operationInfoRef.get(), tracingEnabledForRequest)
                                 .onSuccess(operationRef::set);
                     }
                 })
@@ -654,13 +655,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Try<TLOperation> initiateSpan(ProcessEventOperationInformation processEventOperationInformation,
                                           boolean enableTracingForRequest) {
-        Try<TLOperation> operation;
-        if (enableTracingForRequest) {
-            operation = openTelemetryClient.receiveRequest(processEventOperationInformation, TracingPolicy.ALWAYS);
-        } else {
-            operation = openTelemetryClient.receiveRequest(processEventOperationInformation, TracingPolicy.PROPAGATE);
-        }
-        return operation
+        var tracingPolicy = enableTracingForRequest ? TracingPolicy.ALWAYS : TracingPolicy.PROPAGATE;
+        return openTelemetryClient.receiveRequest(processEventOperationInformation, tracingPolicy)
                 .recover(ex -> {
                     defaultLogger.warn("Failed to initiate span. Proceeding with request processing.", ex);
                     return null;

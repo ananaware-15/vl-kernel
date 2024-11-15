@@ -2237,9 +2237,10 @@ public class WorldviewWorkflowHelper {
          * @param jsonMap json map
          * @return sanitized json map
          */
-        private Map<FactGenerator.Action, List<String>> sanitizeJsonMap(Map<FactGenerator.Action, List<String>> jsonMap) {
+        private Map<FactGenerator.Action, List<String>> sanitizeJsonMap(Map<FactGenerator.Action,
+                                                                        List<String>> jsonMap) {
             Map<FactGenerator.Action, List<String>> updatedMap = new HashMap<>();
-            for(Map.Entry<FactGenerator.Action, List<String>> entry: jsonMap.entrySet()) {
+            for (Map.Entry<FactGenerator.Action, List<String>> entry: jsonMap.entrySet()) {
                 List<String> value = entry.getValue();
                 if (entry.getKey() == FactGenerator.Action.CREATE || entry.getKey() == FactGenerator.Action.UPDATE) {
                     value = checkForEmptySubState(entry.getValue());

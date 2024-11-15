@@ -330,6 +330,11 @@ public class ProcessChainUtils {
                         String id = Guid.type1();
                         objectNode.put(JsonAttributes.ID, id);
                     }
+
+                    if (objectNode.has(JsonAttributes.WORKFLOW_SUB_STATE)
+                            && StringUtils.isEmpty(objectNode.get(JsonAttributes.WORKFLOW_SUB_STATE).textValue())) {
+                        objectNode.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+                    }
                     modifiedJson.add(JsonUtils.toJsonString(objectNode));
                 }
                 map.put(action, modifiedJson);

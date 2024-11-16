@@ -702,7 +702,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 .key(tag.key())
                                                 .value(decodedTagValue)
                                                 .build();
-                                    } 
+                                    }
                                     return tag;
                                 }).collect(Collectors.toMap(Tag::key, Tag::value)))
                 .onErrorResumeNext(ex -> {
@@ -2301,7 +2301,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         putObjectInternal(s3TypeEnum, keyRelative,
                                 jsonObject.toBytes().get(), contentEncoding, metadata, update)
                                 .doOnError(err ->
-                                        dnpContextRx.log().error("Something went wrong while persisting object to S3", err)))
+                                        dnpContextRx
+                                                .log()
+                                                .error("Something went wrong while persisting object to S3",
+                                                        err)))
                 .onErrorResumeNext(err -> {
                     if (!(err instanceof IllegalStateException
                             && err.getMessage().contains("The file attachment does not exist in S3:"))) {

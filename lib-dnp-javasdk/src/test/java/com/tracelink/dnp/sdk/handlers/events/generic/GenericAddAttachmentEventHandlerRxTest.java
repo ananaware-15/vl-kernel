@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -61,10 +62,10 @@ public class GenericAddAttachmentEventHandlerRxTest {
 
     protected GenericTLObject entryObject;
     private static final WorldviewClientRx worldview = mock(WorldviewClientRx.class);
-    private static final String URL_CONTENTS = "urlcontents";
+    private static final WorldviewClientRxImpl worldviewImpl = mock(WorldviewClientRxImpl.class);
     private static final Long COPY_TIME_MS = 3 * 1000L;
     private static final S3ClientRx s3 = mock(S3ClientRx.class);
-    private static final S3ClientRx s3Imp = mock(S3ClientRxImpl.class);
+    private static final S3ClientRxImpl s3Imp = mock(S3ClientRxImpl.class);
     private static final ConcurrentHashMap<String, byte[]> s3Contents = new ConcurrentHashMap<>();
     private static final String REQUEST_ID = "2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91";
     @Before
@@ -121,21 +122,6 @@ public class GenericAddAttachmentEventHandlerRxTest {
             return Maybe.just(response);
         });
 
-        when(s3Imp.listObjects(isA(S3TypeEnum.class), anyString(), any())).thenAnswer(i -> {
-            var bucket = i.getArgument(0, S3TypeEnum.class).name();
-            var path = i.getArgument(1, String.class);
-            var contents = s3Contents.keySet().stream()
-                    .filter(key -> key.startsWith(bucket))
-                    .filter(key -> key.contains(path))
-                    .map(key -> "dynamic/default/tlqe-appservices-testapp/ownerid=00000000-0000-0000-0000-000000000000/" + key)
-                    .map(key -> S3Object.builder().key(key).build())
-                    .collect(Collectors.toList());
-            var response = ListObjectsV2Response.builder()
-                    .contents(contents)
-                    .build();
-            return Maybe.just(response);
-        });
-
         var mockTags = Map.of("objectId", "abc");
         when(s3.getTags(isA(S3TypeEnum.class), anyString())).thenAnswer(i -> {
             var key = i.getArgument(1, String.class);
@@ -154,20 +140,6 @@ public class GenericAddAttachmentEventHandlerRxTest {
                 any(), any(), anyInt())).thenReturn(Single.just("http://unittest"));
 
         when(s3.copyObject(eq(S3TypeEnum.QUARANTINE), anyString(), eq(S3TypeEnum.STATIC), anyString())).thenAnswer(i -> {
-            Thread.sleep(COPY_TIME_MS);
-            var bucket = i.getArgument(2, S3TypeEnum.class).name();
-            var path = i.getArgument(3, String.class);
-            var key = bucket + ":" + path;
-            context.log().info("Mock copyObject {}", key);
-            s3Contents.put(key, new byte[0]);
-            return Single.just(PutObjectResponse.builder()
-                    .eTag("my-tag")
-                    .requestCharged(RequestCharged.REQUESTER)
-                    .versionId("2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91")
-                    .build());
-        });
-
-        when(s3Imp.copyObject(eq(S3TypeEnum.QUARANTINE), anyString(), eq(S3TypeEnum.STATIC), anyString())).thenAnswer(i -> {
             Thread.sleep(COPY_TIME_MS);
             var bucket = i.getArgument(2, S3TypeEnum.class).name();
             var path = i.getArgument(3, String.class);
@@ -202,16 +174,6 @@ public class GenericAddAttachmentEventHandlerRxTest {
             return Single.just(PutObjectResponse.builder().build());
         });
 
-        when(s3Imp.putUnmodeledObjectAsBytes(isA(S3TypeEnum.class), any(), any())).thenAnswer(i -> {
-            var bucket = i.getArgument(0, S3TypeEnum.class).name();
-            var path = i.getArgument(1, String.class);
-            var bytes = i.getArgument(2, byte[].class);
-            var key = bucket + ":" + path;
-            context.log().debug("Stored {}", key);
-            s3Contents.put(key, new byte[0]);
-            return Single.just(PutObjectResponse.builder().build());
-        });
-
         when(s3.deleteObjectV2(isA(S3TypeEnum.class), anyString())).thenAnswer(i -> {
             var bucket = i.getArgument(0, S3TypeEnum.class).name();
             var path = i.getArgument(1, String.class);
@@ -221,14 +183,6 @@ public class GenericAddAttachmentEventHandlerRxTest {
             return Single.just(DeleteObjectResponse.builder().build());
         });
 
-        when(s3Imp.deleteObjectV2(isA(S3TypeEnum.class), anyString())).thenAnswer(i -> {
-            var bucket = i.getArgument(0, S3TypeEnum.class).name();
-            var path = i.getArgument(1, String.class);
-            var key = bucket + ":" + path;
-            context.log().debug("Deleted {}", key);
-            s3Contents.remove(key);
-            return Single.just(DeleteObjectResponse.builder().build());
-        });
     }
 
     @Test
@@ -361,18 +315,18 @@ public class GenericAddAttachmentEventHandlerRxTest {
 
         GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
 
-        when(s3Imp.doesObjectExist(eq(S3TypeEnum.QUARANTINE), any())).thenAnswer(i -> Single.just(Boolean.TRUE));
-        when(s3Imp.doesObjectExist(eq(S3TypeEnum.STATIC), any())).thenAnswer(i -> Single.just(Boolean.FALSE));
-        when(s3Imp.doesObjectExist(eq(S3TypeEnum.EPHEMERAL), any())).thenAnswer(i -> Single.just(Boolean.FALSE));
+        when(s3.doesObjectExist(eq(S3TypeEnum.QUARANTINE), any())).thenAnswer(i -> Single.just(Boolean.TRUE));
+        when(s3.doesObjectExist(eq(S3TypeEnum.STATIC), any())).thenAnswer(i -> Single.just(Boolean.FALSE));
+        when(s3.doesObjectExist(eq(S3TypeEnum.EPHEMERAL), any())).thenAnswer(i -> Single.just(Boolean.FALSE));
 
         when(S3Utils.getObjectTags(any(), any(), any())).thenReturn(Single.defer(() -> {
             Map<String,String> map = new HashMap<>();
-
             map.put("av-scan", "clean");
             return Single.just(map);
         }));
         when(worldview.s3()).thenReturn(s3Imp);
-
+        when(worldviewImpl.s3()).thenReturn(s3);
+        when(context.worldview()).thenReturn(worldviewImpl);
         addAttachmentEventHandlerRx.processEvent(context, entryObject)
                 .test()
                 .assertNoErrors()
@@ -393,9 +347,9 @@ public class GenericAddAttachmentEventHandlerRxTest {
         GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
         when(S3Utils.getObjectSize(any(), isA(S3TypeEnum.class), anyString())).thenReturn(Single.just(GenericAddAttachmentEventHandlerRx.SYNCHRONOUS_FILE_SIZE_LIMIT + 1));
 
-        when(s3Imp.doesObjectExist(eq(S3TypeEnum.QUARANTINE), any())).thenAnswer(i -> Single.just(Boolean.TRUE));
-        when(s3Imp.doesObjectExist(eq(S3TypeEnum.STATIC), any())).thenAnswer(i -> Single.just(Boolean.FALSE));
-        when(s3Imp.doesObjectExist(eq(S3TypeEnum.EPHEMERAL), any())).thenAnswer(i -> Single.just(Boolean.FALSE));
+        when(s3.doesObjectExist(eq(S3TypeEnum.QUARANTINE), any())).thenAnswer(i -> Single.just(Boolean.TRUE));
+        when(s3.doesObjectExist(eq(S3TypeEnum.STATIC), any())).thenAnswer(i -> Single.just(Boolean.FALSE));
+        when(s3.doesObjectExist(eq(S3TypeEnum.EPHEMERAL), any())).thenAnswer(i -> Single.just(Boolean.FALSE));
 
         when(S3Utils.getObjectTags(any(), any(), any())).thenReturn(Single.defer(() -> {
             Map<String,String> map = new HashMap<>();
@@ -404,6 +358,8 @@ public class GenericAddAttachmentEventHandlerRxTest {
             return Single.just(map);
         }));
         when(worldview.s3()).thenReturn(s3Imp);
+        when(worldviewImpl.s3()).thenReturn(s3);
+        when(context.worldview()).thenReturn(worldviewImpl);
 
         addAttachmentEventHandlerRx.processEvent(context, entryObject)
                 .doOnSubscribe(disp -> startTime.set(System.currentTimeMillis()))

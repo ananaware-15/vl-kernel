@@ -73,8 +73,8 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
         String eventName = appName + ":read-" + this.objectTypeName + ":v" + this.schemaVersion;
         context.transport().events().send(eventName, event)
                 .doOnSuccess(response -> context.log().debug("Received response from : [{}]", response))
-                .onErrorResumeNext(ign -> {
-                    context.log().debug("Error getting response");
+                .onErrorResumeNext(ex -> {
+                    context.log().debug("Error getting response {}", ex);
                     return Single.error(new ForbiddenException("Unauthorized"));
                 });
 
@@ -151,6 +151,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
 
     private Completable performAsyncCopy(String requestId, String fileReference,
                                          DnpContextRx context) {
+        context.log().debug("performing async copy on " + requestId);
         return createRequestSemaphoreFile(context, requestId, PENDING_EXTENSION)
                 .doOnComplete(() -> asyncCopy(requestId, fileReference, context)
                         .doOnSubscribe(disp ->
@@ -194,6 +195,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
 
     private SingleSource<GenericTLObject> performSyncCopy(String requestId, String fileReference,
                                                           DnpContextRx context, String clientData) {
+        context.log().debug("performing sync copy on " + requestId);
         return copyFileToTransferArea(context, requestId, fileReference)
                 .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION)))
                 .andThen(Single.defer(() -> S3Utils.getPresignedUrl(context,

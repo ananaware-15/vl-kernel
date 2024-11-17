@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -120,9 +121,15 @@ public class TLOpaClientImplTest {
 
         TLOpaClientImpl client = new TLOpaClientImpl(vertx);
         client.getPoliciesRawContent(List.of(policyName))
-                .doOnSuccess(resp -> assertThat(resp.size(), is(1)))
+                .doOnSuccess(resp -> System.out.println("Response handling thread name: "
+                        + Thread.currentThread().getName()))
+                .doOnSuccess(resp -> {
+                    assertThat(resp.size(), is(1));
+                    assertThat(Thread.currentThread().getName(), not("main"));
+                })
                 .map(resp -> resp.get(policyName))
                 .test()
+                .awaitDone(1, TimeUnit.SECONDS)
                 .assertValue(policyContent);
     }
 
@@ -134,6 +141,7 @@ public class TLOpaClientImplTest {
         TLOpaClientImpl client = new TLOpaClientImpl(vertx);
         client.getPoliciesRawContent(List.of(policyName))
                 .test()
+                .awaitDone(1, TimeUnit.SECONDS)
                 .assertValue(resp -> resp.get(policyName).contains("does not exist in OPA"));
     }
 
@@ -145,6 +153,7 @@ public class TLOpaClientImplTest {
         TLOpaClientImpl client = new TLOpaClientImpl(vertx);
         client.getPoliciesRawContent(List.of(policyName))
                 .test()
+                .awaitDone(1, TimeUnit.SECONDS)
                 .assertValue(resp -> resp.get(policyName).contains("OpaResponseStatusCode: 305"));
     }
 
@@ -153,9 +162,13 @@ public class TLOpaClientImplTest {
         mockSendResponse(webClient, null, Pair.of(500, "Expected"));
         TLOpaClientImpl client = new TLOpaClientImpl(vertx);
         client.send(HttpMethod.GET, "any", "")
-                .doOnSuccess(System.out::println)
+                .doOnSuccess(resp -> {
+                    System.out.println(resp);
+                    assertThat(Thread.currentThread().getName(), not("main"));
+                })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitDone(1, TimeUnit.SECONDS)
                 .assertError(InternalServerErrorException.class)
                 .assertError(ex -> ex.getMessage().equals("Invalid response from OPA server [500] : [Expected] : [null]"));
     }
@@ -177,7 +190,10 @@ public class TLOpaClientImplTest {
 
         TLOpaClientImpl client = new TLOpaClientImpl(vertx);
         client.send(HttpMethod.GET, "any", "")
-                .doOnSuccess(resp -> System.out.println("Success: " + resp.statusCode()))
+                .doOnSuccess(resp -> {
+                    System.out.println("Success: " + resp.statusCode());
+                    assertThat(Thread.currentThread().getName(), not("main"));
+                })
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(30, TimeUnit.SECONDS)

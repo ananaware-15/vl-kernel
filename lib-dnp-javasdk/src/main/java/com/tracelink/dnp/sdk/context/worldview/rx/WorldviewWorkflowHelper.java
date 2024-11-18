@@ -2484,6 +2484,13 @@ public class WorldviewWorkflowHelper {
             delegator.updateCreateJsonsWithWorkflowStates(batch,
                     workflowProcessedJsonMap.get(FactGenerator.Action.CREATE));
         }
+
+        if (workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE) != null
+                && !workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE).isEmpty()) {
+            context.log().debug("Updating write batch update data with workflow states");
+            delegator.updateUpdateJsonsWithWorkflowStates(batch,
+                    workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE));
+        }
         return Single.just(batch);
     }
 

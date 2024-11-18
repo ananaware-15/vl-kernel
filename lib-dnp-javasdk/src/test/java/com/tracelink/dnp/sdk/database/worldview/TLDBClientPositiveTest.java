@@ -148,6 +148,8 @@ public class TLDBClientPositiveTest {
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
 
+        when(dnpContext.log()).thenReturn(logger);
+
         TestUtils.setupThreading();
     }
 

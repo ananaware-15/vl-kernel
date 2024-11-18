@@ -56,7 +56,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -170,7 +169,6 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
-    private static final String TRANSACTION_SERVICE_FQN = "[mockedMessageServiceFQN]";
 
     private static ContextLogger contextLogger;
 
@@ -198,7 +196,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
-            messageService = TRANSACTION_SERVICE_FQN
+            messageService = MOCK_TRANSACTION_SERVICE_FQN
     )
     public static class TLTransactionWorkflowTest
             implements TLTransactionWorkflowRuntimeHandlerRx<SingleMessage<TLJsonObject>> {
@@ -465,12 +463,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         Map<String, MPFPayloadBase> s3Resp = new HashMap<>();
 
         mockAdapterV2(s3Resp);
-
-        mockStatic(RedisClientHolder.class);
-        redisClient = PowerMockito.mock(RedisClient.class);
-        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
-        when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
-                .thenReturn(Single.just(TRANSACTION_SERVICE_FQN));
     }
 
     private void mockAdapterV2(Map<String, MPFPayloadBase> s3Resp) throws Exception {
@@ -1241,7 +1233,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecord_DontSkipMessage_messageServiceForTransactionWorkflowExistsNotDefinedInApp() {
         when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
-        doReturn(TRANSACTION_SERVICE_FQN).when(adapterV2).getMessageService();
+        doReturn(MOCK_TRANSACTION_SERVICE_FQN).when(adapterV2).getMessageService();
         doReturn(MPFMessageClass.TRANSACTION_REQUEST).when(adapterV2).getMessageClass();
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordTransactionWorkflow(), adapterV2)
                 .test()
@@ -1260,7 +1252,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Completable.complete());
         doReturn(MPFMessageClass.TRANSACTION_REQUEST).when(adapterV2).getMessageClass();
         doReturn("wrong-message-service").when(adapterV2).getMessageService();
-        //batch process?
+
         spiedController.processConsumerRecordWithBatchProcessing(getMockKafkaConsumerRecordTransactionWorkflow(), adapterV2, offsetTracker)
                 .test()
                 .awaitCount(1)
@@ -1272,13 +1264,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void processConsumerRecord_SkipMessage_errorRetrivingMessageServiceForTransactionWorkflow() {
+    public void processConsumerRecord_SkipMessage_notFoundMessageServiceForTransactionWorkflow() {
         when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
         doReturn(MPFMessageClass.TRANSACTION_REQUEST).when(adapterV2).getMessageClass();
         doReturn("wrong-message-service").when(adapterV2).getMessageService();
-        when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException()));
+        PowerMockito.when(mpfConfigRetriever.getConfigForTransactionWorkflowMessageServices(any()))
+                .thenReturn(Single.just(""));
 
         spiedController.processConsumerRecordWithBatchProcessing(getMockKafkaConsumerRecordTransactionWorkflow(), adapterV2, offsetTracker)
                 .test()
@@ -1288,6 +1280,62 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, times(2)).getMessage();
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
+    }
+
+    @Test
+    public void processConsumerRecordBatch_SkipMessage_errorRetrievingMessageServiceForTransactionWorkflow() {
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
+        doReturn(MPFMessageClass.TRANSACTION_REQUEST).when(adapterV2).getMessageClass();
+        doReturn("wrong-message-service").when(adapterV2).getMessageService();
+        PowerMockito.when(mpfConfigRetriever.getConfigForTransactionWorkflowMessageServices(any()))
+                .thenReturn(Single.error(new RedisTimeoutException("Redis is down")));
+        doReturn(Single.error(new MPFException("Error"))).when(adapterV2)
+                .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        doReturn(Single.just(new Message())).when(adapterV2)
+                .updateAndReturnMessageForError(any(MPFException.class), any(MPFKafkaConfig.class));
+
+        spiedController.processConsumerRecordWithBatchProcessing(getMockKafkaConsumerRecordTransactionWorkflow(), adapterV2, offsetTracker)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(adapterV2, never()).retrievePayload();
+        verify(adapterV2, times(2)).getMessage();
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).updateAndReturnMessageForError(any(MPFException.class), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).setMessageStateInRedis();
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecord_SkipMessage_errorRetrievingMessageServiceForTransactionWorkflow() {
+        when(kafkaProducer.publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
+        doReturn(MPFMessageClass.TRANSACTION_REQUEST).when(adapterV2).getMessageClass();
+        doReturn("wrong-message-service").when(adapterV2).getMessageService();
+        PowerMockito.when(mpfConfigRetriever.getConfigForTransactionWorkflowMessageServices(any()))
+                .thenReturn(Single.error(new RedisTimeoutException("Redis is down")));
+        doReturn(Single.error(new MPFException("Error"))).when(adapterV2)
+                .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        doReturn(Single.just(new Message())).when(adapterV2)
+                .updateAndReturnMessageForError(any(MPFException.class), any(MPFKafkaConfig.class));
+
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordTransactionWorkflow(), adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(adapterV2, never()).retrievePayload();
+        verify(adapterV2, never()).getMessage();
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(adapterV2).updateAndReturnMessageForError(any(MPFException.class), any(MPFKafkaConfig.class));
+        verify(adapterV2).setMessageStateInRedis();
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
     }
 
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {

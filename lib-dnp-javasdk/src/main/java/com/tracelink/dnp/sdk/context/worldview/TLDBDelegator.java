@@ -2638,7 +2638,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
             if (dataWrapperMap.get(String.join("#", schema, id)) != null) {
                 DataWrapper wrapper = dataWrapperMap.get(String.join("#", schema, id));
                 wrapper.setCurrentBaseState(baseState);
-                if (!StringUtils.isEmpty(subState)) {
+                if (StringUtils.isEmpty(subState)) {
+                    wrapper.setCurrentSubState(null);
+                } else {
                     wrapper.setCurrentSubState(subState);
                 }
             }

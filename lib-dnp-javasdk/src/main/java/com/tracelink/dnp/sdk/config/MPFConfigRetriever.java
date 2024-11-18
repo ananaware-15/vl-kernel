@@ -55,6 +55,7 @@ public class MPFConfigRetriever implements TLCache {
     protected static final String MESSAGE_SERVICE_CONFIG_TABLE = "MESSAGE_SERVICES_TABLE";
     protected static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
     public static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
+    public static final String GLOBAL_TRANSACTION_WORKFLOW_SERVICES = "GLOBAL_MESSAGE_FLOW_SERVICES";
     protected static final String KAFKA_INFO = "KAFKA_INFO";
     protected static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
     private static final int GET_KAFKAINFO_RETRY_MAX_ATTEMPT = 3;
@@ -288,6 +289,27 @@ public class MPFConfigRetriever implements TLCache {
     }
 
     /**
+     * Fetches the list of transaction workflow services for an application from redis.
+     *
+     * @param appName Application to fetch services for
+     * @return List of concatenated services (can be empty String)
+     */
+    public Single<String> getConfigForTransactionWorkflowMessageServices(String appName) {
+        CONTEXT_LOGGER.debug("Checking message services for {}", appName);
+        return getHashFromCache(GLOBAL_TRANSACTION_WORKFLOW_SERVICES, appName)
+                .onErrorResumeNext(err -> {
+                    if (err instanceof KeyNotFoundException) {
+                        CONTEXT_LOGGER.debug("No transaction workflow services exist for {}", appName);
+                        return Single.just("");
+                    } else {
+                        CONTEXT_LOGGER.error("Error encountered retrieving transaction workflow services from redis "
+                                + "for application: " + appName, err);
+                        return Single.error(err);
+                    }
+                });
+    }
+
+    /**
      * Gets the bootstrap server address from redis.
      *
      * @return bootstrap server address
@@ -329,6 +351,7 @@ public class MPFConfigRetriever implements TLCache {
             case MESSAGE_SERVICE_CONFIG_TABLE:
             case MESSAGE_TOPIC_CONFIG_TABLE:
             case APP_MESSAGE_INFO_TABLE:
+            case GLOBAL_TRANSACTION_WORKFLOW_SERVICES:
                 String val = redisCache.getIfPresent(key);
                 if (val != null) {
                     CONTEXT_LOGGER.debug(() -> getCacheLog(true, hashKey, field));

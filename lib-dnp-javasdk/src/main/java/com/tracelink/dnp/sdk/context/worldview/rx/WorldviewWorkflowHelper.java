@@ -225,9 +225,17 @@ public class WorldviewWorkflowHelper {
     public static Single<Map<FactGenerator.Action, List<String>>> bulkProcessWorkflowsForBatchWrite(
             DnpContextRx context, BulkOperationHelper helper) {
         helper.setModifiedJsons(helper.getJsonMap().get(FactGenerator.Action.CREATE));
+        context.log().info("BATCH WRITE DEBUG: After inject id and object id code, json map was "
+                + helper.getJsonMap()
+                + " and modified jsons was: "
+                + helper.getModifiedJsons());
         return processBatchWriteCreate(context, helper)
                 .flatMap(updatedHelper -> {
                     if (Objects.nonNull(helper.getJsonMap().get(FactGenerator.Action.UPDATE))) {
+                        context.log().info("BATCH WRITE DEBUG: Got to bulk processing with jsonMap "
+                                + helper.getJsonMap()
+                                + " and modified jsons: "
+                                + helper.getModifiedJsons());
                         updatedHelper.setModifiedJsons(helper.getJsonMap().get(FactGenerator.Action.UPDATE));
                         return processBatchWriteUpdate(context, updatedHelper);
                     } else {
@@ -264,6 +272,10 @@ public class WorldviewWorkflowHelper {
     private static Single<Map<FactGenerator.Action, List<String>>> processBatchWriteUpdate(DnpContextRx context,
                                                                                            BulkOperationHelper helper) {
         context.log().debug("Processing batch update for jsons: {}", helper.getModifiedJsons());
+        context.log().info("BATCH WRITE DEBUG: before batchWriteUpdate process, the json map was "
+                + helper.getJsonMap()
+                + " and modified jsons was: "
+                + helper.getModifiedJsons());
         if (CollectionUtils.isNotEmpty(helper.getModifiedJsons())) {
             return bulkProcessWorkflow(context, helper).andThen(Single.just(helper))
                     .map(updatedHelper -> {
@@ -281,6 +293,10 @@ public class WorldviewWorkflowHelper {
                             jsons = new ArrayList<>(updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE));
                         }
                         helper.setModifiedJsons(jsons);
+                        context.log().info("BATCH WRITE DEBUG: During batchWriteUpdate process, the json map was "
+                                + helper.getJsonMap()
+                                + " and modified jsons was: "
+                                + helper.getModifiedJsons());
                         return updatedHelper.getJsonMap();
                     });
         } else {

@@ -1489,6 +1489,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         + " destinationS3Type:{}, destinationKeyRelative:{} ",
                 sourceS3Type, sourceKeyRelative, destinationS3Type, destinationKeyRelative);
 
+        s3FileToBeCheckedOnOldPath.remove(sourceKeyRelative);
         String sourceVersionId = getVersionId(sourceS3Type, s3Options);
 
         /***

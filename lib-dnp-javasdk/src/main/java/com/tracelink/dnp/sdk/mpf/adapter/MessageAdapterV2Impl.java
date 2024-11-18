@@ -100,6 +100,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private String consumerBatchId;
     private final MPFContextReqsCarrier contextReqs;
     private boolean skipMessage = false;
+    private boolean inconclusiveTransactionConfiguration = false;
     private MPFMessageStateHolder messageStateToUpdate;
     private RedisClient redisClient;
 
@@ -569,6 +570,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public void setSkipMessage(boolean skipMessage) {
         this.skipMessage = skipMessage;
+    }
+
+    @Override
+    public void setInconclusiveTransactionConfig(boolean shouldBeSet) {
+        this.inconclusiveTransactionConfiguration = shouldBeSet;
+    }
+
+    @Override
+    public boolean isInconclusiveTransactionConfig() {
+        return this.inconclusiveTransactionConfiguration;
     }
 
     @Override

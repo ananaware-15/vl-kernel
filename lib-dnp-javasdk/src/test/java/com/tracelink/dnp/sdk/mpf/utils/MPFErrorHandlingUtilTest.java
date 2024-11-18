@@ -111,6 +111,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PAYLOAD_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TRANSACTION_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
@@ -1172,6 +1173,13 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         args.put("key1", "val1");
         args.put("key2", "val2");
         when(adapter.determineCallerProcessingId()).thenReturn("parent-id");
+        Message originalParentMessage = MPFBaseUtil.createMockParentDeciderMessage(contextLogger, responseMessage, false)
+                .withMessageProcessingId("originalParentProcessingId")
+                .withMessageService("originalParentMessageService");
+        parentDeciderMessage.setS3VersionId("latestVersionId");
+        when(mpfS3Helper.getAndDecodeS3File(eq(MessageUtils.getLatestMessageStackEntry(responseMessage)), eq(false),
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(originalParentMessage));
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,
@@ -1195,28 +1203,29 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorArgs().get("key1").equals("val1"))
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorArgs().get("key2").equals("val2"))
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getTime() > timeBefore)
-                .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError())
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
                         .equals("com.tracelink.dnp.api.exceptions.RetryableException"))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
-                        .equals(parentDeciderMessage.getMessageType()))
+                        .equals(originalParentMessage.getMessageType()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageClass()
-                        .equals(parentDeciderMessage.getMessageClass()))
+                        .equals(originalParentMessage.getMessageClass()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageService()
-                        .equals(parentDeciderMessage.getMessageService()))
+                        .equals(originalParentMessage.getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestPayloadSchemaName()
-                        .equals(parentDeciderMessage.getPayloadSchemaName()))
+                        .equals(originalParentMessage.getPayloadSchemaName()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestPayload()
-                        .equals(parentDeciderMessage.getPayload()))
+                        .equals(originalParentMessage.getPayload()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
-                        .equals(parentDeciderMessage.getContext()))
+                        .equals(originalParentMessage.getContext()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
                             EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
-                    return errorPayloadData.getMessageProcessingId().equals(responseMessage.getMessageProcessingId())
-                            && errorPayloadData.getInitiatingMessageService().equals(responseMessage.getMessageService())
-                            && errorPayloadData.getInitiatingMessageType().equals(responseMessage.getMessageType())
-                            && errorPayloadData.getMessageProcessingStartedTime().equals(responseMessage.getMessageProcessingStartedTime());
+                    assertEquals(errorPayloadData.getMessageProcessingId(), originalParentMessage.getMessageProcessingId());
+                    assertEquals(errorPayloadData.getInitiatingMessageService(), originalParentMessage.getMessageService());
+                    assertEquals(errorPayloadData.getInitiatingMessageType(), originalParentMessage.getMessageType());
+                    assertEquals(errorPayloadData.getMessageProcessingStartedTime().longValue(), originalParentMessage.getMessageProcessingStartedTime());
+                    return errorPayloadData.getInitiatingPayload().contains(PARENT_PAYLOAD_ID);
                 });
         assertEquals(responseIntermediateMessageV2.getMessage().getMessageState(), MPFMessageState.ERROR);
     }
@@ -1268,10 +1277,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
                             EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
-                    return errorPayloadData.getMessageProcessingId().equals(responseMessage.getMessageProcessingId())
-                            && errorPayloadData.getInitiatingMessageService().equals(responseMessage.getMessageService())
-                            && errorPayloadData.getInitiatingMessageType().equals(responseMessage.getMessageType())
-                            && errorPayloadData.getMessageProcessingStartedTime().equals(responseMessage.getMessageProcessingStartedTime());
+                    assertEquals(errorPayloadData.getInitiatingMessageType(), parentDeciderMessage.getMessageType());
+                    assertEquals(errorPayloadData.getMessageProcessingId(), parentDeciderMessage.getMessageProcessingId());
+                    assertEquals(errorPayloadData.getInitiatingMessageService(), parentDeciderMessage.getMessageService());
+                    assertEquals(errorPayloadData.getMessageProcessingStartedTime().longValue(), parentDeciderMessage.getMessageProcessingStartedTime());
+                    return errorPayloadData.getInitiatingPayload().contains(PARENT_PAYLOAD_ID);
                 });
     }
 
@@ -2033,7 +2043,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
-                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> message.getMessageError().isRetryableError())
                 .assertValue(message -> {
                     Data errorPayloadData = Json.decodeValue(message.getPayload(),
                             EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
@@ -2102,7 +2112,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
                 .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
-                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> message.getMessageError().isRetryableError())
                 .assertValue(message -> {
                     Data errorPayloadData = Json.decodeValue(message.getPayload(),
                             EnvironmentManagerMpfErrorPayloadV2.class).get().getData();

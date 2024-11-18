@@ -170,9 +170,9 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     }
 
     private Completable createSuccessAndDeletePendingFile(String requestId, DnpContextRx context) {
-        return createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION, new byte[0])
-                .andThen(Completable.defer(() -> deleteRequestSemaphoreFile(requestId,context,TRANSFERRING_EXTENSION)))
-                .andThen(Completable.defer(() -> addStagedTag(context, requestId)));
+        return addStagedTag(context, requestId)
+                .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION, new byte[0])))
+                .andThen(Completable.defer(() -> deleteRequestSemaphoreFile(requestId,context,TRANSFERRING_EXTENSION)));
     }
 
     private Completable addStagedTag(DnpContextRx context, String requestId) {
@@ -184,7 +184,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                     if (!exists) {
                         return Completable.complete();
                     }
-                    return s3ClientRx.putTags(S3TypeEnum.STATIC, requestId, new JsonObject().put("staged", true))
+                    return s3ClientRx.putTags(S3TypeEnum.STATIC, requestId, new JsonObject().put("staged", "true"))
                             .doOnError(ex -> context.log().error("Error setting tag on {}", requestId, ex))
                             .doOnSuccess(response -> context.log().debug("Completed setting tag on {}", requestId))
                             .ignoreElement();

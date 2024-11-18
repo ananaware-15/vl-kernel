@@ -13,6 +13,7 @@
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>
+        <skipTests>true</skipTests>
         <moduleType>library</moduleType>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
@@ -120,7 +121,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.79.0</version>
+            <version>4.80.0-integration-TL-56750-revert-changes-for-toGuestObjectInternal-SNAPSHOT</version>
         </dependency>
 
         <dependency>

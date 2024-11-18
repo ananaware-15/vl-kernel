@@ -331,9 +331,12 @@ public class ProcessChainUtils {
                         objectNode.put(JsonAttributes.ID, id);
                     }
 
+                    contextLogger.info("BATCH WRITE DEBUG: Got to inject Id and OwnerId for node " + objectNode);
                     if (objectNode.has(JsonAttributes.WORKFLOW_SUB_STATE)
                             && StringUtils.isEmpty(objectNode.get(JsonAttributes.WORKFLOW_SUB_STATE).textValue())) {
+                        contextLogger.info("BATCH WRITE DEBUG: Found and removed empty subState ");
                         objectNode.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+                        contextLogger.info("BATCH WRITE DEBUG: Object node after substate removal " + objectNode);
                     }
                     modifiedJson.add(JsonUtils.toJsonString(objectNode));
                 }

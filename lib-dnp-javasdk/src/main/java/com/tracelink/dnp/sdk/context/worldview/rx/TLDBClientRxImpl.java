@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -453,6 +454,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 })
                 .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext, primaryKeyContextualOwnerIdMap))
                 .flatMap(batchWriteResult -> {
+                    dnpContext.log().info("BATCH WRITE DEBUG: Found "
+                            + batchWriteResult.getDocuments().size()
+                            + "batch write results. Contents: " + batchWriteResult.getDocuments().stream()
+                            .map(WriteResultEntry::payload)
+                            .collect(Collectors.toList()));
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                     workflowTLDBAdapter.setData(batchWriteResult.getDocuments());
                     return bulkOperationHelper.getModifiedJsons() != null

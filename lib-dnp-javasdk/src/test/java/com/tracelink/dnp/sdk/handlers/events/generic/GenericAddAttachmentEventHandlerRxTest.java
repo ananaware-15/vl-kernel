@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
@@ -129,12 +130,7 @@ public class GenericAddAttachmentEventHandlerRxTest {
             return Maybe.just(mockTags);
         });
 
-        when(S3Utils.getObjectTags(any(), isA(S3TypeEnum.class), anyString())).thenAnswer(i -> {
-            var key = i.getArgument(2, String.class);
-            context.log().info("Mock tags for {}: {}", key,  mockTags);
-            return Single.just(mockTags);
 
-        });
 
         when(S3Utils.getPresignedUrl(any(), any(),
                 any(), any(), anyInt())).thenReturn(Single.just("http://unittest"));
@@ -234,8 +230,10 @@ public class GenericAddAttachmentEventHandlerRxTest {
 
         GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
 
-        when(s3Imp.doesObjectExist(eq(S3TypeEnum.QUARANTINE), any())).thenAnswer(i -> Single.just(Boolean.FALSE));
-
+        when(S3Utils.getObjectTags(any(), any(), any())).thenReturn(Single.defer(() -> {
+            Map<String,String> map = new HashMap<>();
+            return Single.error(new FileNotFoundException());
+        }));
         addAttachmentEventHandlerRx.processEvent(context, entryObject)
                 .test()
                 .assertError(FileNotFoundException.class);
@@ -274,7 +272,10 @@ public class GenericAddAttachmentEventHandlerRxTest {
         GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
 
         when(s3.doesObjectExist(eq(S3TypeEnum.QUARANTINE), any())).thenAnswer(i -> Single.just(Boolean.TRUE));
-
+        when(S3Utils.getObjectTags(any(), any(), any())).thenReturn(Single.defer(() -> {
+            Map<String,String> map = new HashMap<>();
+            return Single.just(map);
+        }));
         addAttachmentEventHandlerRx.processEvent(context, entryObject)
                 .test()
                 .assertNoErrors()
@@ -304,7 +305,6 @@ public class GenericAddAttachmentEventHandlerRxTest {
                 .assertError(ForbiddenException.class);
 
         Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
-        Mockito.verify(context.worldview().s3(), times(1)).doesObjectExist(isA(S3TypeEnum.class), anyString());
         Mockito.verify(context.worldview().s3(), times(1)).putUnmodeledObjectAsBytes(isA(S3TypeEnum.class), anyString(), any());
 
     }
@@ -333,7 +333,7 @@ public class GenericAddAttachmentEventHandlerRxTest {
                 .assertValue(value -> value.get(GenericAddAttachmentEventHandlerRx.FILE_STATUS).toString().equals(GenericAddAttachmentEventHandlerRx.UPLOADED_STATUS));
 
         Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
-        Mockito.verify(context.worldview().s3(), times(3)).doesObjectExist(isA(S3TypeEnum.class), anyString());
+        Mockito.verify(context.worldview().s3(), times(2)).doesObjectExist(isA(S3TypeEnum.class), anyString());
         Mockito.verify(context.worldview().s3(), times(1)).putUnmodeledObjectAsBytes(isA(S3TypeEnum.class), anyString(), any());
         Mockito.verify(context.worldview().s3(), times(1)).copyObject(isA(S3TypeEnum.class), anyString(),isA(S3TypeEnum.class),  any());
 

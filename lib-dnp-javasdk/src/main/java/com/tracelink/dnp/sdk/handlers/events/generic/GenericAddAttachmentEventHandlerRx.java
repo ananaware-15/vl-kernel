@@ -92,30 +92,22 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
     private Single<GenericTLObject> performAttachmentOperation(DnpContextRx context, String requestId,
                                                                String clientData) {
-        return context.worldview().s3().doesObjectExist(S3TypeEnum.QUARANTINE, requestId)
-                .onErrorResumeNext(Single.just(false))
-                .flatMap(exists -> {
-                    if (exists) {
-                        return S3Utils.getObjectTags(context, S3TypeEnum.QUARANTINE, requestId)
-                                .doOnError(ex ->
-                                        context.log().error(String.format("Error getting tags on file %s//%s",
-                                                S3TypeEnum.QUARANTINE, requestId), ex))
-                                .flatMap(map -> {
-                                    String result = map.get("av-scan");
-                                    if (StringUtils.isBlank(result)) {
-                                        return formGenericObject(requestId, clientData, null,
-                                                UPLOADING_STATUS, null);
-                                    } else if (result.equalsIgnoreCase("CLEAN")) {
-                                        return fileAVStatusClean(context, requestId, clientData);
-                                    } else {
-                                        ForbiddenException exception = new ForbiddenException("Malware scan failed");
-                                        createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
-                                                convertExceptionToString(exception).getBytes());
-                                        return Single.error(exception);
-                                    }
-                                });
+        return S3Utils.getObjectTags(context, S3TypeEnum.QUARANTINE, requestId)
+                .onErrorResumeNext(ex -> {
+                    FileNotFoundException exception = new FileNotFoundException("File not found");
+                    createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
+                            convertExceptionToString(exception).getBytes());
+                    return Single.error(exception);
+                })
+                .flatMap(map -> {
+                    String result = map.get("av-scan");
+                    if (StringUtils.isBlank(result)) {
+                        return formGenericObject(requestId, clientData, null,
+                                UPLOADING_STATUS, null);
+                    } else if (result.equalsIgnoreCase("CLEAN")) {
+                        return fileAVStatusClean(context, requestId, clientData);
                     } else {
-                        FileNotFoundException exception = new FileNotFoundException("File not found");
+                        ForbiddenException exception = new ForbiddenException("Malware scan failed");
                         createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
                                 convertExceptionToString(exception).getBytes());
                         return Single.error(exception);

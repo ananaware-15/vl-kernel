@@ -131,6 +131,9 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                             if (objectIdTag != null && !Objects.equals(objectIdTag, objectId)) {
                                 return Single.error(new ForbiddenException("Unauthorized - wrong objectId"));
                             }
+                            if (objectIdTag == null) {
+                                return Single.error(new ForbiddenException("ObjectId tag not present on file"));
+                            }
                             return S3Utils.getObjectSize(context, S3TypeEnum.STATIC, fileReference)
                                     .flatMap(length -> {
                                         if (length > SYNCHRONOUS_FILE_SIZE_LIMIT) {

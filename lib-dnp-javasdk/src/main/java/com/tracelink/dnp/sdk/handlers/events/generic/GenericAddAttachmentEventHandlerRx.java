@@ -171,7 +171,8 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
     private Completable createSuccessAndDeletePendingFile(String requestId, DnpContextRx context) {
         return addStagedTag(context, requestId)
-                .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION, new byte[0])))
+                .andThen(Completable.defer(() -> createRequestSemaphoreFile(context, requestId, SUCCESS_EXTENSION,
+                        new byte[0])))
                 .andThen(Completable.defer(() -> deleteRequestSemaphoreFile(requestId,context,TRANSFERRING_EXTENSION)));
     }
 

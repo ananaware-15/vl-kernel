@@ -34,12 +34,14 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.schema.BaseSchemaManager;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
@@ -85,7 +87,6 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
-import software.amazon.awssdk.services.s3.model.PutObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
@@ -120,6 +121,8 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
+import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.collectFileAttachmentFields;
 import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -686,7 +689,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         String versionId = getVersionId(s3TypeEnum, s3Options);
         Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectTaggingResponse ->
-                        getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))
+                        getObjectTaggingResponse.tagSet().stream()
+                                .map(tag -> {
+                                    if (tag.key() != null
+                                            && tag.key().contains(OBJECT_ID_KEYWORD)) {
+                                        contextLogger.debug("getTags tag.value():" + tag.value());
+                                        byte[] decodedBytes = Base64.getDecoder().decode(tag.value());
+                                        contextLogger.debug("getTags decodedBytes:" + Arrays.toString(decodedBytes));
+                                        String decodedTagValue = new String(decodedBytes);
+                                        contextLogger.debug("getTags decodedTagValue:" + decodedTagValue);
+                                        return Tag.builder()
+                                                .key(tag.key())
+                                                .value(decodedTagValue)
+                                                .build();
+                                    }
+                                    return tag;
+                                }).collect(Collectors.toMap(Tag::key, Tag::value)))
                 .onErrorResumeNext(ex -> {
                     return fallbackWithExceptionHandling(ex, keyRelative,
                             () -> getTags(s3TypeEnum, keyRelative, s3Options),
@@ -742,9 +760,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             tagsList, versionId)
                             .map(awsResponse ->
                                     new PutTagsResult(awsResponse.versionId()));
-                }).onErrorResumeNext(ex ->
-                        handleExceptionSingle(ex, s3TypeEnum,
-                                keyRelative, versionId));
+                }).onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
+                        () -> putTags(s3TypeEnum, keyRelative, tagsList, s3Options),
+                        () -> handleExceptionSingle(ex, s3TypeEnum, keyRelative, versionId),
+                        Single.class));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_TAGS);
     }
@@ -1470,6 +1489,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         + " destinationS3Type:{}, destinationKeyRelative:{} ",
                 sourceS3Type, sourceKeyRelative, destinationS3Type, destinationKeyRelative);
 
+        s3FileToBeCheckedOnOldPath.remove(sourceKeyRelative);
         String sourceVersionId = getVersionId(sourceS3Type, s3Options);
 
         /***
@@ -2061,11 +2081,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return getPreviousObjectUrl(keyRelative, s3TypeEnum, update).flatMap(prevUrl -> {
                             return processPipelineRequest(fullKey, jsonObject, action,
                                     customization.get(), rotSchemaInfo.get(), pipelineRequestContext.get())
-                                    .flatMap(contextPack -> putObjectInternal(s3TypeEnum, keyRelative,
+                                    .flatMap(contextPack ->
+                                            putModeledObjectWithAttachments(dnpContextRx.worldview().s3(),
+                                            s3TypeEnum, keyRelative,
                                             bytes,
                                             "application/octet-stream",
                                             metadataToS3,
-                                            update).flatMap(response -> {
+                                            update, schemaId, jsonObject).flatMap(response -> {
                                                 String versionId = response.versionId();
                                                 contextLogger.debug("Version: {}", versionId);
                                                 String prevObjUrl;
@@ -2120,8 +2142,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             }));
                         });
                     } else {
-                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                "application/octet-stream", metadataToS3, update)
+                        return putModeledObjectWithAttachments(dnpContextRx.worldview().s3(),
+                                s3TypeEnum, keyRelative, bytes,
+                                "application/octet-stream",
+                                metadataToS3, update, schemaId, jsonObject)
                                 .doOnSuccess(response ->
                                         contextLogger.debug("VersionId: {}", response.versionId()));
                     }
@@ -2208,6 +2232,92 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return  Single.just("");
         }
     }
+
+    private String getAttachmentsCacheKey(JsonObject jsonObject) {
+        String cacheKey = "";
+        String schemaId = jsonObject.getString(SCHEMA_ID);
+        if (jsonObject.containsKey(SUBTYPE)
+                && StringUtils.isNotEmpty(jsonObject.getString(SUBTYPE))) {
+            cacheKey = schemaId.split(":")[0]
+                    + ":" + jsonObject.getString(SUBTYPE);
+        } else {
+            cacheKey = schemaId;
+        }
+        return cacheKey;
+    }
+
+    /**
+     * internal implementation (should be used for internal calls)
+     *
+     * @param s3TypeEnum      s3TypeEnum
+     * @param keyRelative     keyRelative
+     * @param bytes           payload
+     * @param contentEncoding contentEncoding
+     * @param metadata        metadata
+     * @param update          is an update operation
+     * @return {@code Single<PutObjectResponse>}
+     */
+    private Single<PutObjectResponse> putModeledObjectWithAttachments(
+            S3ClientRx s3ClientRx,
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            byte[] bytes,
+            String contentEncoding,
+            Map<String, String> metadata,
+            Boolean update,
+            String schemaId,
+            JsonObject jsonObject) throws Exception {
+        contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap: {}",
+                BaseSchemaManager.attachmentFieldsMap);
+
+        for (Map.Entry<String, List<String>> entry : BaseSchemaManager.attachmentFieldsMap.asMap().entrySet()) {
+            String key = entry.getKey();
+            Object value = entry.getValue();
+            contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap: Key: "
+                    + key + ", Value: " + (value != null ? value : "null"));
+        }
+
+        String cacheKey = getAttachmentsCacheKey(jsonObject);
+        contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap cacheKey: {}",
+                cacheKey);
+        List<String> attachmentFields = BaseSchemaManager.attachmentFieldsMap.getIfPresent(cacheKey);
+        contextLogger.debug("attachmentFields from attachmentFieldsMap: {}", attachmentFields);
+        List<Pair<String, RftFileAttachment>> attachmentsFieldsList;
+
+        if (attachmentFields != null && !attachmentFields.isEmpty()) {
+            attachmentsFieldsList = collectFileAttachmentFields(jsonObject, contextLogger);
+            contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList
+                    .stream()
+                    .map(Pair::getLeft)
+                    .collect(Collectors.joining(", ")));
+        } else {
+            attachmentsFieldsList = new ArrayList<>();
+        }
+
+        return Gen2WVFileOperationsUtils
+                .updateTags(jsonObject, ((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
+                        attachmentsFieldsList,
+                        contextLogger)
+                .flatMap(taggingResult ->
+                        putObjectInternal(s3TypeEnum, keyRelative,
+                                jsonObject.toBytes().get(), contentEncoding, metadata, update)
+                                .doOnError(err ->
+                                        dnpContextRx
+                                                .log()
+                                                .error("Something went wrong while persisting object to S3",
+                                                        err)))
+                .onErrorResumeNext(err -> {
+                    if (!(err instanceof IllegalStateException
+                            && err.getMessage().contains("The file attachment does not exist in S3:"))) {
+                        return rollBackTags(((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
+                                attachmentsFieldsList, contextLogger)
+                                .flatMap(rollbackResponse -> Single.error(err));
+                    }
+                    return Single.error(err);
+                });
+    }
+
+
 
     /**
      * internal implementation (should be used for internal calls)

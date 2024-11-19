@@ -913,9 +913,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
-    protected Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>>
-    getCustomization(String solutionId, List<Pair<String, String>> schemaIds,
-                     ContextLogger contextLogger) {
+    protected Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>> getCustomization(
+            String solutionId, List<Pair<String, String>> schemaIds, ContextLogger contextLogger) {
         return redisClient
                 .init()
                 .flatMap(client -> tlCustomizationCache.getCustomizationFromRedisWithSubType(

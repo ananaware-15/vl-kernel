@@ -106,8 +106,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                         .doOnError(ex -> context.log().error("Error getting the file "
                                                 + "requested {}", requestId + ERROR_EXTENSION, ex))
                                         .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-                                        .flatMapSingle(string -> formGenericObject(requestId, clientData,
-                                                null, "ERROR", string));
+                                        .flatMapSingle(string ->  Single.error(new Exception(string)));
                         }
                     } else {
                         return copyFromStaticToTransfer(context, requestId, objectId, fileReference, clientData);

@@ -4,7 +4,6 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -47,7 +46,6 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.handlers.events.generic.GenericDownloadEventHandlerRx.PENDING_EXTENSION;
 import static com.tracelink.dnp.sdk.handlers.events.generic.GenericDownloadEventHandlerRx.SUCCESS_EXTENSION;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -316,7 +314,7 @@ public class GenericDownloadEventHandlerRxTest {
 
         downloadEventHandlerRx.processEvent(context, entryObject)
                 .test()
-                .assertValue(value -> value.get("errorMessage").toString().equals("Error in download"));
+                .assertError(Exception.class);
 
         Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
         Mockito.verify(context.worldview().s3(), times(1)).getUnmodeledObjectAsBytes(isA(S3TypeEnum.class), anyString());

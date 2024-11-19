@@ -99,9 +99,9 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
         return S3Utils.getObjectTags(context, S3TypeEnum.QUARANTINE, requestId)
                 .onErrorResumeNext(ex -> {
                     String errorMessage = "File not found";
-                    createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
-                            errorMessage.getBytes()).subscribe();
-                    return Single.error(new FileNotFoundException(errorMessage));
+                    return createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
+                            errorMessage.getBytes())
+                            .andThen(Single.defer(() -> Single.error(new FileNotFoundException(errorMessage))));
                 })
                 .flatMap(map -> {
                     String result = map.get("av-scan");
@@ -112,9 +112,9 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                         return fileAVStatusClean(context, requestId, clientData);
                     } else {
                         String errorMessage = "Malware scan failed";
-                        createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
-                                errorMessage.getBytes()).subscribe();
-                        return Single.error(new ForbiddenException(errorMessage));
+                        return createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
+                                errorMessage.getBytes())
+                                .andThen(Single.defer(() -> Single.error(new  ForbiddenException(errorMessage))));
                     }
                 });
     }

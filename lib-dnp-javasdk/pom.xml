@@ -217,7 +217,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.45.0-integration-TL-54477-s3-tag-removal-SNAPSHOT</version>
+            <version>2.46.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

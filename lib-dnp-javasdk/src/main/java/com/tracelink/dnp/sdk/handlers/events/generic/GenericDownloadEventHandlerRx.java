@@ -16,7 +16,7 @@ import org.apache.commons.lang.StringUtils;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
@@ -42,6 +42,11 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
     static final String PENDING_EXTENSION = ".pending";
     static final String SUCCESS_EXTENSION = ".success";
     static final String ERROR_EXTENSION = ".err";
+    private static final Map<String, Boolean> ALLOWED_FILE_EXTENSIONS = Map.of(
+            SUCCESS_EXTENSION, true,
+            ERROR_EXTENSION, true,
+            PENDING_EXTENSION, true
+    );
 
     /**
      * Generic download handler for an object
@@ -83,7 +88,7 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                     if (list.hasContents() && !list.contents().isEmpty()) {
                         String fileName = list.contents().stream()
                                 .map(S3Object::key)
-                                .map(this::getRequestSemaphoreSuffix)
+                                .map(this::getFileExtension)
                                 .filter(str -> !str.isEmpty())
                                 .findFirst().orElse("");
                         switch (fileName) {
@@ -111,14 +116,13 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                 .doOnError(ex -> logError(context, ex));
     }
 
-    private String getRequestSemaphoreSuffix(String key) {
-        List<String> listAllowedFiles = List.of(SUCCESS_EXTENSION, ERROR_EXTENSION, PENDING_EXTENSION);
-        int lastDotIndex = listAllowedFiles.stream()
-                .map(key::lastIndexOf)
-                .filter(index -> index != -1)
-                .findFirst()
-                .orElse(-1);
-        return lastDotIndex == -1 ? "" : key.substring(lastDotIndex);
+    private String getFileExtension(String key) {
+        int lastDotIndex = key.lastIndexOf(".");
+        if (lastDotIndex == -1) {
+            return "";
+        }
+        String extension = key.substring(lastDotIndex);
+        return ALLOWED_FILE_EXTENSIONS.containsKey(extension) ? extension : "";
     }
 
     private Single<GenericTLObject> copyFromStaticToTransfer(DnpContextRx context, String requestId, String objectId,

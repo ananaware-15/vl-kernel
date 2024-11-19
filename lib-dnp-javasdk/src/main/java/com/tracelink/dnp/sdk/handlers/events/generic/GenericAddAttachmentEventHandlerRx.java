@@ -15,14 +15,11 @@ import io.reactivex.Single;
 import io.reactivex.SingleSource;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang.StringUtils;
-import org.apache.commons.lang.exception.ExceptionUtils;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.io.FileNotFoundException;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
+import java.util.Map;
 
 public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
@@ -47,6 +44,12 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     static final String UPLOADED_STATUS = "UPLOADED";
     static final Long SYNCHRONOUS_FILE_SIZE_LIMIT  = 2000000L;
 
+    private static final Map<String, Boolean> ALLOWED_FILE_EXTENSIONS = Map.of(
+            SUCCESS_EXTENSION, true,
+            ERROR_EXTENSION, true,
+            TRANSFERRING_EXTENSION, true
+    );
+
 
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
@@ -65,7 +68,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                     if (list.hasContents() && !list.contents().isEmpty()) {
                         String fileName = list.contents().stream()
                                 .map(S3Object::key)
-                                .map(this::getRequestSemaphoreSuffix)
+                                .map(this::getFileExtension)
                                 .filter(str -> !str.isEmpty())
                                 .findFirst().orElse("");
                         switch (fileName) {
@@ -114,6 +117,15 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                         return Single.error(new ForbiddenException(errorMessage));
                     }
                 });
+    }
+
+    private String getFileExtension(String key) {
+        int lastDotIndex = key.lastIndexOf(".");
+        if (lastDotIndex == -1) {
+            return "";
+        }
+        String extension = key.substring(lastDotIndex);
+        return ALLOWED_FILE_EXTENSIONS.containsKey(extension) ? extension : "";
     }
 
     private Single<GenericTLObject> fileAVStatusClean(DnpContextRx context, String requestId, String clientData) {
@@ -237,17 +249,6 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     }
 
 
-    private String getRequestSemaphoreSuffix(String key) {
-        List<String> listAllowedFiles = List.of(SUCCESS_EXTENSION, ERROR_EXTENSION, TRANSFERRING_EXTENSION);
-        int lastDotIndex = listAllowedFiles.stream()
-                .map(key::lastIndexOf)
-                .filter(index -> index != -1)
-                .findFirst()
-                .orElse(-1);
-        return lastDotIndex == -1 ? "" : key.substring(lastDotIndex);
-    }
-
-
     /**
      * Gather the source and destination path, copy the file if not present to s3
      * @param context       DnpContextRx
@@ -295,6 +296,5 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                             .ignoreElement();
                 });
     }
-
 
 }

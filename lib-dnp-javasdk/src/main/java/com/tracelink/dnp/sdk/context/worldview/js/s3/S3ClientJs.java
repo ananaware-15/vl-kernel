@@ -152,6 +152,8 @@ public class S3ClientJs {
 
     /**
      * Gets tags of an object from S3.
+     * objectId is a reserved tag used for file attachments.
+     * Any tag value stored with objectId tag will be Base 64 decoded at the worldview layer.
      *
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
@@ -181,6 +183,8 @@ public class S3ClientJs {
 
     /**
      * Gets tags of an object from S3.
+     * objectId is a reserved tag used for file attachments.
+     * Any tag value stored with objectId tag will be Base 64 decoded at the worldview layer.
      *
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix

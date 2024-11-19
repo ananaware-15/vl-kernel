@@ -199,7 +199,8 @@ public class WorldviewWorkflowHelper {
                                     }));
                         })
                         .onErrorResumeNext(x -> {
-                            helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID) + ":" + x.getMessage());
+                            helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID) + ":"
+                                    + x.getMessage());
                             return Completable.complete();
                         }))
                 .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
@@ -2418,6 +2419,13 @@ public class WorldviewWorkflowHelper {
             context.log().debug("Updating write batch data with workflow states");
             delegator.updateCreateJsonsWithWorkflowStates(batch,
                     workflowProcessedJsonMap.get(FactGenerator.Action.CREATE));
+        }
+
+        if (workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE) != null
+                && !workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE).isEmpty()) {
+            context.log().debug("Updating write batch update data with workflow states");
+            delegator.updateUpdateJsonsWithWorkflowStates(batch,
+                    workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE));
         }
         return Single.just(batch);
     }

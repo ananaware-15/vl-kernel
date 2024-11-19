@@ -361,6 +361,11 @@ public class Gen2WVFileOperationsUtils {
         }
         S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         List<Single<PutTagsResult>> rollbackOperations = rftAttachmentMap.stream()
+                .map(attachment -> {
+                    contextLogger.info("rollBackTags getFileStatus" + attachment
+                            .getRight().getFileStatus().toString());
+                    return attachment;
+                })
                 .filter(attachment -> attachment != null
                         && attachment
                         .getRight()

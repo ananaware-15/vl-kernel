@@ -441,12 +441,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Map<String, String> idToOperationMap = new HashMap<>();
         return WorldviewWorkflowHelper.bulkProcessWorkflowsForBatchWrite(dnpContext, bulkOperationHelper)
-                .flatMap(newMap -> {
-                    dnpContext.log().info("BATCH WRITE DEBUG: newMap after bulkProcessing: " + newMap.entrySet());
-                    return requestProcessorChain(newMap, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                .flatMap(newMap -> requestProcessorChain(newMap, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                             idToOperationMap)
-                            .map(ctx -> Pair.of(ctx, newMap));
-                })
+                            .map(ctx -> Pair.of(ctx, newMap)))
                 .flatMap(pair -> {
                     if (bypassWorkflow) {
                         return Single.just(tldbWriteBatch);
@@ -455,16 +452,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                 tldbWriteBatch, dbRx);
                     }
                 })
-                .flatMap(newBatch -> {
-                    dnpContext.log().info("BATCH WRITE DEBUG: newBatch was " + newBatch);
-                    return dbRx.batchWrite(newBatch, packContext, primaryKeyContextualOwnerIdMap);
-                })
+                .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext, primaryKeyContextualOwnerIdMap))
                 .flatMap(batchWriteResult -> {
-                    dnpContext.log().info("BATCH WRITE DEBUG: Found "
-                            + batchWriteResult.getDocuments().size()
-                            + "batch write results. Contents: " + batchWriteResult.getDocuments().stream()
-                            .map(WriteResultEntry::payload)
-                            .collect(Collectors.toList()));
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                     workflowTLDBAdapter.setData(batchWriteResult.getDocuments());
                     return bulkOperationHelper.getModifiedJsons() != null

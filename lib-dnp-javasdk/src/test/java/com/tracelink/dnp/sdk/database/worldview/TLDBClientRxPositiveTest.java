@@ -1270,7 +1270,7 @@ public class TLDBClientRxPositiveTest {
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
 
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
-                .thenReturn(Single.just(List.of(new WorkflowState("FirstState", "baseDisplayName"))),
+                .thenReturn(Single.just(List.of(new WorkflowState("FirstState", "", "baseDisplayName", ""))),
                         Single.just(List.of(new WorkflowState("FirstState", "baseDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState", "baseDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "baseDisplayName2"))));

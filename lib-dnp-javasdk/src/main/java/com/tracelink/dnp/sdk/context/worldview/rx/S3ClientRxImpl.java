@@ -2233,6 +2233,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
     }
 
+    /***
+     * Attachments cache which is part of BaseSchemaManager contains the entries with keys as
+     * appName:subType in case subType is part of the request.
+     * appName:schemaId in case subType is not part of the request(it will query on schemaId).
+     * @param jsonObject jsonObject from request.
+     * @return cache key.
+     */
     private String getAttachmentsCacheKey(JsonObject jsonObject) {
         String cacheKey = "";
         String schemaId = jsonObject.getString(SCHEMA_ID);
@@ -2267,8 +2274,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Boolean update,
             String schemaId,
             JsonObject jsonObject) throws Exception {
-        contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap: {}",
-                BaseSchemaManager.attachmentFieldsMap);
 
         for (Map.Entry<String, List<String>> entry : BaseSchemaManager.attachmentFieldsMap.asMap().entrySet()) {
             String key = entry.getKey();

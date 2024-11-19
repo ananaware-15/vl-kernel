@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
@@ -75,8 +74,13 @@ public class Gen2WVFileOperationsUtils {
                                     rftAttachmentsList, s3ClientRxImpl, contextLogger)
                                     .collect(Collectors.toList());
 
+                    contextLogger.debug("updateTags updateOperations.size(): {}", updateOperations.size());
+                    if (updateOperations.isEmpty()) {
+                        return Single.just(List.of(new PutTagsResult(PutObjectTaggingResponse.builder().build()
+                                .versionId())));
+                    }
+
                     return aggregateResults(updateOperations, jsonObject, jsonNode, contextLogger)
-                            .doOnSubscribe(sub -> contextLogger.debug("updateTags Subscribed to aggregateResults"))
                             .doOnError(error -> contextLogger.error("updateTags Error during aggregation: {}",
                                     error.getMessage()))
                             .doOnSuccess(result -> contextLogger.debug("updateTags Aggregation succeeded "
@@ -291,9 +295,7 @@ public class Gen2WVFileOperationsUtils {
                 .doOnError(error ->
                         contextLogger.error("Gen2WVFileOperationsUtils: "
                                         + "Failed to update tags for attachment with key {}: {}",
-                                attachment.getS3FileReference(), error.getMessage()))
-                .onErrorResumeNext(Single.just(new PutTagsResult(PutObjectTaggingResponse
-                        .builder().build().versionId())));
+                                attachment.getS3FileReference(), error.getMessage()));
     }
 
     /***
@@ -366,13 +368,14 @@ public class Gen2WVFileOperationsUtils {
                 .map(attachment ->
                         rollbackTagsForAttachment(s3ClientRxImpl,
                                 attachment.getRight(),
-                                contextLogger)
-                                .onErrorResumeNext(error -> {
-                                    // Return a default empty response on error to continue processing.
-                                    return Single.just(new PutTagsResult(PutObjectTaggingResponse
-                                            .builder().build().versionId()));
-                                }))
+                                contextLogger))
                 .collect(Collectors.toList());
+
+        contextLogger.debug("rollBackTags rollbackOperations.size(): {}", rollbackOperations.size());
+        if (rollbackOperations.isEmpty()) {
+            return Single.just(List.of(new PutTagsResult(PutObjectTaggingResponse.builder().build()
+                    .versionId())));
+        }
 
         return aggregateResults(rollbackOperations, null, null, contextLogger)
                 .onErrorResumeNext(error -> {

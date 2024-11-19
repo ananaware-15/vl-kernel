@@ -2613,7 +2613,36 @@ public class TLDBDelegator implements SchemaRepoObserver {
             if (dataWrapperMap.get(String.join("#", schema, id)) != null) {
                 DataWrapper wrapper = dataWrapperMap.get(String.join("#", schema, id));
                 wrapper.setCurrentBaseState(baseState);
-                wrapper.setCurrentSubState(subState);
+                if (!StringUtils.isEmpty(subState)) {
+                    wrapper.setCurrentSubState(subState);
+                }
+            }
+        });
+    }
+
+    /**
+     * Add workflow states to the data wrapper.
+     *
+     * @param writeBatch - write batch
+     * @param updateJsons - list of update json objects
+     */
+    public void updateUpdateJsonsWithWorkflowStates(WriteBatch writeBatch, List<String> updateJsons) {
+        TLDBWriteBatch tldbWriteBatch = ((WriteBatchImpl) writeBatch).toTLDBWriteBatch();
+        Map<String, DataWrapper> dataWrapperMap = ((TLDBWriteBatchImpl)tldbWriteBatch).getBatch();
+        updateJsons.stream().map(JsonObject::fromJson).filter(Try::isSuccess).map(Try::get).forEach(createObject -> {
+            String id = createObject.getString(JsonAttributes.ID);
+            String[] schemaIdArray = StringUtils.split(createObject.getString(JsonAttributes.SCHEMA_ID), ":");
+            String schema = String.join(":", schemaIdArray[0], schemaIdArray[1]);
+            String baseState = createObject.getString(JsonAttributes.WORKFLOW_BASE_STATE);
+            String subState = createObject.getString(JsonAttributes.WORKFLOW_SUB_STATE);
+            if (dataWrapperMap.get(String.join("#", schema, id)) != null) {
+                DataWrapper wrapper = dataWrapperMap.get(String.join("#", schema, id));
+                wrapper.setCurrentBaseState(baseState);
+                if (StringUtils.isEmpty(subState)) {
+                    wrapper.setCurrentSubState(null);
+                } else {
+                    wrapper.setCurrentSubState(subState);
+                }
             }
         });
     }

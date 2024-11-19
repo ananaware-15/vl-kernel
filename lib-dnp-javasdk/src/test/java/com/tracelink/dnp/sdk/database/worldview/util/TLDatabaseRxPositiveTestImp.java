@@ -45,7 +45,9 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     public static WriteResult MOCKING_MULTIPLE_WRITE_RESULT;
     public static ReadResult MOCKING_MULTIPLE_READ_RESULT;
     public static ReadResult MOCKING_READ_RESULT_FOR_QUERY;
+    public static ReadResult MOCKING_READ_RESULT_FOR_QUERY_COLLECTION;
     public static String RESPONSE_FOR_TLDB;
+    public static String RESPONSE_FOR_TLDB_COLLECTION;
     public static WorldviewBatchWriteResult MOCKING_BATCH_WRITE_RESULT;
     public static WorldviewBatchWriteResult MOCKING_SINGLE_BATCH_WRITE_RESULT;
     public static WorldviewBatchWriteResult MOCKING_SINGLE_BATCH_DELETE_RESULT;
@@ -79,8 +81,10 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
                 .build();
         MOCKING_MULTIPLE_READ_RESULT.setDbTxId(1);
         RESPONSE_FOR_TLDB = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
+        RESPONSE_FOR_TLDB_COLLECTION = ResourceUtils.loadResource("data/tldb/response/responseFromTLDBForCollection.json");
 
         MOCKING_READ_RESULT_FOR_QUERY = mockGetFromTLDB(List.of(RESPONSE_FOR_TLDB));
+        MOCKING_READ_RESULT_FOR_QUERY_COLLECTION = mockGetFromTLDB(List.of(RESPONSE_FOR_TLDB_COLLECTION));
 
         MOCKING_SINGLE_BATCH_WRITE_RESULT = WorldviewBatchWriteResult.builder()
                 .addDocument(randomWriteResultEntry())

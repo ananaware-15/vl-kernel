@@ -75,9 +75,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
-import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT_FOR_QUERY;
-import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -562,6 +560,39 @@ public class TLDBDelegatorTest {
             System.out.println(res.get());
             String exe  = "{\"data\":{\"username\":\"PENDING\"},\"dataVersion\":1}";
                     assertEquals(res.get(), exe);
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
+    @Test
+    public void queryWithIncludeFieldsHavingNestedFieldsCollection() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY_COLLECTION);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        com.tracelink.wv.client.result.ReadResult wvClientReadResult =
+                mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(new String[]{"data/certifications/trainingDetails/instructors/expertiseAreas" });
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    Optional<String> res = r.documents().get(0).payload();
+                    System.out.println(res.get());
+                    String exe  = "{\"data\":{\"certifications\":[{\"trainingDetails\":{\"instructors\":[{\"expertiseAreas\":[\"CloudComputing\",\"AWS\",\"DevOps\"]},{\"expertiseAreas\":[\"Security\",\"Networking\"]}]}},{\"trainingDetails\":{\"instructors\":[{\"expertiseAreas\":[\"AWS\",\"DevOps\"]},{\"expertiseAreas\":[\"Security\"]}]}}]}}";
+                    assertEquals(exe, res.get());
                 }).doOnError(t -> t.printStackTrace())
                 .test().assertNoErrors();
 

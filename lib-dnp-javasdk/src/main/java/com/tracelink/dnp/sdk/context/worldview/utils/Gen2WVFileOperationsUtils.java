@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.result.PutTagsResult;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
@@ -28,7 +27,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.stream.Stream;
 import java.util.stream.Collectors;
@@ -68,19 +66,29 @@ public class Gen2WVFileOperationsUtils {
         S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         JsonNode jsonNode = JsonUtils.fromString(jsonObject.toString());
         String objectID = jsonObject.getString(ID);
-        return doAllFileAttachmentsExist(s3ClientRxImpl,
-                rftAttachmentsList,
-                contextLogger)
-                .andThen(Single.fromCallable(() -> {
+        return verifyAllFileAttachmentsExist(s3ClientRxImpl, rftAttachmentsList, contextLogger)
+                .andThen(Single.defer(() -> {
                     List<Single<PutTagsResult>> updateOperations =
-                            buildUpdateOperationsForAttachments(jsonNode,
-                                    objectID, rftAttachmentsList,
-                                    s3ClientRxImpl, contextLogger)
+                            buildUpdateOperationsForAttachments(jsonNode, objectID,
+                                    rftAttachmentsList, s3ClientRxImpl, contextLogger)
                                     .collect(Collectors.toList());
-                    return aggregateResults(updateOperations, jsonObject,
-                            jsonNode, contextLogger);
+
+                    contextLogger.debug("updateTags updateOperations.size(): {}", updateOperations.size());
+                    if (updateOperations.isEmpty()) {
+                        return Single.just(List.of(new PutTagsResult(PutObjectTaggingResponse.builder().build()
+                                .versionId())));
+                    }
+
+                    return aggregateResults(updateOperations, jsonObject, jsonNode, contextLogger)
+                            .doOnError(error -> contextLogger.error("updateTags Error during aggregation: {}",
+                                    error.getMessage()))
+                            .doOnSuccess(result -> contextLogger.debug("updateTags Aggregation succeeded "
+                                    + "with result: {}", result));
                 }))
-                .flatMap(s -> s);
+                .onErrorResumeNext(throwable -> {
+                    contextLogger.error("Error occurred during updateTags", throwable);
+                    return Single.error(throwable); // Propagate errors with logging
+                });
     }
 
     private static S3ClientRxImpl getS3ClientRxImplInstance(S3ClientRx s3ClientRx) {
@@ -95,9 +103,9 @@ public class Gen2WVFileOperationsUtils {
         return s3ClientRxImpl;
     }
 
-    private static Completable doAllFileAttachmentsExist(S3ClientRxImpl s3ClientRx,
-                                                         List<Pair<String, RftFileAttachment>> rftAttachmentMap,
-                                                         ContextLogger contextLogger) {
+    private static Completable verifyAllFileAttachmentsExist(S3ClientRxImpl s3ClientRx,
+                                                             List<Pair<String, RftFileAttachment>> rftAttachmentMap,
+                                                             ContextLogger contextLogger) {
         return Observable.fromIterable(rftAttachmentMap)
                 .flatMapSingle(attachment -> {
                     String attachmentKeyRelative =
@@ -137,7 +145,7 @@ public class Gen2WVFileOperationsUtils {
                         );
 
                 if (!allValidStatus) {
-                    throw new IllegalStateException("All attachments must have a status of UPLOADED, ATTACHED"
+                    throw new IllegalStateException("All attachments must have a status of UPLOADED or ATTACHED"
                             + " for objectId: " + objectId);
                 }
             }
@@ -213,7 +221,7 @@ public class Gen2WVFileOperationsUtils {
             contextLogger.warn("Gen2WVFileOperationsUtils: Tags fetched for {} "
                     + "were empty or did not contain staged tag", s3FileReference);
         } else {
-            contextLogger.debug("Gen2WVFileOperationsUtils: Fetched tags for objectId {}: {}", objectId, tags);
+            contextLogger.debug("Gen2WVFileOperationsUtils: Fetched tags for objectId {}: {}", s3FileReference, tags);
         }
     }
 
@@ -286,9 +294,7 @@ public class Gen2WVFileOperationsUtils {
                 .doOnError(error ->
                         contextLogger.error("Gen2WVFileOperationsUtils: "
                                         + "Failed to update tags for attachment with key {}: {}",
-                                attachment.getS3FileReference(), error.getMessage()))
-                .onErrorResumeNext(Single.just(new PutTagsResult(PutObjectTaggingResponse
-                        .builder().build().versionId())));
+                                attachment.getS3FileReference(), error.getMessage()));
     }
 
     /***
@@ -314,24 +320,20 @@ public class Gen2WVFileOperationsUtils {
                                                                 JsonObject originalJsonObject,
                                                                 JsonNode modifiedJsonNode,
                                                                 ContextLogger contextLogger) {
-        return Single.zip(updateOperations, responses -> {
-            // Convert Object[] to List<PutTagsResult>
-            return Arrays.stream(responses)
-                    .map(response -> (PutTagsResult) response)
-                    .collect(Collectors.toList());
-        }).doOnSuccess(result -> {
-            contextLogger.debug("aggregateResults: originalJsonObject: {} modifiedJsonNode: {}",
-                    originalJsonObject, modifiedJsonNode);
-            if (originalJsonObject != null && modifiedJsonNode != null) {
-                contextLogger.debug("aggregateResults: originalJsonObject: {} modifiedJsonNode: {}",
-                        originalJsonObject, modifiedJsonNode);
-                JsonObject modifiedJsonObject = (JsonObject) JsonObject
-                        .fromJson(modifiedJsonNode.toString()).get();
-                originalJsonObject.clear().mergeIn(modifiedJsonObject);
-                contextLogger.debug("aggregateResults: originalJsonObject: {}",
-                        originalJsonObject);
-            }
-        });
+        return Observable.fromIterable(updateOperations)
+                .flatMapSingle(updateOperation -> updateOperation)
+                .toList()
+                .doOnSuccess(results -> {
+                    contextLogger.debug("aggregateResults: originalJsonObject: {} modifiedJsonNode: {}",
+                            originalJsonObject, modifiedJsonNode);
+                    if (originalJsonObject != null && modifiedJsonNode != null) {
+                        JsonObject modifiedJsonObject = (JsonObject) JsonObject
+                                .fromJson(modifiedJsonNode.toString()).get();
+                        originalJsonObject.clear().mergeIn(modifiedJsonObject);
+                        contextLogger.debug("aggregateResults: originalJsonObject: {}",
+                                originalJsonObject);
+                    }
+                });
 
     }
 
@@ -354,6 +356,12 @@ public class Gen2WVFileOperationsUtils {
         }
         S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         List<Single<PutTagsResult>> rollbackOperations = rftAttachmentMap.stream()
+                .map(attachment -> {
+                    contextLogger.info("rollBackTags getFileStatus:" + attachment
+                            .getRight().getFileStatus().toString() + " & getS3FileReference:" + attachment
+                            .getRight().getS3FileReference());
+                    return attachment;
+                })
                 .filter(attachment -> attachment != null
                         && attachment
                         .getRight()
@@ -361,15 +369,25 @@ public class Gen2WVFileOperationsUtils {
                 .map(attachment ->
                         rollbackTagsForAttachment(s3ClientRxImpl,
                                 attachment.getRight(),
-                                contextLogger)
-                                .onErrorResumeNext(error -> {
-                                    // Return a default empty response on error to continue processing.
-                                    return Single.just(new PutTagsResult(PutObjectTaggingResponse
-                                            .builder().build().versionId()));
-                                }))
+                                contextLogger))
                 .collect(Collectors.toList());
 
-        return aggregateResults(rollbackOperations, null, null, contextLogger);
+        contextLogger.debug("rollBackTags rollbackOperations.size(): {}", rollbackOperations.size());
+        if (rollbackOperations.isEmpty()) {
+            return Single.just(List.of(new PutTagsResult(PutObjectTaggingResponse.builder().build()
+                    .versionId())));
+        }
+
+        return aggregateResults(rollbackOperations, null, null, contextLogger)
+                .onErrorResumeNext(error -> {
+                    contextLogger.error("Error during rollback aggregation: {}", error.getMessage(), error);
+                    // Return a default response to ensure the caller can continue
+                    return Single.just(List.of(new PutTagsResult(PutObjectTaggingResponse.builder().build()
+                            .versionId())));
+                })
+                .doOnSuccess(results -> {
+                    contextLogger.debug("Rollback operations completed successfully: {}", results);
+                });
     }
 
     /**

@@ -15,6 +15,7 @@ import io.reactivex.Single;
 import io.reactivex.SingleSource;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang.exception.ExceptionUtils;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.io.FileNotFoundException;
@@ -94,10 +95,10 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                                                                String clientData) {
         return S3Utils.getObjectTags(context, S3TypeEnum.QUARANTINE, requestId)
                 .onErrorResumeNext(ex -> {
-                    FileNotFoundException exception = new FileNotFoundException("File not found");
+                    String errorMessage = "File not found";
                     createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
-                            convertExceptionToString(exception).getBytes());
-                    return Single.error(exception);
+                            errorMessage.getBytes());
+                    return Single.error(new FileNotFoundException(errorMessage));
                 })
                 .flatMap(map -> {
                     String result = map.get("av-scan");
@@ -107,10 +108,10 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                     } else if (result.equalsIgnoreCase("CLEAN")) {
                         return fileAVStatusClean(context, requestId, clientData);
                     } else {
-                        ForbiddenException exception = new ForbiddenException("Malware scan failed");
+                        String errorMessage = "Malware scan failed";
                         createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
-                                convertExceptionToString(exception).getBytes());
-                        return Single.error(exception);
+                                errorMessage.getBytes());
+                        return Single.error(new ForbiddenException(errorMessage));
                     }
                 });
     }
@@ -267,12 +268,6 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                 .doOnSuccess(response -> context.log().debug("Completed creation of "
                         + "{} file in s3", requestId + fileExtension))
                 .ignoreElement();
-    }
-
-    private String convertExceptionToString(Exception exception) {
-        StringWriter sw = new StringWriter();
-        exception.printStackTrace(new PrintWriter(sw));
-        return sw.toString();
     }
 
     /**

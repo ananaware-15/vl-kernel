@@ -120,7 +120,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.80.0-integration-TL-56750-revert-changes-for-toGuestObjectInternal-SNAPSHOT</version>
+            <version>4.80.0</version>
         </dependency>
 
         <dependency>
@@ -187,7 +187,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-dnp-polyglot</artifactId>
-            <version>1.8.0-CB-PR-21-DRAFT-SNAPSHOT</version>
+            <version>1.8.0</version>
         </dependency>
 
         <dependency>

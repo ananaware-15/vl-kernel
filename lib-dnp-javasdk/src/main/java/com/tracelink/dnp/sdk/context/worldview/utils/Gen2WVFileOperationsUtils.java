@@ -27,7 +27,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.stream.Stream;
 import java.util.stream.Collectors;
@@ -67,7 +66,7 @@ public class Gen2WVFileOperationsUtils {
         S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         JsonNode jsonNode = JsonUtils.fromString(jsonObject.toString());
         String objectID = jsonObject.getString(ID);
-        return doAllFileAttachmentsExist(s3ClientRxImpl, rftAttachmentsList, contextLogger)
+        return verifyAllFileAttachmentsExist(s3ClientRxImpl, rftAttachmentsList, contextLogger)
                 .andThen(Single.defer(() -> {
                     List<Single<PutTagsResult>> updateOperations =
                             buildUpdateOperationsForAttachments(jsonNode, objectID,
@@ -104,9 +103,9 @@ public class Gen2WVFileOperationsUtils {
         return s3ClientRxImpl;
     }
 
-    private static Completable doAllFileAttachmentsExist(S3ClientRxImpl s3ClientRx,
-                                                         List<Pair<String, RftFileAttachment>> rftAttachmentMap,
-                                                         ContextLogger contextLogger) {
+    private static Completable verifyAllFileAttachmentsExist(S3ClientRxImpl s3ClientRx,
+                                                             List<Pair<String, RftFileAttachment>> rftAttachmentMap,
+                                                             ContextLogger contextLogger) {
         return Observable.fromIterable(rftAttachmentMap)
                 .flatMapSingle(attachment -> {
                     String attachmentKeyRelative =
@@ -222,7 +221,7 @@ public class Gen2WVFileOperationsUtils {
             contextLogger.warn("Gen2WVFileOperationsUtils: Tags fetched for {} "
                     + "were empty or did not contain staged tag", s3FileReference);
         } else {
-            contextLogger.debug("Gen2WVFileOperationsUtils: Fetched tags for objectId {}: {}", objectId, tags);
+            contextLogger.debug("Gen2WVFileOperationsUtils: Fetched tags for objectId {}: {}", s3FileReference, tags);
         }
     }
 

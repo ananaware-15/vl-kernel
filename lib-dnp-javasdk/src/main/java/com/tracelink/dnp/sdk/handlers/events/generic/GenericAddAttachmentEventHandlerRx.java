@@ -100,7 +100,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                 .onErrorResumeNext(ex -> {
                     String errorMessage = "File not found";
                     createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
-                            errorMessage.getBytes());
+                            errorMessage.getBytes()).subscribe();
                     return Single.error(new FileNotFoundException(errorMessage));
                 })
                 .flatMap(map -> {
@@ -113,7 +113,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                     } else {
                         String errorMessage = "Malware scan failed";
                         createRequestSemaphoreFile(context, requestId, ERROR_EXTENSION,
-                                errorMessage.getBytes());
+                                errorMessage.getBytes()).subscribe();
                         return Single.error(new ForbiddenException(errorMessage));
                     }
                 });

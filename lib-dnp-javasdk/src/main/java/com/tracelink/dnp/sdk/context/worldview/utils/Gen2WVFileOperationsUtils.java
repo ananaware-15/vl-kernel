@@ -145,7 +145,7 @@ public class Gen2WVFileOperationsUtils {
                         );
 
                 if (!allValidStatus) {
-                    throw new IllegalStateException("All attachments must have a status of UPLOADED, ATTACHED"
+                    throw new IllegalStateException("All attachments must have a status of UPLOADED or ATTACHED"
                             + " for objectId: " + objectId);
                 }
             }

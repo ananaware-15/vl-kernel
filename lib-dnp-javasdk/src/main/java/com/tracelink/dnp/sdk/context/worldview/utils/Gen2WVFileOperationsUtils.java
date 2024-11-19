@@ -321,24 +321,20 @@ public class Gen2WVFileOperationsUtils {
                                                                 JsonObject originalJsonObject,
                                                                 JsonNode modifiedJsonNode,
                                                                 ContextLogger contextLogger) {
-        return Single.zip(updateOperations, responses -> {
-            // Convert Object[] to List<PutTagsResult>
-            return Arrays.stream(responses)
-                    .map(response -> (PutTagsResult) response)
-                    .collect(Collectors.toList());
-        }).doOnSuccess(result -> {
-            contextLogger.debug("aggregateResults: originalJsonObject: {} modifiedJsonNode: {}",
-                    originalJsonObject, modifiedJsonNode);
-            if (originalJsonObject != null && modifiedJsonNode != null) {
-                contextLogger.debug("aggregateResults: originalJsonObject: {} modifiedJsonNode: {}",
-                        originalJsonObject, modifiedJsonNode);
-                JsonObject modifiedJsonObject = (JsonObject) JsonObject
-                        .fromJson(modifiedJsonNode.toString()).get();
-                originalJsonObject.clear().mergeIn(modifiedJsonObject);
-                contextLogger.debug("aggregateResults: originalJsonObject: {}",
-                        originalJsonObject);
-            }
-        });
+        return Observable.fromIterable(updateOperations)
+                .flatMapSingle(updateOperation -> updateOperation)
+                .toList()
+                .doOnSuccess(results -> {
+                    contextLogger.debug("aggregateResults: originalJsonObject: {} modifiedJsonNode: {}",
+                            originalJsonObject, modifiedJsonNode);
+                    if (originalJsonObject != null && modifiedJsonNode != null) {
+                        JsonObject modifiedJsonObject = (JsonObject) JsonObject
+                                .fromJson(modifiedJsonNode.toString()).get();
+                        originalJsonObject.clear().mergeIn(modifiedJsonObject);
+                        contextLogger.debug("aggregateResults: originalJsonObject: {}",
+                                originalJsonObject);
+                    }
+                });
 
     }
 
@@ -362,8 +358,9 @@ public class Gen2WVFileOperationsUtils {
         S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         List<Single<PutTagsResult>> rollbackOperations = rftAttachmentMap.stream()
                 .map(attachment -> {
-                    contextLogger.info("rollBackTags getFileStatus" + attachment
-                            .getRight().getFileStatus().toString());
+                    contextLogger.info("rollBackTags getFileStatus:" + attachment
+                            .getRight().getFileStatus().toString() + " & getS3FileReference:" + attachment
+                            .getRight().getS3FileReference());
                     return attachment;
                 })
                 .filter(attachment -> attachment != null

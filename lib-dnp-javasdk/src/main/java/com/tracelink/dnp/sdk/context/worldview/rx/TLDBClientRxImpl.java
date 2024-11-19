@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -7,6 +8,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -32,6 +34,8 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -44,6 +48,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
+
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
@@ -59,6 +64,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
+import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.updateTags;
 
 /**
  * TLDB rx client. This client will be created for each event.
@@ -153,22 +160,75 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext) {
 
-        return wrapInMetricsSingle(insertOneInternal(json, writeContext, bypassWorkflow()),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
+        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        AtomicReference<String> modifiedJson = new AtomicReference<>(ProcessChainUtils
+                .injectIdAndOwnerId(json, packContext.getOwnerId(),
+                        packContext.getContextLogger()));
+        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+        String jsonBeforeStatusUpdate = modifiedJson.get();
+        Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
+                .getAttachmentsMap(getSolutionId(), modifiedJson,tlrotSchemaInfoCache, getContextLogger());
+        JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
+        getContextLogger().debug("insertOne: attachmentsListWithId:{},{}",
+                attachmentsListWithId.getLeft(),attachmentsListWithId.getRight());
+        try {
+            return updateTags(jsonObjectBeforeUpdate,
+                    s3ClientRx, attachmentsListWithId.getRight(),getContextLogger())
+                    .flatMap(putTagsResults -> {
+                        getContextLogger().debug(" putTagsResults: " + putTagsResults);
+                        getContextLogger().debug(" going for tldb persistence");
+                        return wrapInMetricsSingle(insertOneInternal(modifiedJson.get(), writeContext,
+                                        bypassWorkflow()),
+                                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
+                    }).onErrorResumeNext(err -> {
+                        getContextLogger().error("Something went wrong while persisting object to TLDB", err);
+                        return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
+                                .flatMap(rollbackResponse -> Single.error(err));
+                    });
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
-
-        return wrapInMetricsSingle(insertOneInternal(json, writeContext, bypassWorkflow),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
+        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        AtomicReference<String> modifiedJson = new AtomicReference<>(ProcessChainUtils
+                .injectIdAndOwnerId(json, packContext.getOwnerId(),
+                        packContext.getContextLogger()));
+        getContextLogger().debug(" modified json: " + modifiedJson.get());
+        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+        String jsonBeforeStatusUpdate = modifiedJson.get();
+        Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
+                .getAttachmentsMap(getSolutionId(), modifiedJson,tlrotSchemaInfoCache, getContextLogger());
+        getContextLogger().debug(" attachmentsListWithId: " + attachmentsListWithId);
+        JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
+        getContextLogger().debug("insertOne: attachmentsListWithId:{},{}",
+                attachmentsListWithId.getLeft(),attachmentsListWithId.getRight());
+        try {
+            getContextLogger().debug(" updating tags for : " + jsonObjectBeforeUpdate);
+            return updateTags(jsonObjectBeforeUpdate,
+                    s3ClientRx,attachmentsListWithId.getRight(),getContextLogger())
+                    .flatMap(putTagsResults -> {
+                        getContextLogger().debug(" putTagsResults: " + putTagsResults);
+                        getContextLogger().debug(" going for tldb persistence");
+                        return wrapInMetricsSingle(insertOneInternal(modifiedJson.get(), writeContext,
+                                        bypassWorkflow),
+                                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
+                    }).onErrorResumeNext(err -> {
+                        getContextLogger().error("Something went wrong while persisting object to TLDB", err);
+                        return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
+                                .flatMap(rollbackResponse -> Single.error(err));
+                    });
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
-    private Single<WriteResult> insertOneInternal(String json, WriteContext writeContext, boolean bypassWorkflow) {
+    private Single<WriteResult> insertOneInternal(String modifiedJson, WriteContext writeContext,
+                                                  boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         CommonConditionV1 condition = new CommonConditionV1();
-        String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
-                packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         AtomicReference<String> subWorkflowId = new AtomicReference<>("");
         WorkflowData workflowData = new WorkflowData();
@@ -232,20 +292,81 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> saveOne(String json, WriteContext writeContext) {
-        return wrapInMetricsSingle(saveOne(json, writeContext, bypassWorkflow()),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
+        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        AtomicReference<String> modifiedJson = new AtomicReference<>(ProcessChainUtils
+                .injectIdAndOwnerId(json, packContext.getOwnerId(),
+                        packContext.getContextLogger()));
+        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+        getContextLogger().debug(" saveOne: modified json: " + modifiedJson.get());
+        String jsonBeforeStatusUpdate = modifiedJson.get();
+        Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
+                .getAttachmentsMap(getSolutionId(), modifiedJson,tlrotSchemaInfoCache, getContextLogger());
+        getContextLogger().debug(" saveOne: attachmentsListWithId: " + attachmentsListWithId);
+
+        JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
+        try {
+            getContextLogger().debug(" saveOne:jsonObjectBeforeUpdate: " + jsonObjectBeforeUpdate);
+            return updateTags(jsonObjectBeforeUpdate,
+                    s3ClientRx, attachmentsListWithId.getRight(),getContextLogger())
+                    .flatMap(putTagsResults -> {
+                        getContextLogger().debug(" saveOne:putTagsResults: " + putTagsResults);
+                        getContextLogger().debug(" saveOne:going for tldb persistence");
+                        return  wrapInMetricsSingle(saveOne(modifiedJson.get(), writeContext, bypassWorkflow()),
+                                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
+                    }).onErrorResumeNext(err -> {
+                        getContextLogger().error("Something went wrong while persisting object to TLDB", err);
+                        return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
+                                .flatMap(rollbackResponse -> Single.error(err));
+                    });
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
+    /**
+     *
+     * @param json json
+     * @param writeContext writcontext
+     * @param bypassWorkflow bypassworkflow
+     * @return WriteResult
+     */
     public Single<WriteResult> saveOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
-        return wrapInMetricsSingle(saveOneInternal(json, writeContext, bypassWorkflow),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
+        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        AtomicReference<String> modifiedJson = new AtomicReference<>(ProcessChainUtils
+                .injectIdAndOwnerId(json, packContext.getOwnerId(),
+                        packContext.getContextLogger()));
+        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+        String jsonBeforeStatusUpdate = modifiedJson.get();
+        getContextLogger().debug(" saveOne:modified json: " + jsonBeforeStatusUpdate);
+        Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
+                .getAttachmentsMap(getSolutionId(), modifiedJson,tlrotSchemaInfoCache, getContextLogger());
+        getContextLogger().debug(" saveOne:attachmentsListWithId: " + attachmentsListWithId);
+        JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
+        try {
+            getContextLogger().debug(" saveOne:jsonObjectBeforeUpdate: " + jsonObjectBeforeUpdate);
+            return updateTags(jsonObjectBeforeUpdate,
+                    s3ClientRx,attachmentsListWithId.getRight(),getContextLogger())
+                    .flatMap(putTagsResults -> {
+                        getContextLogger().debug(" putTagsResults: " + putTagsResults);
+                        getContextLogger().debug(" going for tldb persistence");
+                        return  wrapInMetricsSingle(saveOneInternal(modifiedJson.get(), writeContext, bypassWorkflow),
+                                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
+                    }).onErrorResumeNext(err -> {
+                        getContextLogger().error("Something went wrong while persisting object to TLDB", err);
+                        return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
+                                .flatMap(rollbackResponse -> Single.error(err));
+                    });
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
-    private Single<WriteResult> saveOneInternal(String json, WriteContext writeContext, boolean bypassWorkflow) {
+    private Single<WriteResult> saveOneInternal(String modifiedJson, WriteContext writeContext,
+                                                boolean bypassWorkflow) {
         CommonConditionV1 condition = new CommonConditionV1();
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
-                packContext.getContextLogger());
+//        String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
+//                packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         AtomicReference<String> subWorkflowId = new AtomicReference<>("");
         WorkflowData workflowData = new WorkflowData();
@@ -326,23 +447,56 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> insertMany(List<String> jsons, WriteContext writeContext) {
-
-        return wrapInMetricsSingle(insertMany(jsons, writeContext, bypassWorkflow()),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST);
+        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
+                packContext.getContextLogger());
+        getContextLogger().debug(" insertMany:modifiedJsons:" + modifiedJsons);
+        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
+        List<String> updatedJsons = new ArrayList<>();
+        modifiedJsons.forEach(modifiedJson -> {
+            AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
+            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
+                    .getAttachmentsMap(getSolutionId(),modifiedJsonAtomic,tlrotSchemaInfoCache, getContextLogger());
+            fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+            updatedJsons.add(modifiedJsonAtomic.get());
+        });
+        getContextLogger().debug(" insertMany:updatedJsons:" + updatedJsons);
+        getContextLogger().debug(" insertMany:fileAttachments:" + fileAttachments);
+        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+        return updateTagsInBatch(modifiedJsons,s3ClientRx, fileAttachments,getContextLogger())
+                .andThen(wrapInMetricsSingle(insertManyInternal(updatedJsons, writeContext, bypassWorkflow()),
+                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST));
     }
 
     @Override
     public Single<WriteResult> insertMany(List<String> jsons, WriteContext writeContext, boolean bypassWorkflow) {
 
-        return wrapInMetricsSingle(insertManyInternal(jsons, writeContext, bypassWorkflow),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST);
-    }
-
-    private Single<WriteResult> insertManyInternal(List<String> jsons, WriteContext writeContext,
-                                                   boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
+        getContextLogger().debug(" insertMany:modifiedJsons:" + modifiedJsons);
+        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
+        List<String> updatedJsons = new ArrayList<>();
+        modifiedJsons.forEach(modifiedJson -> {
+            AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
+            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
+                    .getAttachmentsMap(getSolutionId(),modifiedJsonAtomic,tlrotSchemaInfoCache, getContextLogger());
+            fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+            updatedJsons.add(modifiedJsonAtomic.get());
+        });
+        getContextLogger().debug(" insertMany:updatedJsons:" + updatedJsons);
+        getContextLogger().debug(" insertMany:fileAttachments:" + fileAttachments);
+        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+        return updateTagsInBatch(modifiedJsons,s3ClientRx, fileAttachments,getContextLogger())
+                .andThen(wrapInMetricsSingle(insertManyInternal(updatedJsons, writeContext, bypassWorkflow),
+                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST));
+    }
+
+    private Single<WriteResult> insertManyInternal(List<String> modifiedJsons, WriteContext writeContext,
+                                                   boolean bypassWorkflow) {
+        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+//        List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
+//                packContext.getContextLogger());
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow,
                         Collections.synchronizedList(new ArrayList<>()),
@@ -367,14 +521,48 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> saveMany(List<String> jsons, WriteContext writeContext) {
-        return wrapInMetricsSingle(saveManyInternal(jsons, writeContext, bypassWorkflow()),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_MANY_REQUEST);
+        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
+                packContext.getContextLogger());
+        getContextLogger().debug(" saveMany:modifiedJsons:" + modifiedJsons);
+        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
+        List<String> updatedJsons = new ArrayList<>();
+        modifiedJsons.forEach(modifiedJson -> {
+            AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
+            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
+                    .getAttachmentsMap(getSolutionId(),modifiedJsonAtomic,tlrotSchemaInfoCache, getContextLogger());
+            fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+            updatedJsons.add(modifiedJsonAtomic.get());
+        });
+        getContextLogger().debug(" saveMany:updatedJsons:" + updatedJsons);
+        getContextLogger().debug(" saveMany:fileAttachments:" + fileAttachments);
+        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+        return updateTagsInBatch(modifiedJsons,s3ClientRx, fileAttachments,getContextLogger())
+                .andThen(wrapInMetricsSingle(saveManyInternal(updatedJsons, writeContext, bypassWorkflow()),
+                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_MANY_REQUEST));
     }
 
     @Override
     public Single<WriteResult> saveMany(List<String> jsons, WriteContext writeContext, boolean bypassWorkflow) {
-        return wrapInMetricsSingle(saveManyInternal(jsons, writeContext, bypassWorkflow),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_MANY_REQUEST);
+        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
+                packContext.getContextLogger());
+        getContextLogger().debug(" saveMany:modifiedJsons:" + modifiedJsons);
+        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
+        List<String> updatedJsons = new ArrayList<>();
+        modifiedJsons.forEach(modifiedJson -> {
+            AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
+            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
+                    .getAttachmentsMap(getSolutionId(),modifiedJsonAtomic,tlrotSchemaInfoCache, getContextLogger());
+            fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+            updatedJsons.add(modifiedJsonAtomic.get());
+        });
+        getContextLogger().debug(" saveMany:updatedJsons:" + updatedJsons);
+        getContextLogger().debug(" saveMany:fileAttachments:" + fileAttachments);
+        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+        return updateTagsInBatch(modifiedJsons,s3ClientRx, fileAttachments,getContextLogger())
+                .andThen(wrapInMetricsSingle(saveManyInternal(updatedJsons, writeContext, bypassWorkflow),
+                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_MANY_REQUEST));
     }
 
     private Single<WriteResult> saveManyInternal(List<String> jsons, WriteContext writeContext,
@@ -416,22 +604,135 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext) {
-        return wrapInMetricsSingle(batchWriteInternal(batch, writeContext, bypassWorkflow()),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST);
+        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
+                packContext.getContextLogger());
+
+        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
+        List<String> createJsonsList = new ArrayList<>();
+        List<String> updateJsonsList = new ArrayList<>();
+        tldbWriteBatch.getJsonMap().forEach((key, value) -> {
+            if (key == FactGenerator.Action.CREATE) {
+                createJsonsList.addAll(value);
+            } else if (key == FactGenerator.Action.UPDATE) {
+                updateJsonsList.addAll(value);
+            }
+        });
+        List<String> combinedJsonsList = new ArrayList<>();
+        combinedJsonsList.addAll(createJsonsList);
+        combinedJsonsList.addAll(updateJsonsList);
+
+        List<String> updatedCreateJsonsList = new ArrayList<>();
+        createJsonsList.forEach(createJson -> {
+            AtomicReference<String> createJsonAtomic = new AtomicReference<>(createJson);
+            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
+                    .getAttachmentsMap(getSolutionId(),createJsonAtomic,tlrotSchemaInfoCache, getContextLogger());
+            fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+            updatedCreateJsonsList.add(createJsonAtomic.get());
+
+        });
+
+        List<String> updatedUpdateJsonsList = new ArrayList<>();
+        updateJsonsList.forEach(updateJson -> {
+            AtomicReference<String> updateJsonAtomic = new AtomicReference<>(updateJson);
+            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
+                    .getAttachmentsMap(getSolutionId(),updateJsonAtomic,tlrotSchemaInfoCache, getContextLogger());
+            fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+            updatedUpdateJsonsList.add(updateJsonAtomic.get());
+        });
+
+        tldbWriteBatch.getJsonMap().put(FactGenerator.Action.CREATE, updatedCreateJsonsList);
+        tldbWriteBatch.getJsonMap().put(FactGenerator.Action.UPDATE, updatedUpdateJsonsList);
+        getContextLogger().debug(" batchWrite:combinedJsonsList:" + combinedJsonsList);
+        getContextLogger().debug(" batchWrite:updatedCreateJsonsList:" + updatedCreateJsonsList);
+        getContextLogger().debug(" batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
+        WriteBatchImpl updatedTldbWriteBatch = new WriteBatchImpl(getContextLogger());
+        if (!updateJsonsList.isEmpty()) {
+            updatedTldbWriteBatch.update(updatedUpdateJsonsList);
+        }
+        if (!createJsonsList.isEmpty()) {
+            updatedTldbWriteBatch.create(updatedCreateJsonsList);
+        }
+        if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
+                && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
+            updatedTldbWriteBatch.delete(tldbWriteBatch.getJsonMap().computeIfAbsent(FactGenerator.Action.DELETE,
+                    k -> new ArrayList<>()));
+        }
+        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+        getContextLogger().debug(" batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch.getJsonMap());
+        return updateTagsInBatch(combinedJsonsList,s3ClientRx, fileAttachments,getContextLogger())
+                .andThen(wrapInMetricsSingle(batchWriteInternal(updatedTldbWriteBatch, writeContext, bypassWorkflow()),
+                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST));
     }
 
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
-        return wrapInMetricsSingle(batchWriteInternal(batch, writeContext, bypassWorkflow),
-                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST);
-    }
-
-    private Single<BatchWriteResult> batchWriteInternal(WriteBatch batch, WriteContext writeContext,
-                                                        boolean bypassWorkflow) {
-        dnpContext.log().debug("Reached Batch Write with byworkflow set to {}", bypassWorkflow);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
+        Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
+        List<String> createJsonsList = new ArrayList<>();
+        List<String> updateJsonsList = new ArrayList<>();
+        tldbWriteBatch.getJsonMap().forEach((key, value) -> {
+            if (key == FactGenerator.Action.CREATE) {
+                createJsonsList.addAll(value);
+            } else if (key == FactGenerator.Action.UPDATE) {
+                updateJsonsList.addAll(value);
+            }
+        });
+        List<String> combinedJsonsList = new ArrayList<>();
+        combinedJsonsList.addAll(createJsonsList);
+        combinedJsonsList.addAll(updateJsonsList);
+
+        List<String> updatedCreateJsonsList = new ArrayList<>();
+        createJsonsList.forEach(createJson -> {
+            AtomicReference<String> createJsonAtomic = new AtomicReference<>(createJson);
+            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
+                    .getAttachmentsMap(getSolutionId(),createJsonAtomic,tlrotSchemaInfoCache, getContextLogger());
+            fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+            updatedCreateJsonsList.add(createJsonAtomic.get());
+
+        });
+
+        List<String> updatedUpdateJsonsList = new ArrayList<>();
+        updateJsonsList.forEach(updateJson -> {
+            AtomicReference<String> updateJsonAtomic = new AtomicReference<>(updateJson);
+            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
+                    .getAttachmentsMap(getSolutionId(),updateJsonAtomic,tlrotSchemaInfoCache, getContextLogger());
+            fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+            updatedUpdateJsonsList.add(updateJsonAtomic.get());
+        });
+        getContextLogger().debug(" batchWrite:combinedJsonsList:" + combinedJsonsList);
+        getContextLogger().debug(" batchWrite:updatedCreateJsonsList:" + updatedCreateJsonsList);
+        getContextLogger().debug(" batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
+        tldbWriteBatch.getJsonMap().put(FactGenerator.Action.CREATE, updatedCreateJsonsList);
+        tldbWriteBatch.getJsonMap().put(FactGenerator.Action.UPDATE, updatedUpdateJsonsList);
+        WriteBatchImpl updatedTldbWriteBatch = new WriteBatchImpl(getContextLogger());
+        if (!updateJsonsList.isEmpty()) {
+            updatedTldbWriteBatch.update(updatedUpdateJsonsList);
+        }
+        if (!createJsonsList.isEmpty()) {
+            updatedTldbWriteBatch.create(updatedCreateJsonsList);
+        }
+        if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
+                && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
+            updatedTldbWriteBatch.delete(tldbWriteBatch.getJsonMap().computeIfAbsent(FactGenerator.Action.DELETE,
+                    k -> new ArrayList<>()));
+        }
+        getContextLogger().debug(" batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch.getJsonMap());
+        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+        return updateTagsInBatch(combinedJsonsList,s3ClientRx, fileAttachments,getContextLogger())
+                .andThen(wrapInMetricsSingle(batchWriteInternal(updatedTldbWriteBatch, writeContext, bypassWorkflow),
+                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST));
+//        return wrapInMetricsSingle(batchWriteInternal(tldbWriteBatch, writeContext, bypassWorkflow),
+//                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST);
+    }
+
+    private Single<BatchWriteResult> batchWriteInternal(WriteBatchImpl tldbWriteBatch, WriteContext writeContext,
+                                                        boolean bypassWorkflow) {
+        dnpContext.log().debug(" batchWriteInternal:tldbWriteBatch:" + tldbWriteBatch.getJsonMap());
+        dnpContext.log().debug("Reached Batch Write with byworkflow set to {}", bypassWorkflow);
+        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
                         Collections.synchronizedList(new ArrayList<>()),
@@ -445,10 +746,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         .map(ctx -> Pair.of(ctx, newMap)))
                 .flatMap(pair -> {
                     if (bypassWorkflow) {
-                        return Single.just(batch);
+                        return Single.just(tldbWriteBatch);
                     } else {
                         return WorldviewWorkflowHelper.populateUpdatedWriteBatchIfExists(dnpContext, pair.getRight(),
-                                batch, dbRx);
+                                tldbWriteBatch, dbRx);
                     }
                 })
                 .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext, primaryKeyContextualOwnerIdMap))
@@ -613,8 +914,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     protected Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>>
-                            getCustomization(String solutionId, List<Pair<String, String>> schemaIds,
-                                             ContextLogger contextLogger) {
+    getCustomization(String solutionId, List<Pair<String, String>> schemaIds,
+                     ContextLogger contextLogger) {
         return redisClient
                 .init()
                 .flatMap(client -> tlCustomizationCache.getCustomizationFromRedisWithSubType(
@@ -661,11 +962,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             contextPack.getContextLogger().debug("TLDBClientRxImpl-factMessage: dataModel {}",
                                     context.getDataModel());
                             contextPack.getContextLogger().debug("TLDBClientRxImpl-factMessage: publishing fact "
-                                            + "message: {}", context.getDataMeshFactMessage());
+                                    + "message: {}", context.getDataMeshFactMessage());
                             if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
                                 if (context.getDataMeshFactMessage() != null) {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                    .TOTAL_GENERATED_FACT_MESSAGE).increment();
+                                            .TOTAL_GENERATED_FACT_MESSAGE).increment();
                                     String factId = context.getDataMeshFactMessage().getId();
 
                                     var messageType = ProcessChainUtils.getDatameshFactMessageType(
@@ -694,8 +995,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     } else {
                                         return result
                                                 .onErrorResumeNext(ex -> Completable.error(
-                                                            new BadRequestException("Failed to publish fact "
-                                                            + "message and hence failing the transaction", ex)))
+                                                        new BadRequestException("Failed to publish fact "
+                                                                + "message and hence failing the transaction", ex)))
                                                 .toSingleDefault(Single.just(context));
                                     }
                                 }
@@ -752,5 +1053,44 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     protected void recordRequestCount(TLDBMetricRegistry.TLDBMetricsEnum metricEnum) {
         tldbMetricRegistry.getCounter(metricEnum).increment();
+    }
+
+    private Completable updateTagsInBatch(List<String> jsons, S3ClientRx s3ClientRx,
+                                          Map<String, List<Pair<String, RftFileAttachment>>> rftAttachmentMap,
+                                          ContextLogger contextLogger) {
+        List<JsonObject> succeededJsonObjects = new ArrayList<>();
+
+        return Completable.defer(() -> Completable.concat(jsons.stream()
+                        .map(json -> {
+
+                            JsonObject jsonObject = JsonObject.fromJson(json).get();
+                            String id = jsonObject.getString("id");
+                            contextLogger.debug(" Updating tags in batch: " + id);
+                            try {
+                                return updateTags(jsonObject, s3ClientRx, rftAttachmentMap.get(id), contextLogger)
+                                        .doOnSuccess(result -> succeededJsonObjects.add(jsonObject))
+                                        .ignoreElement()
+                                        .onErrorResumeNext(throwable ->
+                                                Completable.concat(succeededJsonObjects.stream()
+                                                        .map(succeededJson -> {
+                                                            String successId = succeededJson.getString("id");
+                                                            Map<String,List<Pair<String, RftFileAttachment>>>
+                                                                    singleObjectMap = new HashMap<>();
+                                                            singleObjectMap.put(id,rftAttachmentMap.get(successId));
+                                                            contextLogger.debug(" TLDBClientRxImpl: "
+                                                                    + "rolling back Tags for id:" + successId);
+                                                            return rollBackTags(s3ClientRx, singleObjectMap.get(id),
+                                                                    contextLogger)
+                                                                    .ignoreElement()
+                                                                    .andThen(Completable.error(throwable));
+                                                        }).collect(Collectors.toList())).andThen(Completable
+                                                        .error(throwable))
+                                        );
+                            } catch (Exception e) {
+                                throw new RuntimeException(e);
+                            }
+                        })
+                        .collect(Collectors.toList()))
+                .andThen(Completable.complete()));
     }
 }

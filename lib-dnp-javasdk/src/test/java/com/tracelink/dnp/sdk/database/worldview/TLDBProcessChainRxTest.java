@@ -19,6 +19,8 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
@@ -29,6 +31,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
@@ -48,11 +52,13 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.common.util.VPackUtils;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
@@ -64,6 +70,7 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.lang3.tuple.MutableTriple;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
 import org.junit.Before;
@@ -76,6 +83,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -103,7 +111,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 
-@PrepareForTest(SubTypeUtils.class)
+@PrepareForTest({SubTypeUtils.class, SchemaUtils.class})
 @RunWith(PowerMockRunner.class)
 public class TLDBProcessChainRxTest {
 
@@ -128,6 +136,7 @@ public class TLDBProcessChainRxTest {
     private static Timer timer;
     private static InstanceCacheClient cacheClient = mock(InstanceCacheClient.class);
     private static ContextCache cache = mock(ContextCache.class);
+    S3ClientRxImpl s3ClientRx;
 
     @Before
     public void before() throws Exception {
@@ -196,6 +205,27 @@ public class TLDBProcessChainRxTest {
         String baseSchema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
         PowerMockito.doReturn(Single.just(baseSchema))
                 .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any());
+        PowerMockito.mockStatic(com.tracelink.wv.utils.common.util.schema.SchemaUtils.class);
+        WorldviewClientRx worldviewClient = PowerMockito.mock(WorldviewClientRxImpl.class);
+        when(dnpContext.worldview()).thenReturn(worldviewClient);
+        s3ClientRx = PowerMockito.mock(S3ClientRxImpl.class);
+        when(((WorldviewClientRxImpl)dnpContext.worldview()).getRawS3Client()).thenReturn(s3ClientRx);
+        when(com.tracelink.wv.utils.common.util.schema.SchemaUtils.getAttachmentsMap(anyString(),any(),any(),any())).thenReturn(createMockAttachmentList());
+
+    }
+
+    private Pair<String, List<Pair<String, RftFileAttachment>>> createMockAttachmentList() {
+        // Create mock RftFileAttachment
+        RftFileAttachment mockAttachment = mock(RftFileAttachment.class);
+
+        // Create a mock Pair<String, RftFileAttachment>
+        Pair<String, RftFileAttachment> attachmentPair = Pair.of("attachmentKey", mockAttachment);
+
+        // Create a list of attachments
+        List<Pair<String, RftFileAttachment>> attachmentList = new ArrayList<>();
+
+        // Return a mock Pair with the solution ID and list of attachments
+        return Pair.of("mockSolutionId", attachmentList);
     }
 
     @After
@@ -216,8 +246,8 @@ public class TLDBProcessChainRxTest {
         Whitebox.setInternalState(clientRx, "tlCustomizationCache", tlCustomizationCache);
         doReturn(Single.just(customizationMap))
                 .when(tlCustomizationCache).getCustomizationFromRedisWithSubType(anyString(), anyList(),
-                any(TLRedisClient.class),
-                any(ContextLogger.class), anyBoolean());
+                        any(TLRedisClient.class),
+                        any(ContextLogger.class), anyBoolean());
     }
 
     private void mockRedisClient() {

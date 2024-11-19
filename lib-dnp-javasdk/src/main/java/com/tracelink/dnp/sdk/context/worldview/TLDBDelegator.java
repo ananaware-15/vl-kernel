@@ -45,6 +45,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
@@ -106,6 +107,7 @@ import java.util.Set;
 import java.util.Objects;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
@@ -2039,41 +2041,74 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                        String[] fieldParts, Map<String, Object> sourceMap,
                                        Map<String, Object> updatedMap) {
         // Base case: If we have traversed all fieldParts and have found the value
-        if (index == fieldParts.length && isFound) {
-            // Store the value in the updatedMap
+        if (index == fieldParts.length && isFound && fieldValue != null) {
             updatedMap.put(fieldKey, fieldValue);
             return true;
         }
         // If the current index is out of bounds or the sourceMap does not contain the current fieldPart, exit
         if (index == fieldParts.length || !sourceMap.containsKey(fieldParts[index])
-                || !(sourceMap.get(fieldParts[index]) instanceof Map)) {
+                || (!(sourceMap.get(fieldParts[index]) instanceof Map)
+                        && !(sourceMap.get(fieldParts[index]) instanceof List))) {
             return false;
         }
 
-        Map<String, Object> currentSourceMap = (Map<String, Object>) sourceMap.get(fieldParts[index]);
+        // If the value is a list, handle each element
+        if ((sourceMap.get(fieldParts[index]) instanceof List)) {
+            List<Map<String, Object>> currentSourceList = (List<Map<String, Object>>) sourceMap.get(fieldParts[index]);
 
-        // Check if we are at the last field part and the key exists in the tempSource map
-        if (index == fieldParts.length - 1
-                && currentSourceMap.containsKey(fieldKey)) {
-            isFound = true; // Mark the key as found
-            fieldValue = currentSourceMap.get(fieldKey); // Retrieve the associated value
+            // Check if we are at the last field part and the key exists in the tempSource map
+            if (index == fieldParts.length - 1) {
+                isFound = true; // Mark the key as found
+            }
+
+            AtomicReference<Object> finalFieldValue = new AtomicReference<>(fieldValue);
+            boolean finalIsFound = isFound;
+            List<Object> filterList = new ArrayList<>();
+            List<Boolean> childrenFound = currentSourceList.stream()
+                    .map(sourceMapList -> {
+                        if (index == fieldParts.length - 1) {
+                            finalFieldValue.set(sourceMap.get(fieldKey));// Retrieve the associated value
+                        }
+                        Map<String,Object> filteritem = new HashMap<>();
+                        boolean childFound = storeValueInHierarchy(index + 1, fieldKey,
+                                finalIsFound, finalFieldValue.get(), fieldParts, sourceMapList, filteritem);
+                        if (!filteritem.isEmpty()) {
+                            filterList.add(filteritem);
+                        }
+                        return childFound;
+                    }).collect(Collectors.toList());
+
+            // If the key was found, update the updatedMap with the temporary list at the current fieldPart
+            if (isFound || childrenFound.stream().anyMatch(x -> x)) {
+                updatedMap.put(fieldParts[index], filterList);
+                return true;
+            }
+        } else { // If the value is a map, recursively process the next part
+            Map<String, Object> currentSourceMap = (Map<String, Object>) sourceMap.get(fieldParts[index]);
+
+            // Check if we are at the last field part and the key exists in the tempSource map
+            if (index == fieldParts.length - 1
+                    && currentSourceMap.containsKey(fieldKey)) {
+                isFound = true; // Mark the key as found
+                fieldValue = currentSourceMap.get(fieldKey); // Retrieve the associated value
+            }
+            Map<String, Object> tempUpdatedMap = Optional.ofNullable(
+                            (Map<String, Object>) updatedMap.get(fieldParts[index]))
+                    .orElseGet(HashMap::new);
+
+            // Recursive call to process the next index, passing the current source and updated maps
+            boolean childFound = storeValueInHierarchy(
+                    index + 1, fieldKey, isFound, fieldValue, fieldParts, currentSourceMap, tempUpdatedMap);
+
+            // If the key was found, update the updatedMap with the temporary map at the current fieldPart
+            if (isFound || childFound) {
+                updatedMap.put(fieldParts[index], tempUpdatedMap);
+                return true;
+            }
         }
-        Map<String, Object> tempUpdatedMap = Optional.ofNullable(
-                        (Map<String, Object>) updatedMap.get(fieldParts[index]))
-                .orElseGet(HashMap::new);
-
-        // Recursive call to process the next index, passing the current source and updated maps
-        boolean childFound = storeValueInHierarchy(index + 1, fieldKey, isFound, fieldValue,
-                fieldParts, currentSourceMap, tempUpdatedMap);
-
-        // If the key was found, update the updatedMap with the temporary map at the current fieldPart
-        if (isFound || childFound) {
-            updatedMap.put(fieldParts[index], tempUpdatedMap);
-            return true;
-        }
-
         return false;
     }
+
 
     /**
      * Create a write batch.

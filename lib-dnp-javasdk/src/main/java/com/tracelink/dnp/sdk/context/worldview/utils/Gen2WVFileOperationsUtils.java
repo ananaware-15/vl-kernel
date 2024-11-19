@@ -68,19 +68,24 @@ public class Gen2WVFileOperationsUtils {
         S3ClientRxImpl s3ClientRxImpl = getS3ClientRxImplInstance(s3ClientRx);
         JsonNode jsonNode = JsonUtils.fromString(jsonObject.toString());
         String objectID = jsonObject.getString(ID);
-        return doAllFileAttachmentsExist(s3ClientRxImpl,
-                rftAttachmentsList,
-                contextLogger)
-                .andThen(Single.fromCallable(() -> {
+        return doAllFileAttachmentsExist(s3ClientRxImpl, rftAttachmentsList, contextLogger)
+                .andThen(Single.defer(() -> {
                     List<Single<PutTagsResult>> updateOperations =
-                            buildUpdateOperationsForAttachments(jsonNode,
-                                    objectID, rftAttachmentsList,
-                                    s3ClientRxImpl, contextLogger)
+                            buildUpdateOperationsForAttachments(jsonNode, objectID,
+                                    rftAttachmentsList, s3ClientRxImpl, contextLogger)
                                     .collect(Collectors.toList());
-                    return aggregateResults(updateOperations, jsonObject,
-                            jsonNode, contextLogger);
+
+                    return aggregateResults(updateOperations, jsonObject, jsonNode, contextLogger)
+                            .doOnSubscribe(sub -> contextLogger.debug("updateTags Subscribed to aggregateResults"))
+                            .doOnError(error -> contextLogger.error("updateTags Error during aggregation: {}",
+                                    error.getMessage()))
+                            .doOnSuccess(result -> contextLogger.debug("updateTags Aggregation succeeded "
+                                    + "with result: {}", result));
                 }))
-                .flatMap(s -> s);
+                .onErrorResumeNext(throwable -> {
+                    contextLogger.error("Error occurred during updateTags", throwable);
+                    return Single.error(throwable); // Propagate errors with logging
+                });
     }
 
     private static S3ClientRxImpl getS3ClientRxImplInstance(S3ClientRx s3ClientRx) {
@@ -369,7 +374,16 @@ public class Gen2WVFileOperationsUtils {
                                 }))
                 .collect(Collectors.toList());
 
-        return aggregateResults(rollbackOperations, null, null, contextLogger);
+        return aggregateResults(rollbackOperations, null, null, contextLogger)
+                .onErrorResumeNext(error -> {
+                    contextLogger.error("Error during rollback aggregation: {}", error.getMessage(), error);
+                    // Return a default response to ensure the caller can continue
+                    return Single.just(List.of(new PutTagsResult(PutObjectTaggingResponse.builder().build()
+                            .versionId())));
+                })
+                .doOnSuccess(results -> {
+                    contextLogger.debug("Rollback operations completed successfully: {}", results);
+                });
     }
 
     /**

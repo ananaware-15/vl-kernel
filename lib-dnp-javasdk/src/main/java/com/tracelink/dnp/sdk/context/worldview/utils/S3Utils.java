@@ -11,6 +11,16 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import org.slf4j.helpers.MessageFormatter;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -21,6 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CONTEXTUAL_OWNER_ID;
@@ -325,6 +336,96 @@ public class S3Utils {
                 break;
         }
         return errorCode;
+    }
+
+    public enum Direction {
+        PUT,
+        GET,
+        PUT_AND_ENCRYPT
+    }
+
+    /***
+     * Utility function to get a presigned url for either GET or PUT
+     * @param context DnpContextRx
+     * @param bucket S3TTypeEnum
+     * @param relativeKey application-relative path
+     * @param direction PUT|GET
+     * @param expirationInMinutes expiration time for pre-signed URL
+     * @return Single string representation of the URL
+     */
+    public static Single<String> getPresignedUrl(DnpContextRx context, S3TypeEnum bucket,
+                                                 String relativeKey, Direction direction, int expirationInMinutes) {
+
+        Single<String> request;
+
+        if (Direction.PUT.equals(direction)) {
+            request = Try.of(() -> S3PresignedToPutRequest.builder()
+                            .withS3Type(bucket)
+                            .withKeyRelative(relativeKey)
+                            .withSignatureValidityInMins(expirationInMinutes)
+                            .build())
+                    .toSingle()
+                    .cast(S3PresignedRequest.class)
+                    .flatMap(req -> context.worldview().s3().generatePresignedUrl(req));
+        } else if (Direction.PUT_AND_ENCRYPT.equals(direction)) {
+            request = Try.of(() -> S3PresignedToPutRequest.builder()
+                            .withS3Type(bucket)
+                            .withKeyRelative(relativeKey)
+                            .withSignatureValidityInMins(expirationInMinutes)
+                            .build())
+                    .toSingle()
+                    .cast(S3PresignedRequest.class)
+                    .flatMap(req -> context.worldview().s3().generatePresignedUrlV2(req));
+        } else {
+            request = Try.of(() -> S3PresignedToGetRequest.builder()
+                            .withS3Type(bucket)
+                            .withKeyRelative(relativeKey)
+                            .withSignatureValidityInMins(expirationInMinutes)
+                            .build())
+                    .toSingle()
+                    .cast(S3PresignedRequest.class)
+                    .flatMap(req -> context.worldview().s3().generatePresignedUrlV2(req));
+
+        }
+        return request
+                .doOnError(ex -> context.log().error("Error getting S3 URL for {}//{} {}",
+                        bucket.name(),
+                        relativeKey,
+                        ex.getMessage()));
+    }
+
+    /**
+     * Returns a Map of object tags for a given S3 object
+     *
+     * @param context     DnpContextRx
+     * @param typeEnum    bucket identifier
+     * @param relativeKey key relative to the application
+     * @return map of key/value pairs
+     */
+
+    public static Single<Map<String, String>> getObjectTags(DnpContextRx context,
+                                                            S3TypeEnum typeEnum, String relativeKey) {
+        return context.worldview().s3().getTags(typeEnum, relativeKey)
+                .switchIfEmpty(Maybe.defer(() -> {
+                    String errMsg = String.format("Failed to get tags for %s//%s", typeEnum, relativeKey);
+                    return Maybe.error(new NotFoundException(errMsg));
+                }))
+                .toSingle();
+    }
+
+    /***
+     * Get the content size from the S3 object
+     * @param context DnpContextRx
+     * @param type S3Bucket enumeration
+     * @param relativeKey path from application's area
+     * @return Single of Long
+     */
+    public static Single<Long> getObjectSize(DnpContextRx context, S3TypeEnum type, String relativeKey) {
+        return context.worldview().s3().headObject(type, relativeKey)
+                .toSingle()
+                .doOnError(ex -> context.log().error("Could not get headObject from S3 object {}/{}: {}",
+                        type, relativeKey, ex.getMessage()))
+                .map(HeadObjectResponse::contentLength);
     }
 
     /**

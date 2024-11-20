@@ -94,6 +94,22 @@ public interface MessageAdapter {
     void setSkipMessage(boolean skipMessage);
 
     /**
+     * Sets a variable ont he adapter if there is a transaction workflow involved and the config cannot be obtained
+     * so its unknown if the application can/should process this message.
+     *
+     * @param shouldBeSet true if config cannot be determined
+     */
+    void setInconclusiveTransactionConfig(boolean shouldBeSet);
+
+    /**
+     * Tells application logic if the message adapter for a transaction workflow has a config that couldn't be
+     * retrieved due to system instability or other unexpected factors.
+     *
+     * @return true if config cannot be determined
+     */
+    boolean isInconclusiveTransactionConfig();
+
+    /**
      * Getter for the input message type.
      *
      * @return input message type

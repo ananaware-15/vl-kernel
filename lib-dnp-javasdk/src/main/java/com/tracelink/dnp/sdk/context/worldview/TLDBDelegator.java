@@ -2067,7 +2067,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             List<Boolean> childrenFound = currentSourceList.stream()
                     .map(sourceMapList -> {
                         if (index == fieldParts.length - 1) {
-                            finalFieldValue.set(sourceMap.get(fieldKey));// Retrieve the associated value
+                            finalFieldValue.set(sourceMapList.get(fieldKey));// Retrieve the associated value
                         }
                         Map<String,Object> filteritem = new HashMap<>();
                         boolean childFound = storeValueInHierarchy(index + 1, fieldKey,

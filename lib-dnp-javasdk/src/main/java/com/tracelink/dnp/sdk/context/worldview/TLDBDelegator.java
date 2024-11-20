@@ -1963,7 +1963,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
             doc.payload().ifPresent(payload -> {
 
                 JsonObject.fromJson(payload).onSuccess(jsonObject -> {
-
                     Map<String, Object> originalMap = jsonObject.getMap();
                     Map<String, Object> sourceMap = originalMap;
                     List<String> list = new ArrayList<>();
@@ -1985,7 +1984,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     Map<String, Object> resultMap = originalMap;
                     WorldviewReadResultEntryImpl worldviewEntry = new WorldviewReadResultEntryImpl(doc);
                     removeNonRequiredElements(resultMap, requiredFields, "");
-
 
                     // Set the processed payload in the result entry
                     String jsonString = new JsonObject(originalMap).toString();

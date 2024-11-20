@@ -1,0 +1,81 @@
+{
+  "docSlice":{
+    "createIfNotExist":false,
+    "data":"{\"schemaId\":\"wv:dnp-user-schema\",\"schemaVersion\":1,\"dataVersion\":1,\"data\":{\"name\":\"Matt\",\"homeAddress\":\"WaikoloaBeachResort,Waikoloa,HI,96738\",\"highestLevelEducation\":\"Master'sDegree\",\"yearsOfExperience\":13,\"isBackendDeveloper\":false,\"isDeveloper\":false,\"dateOfBirth\":1011996,\"ext_designation\":\"Software\",\"ext_address\":\"address\",\"ext_department\":\"tracelink\",\"emailId\":\"test@test.com\",\"resume\":\"resume\",\"ext_mailId\":\"prathmesh@test.com\",\"ext_dateOfJoining\":\"415513001000\",\"ext_highestLevelEducation\":\"Master'sDegree\",\"rateYourself\":\"8\",\"ext_datetimeOfStart\":234234,\"ext_homeAddress\":\"Loremipsumdolorsitamet,consecteturadipiscingelit.Namet\",\"ext_dataOfStart\":315513002000,\"ext_rtfPercentage\":10,\"ext_workingDataTime\":315513001000,\"ext_rtfNumber\":1000.12,\"salaryHike\":10,\"ext_hobbies\":\"SINGING\",\"testCollection\":[\"test\",\"test\"],\"qualification\":{\"registrationDateTime\":1704047401000,\"graduationDate\":1704047401000,\"qualificationName\":\"engineering\",\"qualificationDescription\":\"niceTGo\",\"isCertified\":false,\"difficultyLevel\":\"MEDIUM\",\"ext_certificationDetails\":\"graphics\",\"grade\":\"FAIL\",\"qualificationInfo\":\"CompletedPHDin2024\",\"completionPercentage\":12},\"certifications\":[{\"certificationName\":\"AWSArchitect\",\"credentialId\":10,\"ext_credentialId\":10,\"trainingDetails\":{\"courseDurationHours\":20,\"courseContent\":[\"CloudComputingBasics\",\"ArchitectingonAWS\",\"ArchitectingonAWS\"],\"instructors\":[{\"name\":\"Jane\",\"email\":\"jane.doe@cloudacademy.com\",\"expertiseAreas\":[\"CloudComputing\",\"AWS\",\"DevOps\"]},{\"name\":\"John\",\"email\":\"john.smith@cloudacademy.com\",\"expertiseAreas\":[\"Security\",\"Networking\"]}],\"feedback\":{\"rating\":4,\"comments\":\"ExcellentcoursewithcomprehensivecoverageofAWSarchitecture.\",\"suggestions\":[\"MCQtests\",\"Q&Arounds\"]}}},{\"certificationName\":\"AWSFundamentals\",\"credentialId\":2,\"trainingDetails\":{\"courseDurationHours\":12,\"courseContent\":[\"CloudComputingBasics\",\"IntroductiontoAWS\"],\"instructors\":[{\"name\":\"Doe\",\"email\":\"doe@cloudacademy.com\",\"expertiseAreas\":[\"AWS\",\"DevOps\"]},{\"name\":\"Smith\",\"email\":\"smith@cloudacademy.com\",\"expertiseAreas\":[\"Security\"]}],\"feedback\":{\"rating\":1,\"comments\":\"Requiresimprovementincoursecontent\",\"suggestions\":[\"examples\",\"contentquality\"]}}},{\"certificationName\":\"AWSFundamentals\",\"credentialId\":2,\"projects\":[{\"projectName\":\"CloudMigration\",\"technologiesUsed\":[\"AWSEC2\",\"S3\",\"RDS\",\"VPC\"],\"teamSize\":5},{\"projectName\":\"DevOpsImplementation\",\"technologiesUsed\":[\"AWSCodePipeline\",\"CodeBuild\",\"CodeDeploy\",\"CloudFormation\",\"Java\"],\"ext_projectOutcome\":[\"exceededexpection\"],\"teamSize\":3}]}]}}",
+    "dataVersion":1,
+    "dbTxId":0,
+    "deleted":false,
+    "indexTarget":"bd9d6717-5453-11eb-a117-abd42df9c9de",
+    "indexes":[
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"NORMAL",
+        "indexType":"LONG",
+        "name":"index-age",
+        "value":"5"
+      },
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"FTS",
+        "indexType":"LEXICAL",
+        "name":"index-fts-username",
+        "value":[
+          "PENDING"
+        ]
+      },
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"NORMAL",
+        "indexType":"LEXICAL",
+        "name":"index-username",
+        "value":"PENDING"
+      },
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"NORMAL",
+        "indexType":"LEXICAL",
+        "name":"index-compound-schema",
+        "value":"wv:dnp-user-schema_1"
+      },
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"WVFTS",
+        "indexType":"LEXICAL",
+        "name":"index-wvfts-fields",
+        "value":[
+          "pending",
+          "wv:dnp-user-schema"
+        ]
+      },
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"FTS",
+        "indexType":"LONG",
+        "name":"index-fts-age",
+        "value":[
+          "5"
+        ]
+      }
+    ],
+    "key":"wv:dnp-user-schema#xxx1",
+    "origSchemaId":"wv:dnp-user-schema",
+    "schemaId":"wv:dnp-user-schema",
+    "schemaVersion":1,
+    "skipVerChk":false
+  },
+  "meta":{
+    "dbTxId":49036
+  }
+}

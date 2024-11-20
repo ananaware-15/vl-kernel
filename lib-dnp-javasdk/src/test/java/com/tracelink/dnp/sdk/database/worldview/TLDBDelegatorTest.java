@@ -594,7 +594,7 @@ public class TLDBDelegatorTest {
         result.doOnSuccess(r -> {
                     Optional<String> res = r.documents().get(0).payload();
                     System.out.println(res.get());
-                    String exe  = "{\"data\":{\"certifications\":[{\"trainingDetails\":{\"instructors\":[{\"expertiseAreas\":[\"CloudComputing\",\"AWS\",\"DevOps\"]},{\"expertiseAreas\":[\"Security\",\"Networking\"]}]}},{\"trainingDetails\":{\"instructors\":[{\"expertiseAreas\":[\"AWS\",\"DevOps\"]},{\"expertiseAreas\":[\"Security\"]}]}}]}}";
+                    String exe  = "{\"data\":{\"certifications\":[{\"trainingDetails\":{\"instructors\":[{\"expertiseAreas\":[\"CloudComputing\",\"AWS\",\"DevOps\"]},{\"expertiseAreas\":[\"Security\",\"Networking\"]}]}},{\"trainingDetails\":{\"instructors\":[{\"expertiseAreas\":[\"AWS\",\"DevOps\"]},{\"expertiseAreas\":[\"Security\"]}]}},{}]}}";
                     assertEquals(exe, res.get());
                 }).doOnError(t -> t.printStackTrace())
                 .test().assertNoErrors();

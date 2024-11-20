@@ -88,6 +88,10 @@ public class EventUtils {
         this.schemaManager = utils.schemaManager;
     }
 
+    public static String convertSchemaIdToObjectTypeName(String schemaId) {
+        return Try.of(() -> StringUtils.substringAfterLast(schemaId, ":")).orElse("");
+    }
+
     /**
      * Function for creating the headers
      *
@@ -615,7 +619,9 @@ public class EventUtils {
         QUERY("query"),
         BROWSE("browse"),
         BULK_READ("bulkread"),
-        IDENTITY("identity");
+        IDENTITY("identity"),
+        DOWNLOAD_ATTACHMENT("download-attachment"),
+        ADD_ATTACHMENT("add-attachment");
 
         private final String type;
         private final String prefix;
@@ -705,6 +711,14 @@ public class EventUtils {
 
                     if (part.startsWith(DataObjectEventType.IDENTITY.prefix())) {
                         return DataObjectEventType.IDENTITY;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.DOWNLOAD_ATTACHMENT.prefix())) {
+                        return DataObjectEventType.DOWNLOAD_ATTACHMENT;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.ADD_ATTACHMENT.prefix())) {
+                        return DataObjectEventType.ADD_ATTACHMENT;
                     }
 
                     throw new IllegalArgumentException("Invalid event type for event name: " + eventName);

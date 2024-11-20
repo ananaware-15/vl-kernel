@@ -24,8 +24,6 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -44,9 +42,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.Workflo
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
@@ -55,12 +51,9 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.common.util.Guid;
-import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
-import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -72,7 +65,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -125,7 +117,7 @@ import static org.powermock.api.mockito.PowerMockito.doNothing;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({Schedulers.class, WorkflowUtils.class, SchemaUtils.class})
+@PrepareForTest({Schedulers.class, WorkflowUtils.class})
 public class TLDBClientRxNegativeTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
@@ -156,7 +148,6 @@ public class TLDBClientRxNegativeTest {
     private static MetricClient metric;
     private static Timer timer;
     private static Counter counter;
-    Query query = Query.builder().build();
 
     @Before
     public void before() throws Exception {
@@ -181,11 +172,6 @@ public class TLDBClientRxNegativeTest {
         TestUtils.setupMicrometerMetrics();
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
 
-        S3ClientRxImpl s3ClientRx = PowerMockito.mock(S3ClientRxImpl.class);
-        WorldviewClientRx worldviewClient = PowerMockito.mock(WorldviewClientRxImpl.class);
-        when(dnpContext.worldview()).thenReturn(worldviewClient);
-        when(dnpContext.worldview().s3()).thenReturn(s3ClientRx);
-
         clientRx = new TLDBProcessorChainRxBase(delegator);
         clientRx = spy(clientRx);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
@@ -205,9 +191,9 @@ public class TLDBClientRxNegativeTest {
         tlRedisClient = mock(TLRedisClient.class);
         when(redisClient.init()).thenReturn(Single.just(tlRedisClient));
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_WORKFLOW_VERSION"), eq("redisRebuildFlag")))
-                .thenReturn(Single.just("false"));
+            .thenReturn(Single.just("false"));
         when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + "mockContextualOwnerId"), eq(REDIS_REBUILD_FLAG)))
-                .thenReturn(Single.just("false"));
+            .thenReturn(Single.just("false"));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
                 .thenReturn(Single.just(Map.of("mockContextualOwnerId:owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
@@ -227,7 +213,6 @@ public class TLDBClientRxNegativeTest {
         doReturn("solutionId").when(solutionClient).id();
 
         PowerMockito.mockStatic(WorkflowUtils.class);
-
         when(dnpContext.instanceCache()).thenReturn(cacheClient);
         when(cacheClient.createCache()).thenReturn(cache);
         when(cacheClient.getCache()).thenReturn(cache);
@@ -253,12 +238,6 @@ public class TLDBClientRxNegativeTest {
                 eq(String.join("|", "mockedAppName", PROMETHEUS_OWNER_ID)), any()))
                 .thenReturn(Single.just("solutionId"));
 
-        PowerMockito.mockStatic(SchemaUtils.class);
-        when(dnpContext.worldview()).thenReturn(worldviewClient);
-        when(((WorldviewClientRxImpl)dnpContext.worldview()).getRawS3Client()).thenReturn(s3ClientRx);
-        when(SchemaUtils.getAttachmentsMap(anyString(),any(),any(),any())).thenReturn(createMockAttachmentList());
-        when(SchemaUtils.extractSchemaId(query)).thenReturn(Try.failure(new Throwable()));
-
         setupThreading();
         metric = spy(MetricClient.class);
         when(dnpContext.metric()).thenReturn(metric);
@@ -268,20 +247,6 @@ public class TLDBClientRxNegativeTest {
         when(metric.timer(any(), isA(String.class))).thenReturn(timer);
         counter = mock(Counter.class);
         when(dnpContext.metric().counter(any(), any(), anyList())).thenReturn(counter);
-    }
-
-    private Pair<String, List<Pair<String, RftFileAttachment>>> createMockAttachmentList() {
-        // Create mock RftFileAttachment
-        RftFileAttachment mockAttachment = mock(RftFileAttachment.class);
-
-        // Create a mock Pair<String, RftFileAttachment>
-        Pair<String, RftFileAttachment> attachmentPair = Pair.of("attachmentKey", mockAttachment);
-
-        // Create a list of attachments
-        List<Pair<String, RftFileAttachment>> attachmentList = new ArrayList<>();
-
-        // Return a mock Pair with the solution ID and list of attachments
-        return Pair.of("mockSolutionId", attachmentList);
     }
 
     @After
@@ -962,7 +927,7 @@ public class TLDBClientRxNegativeTest {
     @Test
     public void queryNegativeTest() {
         try {
-            clientRx.query(query, mockReadContext()).blockingGet();
+            clientRx.query(Query.builder().build(), mockReadContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.QUERY_ERROR_MSG));
@@ -972,7 +937,7 @@ public class TLDBClientRxNegativeTest {
     @Test
     public void queryLatestNegativeTest() {
         try {
-            clientRx.queryLatest(query, mockReadContext()).blockingGet();
+            clientRx.queryLatest(Query.builder().build(), mockReadContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.QUERY_ERROR_MSG));

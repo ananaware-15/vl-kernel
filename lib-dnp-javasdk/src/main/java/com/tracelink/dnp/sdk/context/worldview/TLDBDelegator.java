@@ -1967,20 +1967,18 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     Map<String, Object> sourceMap = originalMap;
                     List<String> list = new ArrayList<>();
                     checkIfValidFields(sourceMap, list, "");
-                    List<Integer> indexList = new ArrayList<>();
+                    List<String> indexList = new ArrayList<>();
                     List<String> requiredList = new ArrayList<>();
                     requiredList.addAll(List.of(includedFields));
 
                     for (int i = 0; i < requiredList.size(); i++) {
                         int finalI = i;
                         if (!list.stream().anyMatch(k -> k.equals(requiredList.get(finalI)))) {
-                            indexList.add(i);
+                            indexList.add(requiredList.get(finalI));
                         }
                     }
-                    for (int i = 0; i < indexList.size(); i++) {
-                        requiredList.remove(indexList.get(i));
-                    }
-                    Set<String> requiredFields = new HashSet<>(List.of(includedFields));
+                    requiredList.removeAll(indexList);
+                    Set<String> requiredFields = new HashSet<>(requiredList);
                     Map<String, Object> resultMap = originalMap;
                     WorldviewReadResultEntryImpl worldviewEntry = new WorldviewReadResultEntryImpl(doc);
                     removeNonRequiredElements(resultMap, requiredFields, "");
@@ -2054,9 +2052,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 }
                 if (!newList.isEmpty()) {
                     sourceMap.put(entry.getKey(), newList);
-                } else {
-                    iterator.remove();  // If the list is empty, remove the field
                 }
+//                else {
+//                    iterator.remove();  // If the list is empty, remove the field
+//                }
             }
 
             // After recursion, check if the field is required, and remove it if not

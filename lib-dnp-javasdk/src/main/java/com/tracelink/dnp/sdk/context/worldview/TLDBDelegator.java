@@ -96,7 +96,6 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import javax.persistence.PersistenceException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -105,9 +104,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.Objects;
-import java.util.TreeSet;
+import java.util.Iterator;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
@@ -1943,7 +1941,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * It then updates the original JSON payload with the included fields only.
      *
      * @param readResult The original read result from the database.
-     * @param query The query object containing the includeFields parameter.
+     * @param query      The query object containing the includeFields parameter.
      * @return A Single containing the updated read result with the included fields only.
      */
 
@@ -1956,17 +1954,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return Single.just(readResult);
         }
 
-        // Group included fields by their parent field
-        Map<String, Set<String>> groupedIncludeKeys = Arrays.stream(includedFields)
-                .collect(Collectors.groupingBy(
-                        field -> field.contains("/") ? field.substring(0, field.lastIndexOf("/")) : "",
-                        Collectors.mapping(
-                                // Extract the child field (everything after the last '/')
-                                field -> field.contains("/") ? field.substring(field.lastIndexOf("/") + 1) : field,
-                                Collectors.toCollection(TreeSet::new)
-                        )
-                ));
-
         WorldviewReadResultImpl readResultImpl = new WorldviewReadResultImpl(readResult);
         List<ReadResultEntry> documentEntries = readResult.documents();
         List<ReadResultEntry> processedDocuments = new ArrayList<>();
@@ -1976,17 +1963,32 @@ public class TLDBDelegator implements SchemaRepoObserver {
             doc.payload().ifPresent(payload -> {
 
                 JsonObject.fromJson(payload).onSuccess(jsonObject -> {
-                    WorldviewReadResultEntryImpl worldviewEntry = new WorldviewReadResultEntryImpl(doc);
-                    Map<String, Object> updatedMap = new HashMap<>();
-                    Map<String, Object> originalMap = jsonObject.getMap();
 
-                    // Update the map with included fields based on grouped keys
-                    groupedIncludeKeys.forEach((field, includedFieldSet) ->
-                            updateMapWithIncludedFields(field, includedFieldSet, originalMap, updatedMap)
-                    );
+                    Map<String, Object> originalMap = jsonObject.getMap();
+                    Map<String, Object> sourceMap = originalMap;
+                    List<String> list = new ArrayList<>();
+                    checkIfValidFields(sourceMap, list, "");
+                    List<Integer> indexList = new ArrayList<>();
+                    List<String> requiredList = new ArrayList<>();
+                    requiredList.addAll(List.of(includedFields));
+
+                    for (int i = 0; i < requiredList.size(); i++) {
+                        int finalI = i;
+                        if (!list.stream().anyMatch(k -> k.equals(requiredList.get(finalI)))) {
+                            indexList.add(i);
+                        }
+                    }
+                    for (int i = 0; i < indexList.size(); i++) {
+                        requiredList.remove(indexList.get(i));
+                    }
+                    Set<String> requiredFields = new HashSet<>(List.of(includedFields));
+                    Map<String, Object> resultMap = originalMap;
+                    WorldviewReadResultEntryImpl worldviewEntry = new WorldviewReadResultEntryImpl(doc);
+                    removeNonRequiredElements(resultMap, requiredFields, "");
+
 
                     // Set the processed payload in the result entry
-                    String jsonString = new JsonObject(updatedMap).toString();
+                    String jsonString = new JsonObject(originalMap).toString();
                     worldviewEntry.setPayload(jsonString);
                     processedDocuments.add(worldviewEntry);
                 }).onFailure(error -> {
@@ -1999,116 +2001,90 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.just(readResultImpl);
     }
 
-    /**
-     * This function updates the provided map with the included fields from the source map.
-     *
-     * @param fieldPath The path of the field to be included.
-     * @param includedFields The set of fields to be included.
-     * @param sourceMap The source map from which the fields will be extracted.
-     * @param updatedMap The map to be updated with the included fields.
-     */
-    private void updateMapWithIncludedFields(String fieldPath, Set<String> includedFields,
-                                             Map<String, Object> sourceMap, Map<String, Object> updatedMap) {
-        // Check if the field path is empty, which indicates the data section for processing included fields
-        if (fieldPath.isEmpty()) {
-            Optional.ofNullable(includedFields)
-                    .filter(fields -> !fields.isEmpty())
-                    .ifPresent(fields -> fields.stream()
-                                    .filter(sourceMap::containsKey)
-                                    .forEach(field -> updatedMap.put(field, sourceMap.get(field)))
-                );
-        } else {
-            String[] fieldParts = fieldPath.split("/");
-            Optional.ofNullable(includedFields).ifPresent(fields ->
-                    fields.forEach(field ->
-                            storeValueInHierarchy(0, field, false, null, fieldParts, sourceMap, updatedMap)));
+    private static void checkIfValidFields(Map<String, Object> sourceMap, List<String> list, String root) {
+        Iterator<Map.Entry<String, Object>> iterator = sourceMap.entrySet().iterator();
 
+        while (iterator.hasNext()) {
+            Map.Entry<String, Object> entry = iterator.next();
+            String fieldName = root + entry.getKey();  // Concatenate the field name with the root path
+            Object value = entry.getValue();
+            list.add(fieldName);
+
+            // If the value is a Map, recurse into it
+            if (value instanceof Map) {
+                checkIfValidFields((Map<String, Object>) value, list, fieldName + "/");
+            } else if (value instanceof List) {
+                List<Object> newList = new ArrayList<>();
+                for (Object item : (List<Object>) value) {
+                    if (item instanceof Map) {
+                        Map<String, Object> itemMap = (Map<String, Object>) item;
+                        checkIfValidFields(itemMap, list, fieldName + "/");
+                        newList.add(itemMap);
+                    } else {
+                        newList.add(item);
+                    }
+                }
+                if (!newList.isEmpty()) {
+                    sourceMap.put(entry.getKey(), newList);
+                }
+            }
         }
     }
 
-    /**
-     * This function recursively traverses the field hierarchy to update the map with included fields.
-     *
-     * @param index The current index in the fieldParts array.
-     * @param fieldKey The key to be included in the updated map.
-     * @param isFound A flag indicating whether the key has been found in the source map.
-     * @param fieldValue The value associated with the key in the source map.
-     * @param fieldParts The array of field parts representing the hierarchy.
-     * @param sourceMap The source map from which the fields will be extracted.
-     * @param updatedMap The map to be updated with the included fields.
-     */
-    private boolean storeValueInHierarchy(int index, String fieldKey, boolean isFound, Object fieldValue,
-                                       String[] fieldParts, Map<String, Object> sourceMap,
-                                       Map<String, Object> updatedMap) {
-        // Base case: If we have traversed all fieldParts and have found the value
-        if (index == fieldParts.length && isFound && fieldValue != null) {
-            updatedMap.put(fieldKey, fieldValue);
-            return true;
+    private static void removeNonRequiredElements(Map<String, Object> sourceMap, Set<String> requiredFields,
+                                                 String root) {
+        Iterator<Map.Entry<String, Object>> iterator = sourceMap.entrySet().iterator();
+
+        while (iterator.hasNext()) {
+            Map.Entry<String, Object> entry = iterator.next();
+            String fieldName = root + entry.getKey();  // Concatenate the field name with the root path
+            Object value = entry.getValue();
+
+            // If the value is a Map, recurse into it
+            if (value instanceof Map) {
+                removeNonRequiredElements((Map<String, Object>) value, requiredFields, fieldName + "/");
+            } else if (value instanceof List) {
+                List<Object> newList = new ArrayList<>();
+                for (Object item : (List<Object>) value) {
+                    if (item instanceof Map) {
+                        Map<String, Object> itemMap = (Map<String, Object>) item;
+                        removeNonRequiredElements(itemMap, requiredFields, fieldName + "/");
+                        newList.add(itemMap);
+                    } else {
+                        newList.add(item);
+                    }
+                }
+                if (!newList.isEmpty()) {
+                    sourceMap.put(entry.getKey(), newList);
+                } else {
+                    iterator.remove();  // If the list is empty, remove the field
+                }
+            }
+
+            // After recursion, check if the field is required, and remove it if not
+            if (!isFieldRequired(fieldName, requiredFields)) {
+                iterator.remove();
+            }
         }
-        // If the current index is out of bounds or the sourceMap does not contain the current fieldPart, exit
-        if (index == fieldParts.length || !sourceMap.containsKey(fieldParts[index])
-                || (!(sourceMap.get(fieldParts[index]) instanceof Map)
-                        && !(sourceMap.get(fieldParts[index]) instanceof List))) {
+    }
+
+    private static boolean isFieldRequired(String fieldPath, Set<String> requiredFields) {
+        return requiredFields.stream().anyMatch(key -> {
+            if (key.contains(fieldPath)) {
+                return true;
+            } else if (fieldPath.contains(key)) {
+                return true;
+            } else {
+                int index = fieldPath.lastIndexOf("/");
+                if (index > 0) {
+                    if (fieldPath.substring(0, fieldPath.lastIndexOf("/")).equals(key)) {
+                        return true;
+                    }
+                }
+            }
             return false;
-        }
-
-        // If the value is a list, handle each element
-        if ((sourceMap.get(fieldParts[index]) instanceof List)) {
-            List<Map<String, Object>> currentSourceList = (List<Map<String, Object>>) sourceMap.get(fieldParts[index]);
-
-            // Check if we are at the last field part and the key exists in the tempSource map
-            if (index == fieldParts.length - 1) {
-                isFound = true; // Mark the key as found
-            }
-
-            AtomicReference<Object> finalFieldValue = new AtomicReference<>(fieldValue);
-            boolean finalIsFound = isFound;
-            List<Object> filterList = new ArrayList<>();
-            List<Boolean> childrenFound = currentSourceList.stream()
-                    .map(sourceMapList -> {
-                        if (index == fieldParts.length - 1) {
-                            finalFieldValue.set(sourceMapList.get(fieldKey));// Retrieve the associated value
-                        }
-                        Map<String,Object> filteritem = new HashMap<>();
-                        boolean childFound = storeValueInHierarchy(index + 1, fieldKey,
-                                finalIsFound, finalFieldValue.get(), fieldParts, sourceMapList, filteritem);
-                        if (!filteritem.isEmpty()) {
-                            filterList.add(filteritem);
-                        }
-                        return childFound;
-                    }).collect(Collectors.toList());
-
-            // If the key was found, update the updatedMap with the temporary list at the current fieldPart
-            if (isFound || childrenFound.stream().anyMatch(x -> x)) {
-                updatedMap.put(fieldParts[index], filterList);
-                return true;
-            }
-        } else { // If the value is a map, recursively process the next part
-            Map<String, Object> currentSourceMap = (Map<String, Object>) sourceMap.get(fieldParts[index]);
-
-            // Check if we are at the last field part and the key exists in the tempSource map
-            if (index == fieldParts.length - 1
-                    && currentSourceMap.containsKey(fieldKey)) {
-                isFound = true; // Mark the key as found
-                fieldValue = currentSourceMap.get(fieldKey); // Retrieve the associated value
-            }
-            Map<String, Object> tempUpdatedMap = Optional.ofNullable(
-                            (Map<String, Object>) updatedMap.get(fieldParts[index]))
-                    .orElseGet(HashMap::new);
-
-            // Recursive call to process the next index, passing the current source and updated maps
-            boolean childFound = storeValueInHierarchy(
-                    index + 1, fieldKey, isFound, fieldValue, fieldParts, currentSourceMap, tempUpdatedMap);
-
-            // If the key was found, update the updatedMap with the temporary map at the current fieldPart
-            if (isFound || childFound) {
-                updatedMap.put(fieldParts[index], tempUpdatedMap);
-                return true;
-            }
-        }
-        return false;
+        });
     }
-
 
     /**
      * Create a write batch.
@@ -2663,7 +2639,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     public void updateUpdateJsonsWithWorkflowStates(WriteBatch writeBatch, List<String> updateJsons) {
         TLDBWriteBatch tldbWriteBatch = ((WriteBatchImpl) writeBatch).toTLDBWriteBatch();
-        Map<String, DataWrapper> dataWrapperMap = ((TLDBWriteBatchImpl)tldbWriteBatch).getBatch();
+        Map<String, DataWrapper> dataWrapperMap = ((TLDBWriteBatchImpl) tldbWriteBatch).getBatch();
         updateJsons.stream().map(JsonObject::fromJson).filter(Try::isSuccess).map(Try::get).forEach(createObject -> {
             String id = createObject.getString(JsonAttributes.ID);
             String[] schemaIdArray = StringUtils.split(createObject.getString(JsonAttributes.SCHEMA_ID), ":");

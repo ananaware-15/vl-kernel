@@ -75,7 +75,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.*;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT_FOR_QUERY;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT_FOR_QUERY_COLLECTION;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -558,7 +561,7 @@ public class TLDBDelegatorTest {
         result.doOnSuccess(r -> {
             Optional<String> res = r.documents().get(0).payload();
             System.out.println(res.get());
-            String exe  = "{\"data\":{\"username\":\"PENDING\"},\"dataVersion\":1}";
+            String exe  = "{\"dataVersion\":1,\"data\":{\"username\":\"PENDING\"}}";
                     assertEquals(res.get(), exe);
                 }).doOnError(t -> t.printStackTrace())
                 .test().assertNoErrors();
@@ -710,7 +713,7 @@ public class TLDBDelegatorTest {
         result.doOnSuccess(r -> {
                     Optional<String> res = r.documents().get(0).payload();
                     System.out.println(res.get());
-                    String exe  = "{\"data\":{\"username\":\"PENDING\"},\"dataVersion\":1}";
+                    String exe  = "{\"dataVersion\":1,\"data\":{\"username\":\"PENDING\"}}";
                     assertEquals(res.get(), exe);
                 }).doOnError(t -> t.printStackTrace())
                 .test().assertNoErrors();

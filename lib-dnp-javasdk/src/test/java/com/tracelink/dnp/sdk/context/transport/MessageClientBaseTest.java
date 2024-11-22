@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
@@ -90,6 +91,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVIC
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EVENT_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
@@ -398,6 +400,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                         .withFailOnInvalidPartitionGroup(true)
                         .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
                         .withResponsePartitionKey(PARENT_PARTITION_KEY))
+                .setMessageError(new MessageError()
+                        .withErrorMessage(EXPECTED_ERROR_MESSAGE)
+                        .withIsRetryableError(true))
                 .build();
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
@@ -415,6 +420,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(capturedMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
         assertEquals(PARENT_PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionGroupName());
         assertEquals(PARENT_PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionKey());
+        assertEquals(EXPECTED_ERROR_MESSAGE, capturedMessage.getMessageError().getErrorMessage());
+        assertTrue(capturedMessage.getMessageError().isRetryableError());
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
                 isNull());
@@ -427,6 +434,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(capturedMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
         assertEquals(PARENT_PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionGroupName());
         assertEquals(PARENT_PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionKey());
+        assertEquals(EXPECTED_ERROR_MESSAGE, capturedMessage.getMessageError().getErrorMessage());
+        assertTrue(capturedMessage.getMessageError().isRetryableError());
 
         verify(mpfs3Helper).saveMPFMessageToS3(any(), anyString());
     }

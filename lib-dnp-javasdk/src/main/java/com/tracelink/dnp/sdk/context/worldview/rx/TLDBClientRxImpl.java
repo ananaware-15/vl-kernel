@@ -662,7 +662,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         getContextLogger().debug(" batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch.getJsonMap());
         return updateTagsInBatch(combinedJsonsList,s3ClientRx, fileAttachments,getContextLogger())
-                .andThen(wrapInMetricsSingle(batchWriteInternal(updatedTldbWriteBatch, writeContext, bypassWorkflow()),
+                .andThen(wrapInMetricsSingle(batchWriteInternal(updatedTldbWriteBatch, packContext, bypassWorkflow()),
                         TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST));
     }
 
@@ -723,17 +723,17 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         getContextLogger().debug(" batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch.getJsonMap());
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         return updateTagsInBatch(combinedJsonsList,s3ClientRx, fileAttachments,getContextLogger())
-                .andThen(wrapInMetricsSingle(batchWriteInternal(updatedTldbWriteBatch, writeContext, bypassWorkflow),
+                .andThen(wrapInMetricsSingle(batchWriteInternal(updatedTldbWriteBatch, packContext, bypassWorkflow),
                         TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST));
 //        return wrapInMetricsSingle(batchWriteInternal(tldbWriteBatch, writeContext, bypassWorkflow),
 //                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST);
     }
 
-    private Single<BatchWriteResult> batchWriteInternal(WriteBatchImpl tldbWriteBatch, WriteContext writeContext,
+    private Single<BatchWriteResult> batchWriteInternal(WriteBatchImpl tldbWriteBatch, TLDBDelegator.WriteContextPack packContext,
                                                         boolean bypassWorkflow) {
         dnpContext.log().debug(" batchWriteInternal:tldbWriteBatch:" + tldbWriteBatch.getJsonMap());
         dnpContext.log().debug("Reached Batch Write with byworkflow set to {}", bypassWorkflow);
-        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        //TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
                         Collections.synchronizedList(new ArrayList<>()),

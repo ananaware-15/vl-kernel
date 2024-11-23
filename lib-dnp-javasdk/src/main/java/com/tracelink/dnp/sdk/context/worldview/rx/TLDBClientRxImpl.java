@@ -615,11 +615,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
-        WriteOptions newWriteOptions = new WriteOptions();
-        if (existingWriteOptions != null) {
-            newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
-            newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
-        }
+        WriteOptions newWriteOptions = toWriteOptions(existingWriteOptions);
 
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> createJsonsList = new ArrayList<>();
@@ -678,6 +674,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST));
     }
 
+    private static WriteOptions toWriteOptions(TLDBWriteOptions existingWriteOptions) {
+        WriteOptions newWriteOptions = new WriteOptions();
+        if (existingWriteOptions != null) {
+            newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
+            newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
+        }
+        return newWriteOptions;
+    }
+
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
@@ -686,11 +691,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
-        WriteOptions newWriteOptions = new WriteOptions();
-        if (existingWriteOptions != null) {
-            newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
-            newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
-        }
+        WriteOptions newWriteOptions = toWriteOptions(existingWriteOptions);
 
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> createJsonsList = new ArrayList<>();

@@ -729,7 +729,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 //                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST);
     }
 
-    private Single<BatchWriteResult> batchWriteInternal(WriteBatchImpl tldbWriteBatch, TLDBDelegator.WriteContextPack packContext,
+    private Single<BatchWriteResult> batchWriteInternal(WriteBatchImpl tldbWriteBatch,
+                                                        TLDBDelegator.WriteContextPack packContext,
                                                         boolean bypassWorkflow) {
         dnpContext.log().debug(" batchWriteInternal:tldbWriteBatch:" + tldbWriteBatch.getJsonMap());
         dnpContext.log().debug("Reached Batch Write with byworkflow set to {}", bypassWorkflow);

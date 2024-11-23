@@ -616,8 +616,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
         WriteOptions newWriteOptions = new WriteOptions();
-        newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
-        newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
+        if (existingWriteOptions != null) {
+            newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
+            newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
+        }
 
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> createJsonsList = new ArrayList<>();
@@ -659,10 +661,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         getContextLogger().debug(" batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
         WriteBatchImpl updatedTldbWriteBatch = new WriteBatchImpl(getContextLogger());
         if (!updateJsonsList.isEmpty()) {
-            updatedTldbWriteBatch.update(updatedUpdateJsonsList);
+            updatedTldbWriteBatch.update(updatedUpdateJsonsList, newWriteOptions);
         }
         if (!createJsonsList.isEmpty()) {
-            updatedTldbWriteBatch.create(updatedCreateJsonsList);
+            updatedTldbWriteBatch.create(updatedCreateJsonsList, newWriteOptions);
         }
         if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                 && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
@@ -681,11 +683,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
+
         TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
         TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
         WriteOptions newWriteOptions = new WriteOptions();
-        newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
-        newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
+        if (existingWriteOptions != null) {
+            newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
+            newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
+        }
+
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> createJsonsList = new ArrayList<>();
         List<String> updateJsonsList = new ArrayList<>();
@@ -725,10 +731,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         tldbWriteBatch.getJsonMap().put(FactGenerator.Action.UPDATE, updatedUpdateJsonsList);
         WriteBatchImpl updatedTldbWriteBatch = new WriteBatchImpl(getContextLogger());
         if (!updateJsonsList.isEmpty()) {
-            updatedTldbWriteBatch.update(updatedUpdateJsonsList,writeOptions);
+            updatedTldbWriteBatch.update(updatedUpdateJsonsList, newWriteOptions);
         }
         if (!createJsonsList.isEmpty()) {
-            updatedTldbWriteBatch.create(updatedCreateJsonsList);
+            updatedTldbWriteBatch.create(updatedCreateJsonsList, newWriteOptions);
         }
         if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                 && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {

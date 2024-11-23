@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
@@ -35,6 +36,9 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.api.TLDBWriteBatch;
+import com.tracelink.wv.client.api.TLDBWriteOptions;
+import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -609,6 +613,12 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
 
+        TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
+        TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
+        WriteOptions newWriteOptions = new WriteOptions();
+        newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
+        newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
+
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> createJsonsList = new ArrayList<>();
         List<String> updateJsonsList = new ArrayList<>();
@@ -671,6 +681,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
+        TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
+        TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
+        WriteOptions newWriteOptions = new WriteOptions();
+        newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
+        newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> createJsonsList = new ArrayList<>();
         List<String> updateJsonsList = new ArrayList<>();
@@ -710,7 +725,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         tldbWriteBatch.getJsonMap().put(FactGenerator.Action.UPDATE, updatedUpdateJsonsList);
         WriteBatchImpl updatedTldbWriteBatch = new WriteBatchImpl(getContextLogger());
         if (!updateJsonsList.isEmpty()) {
-            updatedTldbWriteBatch.update(updatedUpdateJsonsList);
+            updatedTldbWriteBatch.update(updatedUpdateJsonsList,writeOptions);
         }
         if (!createJsonsList.isEmpty()) {
             updatedTldbWriteBatch.create(updatedCreateJsonsList);

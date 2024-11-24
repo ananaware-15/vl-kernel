@@ -674,15 +674,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST));
     }
 
-    private static WriteOptions toWriteOptions(TLDBWriteOptions existingWriteOptions) {
-        WriteOptions newWriteOptions = new WriteOptions();
-        if (existingWriteOptions != null) {
-            newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
-            newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
-        }
-        return newWriteOptions;
-    }
-
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
@@ -1115,5 +1106,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         })
                         .collect(Collectors.toList()))
                 .andThen(Completable.complete()));
+    }
+
+
+    private static WriteOptions toWriteOptions(TLDBWriteOptions existingWriteOptions) {
+        WriteOptions newWriteOptions = new WriteOptions();
+        if (existingWriteOptions != null) {
+            newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
+            newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
+        }
+        return newWriteOptions;
     }
 }

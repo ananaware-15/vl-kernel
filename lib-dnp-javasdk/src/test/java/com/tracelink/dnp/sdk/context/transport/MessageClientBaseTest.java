@@ -979,21 +979,38 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     /**
      * Validate the case of timerPublishRequestOrResponse() being called with an error response.  Simply
      * verify that the lookup correctly adds the version suffix ":v1" in the case of a decider error message type
-     * when looking up config.
+     * when looking up config. Also verify that message error is populated when sending created message.
      */
     @Test
     public void timerPublishRequestOrResponse_ErrorResponse() {
+        Message originalMessage = new Message()
+                .withMessageProcessingId("messageProcessingId")
+                .withMessageProcessingStartedTime(1001)
+                .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_REQUEST)
+                .withDestinationTLRegion(CURRENT_TL_REGION)
+                .withOriginatingTLRegion(CURRENT_TL_REGION)
+                .withS3Details(new MessageS3Detail());
+        when(mpfs3Helper.getAndDecodeS3File("messageKey", contextLogger)).thenReturn(Single.just(originalMessage));
+
         TimerRequestHolder timerRequestHolder = createTimerHolderBuilder()
                 .setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 .build();
-        doReturn(Completable.complete()).when(spiedMessageClientBase).timerPublishResponseBase(timerRequestHolder);
+        doReturn(Completable.complete()).when(spiedMessageClientBase).sendKafkaMessage(any(Message.class), anyBoolean(), anyBoolean(),
+                anyBoolean(), any(EventClientHolder.class));
 
         spiedMessageClientBase.timerPublishRequestOrResponseBase(timerRequestHolder)
                 .test()
                 .awaitCount(1)
                 .assertResult();
-        verify(mpfConfigRetriever).getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1");
+        verify(mpfConfigRetriever, atLeastOnce()).getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1");
         verify(spiedMessageClientBase).timerPublishResponseBase(timerRequestHolder);
+
+        verify(spiedMessageClientBase).sendKafkaMessage(s3MessageCaptor.capture(), anyBoolean(), anyBoolean(),
+                anyBoolean(), any(EventClientHolder.class));
+        Message replayedMessage = s3MessageCaptor.getValue();
+        assertEquals(replayedMessage.getMessageError().getErrorMessage(), timerRequestHolder.getMessageError().getErrorMessage());
+        assertTrue(replayedMessage.getMessageError().isRetryableError());
+
     }
 
     private static TimerRequestHolder.Builder createTimerHolderBuilder() {
@@ -1016,7 +1033,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setHeaderStack("headerStack")
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .setMessageKey("messageKey")
-                .setParentProcessingId(PARENT_PROCESSING_ID);
+                .setParentProcessingId(PARENT_PROCESSING_ID)
+                .setMessageError(new MessageError().withErrorMessage(EXPECTED_ERROR_MESSAGE)
+                        .withIsRetryableError(true));
     }
 
     /**

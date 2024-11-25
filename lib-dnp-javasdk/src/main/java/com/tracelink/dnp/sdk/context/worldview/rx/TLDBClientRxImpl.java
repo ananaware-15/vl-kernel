@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
@@ -35,6 +36,9 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.api.TLDBWriteBatch;
+import com.tracelink.wv.client.api.TLDBWriteOptions;
+import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -609,6 +613,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
 
+        TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
+        TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
+        WriteOptions newWriteOptions = toWriteOptions(existingWriteOptions);
+
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> createJsonsList = new ArrayList<>();
         List<String> updateJsonsList = new ArrayList<>();
@@ -649,10 +657,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         getContextLogger().debug(" batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
         WriteBatchImpl updatedTldbWriteBatch = new WriteBatchImpl(getContextLogger());
         if (!updateJsonsList.isEmpty()) {
-            updatedTldbWriteBatch.update(updatedUpdateJsonsList);
+            updatedTldbWriteBatch.update(updatedUpdateJsonsList, newWriteOptions);
         }
         if (!createJsonsList.isEmpty()) {
-            updatedTldbWriteBatch.create(updatedCreateJsonsList);
+            updatedTldbWriteBatch.create(updatedCreateJsonsList, newWriteOptions);
         }
         if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                 && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
@@ -662,7 +670,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         getContextLogger().debug(" batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch.getJsonMap());
         return updateTagsInBatch(combinedJsonsList,s3ClientRx, fileAttachments,getContextLogger())
-                .andThen(wrapInMetricsSingle(batchWriteInternal(updatedTldbWriteBatch, writeContext, bypassWorkflow()),
+                .andThen(wrapInMetricsSingle(batchWriteInternal(updatedTldbWriteBatch, packContext, bypassWorkflow()),
                         TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST));
     }
 
@@ -671,6 +679,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
+
+        TLDBWriteBatchImpl tldbWriteBatchImpl = (TLDBWriteBatchImpl) tldbWriteBatch.toTLDBWriteBatch();
+        TLDBWriteOptions existingWriteOptions = tldbWriteBatchImpl.getTldbWriteOptions();
+        WriteOptions newWriteOptions = toWriteOptions(existingWriteOptions);
+
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> createJsonsList = new ArrayList<>();
         List<String> updateJsonsList = new ArrayList<>();
@@ -710,10 +723,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         tldbWriteBatch.getJsonMap().put(FactGenerator.Action.UPDATE, updatedUpdateJsonsList);
         WriteBatchImpl updatedTldbWriteBatch = new WriteBatchImpl(getContextLogger());
         if (!updateJsonsList.isEmpty()) {
-            updatedTldbWriteBatch.update(updatedUpdateJsonsList);
+            updatedTldbWriteBatch.update(updatedUpdateJsonsList, newWriteOptions);
         }
         if (!createJsonsList.isEmpty()) {
-            updatedTldbWriteBatch.create(updatedCreateJsonsList);
+            updatedTldbWriteBatch.create(updatedCreateJsonsList, newWriteOptions);
         }
         if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                 && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
@@ -723,17 +736,18 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         getContextLogger().debug(" batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch.getJsonMap());
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         return updateTagsInBatch(combinedJsonsList,s3ClientRx, fileAttachments,getContextLogger())
-                .andThen(wrapInMetricsSingle(batchWriteInternal(updatedTldbWriteBatch, writeContext, bypassWorkflow),
+                .andThen(wrapInMetricsSingle(batchWriteInternal(updatedTldbWriteBatch, packContext, bypassWorkflow),
                         TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST));
 //        return wrapInMetricsSingle(batchWriteInternal(tldbWriteBatch, writeContext, bypassWorkflow),
 //                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST);
     }
 
-    private Single<BatchWriteResult> batchWriteInternal(WriteBatchImpl tldbWriteBatch, WriteContext writeContext,
+    private Single<BatchWriteResult> batchWriteInternal(WriteBatchImpl tldbWriteBatch,
+                                                        TLDBDelegator.WriteContextPack packContext,
                                                         boolean bypassWorkflow) {
         dnpContext.log().debug(" batchWriteInternal:tldbWriteBatch:" + tldbWriteBatch.getJsonMap());
         dnpContext.log().debug("Reached Batch Write with byworkflow set to {}", bypassWorkflow);
-        TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        //TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
                         Collections.synchronizedList(new ArrayList<>()),
@@ -1092,5 +1106,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         })
                         .collect(Collectors.toList()))
                 .andThen(Completable.complete()));
+    }
+
+
+    private static WriteOptions toWriteOptions(TLDBWriteOptions existingWriteOptions) {
+        WriteOptions newWriteOptions = new WriteOptions();
+        if (existingWriteOptions != null) {
+            newWriteOptions.setCreateIfNotExist(existingWriteOptions.isCreateIfNotExist());
+            newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
+        }
+        return newWriteOptions;
     }
 }

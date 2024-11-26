@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
@@ -387,6 +388,23 @@ public class GenericDownloadEventHandlerRxTest {
                 })
                 .dispose();
     }
+
+    @Test
+    public void processEventFullSequenceSyncUnauthorized() {
+        String dataObject = "test:test";
+        AtomicLong startTime = new AtomicLong();
+        GenericDownloadEventHandlerRx downloadEventHandlerRx = new GenericDownloadEventHandlerRx(dataObject);
+        when(context.transport().events().send(anyString(), isA(GenericTLObject.class)))
+                .thenReturn(Single.error(new AccessDeniedException("Test")));
+        downloadEventHandlerRx.processEvent(context, entryObject)
+                .doOnSubscribe(disp -> startTime.set(System.currentTimeMillis()))
+                .test()
+                .assertError(ForbiddenException.class)
+                .dispose();
+    }
+
+
+
 
 
     @Test

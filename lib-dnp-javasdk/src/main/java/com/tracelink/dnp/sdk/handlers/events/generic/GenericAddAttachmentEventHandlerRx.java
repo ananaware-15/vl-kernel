@@ -105,7 +105,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                 })
                 .flatMap(map -> {
                     String result = map.get("av-scan");
-                    if (StringUtils.isBlank(result)) {
+                    if (StringUtils.isBlank(result) || result.equalsIgnoreCase("unscanned")) {
                         return formGenericObject(requestId, clientData, null,
                                 UPLOADING_STATUS, null);
                     } else if (result.equalsIgnoreCase("CLEAN")) {

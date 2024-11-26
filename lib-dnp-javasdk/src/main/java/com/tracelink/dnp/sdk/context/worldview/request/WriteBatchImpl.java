@@ -209,15 +209,6 @@ public class WriteBatchImpl implements WriteBatch {
         return modifiedJsons;
     }
 
-    private List<String> addToBatchTLDBOperationsJsonMap(TLDBOperations type, List<String> jsons) {
-        List<String> modifiedJsons = jsons;
-        if (!tldbOperationsJsonMap.containsKey(type)) {
-            tldbOperationsJsonMap.put(type, new ArrayList<>());
-        }
-        tldbOperationsJsonMap.get(type).addAll(modifiedJsons);
-        return modifiedJsons;
-    }
-
     private String addToBatchJsonMap(FactGenerator.Action type, String json) {
         String modifiedJson = json;
         if (type.equals(FactGenerator.Action.CREATE)) {
@@ -227,15 +218,6 @@ public class WriteBatchImpl implements WriteBatch {
             jsonMap.put(type, new ArrayList<>());
         }
         jsonMap.get(type).add(modifiedJson);
-        return modifiedJson;
-    }
-
-    private String addToBatchTLDBOperationsJsonMap(TLDBOperations type, String json) {
-        String modifiedJson = json;
-        if (!tldbOperationsJsonMap.containsKey(type)) {
-            tldbOperationsJsonMap.put(type, new ArrayList<>());
-        }
-        tldbOperationsJsonMap.get(type).add(modifiedJson);
         return modifiedJson;
     }
 
@@ -252,5 +234,23 @@ public class WriteBatchImpl implements WriteBatch {
                     contextLogger.error("WriteBatchImpl : injectIdInJson failed.", ex);
                     return null;
                 });
+    }
+
+    private List<String> addToBatchTLDBOperationsJsonMap(TLDBOperations type, List<String> jsons) {
+        List<String> modifiedJsons = jsons;
+        if (!tldbOperationsJsonMap.containsKey(type)) {
+            tldbOperationsJsonMap.put(type, new ArrayList<>());
+        }
+        tldbOperationsJsonMap.get(type).addAll(modifiedJsons);
+        return modifiedJsons;
+    }
+
+    private String addToBatchTLDBOperationsJsonMap(TLDBOperations type, String json) {
+        String modifiedJson = json;
+        if (!tldbOperationsJsonMap.containsKey(type)) {
+            tldbOperationsJsonMap.put(type, new ArrayList<>());
+        }
+        tldbOperationsJsonMap.get(type).add(modifiedJson);
+        return modifiedJson;
     }
 }

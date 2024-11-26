@@ -20,6 +20,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.rule.FieldRuleValidatorManager;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.kafka.common.protocol.types.Field;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -311,6 +312,7 @@ public class ProcessChainUtils {
         return Try.of(() -> {
             WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
             Map<TLDBOperations, List<String>> map = tldbWriteBatch.getTLDBOperationsJsonMap();
+            Map<FactGenerator.Action, List<String>> jsonMap = tldbWriteBatch.getJsonMap();
             for (TLDBOperations action : map.keySet()) {
                 if (action.equals(TLDBOperations.DELETE)) {
                     continue;
@@ -339,6 +341,11 @@ public class ProcessChainUtils {
                     modifiedJson.add(JsonUtils.toJsonString(objectNode));
                 }
                 map.put(action, modifiedJson);
+                if (action.equals(TLDBOperations.SAVE) || action.equals(TLDBOperations.UPDATE)) {
+                    jsonMap.put(FactGenerator.Action.UPDATE, modifiedJson);
+                } else if (action.equals(TLDBOperations.CREATE)) {
+                    jsonMap.put(FactGenerator.Action.CREATE, modifiedJson);
+                }
             }
             return tldbWriteBatch;
         }).getOrElseGet(e -> {

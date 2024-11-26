@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
@@ -110,7 +111,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         Collections.emptyList(),
                         null,
                         getDestinationTLRegion(messageOptions).orElse(null),
-                                null, header.getContext().getEventId()))));
+                                null, header.getContext().getEventId(), null))));
     }
 
 
@@ -198,7 +199,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         updatedMessageStack,
                                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                         destinationRegion.orElse(null),
-                                        messageKey, parentProcessingId)
+                                        messageKey, parentProcessingId, message.getMessageError())
                                 )));
     }
 
@@ -292,7 +293,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             TranslateClient translateClient, boolean disableTranslate, ContextLogger contextLogger,
             String finalProcessNetworkId, Integer maxRetryCount, Long parkBackOffInSeconds,
             List<MessageStackEntry> updatedMessageStack, String transactionObjectId,
-            String destinationRegion, String messageKey, String parentProcessingID) {
+            String destinationRegion, String messageKey, String parentProcessingID, MessageError messageError) {
 
         String lp = header.getLicensePlate();
         Map<String, Object> headerStack = header.getStack();
@@ -329,6 +330,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         .withParentProcessingID(parentProcessingID)
                         .withServiceId(header.getServiceId())
                         .withTimerMessage(timerMessage)
+                        .withMessageError(messageError)
                         .buildTimerPayload())
                         .flatMap(timerMessagePayload -> NotificationMessageUtils.createFactMessage(contextLogger,
                                 useLatestTimerMessageType

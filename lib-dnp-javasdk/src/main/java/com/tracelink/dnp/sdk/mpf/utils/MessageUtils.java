@@ -504,6 +504,7 @@ public class MessageUtils {
                         .withTransactionObjectId(timerHolder.getTransactionObjectId()))
                         .withSendNoResponse(finalStack.isEmpty())
                         .withParentProcessingId(timerHolder.getParentProcessingId())
+                        .withMessageError(timerHolder.getMessageError())
                 );
     }
 

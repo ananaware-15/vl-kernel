@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -50,6 +51,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EVENT_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PROCESSING_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
@@ -206,6 +208,9 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .withMaxRetryCount(2)
                 .withParkBackOffInSeconds(80000));
         mpfIntermediateMessage.getMessage().setPartitionGroupConfiguration(MPFBaseUtil.createMockPartitionGroupConfiguration());
+        mpfIntermediateMessage.getMessage().setMessageError(new MessageError()
+                .withErrorMessage(EXPECTED_ERROR_MESSAGE)
+                .withIsRetryableError(true));
         MessageTimerUtils.createTimerMessageForReplay(mpfIntermediateMessage, 6000L, false, null)
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
@@ -226,6 +231,10 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                             timerJsonData.getPartitionGroupConfiguration().getResponsePartitionGroupName());
                     assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getResponsePartitionKey(),
                             timerJsonData.getPartitionGroupConfiguration().getResponsePartitionKey());
+                    assertEquals(mpfIntermediateMessage.getMessage().getMessageError().getErrorMessage(),
+                            timerJsonData.getMessageError().getErrorMessage());
+                    assertEquals(mpfIntermediateMessage.getMessage().getMessageError().isRetryableError(),
+                            timerJsonData.getMessageError().isRetryableError());
                     assertNull(timerJsonData.getMessageService());
                     return true;
                 });

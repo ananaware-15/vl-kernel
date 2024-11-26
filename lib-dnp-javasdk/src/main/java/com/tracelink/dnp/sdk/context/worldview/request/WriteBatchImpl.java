@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBOperations;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
@@ -26,6 +27,7 @@ public class WriteBatchImpl implements WriteBatch {
     private static final TLDBWriteOptions DEFAULT_WV_OPTION = new TLDBWriteOptions();
     private Map<String, TLDBWriteOptions> deleteMap;
     private Map<FactGenerator.Action, List<String>> jsonMap;
+    private Map<TLDBOperations,List<String>> tldbOperationsJsonMap;
     private TLDBWriteBatch batch;
     private ContextLogger contextLogger ;
 
@@ -37,8 +39,14 @@ public class WriteBatchImpl implements WriteBatch {
         batch = new TLDBWriteBatchImpl();
         deleteMap = new HashMap<>();
         jsonMap = new HashedMap<>();
+        tldbOperationsJsonMap = new HashedMap<>();
         this.contextLogger = contextLogger;
     }
+
+    public Map<TLDBOperations, List<String>> getTLDBOperationsJsonMap() {
+        return tldbOperationsJsonMap;
+    }
+
 
     public Map<FactGenerator.Action, List<String>> getJsonMap() {
         return jsonMap;
@@ -47,6 +55,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> create(String json) {
         String modifiedJson = addToBatchJsonMap(FactGenerator.Action.CREATE, json);
+        modifiedJson = addToBatchTLDBOperationsJsonMap(TLDBOperations.CREATE, modifiedJson);
         return batch.create(modifiedJson, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
@@ -54,6 +63,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> create(String json, WriteOptions writeOptions) {
         String modifiedJson = addToBatchJsonMap(FactGenerator.Action.CREATE, json);
+        modifiedJson = addToBatchTLDBOperationsJsonMap(TLDBOperations.CREATE, modifiedJson);
         return batch.create(modifiedJson, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
@@ -61,6 +71,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> create(List<String> list) {
         List<String> modifiedJsonList = addToBatchJsonMap(FactGenerator.Action.CREATE, list);
+        modifiedJsonList = addToBatchTLDBOperationsJsonMap(TLDBOperations.CREATE, modifiedJsonList);
         return batch.create(modifiedJsonList, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
@@ -68,6 +79,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> create(List<String> list, WriteOptions writeOptions) {
         List<String> modifiedJsonList = addToBatchJsonMap(FactGenerator.Action.CREATE, list);
+        modifiedJsonList = addToBatchTLDBOperationsJsonMap(TLDBOperations.CREATE, modifiedJsonList);
         return batch.create(modifiedJsonList, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
@@ -75,6 +87,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> update(String json) {
         addToBatchJsonMap(FactGenerator.Action.UPDATE, json);
+        addToBatchTLDBOperationsJsonMap(TLDBOperations.UPDATE, json);
         return batch.update(json, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
@@ -82,6 +95,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> update(String json, WriteOptions writeOptions) {
         addToBatchJsonMap(FactGenerator.Action.UPDATE, json);
+        addToBatchTLDBOperationsJsonMap(TLDBOperations.UPDATE, json);
         return batch.update(json, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
@@ -89,6 +103,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> update(List<String> list) {
         addToBatchJsonMap(FactGenerator.Action.UPDATE, list);
+        addToBatchTLDBOperationsJsonMap(TLDBOperations.UPDATE, list);
         return batch.update(list, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
@@ -96,6 +111,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> update(List<String> list, WriteOptions writeOptions) {
         addToBatchJsonMap(FactGenerator.Action.UPDATE, list);
+        addToBatchTLDBOperationsJsonMap(TLDBOperations.UPDATE, list);
         return batch.update(list, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
@@ -103,6 +119,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> save(String json) {
         addToBatchJsonMap(FactGenerator.Action.UPDATE, json);
+        addToBatchTLDBOperationsJsonMap(TLDBOperations.SAVE, json);
         return batch.save(json, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
@@ -110,6 +127,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> save(String json, WriteOptions writeOptions) {
         addToBatchJsonMap(FactGenerator.Action.UPDATE, json);
+        addToBatchTLDBOperationsJsonMap(TLDBOperations.SAVE, json);
         return batch.save(json, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
@@ -117,6 +135,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> save(List<String> list) {
         addToBatchJsonMap(FactGenerator.Action.UPDATE, list);
+        addToBatchTLDBOperationsJsonMap(TLDBOperations.SAVE, list);
         return batch.save(list, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
@@ -124,6 +143,7 @@ public class WriteBatchImpl implements WriteBatch {
     @Override
     public Try<WriteBatch> save(List<String> list, WriteOptions writeOptions) {
         addToBatchJsonMap(FactGenerator.Action.UPDATE, list);
+        addToBatchTLDBOperationsJsonMap(TLDBOperations.SAVE, list);
         return batch.save(list, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
@@ -150,6 +170,7 @@ public class WriteBatchImpl implements WriteBatch {
 
     private Try<WriteBatch> delete(List<String> list, TLDBWriteOptions tldbWriteOptions) {
         addToBatchJsonMap(FactGenerator.Action.DELETE, list);
+        addToBatchTLDBOperationsJsonMap(TLDBOperations.DELETE, list);
         return Try.ofNullable(list)
                 .map(
                         deleteKeyList -> {
@@ -188,6 +209,15 @@ public class WriteBatchImpl implements WriteBatch {
         return modifiedJsons;
     }
 
+    private List<String> addToBatchTLDBOperationsJsonMap(TLDBOperations type, List<String> jsons) {
+        List<String> modifiedJsons = jsons;
+        if (!tldbOperationsJsonMap.containsKey(type)) {
+            tldbOperationsJsonMap.put(type, new ArrayList<>());
+        }
+        tldbOperationsJsonMap.get(type).addAll(modifiedJsons);
+        return modifiedJsons;
+    }
+
     private String addToBatchJsonMap(FactGenerator.Action type, String json) {
         String modifiedJson = json;
         if (type.equals(FactGenerator.Action.CREATE)) {
@@ -197,6 +227,15 @@ public class WriteBatchImpl implements WriteBatch {
             jsonMap.put(type, new ArrayList<>());
         }
         jsonMap.get(type).add(modifiedJson);
+        return modifiedJson;
+    }
+
+    private String addToBatchTLDBOperationsJsonMap(TLDBOperations type, String json) {
+        String modifiedJson = json;
+        if (!tldbOperationsJsonMap.containsKey(type)) {
+            tldbOperationsJsonMap.put(type, new ArrayList<>());
+        }
+        tldbOperationsJsonMap.get(type).add(modifiedJson);
         return modifiedJson;
     }
 

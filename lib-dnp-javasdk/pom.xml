@@ -394,7 +394,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.69.0-integration-TL-57604-batch-write-data-version-fix-SNAPSHOT</version>
+            <version>5.69.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

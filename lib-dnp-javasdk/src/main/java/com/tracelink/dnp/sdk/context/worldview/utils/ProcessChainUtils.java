@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBOperations;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -309,9 +310,9 @@ public class ProcessChainUtils {
 
         return Try.of(() -> {
             WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
-            Map<FactGenerator.Action, List<String>> map = tldbWriteBatch.getJsonMap();
-            for (FactGenerator.Action action : map.keySet()) {
-                if (action.equals(FactGenerator.Action.DELETE)) {
+            Map<TLDBOperations, List<String>> map = tldbWriteBatch.getTLDBOperationsJsonMap();
+            for (TLDBOperations action : map.keySet()) {
+                if (action.equals(TLDBOperations.DELETE)) {
                     continue;
                 }
                 List<String> jsons = map.get(action);

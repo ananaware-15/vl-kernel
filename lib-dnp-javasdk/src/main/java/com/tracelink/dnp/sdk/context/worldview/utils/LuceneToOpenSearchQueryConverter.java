@@ -105,8 +105,11 @@ public class LuceneToOpenSearchQueryConverter {
             String finalESSortedQuery = constructESSortQuery(term.getFtsInfo().getSortFieldMap(),
                     indexMap, fieldsWithMultipleIndexes);
 
+            // Construct ES IncludeFields from Lucene one
+            String[] includeFields = constructESIncludeFields(query.getIncludeFields(), indexMap);
+
             // Build and return the final query object
-            return buildQueryObject(query, schemaId, finalESQueryStringQuery, finalESSortedQuery);
+            return buildQueryObject(query, schemaId, finalESQueryStringQuery, finalESSortedQuery, includeFields);
         }).onErrorResumeNext(e -> {
             if (e instanceof BadRequestException) {
                 return Single.error(new BadRequestException("Error during Lucene to OpenSearch query translation: "
@@ -278,7 +281,8 @@ public class LuceneToOpenSearchQueryConverter {
      * @throws IllegalArgumentException if {@code query} or {@code schemaId} is null, or if {@code schemaId} is empty.
      */
     private static QueryObject buildQueryObject(Query query, String schemaId, String finalQueryStringQueryValue,
-                                                String finalSortedQuery) throws InternalServerErrorException {
+                                                String finalSortedQuery, String[] includeFields)
+            throws InternalServerErrorException {
         Objects.requireNonNull(query, "Query parameter must not be null.");
         if (schemaId.trim().isEmpty()) {
             throw new IllegalArgumentException("Schema ID must not be empty.");
@@ -297,6 +301,11 @@ public class LuceneToOpenSearchQueryConverter {
                 && !query.getPagingInfo().equals("\"\"")
                 && !query.getPagingInfo().equals("null")) {
             builder.withSearchAfter(convertJsonArrayToObjectArray(query.getPagingInfo()));
+        }
+
+        if (includeFields != null
+                && includeFields.length != 0) {
+            builder.withIncludeFields(includeFields);
         }
 
         QueryObject queryObject = builder.build();
@@ -610,6 +619,41 @@ public class LuceneToOpenSearchQueryConverter {
         }
 
         return "";
+    }
+
+    /**
+     * Converts the includeFields from the Query to their actual names
+     * using the indexMap and returns them as a String array.
+     *
+     * @param includeFields the input containing includeFields as an array.
+     * @param indexMap      the mapping of index names to their IndexDef definitions.
+     * @return a String array of mapped includeFields or an empty array if no valid fields are found.
+     * @throws BadRequestException if any index field is not found in the indexMap.
+     */
+    private static String[] constructESIncludeFields(String[] includeFields, Map<String, IndexDef> indexMap)
+            throws BadRequestException {
+        if (includeFields == null || includeFields.length == 0) {
+            return new String[0]; // Return an empty array if includeFields is null or empty
+        }
+
+        try {
+            return Arrays.stream(includeFields)
+                    .map(field -> {
+                        // Get the IndexDef for the current field
+                        IndexDef indexDef = indexMap.get(field);
+                        if (indexDef == null) {
+                            // Throw BadRequestException if the field is not found
+                            throw new RuntimeException("Index field is not found. Index field name: " + field);
+                        }
+                        String fieldPath = indexDef.getFields().get(0);
+                        return fieldPath.startsWith("/") ? fieldPath.substring(1)
+                                .replace("/", ".") : fieldPath.replace("/", ".");
+                    })
+                    .toArray(String[]::new);
+        } catch (Exception e) {
+            // Handle any other exceptions that may arise
+            throw new BadRequestException("Error in constructing the IncludeFields: " + e.getMessage(), e);
+        }
     }
 
     /**

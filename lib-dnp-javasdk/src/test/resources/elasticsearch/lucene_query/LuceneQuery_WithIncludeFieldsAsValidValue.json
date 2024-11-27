@@ -1,0 +1,29 @@
+{
+  "predicates": [
+    {
+      "type": "PREDICATE",
+      "logicalOperator": "TRUE",
+      "clauses": [
+        {
+          "type": "TERM",
+          "comparisonOperator": "LUCENE_FTS",
+          "schemaId": "tlqe-jswvtestapp:tlqeOSSubtype",
+          "ftsInfo": {
+            "value": "index-subType:ext_OpenSearchCustomization AND (index-es-ext_class:first OR indexTlqeESLname:Smith)",
+            "sortField": {
+              "sortFieldMap": {
+                "indexTlqeESRollNumber" : "ASCENDING" ,
+                "index-es-tlqeESAddress-ext_houseNumber": "ASCENDING"
+              }
+            },
+            "pageIndex": 1
+          }
+        }
+      ]
+    }
+  ],
+  "maximumResults": 5,
+  "pagingInfo": "",
+  "keyFormat": "PRIMARY_KEY",
+  "includeFields": ["index-subType", "index-es-ext_class", "indexTlqeESLname"]
+}

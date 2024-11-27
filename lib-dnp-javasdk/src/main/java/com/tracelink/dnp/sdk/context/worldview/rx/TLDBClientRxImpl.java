@@ -761,7 +761,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                 && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
             updatedTldbWriteBatch.delete(tldbWriteBatch.getJsonMap().computeIfAbsent(FactGenerator.Action.DELETE,
-                    k -> new ArrayList<>()));
+                    k -> new ArrayList<>()),newWriteOptions);
         }
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         getContextLogger().debug(" batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch.getJsonMap());

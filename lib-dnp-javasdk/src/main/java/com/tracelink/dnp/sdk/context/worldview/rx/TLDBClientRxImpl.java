@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBOperations;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
@@ -620,16 +621,20 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> createJsonsList = new ArrayList<>();
         List<String> updateJsonsList = new ArrayList<>();
-        tldbWriteBatch.getJsonMap().forEach((key, value) -> {
-            if (key == FactGenerator.Action.CREATE) {
+        List<String> saveJsonsList = new ArrayList<>();
+        tldbWriteBatch.getTLDBOperationsJsonMap().forEach((key, value) -> {
+            if (key == TLDBOperations.CREATE) {
                 createJsonsList.addAll(value);
-            } else if (key == FactGenerator.Action.UPDATE) {
+            } else if (key == TLDBOperations.UPDATE) {
                 updateJsonsList.addAll(value);
+            } else if (key == TLDBOperations.SAVE) {
+                saveJsonsList.addAll(value);
             }
         });
         List<String> combinedJsonsList = new ArrayList<>();
         combinedJsonsList.addAll(createJsonsList);
         combinedJsonsList.addAll(updateJsonsList);
+        combinedJsonsList.addAll(saveJsonsList);
 
         List<String> updatedCreateJsonsList = new ArrayList<>();
         createJsonsList.forEach(createJson -> {
@@ -650,8 +655,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             updatedUpdateJsonsList.add(updateJsonAtomic.get());
         });
 
-        tldbWriteBatch.getJsonMap().put(FactGenerator.Action.CREATE, updatedCreateJsonsList);
-        tldbWriteBatch.getJsonMap().put(FactGenerator.Action.UPDATE, updatedUpdateJsonsList);
+        List<String> updatedSaveJsonsList = new ArrayList<>();
+        saveJsonsList.forEach(saveJson -> {
+            AtomicReference<String> saveJsonAtomic = new AtomicReference<>(saveJson);
+            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
+                    .getAttachmentsMap(getSolutionId(),saveJsonAtomic,tlrotSchemaInfoCache, getContextLogger());
+            fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+            updatedSaveJsonsList.add(saveJsonAtomic.get());
+        });
+
         getContextLogger().debug(" batchWrite:combinedJsonsList:" + combinedJsonsList);
         getContextLogger().debug(" batchWrite:updatedCreateJsonsList:" + updatedCreateJsonsList);
         getContextLogger().debug(" batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
@@ -661,6 +673,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         }
         if (!createJsonsList.isEmpty()) {
             updatedTldbWriteBatch.create(updatedCreateJsonsList, newWriteOptions);
+        }
+        if (!saveJsonsList.isEmpty()) {
+            updatedTldbWriteBatch.save(updatedSaveJsonsList, newWriteOptions);
         }
         if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                 && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
@@ -687,16 +702,20 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> createJsonsList = new ArrayList<>();
         List<String> updateJsonsList = new ArrayList<>();
-        tldbWriteBatch.getJsonMap().forEach((key, value) -> {
-            if (key == FactGenerator.Action.CREATE) {
+        List<String> saveJsonsList = new ArrayList<>();
+        tldbWriteBatch.getTLDBOperationsJsonMap().forEach((key, value) -> {
+            if (key == TLDBOperations.CREATE) {
                 createJsonsList.addAll(value);
-            } else if (key == FactGenerator.Action.UPDATE) {
+            } else if (key == TLDBOperations.UPDATE) {
                 updateJsonsList.addAll(value);
+            } else if (key == TLDBOperations.SAVE) {
+                saveJsonsList.addAll(value);
             }
         });
         List<String> combinedJsonsList = new ArrayList<>();
         combinedJsonsList.addAll(createJsonsList);
         combinedJsonsList.addAll(updateJsonsList);
+        combinedJsonsList.addAll(saveJsonsList);
 
         List<String> updatedCreateJsonsList = new ArrayList<>();
         createJsonsList.forEach(createJson -> {
@@ -716,11 +735,19 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedUpdateJsonsList.add(updateJsonAtomic.get());
         });
+
+        List<String> updatedSaveJsonsList = new ArrayList<>();
+        saveJsonsList.forEach(saveJson -> {
+            AtomicReference<String> saveJsonAtomic = new AtomicReference<>(saveJson);
+            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
+                    .getAttachmentsMap(getSolutionId(),saveJsonAtomic,tlrotSchemaInfoCache, getContextLogger());
+            fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+            updatedSaveJsonsList.add(saveJsonAtomic.get());
+        });
+
         getContextLogger().debug(" batchWrite:combinedJsonsList:" + combinedJsonsList);
         getContextLogger().debug(" batchWrite:updatedCreateJsonsList:" + updatedCreateJsonsList);
         getContextLogger().debug(" batchWrite:updatedUpdateJsonsList:" + updatedUpdateJsonsList);
-        tldbWriteBatch.getJsonMap().put(FactGenerator.Action.CREATE, updatedCreateJsonsList);
-        tldbWriteBatch.getJsonMap().put(FactGenerator.Action.UPDATE, updatedUpdateJsonsList);
         WriteBatchImpl updatedTldbWriteBatch = new WriteBatchImpl(getContextLogger());
         if (!updateJsonsList.isEmpty()) {
             updatedTldbWriteBatch.update(updatedUpdateJsonsList, newWriteOptions);
@@ -728,18 +755,19 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         if (!createJsonsList.isEmpty()) {
             updatedTldbWriteBatch.create(updatedCreateJsonsList, newWriteOptions);
         }
+        if (!saveJsonsList.isEmpty()) {
+            updatedTldbWriteBatch.save(updatedSaveJsonsList, newWriteOptions);
+        }
         if (tldbWriteBatch.getJsonMap().containsKey(FactGenerator.Action.DELETE)
                 && !tldbWriteBatch.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
             updatedTldbWriteBatch.delete(tldbWriteBatch.getJsonMap().computeIfAbsent(FactGenerator.Action.DELETE,
                     k -> new ArrayList<>()));
         }
-        getContextLogger().debug(" batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch.getJsonMap());
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+        getContextLogger().debug(" batchWrite:updatedTldbWriteBatch:" + updatedTldbWriteBatch.getJsonMap());
         return updateTagsInBatch(combinedJsonsList,s3ClientRx, fileAttachments,getContextLogger())
                 .andThen(wrapInMetricsSingle(batchWriteInternal(updatedTldbWriteBatch, packContext, bypassWorkflow),
                         TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST));
-//        return wrapInMetricsSingle(batchWriteInternal(tldbWriteBatch, writeContext, bypassWorkflow),
-//                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_BATCH_WRITE_REQUEST);
     }
 
     private Single<BatchWriteResult> batchWriteInternal(WriteBatchImpl tldbWriteBatch,

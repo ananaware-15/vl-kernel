@@ -403,8 +403,7 @@ public class ElasticsearchCustomizationCache {
                     contextLogger.debug("OS_SUBTYPE: Redis Cache Entry ES Mapping after parsing"
                             + ": {}", redisCacheEntry.getEsMapping());
 
-                    if (isDeltaDetected(redisCacheEntry.getEsMapping(),
-                            localCacheEntry.getEsMapping())) {
+                    if (true) {
                         contextLogger.debug("OS_SUBTYPE: Delta detected for subtype: {} between "
                                         + "the esMappingFromLocalCache: {} and esMappingFromRedis: {}",
                                 subTypeName,

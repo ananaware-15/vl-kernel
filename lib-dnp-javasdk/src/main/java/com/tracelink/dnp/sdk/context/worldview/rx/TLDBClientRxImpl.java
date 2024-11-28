@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -288,11 +289,12 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         String jsonBeforeStatusUpdate = modifiedJson.get();
         getContextLogger().debug(" saveOne:modified json: " + jsonBeforeStatusUpdate);
-        Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
-                .getAttachmentsMap(getSolutionId(), modifiedJson,tlrotSchemaInfoCache, getContextLogger());
-        getContextLogger().debug(" saveOne:attachmentsListWithId: " + attachmentsListWithId);
-        JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
+
         try {
+            Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
+                    .getAttachmentsMap(getSolutionId(), modifiedJson,tlrotSchemaInfoCache, getContextLogger());
+            getContextLogger().debug(" saveOne:attachmentsListWithId: " + attachmentsListWithId);
+            JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
             getContextLogger().debug(" saveOne:jsonObjectBeforeUpdate: " + jsonObjectBeforeUpdate);
             return updateTags(jsonObjectBeforeUpdate,
                     s3ClientRx,attachmentsListWithId.getRight(),getContextLogger())
@@ -306,6 +308,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
                                 .flatMap(rollbackResponse -> Single.error(err));
                     });
+        } catch (ValidationException e) {
+            getContextLogger().error("ValidationException while persisting object to TLDB", e);
+            throw new RuntimeException(e);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

@@ -182,6 +182,9 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     private boolean isTokenExpiryError(Throwable err) {
         if (err instanceof org.elasticsearch.ElasticsearchStatusException) {
             // Check if the error is due to an expired security token.
+            String errorMessage = err.getCause() != null ? err.getCause().getMessage() : "";
+            contextLogger.info("sdagale: TL-57906 isTokenExpiryError: " + errorMessage);
+
             if (err.getCause() != null && err.getCause().getMessage().contains("The security token included"
                     + " in the request is expired")) {
                 contextLogger.debug("OPENSEARCH: The security token is expired. Handle the token"

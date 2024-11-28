@@ -303,7 +303,8 @@ public class ElasticsearchUtils {
                 throw ex;
             }
         }).getOrElseGet(exc -> {
-            if (exc.getCause().getMessage().contains("The security token included in the request is expired")) {
+            String exceptionMessage = exc.getCause() != null ? exc.getCause().getMessage() : ex.getMessage();
+            if (exceptionMessage.contains("The security token included in the request is expired")) {
                 contextLogger.error("The security token included in the request is expired. "
                         + "Please refresh your access token.");
                 throw new ElasticsearchStatusException("The security token included in the request is expired",

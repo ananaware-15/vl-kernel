@@ -171,12 +171,27 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return True if the error indicates token expiry and a retry is set to true, otherwise false.
      */
     private boolean isTokenExpiryError(Throwable err, AtomicBoolean isRetryWithNewESClient) {
+        if (err.getCause() != null) {
+            contextLogger.info("sdagale: isTokenExpiryError: err.getCause().getMessage(): ",
+                    err.getCause().getMessage());
+        } else {
+            contextLogger.info("sdagale: isTokenExpiryError: error.getCause() is null so err.getMessage(): ",
+                    err.getMessage());
+        }
+        String errorMessage = err.getCause() != null ? err.getCause().getMessage() : "";
+        contextLogger.info("sdagale: TL-57906 isTokenExpiryError: " + errorMessage);
         if (!isRetryWithNewESClient.get() && err instanceof org.elasticsearch.ElasticsearchStatusException) {
             // Check if the error is due to an expired security token.
             if (err.getCause() != null && err.getCause().getMessage().contains("The security token included"
                     + " in the request is expired")) {
                 isRetryWithNewESClient.set(true);
-                contextLogger.debug("OPENSEARCH: The security token is expired. Handle the token"
+                contextLogger.info("OPENSEARCH: The security token is expired. Handle the token"
+                        + " refresh or re-authentication here.", err);
+                return true; // Retry with a new client.
+            } else if (err.getCause() == null && err.getMessage().contains("The security token included"
+                    + " in the request is expired")) {
+                isRetryWithNewESClient.set(true);
+                contextLogger.info("OPENSEARCH: The security token is expired. Handle the token"
                         + " refresh or re-authentication here.", err);
                 return true; // Retry with a new client.
             }

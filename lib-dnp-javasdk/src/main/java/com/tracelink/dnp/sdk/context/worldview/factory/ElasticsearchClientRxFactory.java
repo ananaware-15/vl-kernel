@@ -187,7 +187,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
 
             if (err.getCause() != null && err.getCause().getMessage().contains("The security token included"
                     + " in the request is expired")) {
-                contextLogger.debug("OPENSEARCH: The security token is expired. Handle the token"
+                contextLogger.info("OPENSEARCH: The security token is expired. Handle the token"
                         + " refresh or re-authentication here.", err);
                 return true;
             }

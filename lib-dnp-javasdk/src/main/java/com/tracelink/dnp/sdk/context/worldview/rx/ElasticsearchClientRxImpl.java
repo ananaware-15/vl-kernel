@@ -176,7 +176,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             if (err.getCause() != null && err.getCause().getMessage().contains("The security token included"
                     + " in the request is expired")) {
                 isRetryWithNewESClient.set(true);
-                contextLogger.info("OPENSEARCH: The security token is expired. Handle the token"
+                contextLogger.debug("OPENSEARCH: The security token is expired. Handle the token"
                         + " refresh or re-authentication here.", err);
                 return true; // Retry with a new client.
             }

@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBOperations;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -19,6 +20,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.rule.FieldRuleValidatorManager;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.kafka.common.protocol.types.Field;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -309,9 +311,10 @@ public class ProcessChainUtils {
 
         return Try.of(() -> {
             WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
-            Map<FactGenerator.Action, List<String>> map = tldbWriteBatch.getJsonMap();
-            for (FactGenerator.Action action : map.keySet()) {
-                if (action.equals(FactGenerator.Action.DELETE)) {
+            Map<TLDBOperations, List<String>> map = tldbWriteBatch.getTLDBOperationsJsonMap();
+            Map<FactGenerator.Action, List<String>> jsonMap = tldbWriteBatch.getJsonMap();
+            for (TLDBOperations action : map.keySet()) {
+                if (action.equals(TLDBOperations.DELETE)) {
                     continue;
                 }
                 List<String> jsons = map.get(action);
@@ -338,6 +341,11 @@ public class ProcessChainUtils {
                     modifiedJson.add(JsonUtils.toJsonString(objectNode));
                 }
                 map.put(action, modifiedJson);
+                if (action.equals(TLDBOperations.SAVE) || action.equals(TLDBOperations.UPDATE)) {
+                    jsonMap.put(FactGenerator.Action.UPDATE, modifiedJson);
+                } else if (action.equals(TLDBOperations.CREATE)) {
+                    jsonMap.put(FactGenerator.Action.CREATE, modifiedJson);
+                }
             }
             return tldbWriteBatch;
         }).getOrElseGet(e -> {

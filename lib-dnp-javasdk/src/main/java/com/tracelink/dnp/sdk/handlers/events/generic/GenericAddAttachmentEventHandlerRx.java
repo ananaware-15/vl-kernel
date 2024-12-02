@@ -74,7 +74,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                         switch (fileName) {
                             case SUCCESS_EXTENSION:
                                 return formGenericObject(requestId, clientData, null,
-                                        UPLOADED_STATUS,null);
+                                        UPLOADED_STATUS, requestId);
                             case ERROR_EXTENSION:
                                 return context.worldview().s3().getUnmodeledObjectAsBytes(
                                                 S3TypeEnum.EPHEMERAL, requestId + ERROR_EXTENSION)
@@ -105,7 +105,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                 })
                 .flatMap(map -> {
                     String result = map.get("av-scan");
-                    if (StringUtils.isBlank(result)) {
+                    if (StringUtils.isBlank(result) || result.equalsIgnoreCase("unscanned")) {
                         return formGenericObject(requestId, clientData, null,
                                 UPLOADING_STATUS, null);
                     } else if (result.equalsIgnoreCase("CLEAN")) {
@@ -165,7 +165,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
                         SUCCESS_EXTENSION, new byte[0])))
                 .andThen(Completable.defer(() -> addStagedTag(context, requestId)))
                 .andThen(formGenericObject(requestId,
-                        clientData, null, UPLOADED_STATUS, null));
+                        clientData, null, UPLOADED_STATUS, requestId));
     }
 
 

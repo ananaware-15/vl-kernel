@@ -62,9 +62,9 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
         var fileReference = (String) event.get(S3_FILE_REFERENCE);
         var clientData = (String) event.get(CLIENT_DATA);
 
-        if (StringUtils.isBlank(objectId)) {
-            return Single.error(new BadRequestException("Object Id cannot be null for the request"));
-        }
+        // TL-57552 objectId may be null if we are creating a new object with an attachment.
+        // Worldview will be assigning the objectId on save.
+
         if (StringUtils.isBlank(fileReference)) {
             return Single.error(new BadRequestException("S3 file reference cannot be null for the request"));
         }
@@ -73,15 +73,6 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                 : (String) event.get(REQUEST_ID);
 
         event.put(REQUEST_ID, requestId);
-
-        String appName = StringUtils.substringBefore(this.dataObject, ":");
-        String eventName = appName + ":read-" + this.objectTypeName + ":v" + this.schemaVersion;
-        context.transport().events().send(eventName, event)
-                .doOnSuccess(response -> context.log().debug("Received response from : [{}]", response))
-                .onErrorResumeNext(ex -> {
-                    context.log().debug("Error getting response {}", ex);
-                    return Single.error(new ForbiddenException("Unauthorized"));
-                });
 
         return context.worldview().s3().listObjects(S3TypeEnum.TRANSFER, requestId, null)
                 .flatMapSingle(list -> {
@@ -134,10 +125,9 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                             if (objectIdTag != null && !Objects.equals(objectIdTag, objectId)) {
                                 return Single.error(new ForbiddenException("Unauthorized - wrong objectId"));
                             }
-                            if (objectIdTag == null) {
-                                return Single.error(new ForbiddenException("ObjectId tag not present on file"));
-                            }
-                            return S3Utils.getObjectSize(context, S3TypeEnum.STATIC, fileReference)
+                            return viewOperationAuthorizationCheck(context, objectIdTag)
+                                    .andThen(Single.defer(() -> S3Utils.getObjectSize(context,
+                                            S3TypeEnum.STATIC, fileReference)))
                                     .flatMap(length -> {
                                         if (length > SYNCHRONOUS_FILE_SIZE_LIMIT) {
                                             return performAsyncCopy(requestId, fileReference, context)
@@ -149,10 +139,31 @@ public class GenericDownloadEventHandlerRx extends GenericEventHandlerRx {
                                     })
                                     .onErrorResumeNext(ex -> {
                                         logError(context, ex);
-                                        return Single.error(new Exception("Error in download", ex));
+                                        return Single.error(ex);
                                     });
                             }
                 );
+    }
+
+    private Completable viewOperationAuthorizationCheck(DnpContextRx context, String objectIdTag) {
+        if (StringUtils.isBlank(objectIdTag)) {
+            return Completable.complete()
+                    .doOnSubscribe(disp -> context.log().debug("Skipping authorization check; objectIdTag is empty"));
+        } else {
+            return Single.fromCallable(() -> new GenericTLObject().with("id", objectIdTag))
+                    .flatMap(request -> {
+                        String appName = StringUtils.substringBefore(this.dataObject, ":");
+                        String eventName = appName + ":read-" + this.objectTypeName + ":v" + this.schemaVersion;
+                        return context.transport().events().send(eventName, request)
+                                .doOnSuccess(response -> context.log().debug("Received response from : [{}]", response))
+                                .onErrorResumeNext(ex -> {
+                                    var eventAndObject = eventName + " / " + objectIdTag;
+                                    context.log().debug("Error checking authorization for {}", eventAndObject, ex);
+                                    return Single.error(new ForbiddenException("Unauthorized"));
+                                });
+                    })
+                    .ignoreElement();
+        }
     }
 
     private Completable performAsyncCopy(String requestId, String fileReference,

@@ -92,8 +92,8 @@ public class TLDBPagingInfoMap {
             return Single.just(result);
         }
 
-        int ttl = cacheAdapter.isQueryCacheEnabled() && CollectionUtils.isNotEmpty(queryWithScope.getIndexScopes()) ?
-                MAX_CACHE_PAGE_AGE : MAX_CACHE_PAGE_AGE_NO_QC;
+        int ttl = cacheAdapter.isQueryCacheEnabled() && CollectionUtils.isNotEmpty(queryWithScope.getIndexScopes())
+                ? MAX_CACHE_PAGE_AGE : MAX_CACHE_PAGE_AGE_NO_QC;
 
         PagingInfoWrapper wrapper = new PagingInfoWrapper().withRocksdbPagingInfo(result.pagingInfo());
         return cacheAdapter.addPagingInfo(wrapper, ttl)

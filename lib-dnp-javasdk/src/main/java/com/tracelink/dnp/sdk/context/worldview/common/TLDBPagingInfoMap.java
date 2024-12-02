@@ -12,7 +12,11 @@ import com.tracelink.wv.utils.common.model.query.QueryWithScope;
 import com.tracelink.wv.utils.common.model.query.terms.FtsTerm;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+
+import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CACHE_PAGE_AGE;
+import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CACHE_PAGE_AGE_NO_QC;
 
 public class TLDBPagingInfoMap {
     private final TLDBClientRxCacheAdapter cacheAdapter;
@@ -62,6 +66,7 @@ public class TLDBPagingInfoMap {
                     logger.debug("TLDBPagingInfoMap#mapPagingInfoFromKey pagingInfo lookup key '{}' value '{}'",
                             query.getPagingInfo(), Json.encode(pagingInfoWrapper));
                     query.setPagingInfo(pagingInfoWrapper.getRocksdbPagingInfo());
+                    query.setPageOffset(pagingInfoDetails.get().getPageIndex());
                     return query;
                 });
     }
@@ -87,24 +92,18 @@ public class TLDBPagingInfoMap {
             return Single.just(result);
         }
 
+        int ttl = cacheAdapter.isQueryCacheEnabled() && CollectionUtils.isNotEmpty(queryWithScope.getIndexScopes()) ?
+                MAX_CACHE_PAGE_AGE : MAX_CACHE_PAGE_AGE_NO_QC;
+
         PagingInfoWrapper wrapper = new PagingInfoWrapper().withRocksdbPagingInfo(result.pagingInfo());
-        return cacheAdapter.addPagingInfo(wrapper)
+        return cacheAdapter.addPagingInfo(wrapper, ttl)
                 .map(pagingInfoKey -> {
                     logger.debug(
                             "TLDBPagingInfoMap#mapPagingInfoToKey pagingInfo set key '{}'",
                             pagingInfoKey);
                     PagingInfoDetails pagingInfoDetails = new PagingInfoDetails(0, pagingInfoKey);
                     if (!StringUtils.isEmpty(queryWithScope.getPagingInfo())) {
-                        Try<PagingInfoDetails> oldPagingInfoDetails = PagingInfoDetails.getFromString(
-                                queryWithScope.getPagingInfo());
-                        if (oldPagingInfoDetails.isFailure()) {
-                            //only hindsight of this error is pageIndex would be messed up the results would be fine
-                            String errMsg = "TLDBPagingInfoMap#mapPagingInfoToKey Fail to convert String to"
-                                    + " PagingInfoDetails, bad string: " + queryWithScope.getPagingInfo();
-                            logger.warn(errMsg);
-                        } else {
-                            pagingInfoDetails.setPageIndex(oldPagingInfoDetails.get().getPageIndex() + 1);
-                        }
+                        pagingInfoDetails.setPageIndex(queryWithScope.getPageOffset() + 1);
                     }
                     return result.setPagingInfo(PagingInfoDetails.getAsString(pagingInfoDetails));
                 });

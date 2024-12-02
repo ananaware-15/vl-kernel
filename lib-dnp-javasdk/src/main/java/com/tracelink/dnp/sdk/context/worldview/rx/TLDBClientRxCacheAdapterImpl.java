@@ -207,8 +207,8 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         String pagingInfoKey = "page-" + Guid.type1();
         String pagingInfoStr = Json.encode(pagingInfo);
         logger.debug(
-                "TLDBClientRxCacheAdapterImpl#mapPagingInfoToKey pagingInfo set key '{}' value '{}'",
-                pagingInfoKey, pagingInfoStr);
+                "TLDBClientRxCacheAdapterImpl#mapPagingInfoToKey pagingInfo set key '{}' value '{}' ttl '{}'",
+                pagingInfoKey, pagingInfoStr, ttl);
 
         return memcachedClient.set(pagingInfoKey, ttl, pagingInfoStr)
                 .doOnError(throwable ->

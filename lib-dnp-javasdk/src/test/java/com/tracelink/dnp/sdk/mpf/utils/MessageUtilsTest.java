@@ -212,7 +212,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .setContextualOwner("contextualOwner")
                 .setOwnerId("ownerId")
                 .setStack("")
-                .setHeaderStack("{\"id\":\"value\"}")
+                .setHeaderStack("null")
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .build();
 

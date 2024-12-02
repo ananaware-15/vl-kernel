@@ -391,7 +391,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setContextualOwner("contextualOwner")
                 .setOwnerId("ownerId")
                 .setStack(stackJson)
-                .setHeaderStack("headerStack")
+                .setHeaderStack("null")
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .setParentProcessingId(PARENT_PROCESSING_ID)
                 .setPartitionGroupConfiguration(new PartitionGroupConfiguration()

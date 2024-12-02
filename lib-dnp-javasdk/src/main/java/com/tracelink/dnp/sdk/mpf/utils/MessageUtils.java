@@ -278,6 +278,7 @@ public class MessageUtils {
         timerPublishedMessageHeader.setServiceId(factHolder.getServiceId());
         Map<String, Object> stackMap = Json.decodeValue(
                 factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
+        // Making sure that factHolder.getHeaderStack() is not "null" string
         if (Objects.isNull(stackMap)) {
             stackMap = new HashMap<>();
         }

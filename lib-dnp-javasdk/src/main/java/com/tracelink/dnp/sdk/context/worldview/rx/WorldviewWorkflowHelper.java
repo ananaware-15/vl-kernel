@@ -697,7 +697,8 @@ public class WorldviewWorkflowHelper {
             WorkflowData workflowData, S3ClientOwner s3ClientOwner) {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
         context.log().debug("WORKFLOW: Should process transition: " + !skipWorkflow);
-        if (skipWorkflow && Objects.nonNull(condition)) {
+        if (skipWorkflow && Objects.nonNull(condition) && Objects.nonNull(
+                condition.getAdditionalProperties().get(JsonAttributes.TRANSACTION_DETAILS))) {
             return JsonObject.fromJson(workflowWorldviewAdapter.getWrittenPayload(condition)).toSingle()
                     .flatMapCompletable(jsonPayload -> handlePotentialTransactionWorkflow(
                             condition, context, jsonPayload))
@@ -1371,6 +1372,7 @@ public class WorldviewWorkflowHelper {
      */
     private static void populateConditionAndObject(JsonObject newObject, CommonConditionV1 condition,
                                                    WorkflowUtils.WorkflowState startingState) {
+        condition.setId(newObject.getString(JsonAttributes.ID));
         condition.getData().withToState(new WorkflowState()
                 .withBaseState(startingState.getBaseState())
                 .withSubState(startingState.getSubState()));
@@ -2066,7 +2068,6 @@ public class WorldviewWorkflowHelper {
         Boolean alreadyTriggeredRebuild = (Boolean) context.instanceCache().getCache()
                 .get(RECENTLY_SENT_REBUILD);
         return !Objects.isNull(alreadyTriggeredRebuild) && alreadyTriggeredRebuild;
-
     }
 
     /**

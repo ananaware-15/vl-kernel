@@ -10,6 +10,7 @@ import com.tracelink.wv.utils.common.model.misc.PagingInfoWrapper;
 import com.tracelink.wv.utils.common.model.query.Query;
 import com.tracelink.wv.utils.common.model.query.QueryWithScope;
 import com.tracelink.wv.utils.common.model.query.terms.FtsTerm;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
@@ -19,6 +20,8 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CAC
 import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CACHE_PAGE_AGE_NO_QC;
 
 public class TLDBPagingInfoMap {
+    public static final String PAGING_INFO_KEY_PREFIX = "pageKey-";
+    public static final String PAGING_INFO_KEY_PREFIX_OLD = "page-";
     private final TLDBClientRxCacheAdapter cacheAdapter;
     private final ContextLogger logger;
 
@@ -58,17 +61,28 @@ public class TLDBPagingInfoMap {
             return Single.just(query);
         }
 
-        return cacheAdapter.getPagingInfo(pagingInfoDetails.get().getPagingInfoKey())
-                .switchIfEmpty(Single.error(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
-                        String.format("query pagingInfo '%s' not found in memcached",
-                                pagingInfoDetails.get().getPagingInfoKey()))))
-                .map(pagingInfoWrapper -> {
+        String pagingInfoKey = pagingInfoDetails.get().getPagingInfoKey();
+
+        // Convert getPagingInfo to Maybe to handle empty
+        return cacheAdapter.getPagingInfo(pagingInfoKey)
+                .flatMap(pagingInfoWrapper -> {
                     logger.debug("TLDBPagingInfoMap#mapPagingInfoFromKey pagingInfo lookup key '{}' value '{}'",
                             query.getPagingInfo(), Json.encode(pagingInfoWrapper));
                     query.setPagingInfo(pagingInfoWrapper.getRocksdbPagingInfo());
                     query.setPageOffset(pagingInfoDetails.get().getPageIndex());
-                    return query;
-                });
+                    return Maybe.just(query); // Return as Maybe to conform to flatMap requirements
+                })
+                .switchIfEmpty(Maybe.defer(() -> {
+                    if (pagingInfoKey.startsWith(PAGING_INFO_KEY_PREFIX_OLD)) {
+                        return Maybe.error(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
+                                String.format("query pagingInfo '%s' not found in memcached", pagingInfoKey)));
+                    } else {
+                        query.setPagingInfo(null);
+                        query.setPageOffset(pagingInfoDetails.get().getPageIndex());
+                        return Maybe.just(query); // Fallback to modified query
+                    }
+                }))
+                .toSingle();
     }
 
     /**

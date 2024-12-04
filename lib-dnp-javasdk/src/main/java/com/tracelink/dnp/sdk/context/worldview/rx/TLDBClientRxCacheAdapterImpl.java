@@ -30,6 +30,7 @@ import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_ERROR;
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_HIT;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfoMap.PAGING_INFO_KEY_PREFIX;
 import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CACHE_PAGE_AGE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CACHE_PAGE_AGE_NO_QC;
 
@@ -204,7 +205,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
      * {@inheritDoc}
      */
     public Single<String> addPagingInfo(PagingInfoWrapper pagingInfo, int ttl) {
-        String pagingInfoKey = "page-" + Guid.type1();
+        String pagingInfoKey = PAGING_INFO_KEY_PREFIX + Guid.type1();
         String pagingInfoStr = Json.encode(pagingInfo);
         logger.debug(
                 "TLDBClientRxCacheAdapterImpl#mapPagingInfoToKey pagingInfo set key '{}' value '{}' ttl '{}'",

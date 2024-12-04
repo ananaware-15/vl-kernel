@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -37,6 +38,7 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
@@ -72,6 +74,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
@@ -112,6 +116,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
  * Test Class for TLDB Workflow Helper methods.
@@ -194,6 +199,12 @@ public class WorldviewWorkflowHelperTest {
         when(transport.messages()).thenReturn(messages);
         cacheClient = mock(InstanceCacheClient.class);
         cache = mock(ContextCache.class);
+        MetricClient dubiousMetrics = mock(MetricClient.class);
+        Counter dubiousCounter = mock(Counter.class);
+        when(dubiousMetrics.counter(any(), any(), anyList())).thenReturn(dubiousCounter);
+        when(context.metric()).thenReturn(dubiousMetrics);
+        Timer dubiousTimer = mock(Timer.class);
+        when(dubiousMetrics.timer(any(), any())).thenReturn(dubiousTimer);
         subWorkflowId = "mockSubWorkflowId";
         when(tlRedisClient.rxGetHashFieldValue(eq(String.join("", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
                 eq(String.join("|", APP_NAME, PROMETHEUS_OWNER_ID)), any()))
@@ -203,11 +214,14 @@ public class WorldviewWorkflowHelperTest {
             .thenReturn(Single.just("false"));
         when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + GlobalConstants.PROMETHEUS_OWNER_ID), eq(REDIS_REBUILD_FLAG)))
                 .thenReturn(Single.just("false"));
+        when(events.sendTransition(any())).thenReturn(Single.just(new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true))));
         when(messages.publishFact(anyString(), any(WorkflowManagerRebuildCacheMessageV1.class)))
             .thenReturn(Completable.complete());
         when(((MessageClientRxImpl) messages).unpauseTransactionWorkflowInternal(
                 any(), anyString(), anyString())).thenReturn(Completable.complete());
-        PowerMockito.mockStatic(WorkflowUtils.class);
+        when(messages.publishFact(any(), any())).thenReturn(Completable.complete());
+        mockStatic(WorkflowUtils.class);
         when(context.instanceCache()).thenReturn(cacheClient);
         when(cacheClient.createCache()).thenReturn(cache);
         when(cacheClient.getCache()).thenReturn(cache);
@@ -1526,6 +1540,41 @@ public class WorldviewWorkflowHelperTest {
     }
 
     @Test
+    public void testSuccess_unpauseTransactionWorkflowFromCtpa() {
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
+        JsonObject transactionWorkflow = mockedTransactionWorkflow().put("transactionDetails", transactionDetails);
+
+        JsonObject oldDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
+        CommonConditionV1 condition = new CommonConditionV1().withAdditionalProperty(JsonAttributes.TRANSACTION_DETAILS, oldDetails)
+                .withId(transactionWorkflow.getString(JsonAttributes.ID)).withData(new com.tracelink.dnp.pojos.common.conditionv1.Data()
+                        .withFromState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                                .withSubState("imma test")
+                                .withBaseState("whatever"))
+                        .withToState(new com.tracelink.dnp.pojos.common.conditionv1.WorkflowState()
+                                .withSubState("beyond")
+                                .withBaseState("whatever")));
+        when(s3Client.createWorkflowWorldviewAdapter(any())).thenCallRealMethod();
+        WorkflowS3Adapter adapter = s3Client.createWorkflowWorldviewAdapter(S3TypeEnum.STATIC);
+        adapter.setData(transactionWorkflow);
+
+        JsonObject ctpaResult = transactionWorkflow.copy();
+        ctpaResult.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(Single.just(ctpaResult.toString()));
+
+        WorldviewWorkflowHelper.processTransition(condition, false, context, adapter, redisClient, "",
+                getSomeWorkflowDataSubStateTransition(), null)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+
+        verify(((MessageClientRxImpl) messages), times(1))
+                .unpauseTransactionWorkflowInternal(any(), any(), any());
+    }
+
+    @Test
     public void testSuccess_unpauseTransactionWorkflowWithTransitionStatusPersistAndRepeat() {
         JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value());
@@ -1766,6 +1815,7 @@ public class WorldviewWorkflowHelperTest {
 
     private WorkflowData getSomeWorkflowDataSubStateTransition() {
         WorkflowData workflow = new WorkflowData();
+        workflow.setBaseWorkflowId("anIdForTheBaseWorkflowWhatDoYouWantFromMeGoAway");
         workflow.setBaseStates(List.of(new WorkflowData.BaseState("whatever", ""),
                 new WorkflowData.BaseState("infinity", "")));
         workflow.setTransitions(List.of(
@@ -1773,12 +1823,13 @@ public class WorldviewWorkflowHelperTest {
                         "", "", "only", false,
                         "btpaService", "btpaType")));
         SubWorkflowData subWorkflow = new SubWorkflowData();
+        subWorkflow.setBaseWorkflowId("anIdForTheBaseWorkflowWhatDoYouWantFromMeGoAway");
         subWorkflow.setSubStates(List.of(new SubWorkflowData.SubState("whatever", "imma test", ""),
                 new SubWorkflowData.SubState("whatever", "beyond", "")));
         subWorkflow.setCustomTransitions(List.of(new SubWorkflowData.CustomTransition(
                 "imma test", "beyond", "", "describ", "only1",
                 "whatever", "whatever", List.of(new SubWorkflowData.CodeSnippit()),
-                List.of(new SubWorkflowData.CodeSnippit()), "owner")));
+                List.of(new SubWorkflowData.CodeSnippit("code", null)), "owner")));
         workflow.setSubWorkflow(subWorkflow);
 
         return workflow;

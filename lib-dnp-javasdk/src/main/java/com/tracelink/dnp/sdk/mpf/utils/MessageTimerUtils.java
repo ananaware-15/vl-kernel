@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
@@ -50,6 +51,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaul
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validatePublishFactRequest;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestinationTLRegion;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_GROUP;
 
 /**
  * Util class for message timers
@@ -235,7 +237,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 .flatMap(timerMessage -> createTimerMessage(intermediateMessage,
                         intermediateMessage.getMessage().getStack(), translateClient, timerMessage, disableTranslate,
                         intermediateMessage.getContextLogger(), intermediateMessage.getMessage().getS3MessageKey(),
-                        intermediateMessage.getMessage().getParentProcessingId()));
+                        intermediateMessage.getMessage().getParentProcessingId()))
+                .map(messageTimer -> messageTimer.withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                        .withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP)));
     }
 
     /**

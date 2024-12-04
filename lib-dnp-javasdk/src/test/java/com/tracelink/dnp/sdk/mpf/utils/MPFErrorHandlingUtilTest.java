@@ -138,6 +138,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.PROCESS_STATU
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.TRANSACTION_DETAILS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -1314,6 +1315,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                     assertEquals(Long.valueOf(mockRetrialConfig.getParkBackOffInSeconds()), timerJsonData.getParkBackOffInSeconds());
                     assertEquals(Integer.valueOf(currentRetryCount + 1), timerJsonData.getCurrentRetryCount());
                     assertTrue(timerMessagePayload.getData().getTimerName().contains("pauseDurationTimer-"));
+                    assertEquals(ERROR_RETRY_PARTITION_GROUP, ((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionGroupName());
                     return true;
                 });
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());

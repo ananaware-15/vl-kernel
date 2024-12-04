@@ -59,6 +59,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.SERVICE_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockPartitionGroupConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V5;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V6;
 import static junit.framework.TestCase.assertTrue;
@@ -236,6 +237,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     assertEquals(mpfIntermediateMessage.getMessage().getMessageError().isRetryableError(),
                             timerJsonData.getMessageError().isRetryableError());
                     assertNull(timerJsonData.getMessageService());
+                    assertEquals(ERROR_RETRY_PARTITION_GROUP, val.getPartitionGroupConfiguration().getPartitionGroupName());
                     return true;
                 });
     }

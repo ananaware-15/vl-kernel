@@ -16,6 +16,8 @@ import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Optional;
+
 import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CACHE_PAGE_AGE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CACHE_PAGE_AGE_NO_QC;
 
@@ -69,7 +71,11 @@ public class TLDBPagingInfoMap {
                     logger.debug("TLDBPagingInfoMap#mapPagingInfoFromKey pagingInfo lookup key '{}' value '{}'",
                             query.getPagingInfo(), Json.encode(pagingInfoWrapper));
                     query.setPagingInfo(pagingInfoWrapper.getRocksdbPagingInfo());
-                    query.setPageOffset(pagingInfoDetails.get().getPageIndex());
+                    if (pagingInfoKey.startsWith(PAGING_INFO_KEY_PREFIX)) {
+                        query.setPageOffset(pagingInfoDetails.get().getPageIndex());
+                    } else {
+                        query.setPageOffset(0);
+                    }
                     return Maybe.just(query); // Return as Maybe to conform to flatMap requirements
                 })
                 .switchIfEmpty(Maybe.defer(() -> {
@@ -117,8 +123,9 @@ public class TLDBPagingInfoMap {
                             pagingInfoKey);
                     PagingInfoDetails pagingInfoDetails = new PagingInfoDetails(0, pagingInfoKey);
                     if (!StringUtils.isEmpty(queryWithScope.getPagingInfo())
-                            && queryWithScope.getPageOffset() != null) {
-                        pagingInfoDetails.setPageIndex(queryWithScope.getPageOffset() + 1);
+                            && (queryWithScope.getPageOffset() == null || queryWithScope.getPageOffset() > 0)) {
+                        Integer pageIndex = Optional.ofNullable(queryWithScope.getPageOffset()).orElse(0);
+                        pagingInfoDetails.setPageIndex(pageIndex + 1);
                     }
                     return result.setPagingInfo(PagingInfoDetails.getAsString(pagingInfoDetails));
                 });

@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -301,7 +302,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                             MessageServiceManagerTimerMessagePayloadV5.class).get();
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), mpfIntermediateMessage.getMessage().getMessageProcessingId());
-
+                    assertEquals(ERROR_RETRY_PARTITION_GROUP, (val.get(0)).getPartitionGroupConfiguration().getPartitionGroupName());
                     TimerJsonData timerJsonData = Json.decodeValue(timerMsg.getData().getJsonBlob(), TimerJsonData.class).get();
 
                     return mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerJsonData.getMessageKey())
@@ -333,6 +334,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     String childId = keySplit[keySplit.length - 1];
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), childId);
+                    assertEquals(ERROR_RETRY_PARTITION_GROUP, (val.get(0)).getPartitionGroupConfiguration().getPartitionGroupName());
                     return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerJsonData.getMessageKey())
                             && StringUtils.isBlank(timerJsonData.getTransactionObjectId());
                 });

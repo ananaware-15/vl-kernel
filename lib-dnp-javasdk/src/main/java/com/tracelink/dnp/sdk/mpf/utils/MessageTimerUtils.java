@@ -146,7 +146,11 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                             return createTimerMessage(mpfIntermediateMessage, updatedStack,
                                     translateClient, timerMessage, disableTranslate, logger, messageKey,
                                     parentProcessingID);
-                        }));
+                        }))
+                .map(messageTimer -> mpfIntermediateMessage.getMessage().getMessageType()
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE) ? messageTimer.withPartitionGroupConfiguration(
+                                new PartitionGroupConfiguration().withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP))
+                        : messageTimer);
     }
 
     /**

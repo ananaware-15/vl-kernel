@@ -116,7 +116,8 @@ public class TLDBPagingInfoMap {
                             "TLDBPagingInfoMap#mapPagingInfoToKey pagingInfo set key '{}'",
                             pagingInfoKey);
                     PagingInfoDetails pagingInfoDetails = new PagingInfoDetails(0, pagingInfoKey);
-                    if (!StringUtils.isEmpty(queryWithScope.getPagingInfo())) {
+                    if (!StringUtils.isEmpty(queryWithScope.getPagingInfo())
+                            && queryWithScope.getPageOffset() != null) {
                         pagingInfoDetails.setPageIndex(queryWithScope.getPageOffset() + 1);
                     }
                     return result.setPagingInfo(PagingInfoDetails.getAsString(pagingInfoDetails));

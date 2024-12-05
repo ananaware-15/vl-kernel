@@ -391,7 +391,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setContextualOwner("contextualOwner")
                 .setOwnerId("ownerId")
                 .setStack(stackJson)
-                .setHeaderStack("headerStack")
+                .setHeaderStack("null")
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .setParentProcessingId(PARENT_PROCESSING_ID)
                 .setPartitionGroupConfiguration(new PartitionGroupConfiguration()
@@ -439,6 +439,76 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         verify(mpfs3Helper).saveMPFMessageToS3(any(), anyString());
     }
+
+    @Test
+    public void timerPublishRequestTestNullHeaderStack() {
+        MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
+        String stackJson = Json.encode(List.of(messageStackEntry));
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(stackJson)
+                .setHeaderStack(null)
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .setParentProcessingId(PARENT_PROCESSING_ID)
+                .setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                        .withPartitionGroupName(PARTITION_GROUP_NAME)
+                        .withPartitionKey(PARTITION_KEY)
+                        .withFailOnInvalidPartitionGroup(true)
+                        .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                        .withResponsePartitionKey(PARENT_PARTITION_KEY))
+                .setMessageError(new MessageError()
+                        .withErrorMessage(EXPECTED_ERROR_MESSAGE)
+                        .withIsRetryableError(true))
+                .build();
+
+        spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        Message capturedMessage = s3MessageCaptor.getValue();
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
+        assertEquals(PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getPartitionKey());
+        assertTrue(capturedMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertEquals(PARENT_PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+        assertEquals(PARENT_PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionKey());
+        assertEquals(EXPECTED_ERROR_MESSAGE, capturedMessage.getMessageError().getErrorMessage());
+        assertTrue(capturedMessage.getMessageError().isRetryableError());
+
+        verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
+                isNull());
+        capturedMessage = kafkaMessageCaptor.getValue();
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(PARENT_PROCESSING_ID, capturedMessage.getParentProcessingId());
+        assertEquals(PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getPartitionKey());
+        assertTrue(capturedMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertEquals(PARENT_PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionGroupName());
+        assertEquals(PARENT_PARTITION_KEY, capturedMessage.getPartitionGroupConfiguration().getResponsePartitionKey());
+        assertEquals(EXPECTED_ERROR_MESSAGE, capturedMessage.getMessageError().getErrorMessage());
+        assertTrue(capturedMessage.getMessageError().isRetryableError());
+
+        verify(mpfs3Helper).saveMPFMessageToS3(any(), anyString());
+    }
+
 
     @Test
     public void timerPublishRequestLegacyPartitionGroupTest() {

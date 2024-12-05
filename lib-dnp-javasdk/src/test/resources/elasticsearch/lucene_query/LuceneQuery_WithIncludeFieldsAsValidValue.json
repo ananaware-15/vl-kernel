@@ -25,5 +25,5 @@
   "maximumResults": 5,
   "pagingInfo": "",
   "keyFormat": "PRIMARY_KEY",
-  "includeFields": ["index-subType", "index-es-ext_class", "indexTlqeESLname"]
+  "includeFields": ["subType", "data/ext_class", "data/tlqeESStudentName/tlqeESLname"]
 }

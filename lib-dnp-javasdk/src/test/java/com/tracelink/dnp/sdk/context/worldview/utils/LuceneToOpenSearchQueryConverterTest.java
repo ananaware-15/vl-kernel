@@ -715,34 +715,6 @@ public class LuceneToOpenSearchQueryConverterTest {
     }
 
     /**
-     * Tests the conversion of a Lucene query to an OpenSearch query when invalid Include Fields are passed
-     *
-     * @throws InternalServerErrorException if an unexpected error occurs during the test execution
-     */
-    @Test
-    public void testConvertToOpenSearchQuery_WithIncludeFieldsAsInvalidValue() throws InternalServerErrorException {
-        // Read json file and create JsonObject and then create Query object
-        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/LuceneQuery_WithIncludeFieldsAsInvalidValue.json");
-        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
-        Query query = LuceneToOpenSearchQueryConverterTest.toQuery(jsonObject).blockingGet();
-
-        // Call the method and test
-        TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
-                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
-                mockRedisClient).test();
-
-        // Assert that the error is thrown
-        queryObjectObserver.assertError(throwable ->
-                throwable instanceof BadRequestException &&
-                        throwable.getMessage().contains("Error in constructing the IncludeFields: Index field is not found. Index field name: index-invalid-field")
-        );
-
-        // Verify that interactions occurred with Redis since exact single sybType filter is in query
-        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
-        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
-    }
-
-    /**
      * Tests the conversion of a Lucene query to an OpenSearch query when sorting information is null.
      *
      * @throws InternalServerErrorException if an error occurs during the conversion.

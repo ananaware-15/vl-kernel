@@ -106,7 +106,7 @@ public class LuceneToOpenSearchQueryConverter {
                     indexMap, fieldsWithMultipleIndexes);
 
             // Construct ES IncludeFields from Lucene one
-            String[] includeFields = constructESIncludeFields(query.getIncludeFields(), indexMap);
+            String[] includeFields = constructESIncludeFields(query.getIncludeFields(), schemaId);
 
             // Build and return the final query object
             return buildQueryObject(query, schemaId, finalESQueryStringQuery, finalESSortedQuery, includeFields);
@@ -622,38 +622,28 @@ public class LuceneToOpenSearchQueryConverter {
     }
 
     /**
-     * Converts the includeFields from the Query to their actual names
-     * using the indexMap and returns them as a String array.
+     * Converts the includeFields based on the specified transformation rules:
+     * - If an entry starts with "data/", the first occurrence is replaced with "schemaId.".
+     * - All remaining "/" are replaced with "." in the resulting string.
      *
      * @param includeFields the input containing includeFields as an array.
-     * @param indexMap      the mapping of index names to their IndexDef definitions.
-     * @return a String array of mapped includeFields or an empty array if no valid fields are found.
-     * @throws BadRequestException if any index field is not found in the indexMap.
+     * @return a String array of transformed includeFields or an empty array if input is null or empty.
      */
-    private static String[] constructESIncludeFields(String[] includeFields, Map<String, IndexDef> indexMap)
-            throws BadRequestException {
+    private static String[] constructESIncludeFields(String[] includeFields, String schemaId) {
         if (includeFields == null || includeFields.length == 0) {
             return new String[0]; // Return an empty array if includeFields is null or empty
         }
 
-        try {
-            return Arrays.stream(includeFields)
-                    .map(field -> {
-                        // Get the IndexDef for the current field
-                        IndexDef indexDef = indexMap.get(field);
-                        if (indexDef == null) {
-                            // Throw BadRequestException if the field is not found
-                            throw new RuntimeException("Index field is not found. Index field name: " + field);
-                        }
-                        String fieldPath = indexDef.getFields().get(0);
-                        return fieldPath.startsWith("/") ? fieldPath.substring(1)
-                                .replace("/", ".") : fieldPath.replace("/", ".");
-                    })
-                    .toArray(String[]::new);
-        } catch (Exception e) {
-            // Handle any other exceptions that may arise
-            throw new BadRequestException("Error in constructing the IncludeFields: " + e.getMessage(), e);
-        }
+        return Arrays.stream(includeFields)
+                .map(field -> {
+                    if (field.startsWith("data/")) {
+                        // Replace the first "data" with "schemaId" and all "/" with "."
+                        return field.replaceFirst("data", schemaId).replace("/", ".");
+                    }
+                    // Replace all "/" with "." for fields that do not start with "data/"
+                    return field.replace("/", ".");
+                })
+                .toArray(String[]::new);
     }
 
     /**

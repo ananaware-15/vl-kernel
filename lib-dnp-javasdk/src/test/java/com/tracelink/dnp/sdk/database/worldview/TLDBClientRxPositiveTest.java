@@ -26,7 +26,10 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -53,10 +56,13 @@ import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Wor
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
@@ -68,10 +74,13 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.common.util.Guid;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.micrometer.core.instrument.Counter;
@@ -87,6 +96,7 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -155,7 +165,7 @@ import static org.powermock.api.mockito.PowerMockito.doNothing;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({Schedulers.class, WorkflowUtils.class})
+@PrepareForTest({Schedulers.class, WorkflowUtils.class, SchemaUtils.class})
 public class TLDBClientRxPositiveTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
@@ -185,6 +195,7 @@ public class TLDBClientRxPositiveTest {
     private static InstanceCacheClient cacheClient = mock(InstanceCacheClient.class);
     private static ContextCache cache = mock(ContextCache.class);
     private static DistributionSummary summary;
+    S3ClientRxImpl s3ClientRx;
 
 
     EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
@@ -253,6 +264,13 @@ public class TLDBClientRxPositiveTest {
             .thenReturn(Single.just("false"));
         Whitebox.setInternalState(clientRx, "redisClient", redisClient);
 
+        PowerMockito.mockStatic(SchemaUtils.class);
+        WorldviewClientRx worldviewClient = PowerMockito.mock(WorldviewClientRxImpl.class);
+        when(dnpContext.worldview()).thenReturn(worldviewClient);
+        s3ClientRx = PowerMockito.mock(S3ClientRxImpl.class);
+        when(((WorldviewClientRxImpl)dnpContext.worldview()).getRawS3Client()).thenReturn(s3ClientRx);
+        when(SchemaUtils.getAttachmentsMap(anyString(),any(),any(),any())).thenReturn(createMockAttachmentList());
+
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
@@ -312,6 +330,20 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.metric().counter(any(), any(), anyList())).thenReturn(counter);
         summary = mock(DistributionSummary.class);
         when(dnpContext.metric().summary(any(), any(), anyList())).thenReturn(summary);
+    }
+
+    private Pair<String, List<Pair<String, RftFileAttachment>>> createMockAttachmentList() {
+        // Create mock RftFileAttachment
+        RftFileAttachment mockAttachment = mock(RftFileAttachment.class);
+
+        // Create a mock Pair<String, RftFileAttachment>
+        Pair<String, RftFileAttachment> attachmentPair = Pair.of("attachmentKey", mockAttachment);
+
+        // Create a list of attachments
+        List<Pair<String, RftFileAttachment>> attachmentList = new ArrayList<>();
+
+        // Return a mock Pair with the solution ID and list of attachments
+        return Pair.of("mockSolutionId", attachmentList);
     }
 
     @After
@@ -448,6 +480,9 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
 
+        WorldviewClientRx worldviewClient = PowerMockito.mock(WorldviewClientRxImpl.class);
+        when(dnpContext.worldview()).thenReturn(worldviewClient);
+        when(dnpContext.worldview().s3()).thenReturn(s3ClientRx);
         WriteResult actualResult = clientRx
                 .insertOne(TLDBTestUtils.jsonWithState("", ""), mockContext).blockingGet();
 
@@ -1130,6 +1165,7 @@ public class TLDBClientRxPositiveTest {
                 anyString(),anyList(),any(TLRedisClient.class),any(ContextLogger.class),anyBoolean()))
                 .thenReturn(Single.just(new HashMap<>()));
         Query query = buildSimpleDnpUserNameEQQuery("testUser", "", 10);
+        when(SchemaUtils.extractSchemaId(query)).thenReturn(Try.failure(new Throwable()));
         ReadResult queryResult = clientRx.query(query, mockReadContext()).blockingGet();
         assertTargetReadResult(queryResult, TLDatabaseRxPositiveTestImp.MOCKING_QUERY_RESULT);
     }
@@ -1147,10 +1183,12 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void queryLatestPositiveTest() {
+        Query query = buildSimpleDnpUserNameEQQuery("test", "", 10);
+        when(SchemaUtils.extractSchemaId(query)).thenReturn(Try.failure(new Throwable()));
+
         when(tlCustomizationCache.getCustomizationFromRedisWithSubType(
                 anyString(), anyList(), any(TLRedisClient.class), any(ContextLogger.class), anyBoolean()))
                 .thenReturn(Single.just(new HashMap<>()));
-        Query query = buildSimpleDnpUserNameEQQuery("test", "", 10);
         ReadResult queryResult = clientRx.queryLatest(query, mockReadContext()).blockingGet();
         assertTargetReadResult(queryResult, TLDatabaseRxPositiveTestImp.MOCKING_QUERY_RESULT);
     }
@@ -1270,7 +1308,7 @@ public class TLDBClientRxPositiveTest {
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
 
         when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
-                .thenReturn(Single.just(List.of(new WorkflowState("FirstState", "baseDisplayName"))),
+                .thenReturn(Single.just(List.of(new WorkflowState("FirstState", "", "baseDisplayName", ""))),
                         Single.just(List.of(new WorkflowState("FirstState", "baseDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState", "baseDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "baseDisplayName2"))));

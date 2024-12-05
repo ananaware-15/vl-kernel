@@ -199,7 +199,8 @@ public class WorldviewWorkflowHelper {
                                     }));
                         })
                         .onErrorResumeNext(x -> {
-                            helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID) + ":" + x.getMessage());
+                            helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID) + ":"
+                                    + x.getMessage());
                             return Completable.complete();
                         }))
                 .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
@@ -696,8 +697,11 @@ public class WorldviewWorkflowHelper {
             WorkflowData workflowData, S3ClientOwner s3ClientOwner) {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
         context.log().debug("WORKFLOW: Should process transition: " + !skipWorkflow);
-        if (skipWorkflow && Objects.nonNull(condition)) {
-            return handlePotentialTransactionWorkflow(condition, context, workflowWorldviewAdapter)
+        if (skipWorkflow && Objects.nonNull(condition) && Objects.nonNull(
+                condition.getAdditionalProperties().get(JsonAttributes.TRANSACTION_DETAILS))) {
+            return JsonObject.fromJson(workflowWorldviewAdapter.getWrittenPayload(condition)).toSingle()
+                    .flatMapCompletable(jsonPayload -> handlePotentialTransactionWorkflow(
+                            condition, context, jsonPayload))
                     .andThen(Single.defer(() -> Single.just(new JsonObject())));
         } else if (!skipWorkflow) {
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
@@ -705,7 +709,7 @@ public class WorldviewWorkflowHelper {
                     GlobalConstants.WorkflowType.INTERACTIVE.toString(), workflowData, s3ClientOwner,
                     workflowWorldviewAdapter)
                     .flatMap(updatedObject ->
-                            handlePotentialTransactionWorkflow(condition, context, workflowWorldviewAdapter)
+                            handlePotentialTransactionWorkflow(condition, context, updatedObject)
                                     .andThen(Single.defer(() -> Single.just(updatedObject))));
         } else {
             return Single.just(new JsonObject());
@@ -716,15 +720,15 @@ public class WorldviewWorkflowHelper {
      * If the object has a transaction workflow, there is a possibility it is being resubmitted after either
      * an object workflow operation or a basic data update and that message should be published automatically.
      *
-     * @param condition                Workflow state information
-     * @param context                  DNP Context
-     * @param workflowWorldviewAdapter Object information
+     * @param condition     Workflow state information
+     * @param context       DNP Context
+     * @param updatedObject Object information that could've been altered by CTPA
      * @return Completable once successful
      */
     private static Completable handlePotentialTransactionWorkflow(
-            CommonConditionV1 condition, DnpContextRx context, WorkflowWorldviewAdapter workflowWorldviewAdapter) {
+            CommonConditionV1 condition, DnpContextRx context, JsonObject updatedObject) {
         return Objects.nonNull(condition.getAdditionalProperties().get(JsonAttributes.TRANSACTION_DETAILS))
-                ? unpauseOrResubmitTransactionWorkflowIfSubmittedStatus(context, condition, workflowWorldviewAdapter)
+                ? unpauseOrResubmitTransactionWorkflowIfSubmittedStatus(context, condition, updatedObject)
                 : Completable.complete();
     }
 
@@ -734,19 +738,19 @@ public class WorldviewWorkflowHelper {
      * Alternatively, if the transaction was DONE or ERROR and set to submitted, send a new TransactionRequest
      * with the updated payload in a manner that doesn't reply to the original caller when the transaction is completed.
      *
-     * @param context   DNP Context
-     * @param condition Status information
-     * @param adapter   Object information
+     * @param context       DNP Context
+     * @param condition     Status information
+     * @param updatedObject Object information that could've been altered by CTPA
      * @return Completable if successful
      */
     protected static Completable unpauseOrResubmitTransactionWorkflowIfSubmittedStatus(
-            DnpContextRx context, CommonConditionV1 condition, WorkflowWorldviewAdapter adapter) {
+            DnpContextRx context, CommonConditionV1 condition, JsonObject updatedObject) {
         context.log().debug("Will try to resubmit the transaction if the processStatus has changed");
         JsonObject originalDetails = (JsonObject) condition.getAdditionalProperties()
                 .get(JsonAttributes.TRANSACTION_DETAILS);
         TransactionProcessStatus originalStatus = Objects.nonNull(originalDetails)
                 ? TransactionProcessStatus.fromValue(originalDetails.getString(JsonAttributes.PROCESS_STATUS)) : null;
-        return JsonObject.fromJson(adapter.getWrittenPayload(condition)).toSingle()
+        return Single.just(updatedObject)
                 .flatMapCompletable(jsonPayload -> {
                     JsonObject newDetails = jsonPayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
                     TransactionProcessStatus newStatus = Objects.nonNull(newDetails)
@@ -1368,6 +1372,7 @@ public class WorldviewWorkflowHelper {
      */
     private static void populateConditionAndObject(JsonObject newObject, CommonConditionV1 condition,
                                                    WorkflowUtils.WorkflowState startingState) {
+        condition.setId(newObject.getString(JsonAttributes.ID));
         condition.getData().withToState(new WorkflowState()
                 .withBaseState(startingState.getBaseState())
                 .withSubState(startingState.getSubState()));
@@ -2063,7 +2068,6 @@ public class WorldviewWorkflowHelper {
         Boolean alreadyTriggeredRebuild = (Boolean) context.instanceCache().getCache()
                 .get(RECENTLY_SENT_REBUILD);
         return !Objects.isNull(alreadyTriggeredRebuild) && alreadyTriggeredRebuild;
-
     }
 
     /**
@@ -2418,6 +2422,13 @@ public class WorldviewWorkflowHelper {
             context.log().debug("Updating write batch data with workflow states");
             delegator.updateCreateJsonsWithWorkflowStates(batch,
                     workflowProcessedJsonMap.get(FactGenerator.Action.CREATE));
+        }
+
+        if (workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE) != null
+                && !workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE).isEmpty()) {
+            context.log().debug("Updating write batch update data with workflow states");
+            delegator.updateUpdateJsonsWithWorkflowStates(batch,
+                    workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE));
         }
         return Single.just(batch);
     }

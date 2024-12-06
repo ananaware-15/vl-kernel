@@ -173,6 +173,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     assertEquals(partitionGroupConfiguration.getFailOnInvalidPartitionGroup(),
                             timerJsonData.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
                     assertNull(timerJsonData.getMessageService());
+                    assertNull(val.getPartitionGroupConfiguration());
                 })
                 .test().assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
@@ -196,6 +197,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     assertEquals(EVENT_ID, timerMessagePayload.getData().getAdditionalProperties().get("parentProcessingId"));
                     assertEquals(PARTITION_GROUP_NAME, timerMessagePayload.getData().getPartitionGroupName());
                     assertNull(timerMessagePayload.getData().getAdditionalProperties().get("serviceId"));
+                    assertNull(val.getPartitionGroupConfiguration());
                 })
                 .test().assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
@@ -278,6 +280,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     String childId = keySplit[keySplit.length - 1];
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), childId);
+                    assertNull(val.get(0).getPartitionGroupConfiguration());
                     return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerJson.getMessageKey());
                 }).assertValue(val -> PARENT_PROCESSING_ID.equals(val.get(0).getParentProcessingId()));
     }

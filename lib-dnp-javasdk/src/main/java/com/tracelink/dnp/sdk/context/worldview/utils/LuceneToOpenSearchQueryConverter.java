@@ -105,8 +105,11 @@ public class LuceneToOpenSearchQueryConverter {
             String finalESSortedQuery = constructESSortQuery(term.getFtsInfo().getSortFieldMap(),
                     indexMap, fieldsWithMultipleIndexes);
 
+            // Construct ES IncludeFields from Lucene one
+            String[] includeFields = constructESIncludeFields(query.getIncludeFields(), schemaId);
+
             // Build and return the final query object
-            return buildQueryObject(query, schemaId, finalESQueryStringQuery, finalESSortedQuery);
+            return buildQueryObject(query, schemaId, finalESQueryStringQuery, finalESSortedQuery, includeFields);
         }).onErrorResumeNext(e -> {
             if (e instanceof BadRequestException) {
                 return Single.error(new BadRequestException("Error during Lucene to OpenSearch query translation: "
@@ -278,7 +281,8 @@ public class LuceneToOpenSearchQueryConverter {
      * @throws IllegalArgumentException if {@code query} or {@code schemaId} is null, or if {@code schemaId} is empty.
      */
     private static QueryObject buildQueryObject(Query query, String schemaId, String finalQueryStringQueryValue,
-                                                String finalSortedQuery) throws InternalServerErrorException {
+                                                String finalSortedQuery, String[] includeFields)
+            throws InternalServerErrorException {
         Objects.requireNonNull(query, "Query parameter must not be null.");
         if (schemaId.trim().isEmpty()) {
             throw new IllegalArgumentException("Schema ID must not be empty.");
@@ -297,6 +301,11 @@ public class LuceneToOpenSearchQueryConverter {
                 && !query.getPagingInfo().equals("\"\"")
                 && !query.getPagingInfo().equals("null")) {
             builder.withSearchAfter(convertJsonArrayToObjectArray(query.getPagingInfo()));
+        }
+
+        if (includeFields != null
+                && includeFields.length != 0) {
+            builder.withIncludeFields(includeFields);
         }
 
         QueryObject queryObject = builder.build();
@@ -610,6 +619,31 @@ public class LuceneToOpenSearchQueryConverter {
         }
 
         return "";
+    }
+
+    /**
+     * Converts the includeFields based on the specified transformation rules:
+     * - If an entry starts with "data/", the first occurrence is replaced with "schemaId.".
+     * - All remaining "/" are replaced with "." in the resulting string.
+     *
+     * @param includeFields the input containing includeFields as an array.
+     * @return a String array of transformed includeFields or an empty array if input is null or empty.
+     */
+    private static String[] constructESIncludeFields(String[] includeFields, String schemaId) {
+        if (includeFields == null || includeFields.length == 0) {
+            return new String[0]; // Return an empty array if includeFields is null or empty
+        }
+
+        return Arrays.stream(includeFields)
+                .map(field -> {
+                    if (field.startsWith("data/")) {
+                        // Replace the first "data" with "schemaId" and all "/" with "."
+                        return field.replaceFirst("data", schemaId).replace("/", ".");
+                    }
+                    // Replace all "/" with "." for fields that do not start with "data/"
+                    return field.replace("/", ".");
+                })
+                .toArray(String[]::new);
     }
 
     /**

@@ -81,8 +81,11 @@ public class TLDBPagingInfoMap {
                 .switchIfEmpty(Maybe.defer(() -> {
                     if (pagingInfoKey.startsWith(PAGING_INFO_KEY_PREFIX_OLD)) {
                         return Maybe.error(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
-                                String.format("query pagingInfo '%s' not found in memcached", pagingInfoKey)));
+                                String.format("Query pagingInfo '%s' not found in memcached", pagingInfoKey)));
                     } else {
+                        logger.warn("Query pagingInfo '%s' not found in memcached, "
+                                + "will find the page based on the pageIndex '%d'",
+                                pagingInfoKey, pagingInfoDetails.get().getPageIndex());
                         query.setPagingInfo(null);
                         query.setPageOffset(pagingInfoDetails.get().getPageIndex());
                         return Maybe.just(query); // Fallback to modified query

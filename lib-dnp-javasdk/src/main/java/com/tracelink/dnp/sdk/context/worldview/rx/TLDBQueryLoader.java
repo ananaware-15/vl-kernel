@@ -38,7 +38,8 @@ public class TLDBQueryLoader implements QueryLoader {
     //max age of a cache entry with a page token before we call it stale.
     //since tldb page tokens expire in 30 mins, and we don't want to return a cached page token that is no longer
     //valid, we expire the cache entry if it has a page token "a little less" than 30 mins old.
-    static final int MAX_CACHE_PAGE_AGE = 21 * 24 * 60 * 60; // 21 days
+    public static final int MAX_CACHE_PAGE_AGE = 21 * 24 * 60 * 60; // 21 days
+    public static final int MAX_CACHE_PAGE_AGE_NO_QC = 60 * 60;
     private static final long MAX_ALLOWED_THRESHOLD_DIFF = 100000L;
     private long lastRetrievedDbTxId;
     private QueryCacheConfig queryCacheConfig;

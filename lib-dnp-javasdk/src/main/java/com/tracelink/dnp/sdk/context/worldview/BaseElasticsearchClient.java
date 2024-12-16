@@ -1127,7 +1127,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
         while (fieldIterator.hasNext()) {
             String field = fieldIterator.next();
-            String absoluteField = parentField != null && !parentField.isEmpty() ? parentField + "." + field : field;
+            String absoluteField = StringUtils.isEmpty(parentField) ? field : parentField + "." + field;
             // This field is valid, recursively validate any nested objects
             if (jsonObject.getValue(field) instanceof JsonObject) {
                 stripOffAttributesFromPayload(jsonObject.getJsonObject(field), storedFields,

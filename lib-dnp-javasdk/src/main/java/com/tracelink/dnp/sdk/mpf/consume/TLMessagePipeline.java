@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
@@ -87,6 +88,8 @@ public class TLMessagePipeline {
     public static final String INITIAL_DELAY_HEADER = "INITIAL_DELAY_HEADER";
     public static final String RECEIVE_COUNT_HEADER = "RECEIVE_COUNT_HEADER";
     private final MPFSqsClient mpfSqsClient;
+    // Parallel Consumer Components
+    private PartitionQueueManager partitionQueueManager;
 
     /**
      * The constructor for TLMessagePipeline
@@ -589,5 +592,14 @@ public class TLMessagePipeline {
         DEPLOYMENT,
         START,
         SQS_POLL
+    }
+
+    /**
+     * Get the partition queue manager for this pipeline.
+     *
+     * @return PartitionQueueManager
+     */
+    public PartitionQueueManager getPartitionQueueManager() {
+        return partitionQueueManager;
     }
 }

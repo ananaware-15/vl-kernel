@@ -113,6 +113,16 @@ public class PartitionQueueManager {
     }
 
     /**
+     * Determine if this consumer instance is assigned a partition or not.
+     *
+     * @param topicPartition Partition to check for assignment
+     * @return true if assigned, false otherwise
+     */
+    public boolean isPartitionAssigned(TopicPartition topicPartition) {
+        return partitionToQueue.containsKey(topicPartition);
+    }
+
+    /**
      * Indicates whether the partition queue has been emptied below the threshold to continue the partition.
      *
      * @param topicPartition TopicPartition that owns the queue

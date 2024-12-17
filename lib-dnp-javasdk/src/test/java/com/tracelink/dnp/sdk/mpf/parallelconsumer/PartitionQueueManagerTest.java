@@ -11,9 +11,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Completable;
 import io.vertx.kafka.client.common.TopicPartition;
-import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -30,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertTrue;
@@ -309,11 +308,5 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         for (int i = start; i <= end; i++) {
             assertTrue(expectedPartitions.contains(new TopicPartition(topic, i)));
         }
-    }
-
-    private KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition) {
-        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, 0L, "{}", "{}");
-        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
-        return new KafkaConsumerRecord<>(kc);
     }
 }

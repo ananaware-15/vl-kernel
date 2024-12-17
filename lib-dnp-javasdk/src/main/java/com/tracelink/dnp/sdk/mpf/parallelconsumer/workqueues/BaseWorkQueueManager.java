@@ -1,0 +1,153 @@
+/*
+ * Copyright (C) 2024. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
+
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
+import io.reactivex.Observable;
+import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.impl.ConcurrentHashSet;
+import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Base class for work queue managers.
+ *
+ * Created by Alex Stucki on 16DEC2024
+ */
+public abstract class BaseWorkQueueManager {
+
+    protected final PartitionQueueManager partitionQueueManager;
+    protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
+    private final Set<? extends WorkClassification> workClassifications;
+    private Disposable partitionsNotProcessingDisposable;
+
+    protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
+                                   Set<? extends WorkClassification> workClassifications) {
+        this.partitionQueueManager = partitionQueueManager;
+        this.workClassifications = workClassifications;
+    }
+
+    /**
+     * Take the next record from the work queue for the given work classification if one is available.
+     *
+     * @param workClassification Work classification for which to take the record
+     * @return Optional Kafka record
+     */
+    public abstract Optional<KafkaConsumerRecord<String, String>> takeRecord(String workClassification);
+
+    /**
+     * Clear work queues of revoked partitions
+     *
+     * @param revokedPartitions Set of revoked partitions
+     */
+    public abstract void partitionsRevoked(Set<TopicPartition> revokedPartitions);
+
+    /**
+     * Queue the next record from a partition for processing.
+     *
+     * @param record            Next record in partition
+     * @param topicPartition    TopicPartition of the record
+     */
+    protected abstract void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record,
+                                                        TopicPartition topicPartition);
+
+    /**
+     * Queue a partition for processing after it has been removed from the partitions not processing set.
+     *
+     * @param record Next record in partition.
+     */
+    private void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record) {
+        TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
+        partitionsNotProcessing.remove(topicPartition);
+        queuePartitionForProcessing(record, topicPartition);
+    }
+
+    /**
+     * Assign partitions for the WorkQueueManager to poll. Each partition must first be checked for a lock before
+     * being queued for processing
+     *
+     * @param topicPartitions Set of TopicPartitions to poll
+     */
+    public void assignPartitions(Set<TopicPartition> topicPartitions) {
+        partitionsNotProcessing.addAll(topicPartitions);
+        pollPartitionsNotProcessing();
+    }
+
+    /**
+     * Report processing completed for a record. Check the partition queue for another message, and then call child
+     * class for queueing logic if one is present. If no record is available, add the partition to the partitions not
+     * polling set, and begin polling if it is not already.
+     *
+     * @param record Record that has been processed
+     */
+    public void onCompletedProcessing(KafkaConsumerRecord<String, String> record) {
+        TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
+        Optional<KafkaConsumerRecord<String, String>> recordOptional = peekPartition(topicPartition);
+        if (recordOptional.isPresent()) {
+            queuePartitionForProcessing(recordOptional.get(), topicPartition);
+        } else {
+            if (partitionQueueManager.isPartitionAssigned(topicPartition)) {
+                partitionsNotProcessing.add(topicPartition);
+                if (isPartitionPollingPaused()) {
+                    pollPartitionsNotProcessing();
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns the set of classes of work associated with this WorkQueueManager.
+     *
+     * @return Set of WorkClassification subclasses
+     */
+    public Set<? extends WorkClassification> getProcessorClassifications() {
+        return workClassifications;
+    }
+
+    /**
+     * Poll partitions that do not contain work.
+     */
+    private void pollPartitionsNotProcessing() {
+        partitionsNotProcessingDisposable = Observable.interval(100, TimeUnit.MILLISECONDS)
+                .takeWhile(interval -> !partitionsNotProcessing.isEmpty())
+                .flatMap(tick -> Observable.fromIterable(partitionsNotProcessing))
+                .flatMap(partition -> Observable.fromCallable(() -> peekPartition(partition))
+                        .subscribeOn(Schedulers.io()))
+                .filter(Optional::isPresent)
+                .subscribe(
+                        recordOptional -> queuePartitionForProcessing(recordOptional.get()),
+                        error -> System.err.println("Error polling partitions: " + error.getMessage()),
+                        () -> System.out.println("Completed polling partitions")
+                );
+    }
+
+    /**
+     * Check if the partitionsNotProcessing Disposable is active.
+     *
+     * @return True if polling is paused, else false
+     */
+    private boolean isPartitionPollingPaused() {
+        return Objects.isNull(partitionsNotProcessingDisposable) || partitionsNotProcessingDisposable.isDisposed();
+    }
+
+    /**
+     * Peek at the next record in a partition queue.
+     *
+     * @param topicPartition Partition to peek
+     * @return Optional Kafka record
+     */
+    private Optional<KafkaConsumerRecord<String, String>> peekPartition(TopicPartition topicPartition) {
+        return partitionQueueManager.peekRecord(topicPartition);
+    }
+}

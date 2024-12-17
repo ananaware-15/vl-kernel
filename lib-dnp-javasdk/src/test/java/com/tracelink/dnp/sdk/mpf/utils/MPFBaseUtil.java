@@ -49,6 +49,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Single;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -1174,6 +1175,12 @@ public class MPFBaseUtil {
                     headers.add(MESSAGE_ID_HEADER, messageId.getBytes());
                     headers.add(RECEIVE_COUNT_HEADER, receiveCount.getBytes());
                 }).collect(Collectors.toList());
+    }
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition) {
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, 0L, "{}", "{}");
+        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
+        return new KafkaConsumerRecord<>(kc);
     }
 
     public static Try<JsonObject> getTransactionWorkflowObject() {

@@ -40,7 +40,8 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     }
 
     @Override
-    protected void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record, TopicPartition topicPartition) {
+    protected void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record,
+                                               TopicPartition topicPartition) {
         workQueue.add(topicPartition);
     }
 }

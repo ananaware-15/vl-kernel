@@ -31,6 +31,7 @@ import java.util.Set;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static junit.framework.TestCase.assertEquals;
+import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
 
 @RunWith(PowerMockRunner.class)
@@ -292,6 +293,40 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
         assertTrue(result.isPresent());
         assertEquals(expectedRecord, result.get());
+    }
+
+    @Test
+    public void testCanContinueQueueWhenSizeIsBelowThreshold() {
+        int maxSize = 10;
+        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, contextLogger);
+        TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
+        partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
+
+        // Add records to the queue until it's just below the threshold
+        int recordsToAdd = (int) (maxSize * partitionQueueManager.getQueueResumePercentage()) - 1;
+        for (int i = 0; i < recordsToAdd; i++) {
+            KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
+            partitionQueueManager.addRecord(record);
+        }
+
+        assertTrue(partitionQueueManager.canContinueQueue(topicPartition));
+    }
+
+    @Test
+    public void testCanContinueQueueWhenSizeIsSlightlyAboveThreshold() {
+        int maxSize = 10;
+        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, contextLogger);
+        TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
+        partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
+
+        // Add records to the queue until it's just above the threshold
+        int recordsToAdd = (int) (maxSize * partitionQueueManager.getQueueResumePercentage()) + 1;
+        for (int i = 0; i < recordsToAdd; i++) {
+            KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
+            partitionQueueManager.addRecord(record);
+        }
+
+        assertFalse(partitionQueueManager.canContinueQueue(topicPartition));
     }
 
     /* Utility Methods */

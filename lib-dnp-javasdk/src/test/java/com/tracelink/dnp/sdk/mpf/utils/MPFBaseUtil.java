@@ -1183,6 +1183,12 @@ public class MPFBaseUtil {
         return new KafkaConsumerRecord<>(kc);
     }
 
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition, long offset) {
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
+        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
+        return new KafkaConsumerRecord<>(kc);
+    }
+
     public static Try<JsonObject> getTransactionWorkflowObject() {
         return JsonObject.fromJson(TWR_TEST_JSON);
     }

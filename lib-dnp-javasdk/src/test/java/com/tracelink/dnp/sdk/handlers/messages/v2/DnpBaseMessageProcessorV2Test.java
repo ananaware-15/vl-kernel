@@ -181,7 +181,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    @Ignore("Fix in TL-36934")
+    //@Ignore("Fix in TL-36934")
     public void testPopulateLogger() {
         PowerMockito.mockStatic(PojoSchemaUtils.class);
         PowerMockito.when(PojoSchemaUtils.getFullClassName(anyString())).thenReturn(TestMpfMessageV2.class.getName());
@@ -198,7 +198,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    @Ignore("Fix in TL-36934")
+    //@Ignore("Fix in TL-36934")
     public void testPopulateLoggerJs() {
         DnpNotificationProcessorRxV2 processor = createJsProcessor(new MessageHandlerV2());
         processor.populateLogger(intermediateMessageV2)

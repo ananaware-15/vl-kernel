@@ -466,8 +466,11 @@ public class ElasticsearchUtils {
         Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {
             String matchedFieldName = matcher.group();
-            source = source.replace(matchedFieldName,"\"" + matchedFieldName
-                    .substring(getIndexOfCustomAttribute(matchedFieldName)));
+            int indexOfCustomAttribute = getIndexOfCustomAttribute(matchedFieldName);
+            if (indexOfCustomAttribute != -1) {
+                source = source.replace(matchedFieldName,"\"" + matchedFieldName
+                        .substring(indexOfCustomAttribute));
+            }
         }
         return source;
     }

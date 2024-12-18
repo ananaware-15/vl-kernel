@@ -545,26 +545,25 @@ public class BaseElasticsearchClientTest {
         assertTrue(strippedOffJson.containsKey("dnpUser"));
         assertTrue(strippedOffJson.getJsonObject("dnpUser").containsKey("username"));
         assertEquals("testUserName", strippedOffJson.getJsonObject("dnpUser").getString("username"));
-        assertNull(strippedOffJson.getJsonObject("dnpUser").getString("age"));
+        assertFalse(strippedOffJson.getJsonObject("dnpUser").containsKey("age"));
         assertTrue(strippedOffJson.getJsonObject("dnpUser").containsKey("address"));
         assertTrue(strippedOffJson.getJsonObject("dnpUser").getJsonObject("address").containsKey("country"));
         assertEquals("CA", strippedOffJson.getJsonObject("dnpUser")
                 .getJsonObject("address").getString("country"));
-        assertTrue(strippedOffJson.getJsonObject("dnpUser").getJsonObject("address").containsKey("state"));
-        assertNull(strippedOffJson.getJsonObject("dnpUser")
-                .getJsonObject("address").getString("state"));
+        assertFalse(strippedOffJson.getJsonObject("dnpUser")
+                .getJsonObject("address").containsKey("state"));
         assertTrue(strippedOffJson.getJsonObject("dnpUser").containsKey("hobbies"));
         assertTrue(strippedOffJson.getJsonObject("dnpUser").getJsonArray("hobbies")
                 .getJsonObject(0).containsKey("name"));
         assertEquals("ice skating", strippedOffJson.getJsonObject("dnpUser")
                 .getJsonArray("hobbies")
                 .getJsonObject(0).getString("name"));
-        assertNull(strippedOffJson.getJsonObject("dnpUser")
+        assertFalse(strippedOffJson.getJsonObject("dnpUser")
                 .getJsonArray("hobbies")
-                .getJsonObject(0).getString("location"));
-        assertNull(strippedOffJson.getJsonObject("dnpUser")
+                .getJsonObject(0).containsKey("location"));
+        assertFalse(strippedOffJson.getJsonObject("dnpUser")
                 .getJsonArray("hobbies")
-                .getJsonObject(0).getString("tag"));
+                .getJsonObject(0).containsKey("tag"));
     }
 
 
@@ -614,12 +613,8 @@ public class BaseElasticsearchClientTest {
 
         //Verify data level 1 custom attribute are nullified correctly.
         //The custom attribute key should be part of payload:
-        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        assertFalse(strippedOffJson.getJsonObject("dnpUserWithNestedType")
                 .containsKey("ext_TLID_additionalCustomAttr"));
-
-        //But value should be nullified:
-        assertNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
-                .getString("ext_TLID_additionalCustomAttr"));
     }
 
     @Test
@@ -667,12 +662,9 @@ public class BaseElasticsearchClientTest {
         assertEquals("cust", strippedOffJson
                 .getJsonObject("dnpUserWithNestedType").getString("ext_TLID_subTypeANested#ext_TLID_CustAttr"));
         //Verify data level 1 custom attribute are nullified correctly.
-        //The custom attribute key should be part of payload:
-        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+        //The custom attribute key should not be part of payload:
+        assertFalse(strippedOffJson.getJsonObject("dnpUserWithNestedType")
                 .containsKey("ext_TLID_additionalCustomAttr"));
-        //But value should be nullified:
-        assertNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
-                .getString("ext_TLID_additionalCustomAttr"));
 
 
 
@@ -712,16 +704,11 @@ public class BaseElasticsearchClientTest {
                 strippedOffJson.getJsonObject("dnpUserWithNestedType")
                 .getJsonArray("phones").getJsonObject(0).getJsonArray("lines").getJsonObject(1)
                 .containsKey("ext_TLID_subTypeANested#ext_TLID_Line"));
-        assertTrue("Custom attribute ext_TLID_Line not part of the stored fields is present in payload "
+        assertFalse("Custom attribute ext_TLID_Line not part of the stored fields is present in payload "
                         + "without the subtype prefix enhancement/substitution",
                 strippedOffJson.getJsonObject("dnpUserWithNestedType")
                 .getJsonArray("phones").getJsonObject(0).getJsonArray("lines").getJsonObject(1)
                 .containsKey("ext_TLID_Line"));
-        assertNull("Custom attribute ext_TLID_Line not part of the stored fields is present in payload "
-                + "without the subtype prefix enhancement/substitution but its value is nullified",
-                strippedOffJson.getJsonObject("dnpUserWithNestedType")
-                .getJsonArray("phones").getJsonObject(0).getJsonArray("lines").getJsonObject(1)
-                .getString("ext_TLID_Line"));
 
 
 
@@ -744,21 +731,14 @@ public class BaseElasticsearchClientTest {
 
 
 
-        //Ensure that standard fields not part of standard type def are exist as they were in original payload.
-        assertTrue("Standard attribute lineValue is not part of phones.lines",
+        //Ensure that standard fields not part of standard type def are removed from original payload.
+        assertFalse("Standard attribute lineValue is not part of phones.lines",
                 strippedOffJson.getJsonObject("dnpUserWithNestedType")
                         .getJsonArray("phones")
                         .getJsonObject(0)
                         .getJsonArray("lines")
                         .getJsonObject(0)
                         .containsKey("lineValue"));
-        //Ensure that standard fields not part of standard type def are nullified.
-        assertNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
-                        .getJsonArray("phones")
-                        .getJsonObject(0)
-                        .getJsonArray("lines")
-                        .getJsonObject(0)
-                        .getString("lineValue"));
     }
 
 
@@ -836,19 +816,11 @@ public class BaseElasticsearchClientTest {
                         .getJsonArray("ext_TLID_membershipDetails")
                         .getJsonObject(0)
                         .containsKey("ext_TLID_subTypeANested#tlqeS3OrderMemberShipStartDate"));
-        //Existing field sent in payload should exist
-        assertTrue("Custom attribute ext_TLID_Line not part of the stored fields is present in payload "
-                        + "without the subtype prefix enhancement/substitution",
+        //Existing field sent in payload should not exist
+        assertFalse("Custom attribute ext_TLID_Line not part of the stored fields is not present in payload ",
                 strippedOffJson.getJsonObject("dnpUserWithNestedType")
                         .getJsonArray("ext_TLID_membershipDetails")
                         .getJsonObject(0)
                         .containsKey("tlqeS3OrderMemberShipStartDate"));
-        //Existing field sent in payload is nullifed
-        assertNull("Custom attribute ext_TLID_Line not part of the stored fields is present in payload "
-                        + "without the subtype prefix enhancement/substitution but its value is nullified",
-                strippedOffJson.getJsonObject("dnpUserWithNestedType")
-                        .getJsonArray("ext_TLID_membershipDetails")
-                        .getJsonObject(0)
-                        .getString("tlqeS3OrderMemberShipStartDate"));
     }
 }

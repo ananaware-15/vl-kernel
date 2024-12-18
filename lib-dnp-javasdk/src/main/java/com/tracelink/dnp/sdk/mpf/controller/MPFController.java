@@ -9,8 +9,6 @@ package com.tracelink.dnp.sdk.mpf.controller;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -20,6 +18,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
@@ -32,10 +31,8 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -57,6 +54,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_ERROR_COUNTER;
@@ -121,6 +119,42 @@ public class MPFController {
     }
 
     /**
+     * Decode the String recordValue from kafka and create the MessageAdapter.
+     * Does not retrieve the payload if stored in S3
+     *
+     * @param consumerRecord The consumer record pulled from kafka
+     * @return Single of MessageAdapter
+     */
+    private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord) {
+        return Completable.fromAction(() -> pipelineManager.getContextLogger().debug(() -> "Decoding input record: "
+                        + censorSensitiveData(consumerRecord.value())))
+                .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(consumerRecord.value(), Message.class)
+                        .toMaybe()
+                        .map(decodedMessage -> {
+                            //incrementConsumerPartitionCounter(consumerRecord, decodedMessage);
+                            return decodedMessage.withConsumedFromPartition(consumerRecord.partition())
+                                    .withConsumedFromTopic(consumerRecord.topic());
+                        })
+                        .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(decodedMessage,
+                                pipelineManager, "consumerClientId", "consumerBatchId"))))
+                .doOnError(err -> pipelineManager.getContextLogger().error("Error creating MessageAdapter. "
+                        + "No version found for kafka message while decoding: "
+                        + censorSensitiveData(consumerRecord.value()) + ". Error: ", err));
+    }
+
+    /**
+     * This version of processConsumerRecord is used by the Parallel Consumer Implementation.
+     * Decoding of the adapter has been moved into the controller to decouple this behavior from the consumer.
+     *
+     * @param consumerRecord Consumer Record to process
+     * @return Completable
+     */
+    public Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
+        return decodeMessageAndCreateAdapter(consumerRecord)
+                .flatMapCompletable(adapter -> processConsumerRecord(consumerRecord, adapter));
+    }
+
+    /**
      * Processes the consumer record without batchProcessing. Top method called by MPFKafkaConsumer.
      * Decodes the input kafka message to determine the version of the incoming request,
      * captures metrics, skips the message if it needs to be skipped, sends the message
@@ -136,7 +170,7 @@ public class MPFController {
         return Completable.fromAction(() -> {
             messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
-                    + MessageUtils.censorSensitiveData(consumerRecord.value()));
+                    + censorSensitiveData(consumerRecord.value()));
             messageAdapter.captureKafkaThrottleMetric();
         })
         .observeOn(Schedulers.io())
@@ -215,7 +249,7 @@ public class MPFController {
         return Completable.fromAction(() -> {
             messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
-                    + MessageUtils.censorSensitiveData(consumerRecord.value()));
+                    + censorSensitiveData(consumerRecord.value()));
             messageAdapter.captureKafkaThrottleMetric();
             updateRecordWithMessageId(messageAdapter, consumerRecord, offsetTracker);
 

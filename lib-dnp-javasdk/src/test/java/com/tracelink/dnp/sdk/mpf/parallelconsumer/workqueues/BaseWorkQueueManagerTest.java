@@ -23,14 +23,16 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager.DEFAULT_WORK_CLASSIFICATION;
+import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager.SIMPLE_CLASS_NAME;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
 import static org.mockito.Matchers.any;
+import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.never;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.spy;
@@ -93,6 +95,7 @@ public class BaseWorkQueueManagerTest {
 
         when(mockRecord.topic()).thenReturn(TOPIC_NAME);
         when(mockRecord.partition()).thenReturn(0);
+        when(partitionQueueManager.isPartitionAssigned(eq(mockTopicPartition))).thenReturn(true);
 
         spiedWorkQueueManager.onCompletedProcessing(mockRecord);
 
@@ -165,6 +168,7 @@ public class BaseWorkQueueManagerTest {
         when(mockRecord.topic()).thenReturn(TOPIC_NAME);
         when(mockRecord.partition()).thenReturn(0);
         when(partitionQueueManager.peekRecord(mockTopicPartition)).thenReturn(Optional.empty());
+        when(partitionQueueManager.isPartitionAssigned(mockTopicPartition)).thenReturn(true);
 
         spiedWorkQueueManager.onCompletedProcessing(mockRecord);
 
@@ -186,6 +190,7 @@ public class BaseWorkQueueManagerTest {
         when(mockRecord.topic()).thenReturn(TOPIC_NAME);
         when(mockRecord.partition()).thenReturn(0);
         when(partitionQueueManager.peekRecord(any(TopicPartition.class))).thenReturn(Optional.empty());
+        when(partitionQueueManager.isPartitionAssigned(any(TopicPartition.class))).thenReturn(true);
 
         spiedWorkQueueManager.onCompletedProcessing(mockRecord);
 
@@ -218,13 +223,13 @@ public class BaseWorkQueueManagerTest {
     public void testGetProcessorClassificationsWithSingleClassification() {
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1);
 
-        Set<? extends WorkClassification> result = workQueueManager.getProcessorClassifications();
+        List<? extends WorkClassification> result = workQueueManager.getProcessorClassifications();
 
         assertEquals(1, result.size());
         result.forEach(classification -> {
             assertEquals(1, classification.getNumberOfProcessors());
             assertTrue(classification.getWhiteListedClasses().isEmpty());
-            assertEquals(DEFAULT_WORK_CLASSIFICATION, classification.getWorkClassification());
+            assertEquals(SIMPLE_CLASS_NAME, classification.getWorkClassification());
         });
     }
 }

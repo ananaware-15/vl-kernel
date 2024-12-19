@@ -12,7 +12,7 @@ import java.util.List;
 public class WorkClassification {
     private final String workClassification;
     private final int numberOfProcessors;
-    private List<String> whiteListedClasses;
+    private List<WorkClassification> whiteListedClasses;
 
     /**
      * Classification for a specific work classification and number of processors.
@@ -34,11 +34,28 @@ public class WorkClassification {
         return numberOfProcessors;
     }
 
-    public List<String> getWhiteListedClasses() {
+    public List<WorkClassification> getWhiteListedClasses() {
         return whiteListedClasses;
     }
 
-    public void setWhiteListedClasses(List<String> whiteListedClasses) {
+    public void setWhiteListedClasses(List<WorkClassification> whiteListedClasses) {
         this.whiteListedClasses = whiteListedClasses;
+    }
+
+    @Override
+    public boolean equals(Object object) {
+        if (this == object) {
+            return true;
+        }
+        if (!(object instanceof WorkClassification)) {
+            return false;
+        }
+        WorkClassification that = (WorkClassification) object;
+        return getWorkClassification().equals(that.getWorkClassification());
+    }
+
+    @Override
+    public String toString() {
+        return workClassification;
     }
 }

@@ -231,6 +231,18 @@ public class TLMessagePipeline {
             }
             return startHealthCheckTimer().andThen(Completable.defer(this::startPolls));
         }
+        return startLegacyConsumers(mpfController)
+                .andThen(Completable.defer(this::startHealthCheckTimer))
+                .andThen(Completable.defer(this::startPolls));
+    }
+
+//    private Completable startParallelConsumer(MPFController mpfController) {
+//        getLogger().info("Message pipeline is starting parallel consumer");
+//
+//    }
+
+    private Completable startLegacyConsumers(MPFController mpfController) {
+        getLogger().info("Message pipeline is starting legacy consumers");
         return Observable.fromIterable(config.getTopicsToPoll())
                 .flatMapSingle(topic -> MPFConfigRetriever.getInstance()
                         .getConfigForMessageTopic(topic))
@@ -245,9 +257,7 @@ public class TLMessagePipeline {
                     }
                     return topic;
                 })
-                .ignoreElements()
-                .andThen(Completable.defer(this::startHealthCheckTimer))
-                .andThen(Completable.defer(this::startPolls));
+                .ignoreElements();
     }
 
     /**

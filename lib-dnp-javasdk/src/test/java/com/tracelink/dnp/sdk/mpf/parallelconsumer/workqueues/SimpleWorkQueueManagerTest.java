@@ -66,7 +66,7 @@ public class SimpleWorkQueueManagerTest {
     @Test
     public void testTakeRecordReturnsEmptyOptionalWhenWorkQueueIsEmpty() {
         Optional<KafkaConsumerRecord<String, String>> result = workQueueManager
-                .takeRecord(SimpleWorkQueueManager.DEFAULT_WORK_CLASSIFICATION);
+                .takeRecord(workQueueManager.getSimpleWorkClassification());
         assertTrue(result.isEmpty());
     }
 
@@ -80,7 +80,7 @@ public class SimpleWorkQueueManagerTest {
         when(partitionQueueManager.takeRecord(topicPartition)).thenReturn(Optional.empty());
 
         Optional<KafkaConsumerRecord<String, String>> result = workQueueManager
-                .takeRecord(SimpleWorkQueueManager.DEFAULT_WORK_CLASSIFICATION);
+                .takeRecord(workQueueManager.getSimpleWorkClassification());
 
         assertTrue(result.isEmpty());
         verify(partitionQueueManager).takeRecord(topicPartition);
@@ -98,7 +98,7 @@ public class SimpleWorkQueueManagerTest {
         TestUtils.sleep(200);
 
         Optional<KafkaConsumerRecord<String, String>> result = workQueueManager
-                .takeRecord(SimpleWorkQueueManager.DEFAULT_WORK_CLASSIFICATION);
+                .takeRecord(workQueueManager.getSimpleWorkClassification());
 
         assertTrue(result.isPresent());
         assertEquals(expectedRecord, result.get());

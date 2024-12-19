@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassi
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -22,15 +23,17 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
 
-    public static final String DEFAULT_WORK_CLASSIFICATION = "DEFAULT_CLASS";
+    private final WorkClassification simpleWorkClassification;
+    public static final String SIMPLE_CLASS_NAME = "SIMPLE_CLASS";
     private final ConcurrentLinkedQueue<TopicPartition> workQueue = new ConcurrentLinkedQueue<>();
 
     public SimpleWorkQueueManager(PartitionQueueManager partitionQueueManager, int numberOfProcessors) {
-        super(partitionQueueManager, Set.of(new WorkClassification(DEFAULT_WORK_CLASSIFICATION, numberOfProcessors)));
+        super(partitionQueueManager, List.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)));
+        simpleWorkClassification = getProcessorClassifications().get(0);
     }
 
     @Override
-    public Optional<KafkaConsumerRecord<String, String>> takeRecord(String workClassification) {
+    public Optional<KafkaConsumerRecord<String, String>> takeRecord(WorkClassification workClassification) {
         return Optional.ofNullable(workQueue.poll()).flatMap(partitionQueueManager::takeRecord);
     }
 
@@ -43,5 +46,14 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     protected void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record,
                                                TopicPartition topicPartition) {
         workQueue.add(topicPartition);
+    }
+
+    /**
+     * Return the SimpleWorkClassification
+     *
+     * @return WorkClassification
+     */
+    public WorkClassification getSimpleWorkClassification() {
+        return simpleWorkClassification;
     }
 }

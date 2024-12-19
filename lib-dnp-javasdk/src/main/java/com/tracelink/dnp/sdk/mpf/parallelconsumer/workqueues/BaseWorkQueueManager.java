@@ -15,6 +15,7 @@ import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -29,11 +30,11 @@ public abstract class BaseWorkQueueManager {
 
     protected final PartitionQueueManager partitionQueueManager;
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
-    private final Set<? extends WorkClassification> workClassifications;
+    private final List<? extends WorkClassification> workClassifications;
     private Disposable partitionsNotProcessingDisposable;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
-                                   Set<? extends WorkClassification> workClassifications) {
+                                   List<? extends WorkClassification> workClassifications) {
         this.partitionQueueManager = partitionQueueManager;
         this.workClassifications = workClassifications;
     }
@@ -44,7 +45,7 @@ public abstract class BaseWorkQueueManager {
      * @param workClassification Work classification for which to take the record
      * @return Optional Kafka record
      */
-    public abstract Optional<KafkaConsumerRecord<String, String>> takeRecord(String workClassification);
+    public abstract Optional<KafkaConsumerRecord<String, String>> takeRecord(WorkClassification workClassification);
 
     /**
      * Clear work queues of revoked partitions
@@ -111,7 +112,7 @@ public abstract class BaseWorkQueueManager {
      *
      * @return Set of WorkClassification subclasses
      */
-    public Set<? extends WorkClassification> getProcessorClassifications() {
+    public List<? extends WorkClassification> getProcessorClassifications() {
         return workClassifications;
     }
 

@@ -206,15 +206,14 @@ public class ElasticsearchUtils {
                                                                   RestHighLevelClient restHighLevelClient,
                                                                   RedisClient redisClient,
                                                                   ContextLogger contextLogger)
-            throws InternalServerErrorException {
+            throws InternalServerErrorException, InterruptedException {
 
         final String LOCK_NAME = "push-es-mapping-lock";
         final String uuid = UUID.randomUUID().toString();
         contextLogger.info("Attempting to push mapping for index type: {} with UUID: {}", type, uuid);
         final var esMappingPushLockClient = dnpContextRx.synchronization().lock(LOCK_NAME + "-"
-                + type.name().toLowerCase(), EnumSet.of(Uniqueness.MANIFEST));
+                + type.name().toLowerCase(), EnumSet.of(Uniqueness.MODULE, Uniqueness.MANIFEST));
 
-        // Dynamically access the lockName field
         String actualLockName = "Unknown";
         try {
             try {
@@ -231,7 +230,8 @@ public class ElasticsearchUtils {
 
             // TODO check for success entry in Redis, if found then return from the flow
             if (redisClient != null) {
-                if (redisClient.rxKeyExists(actualLockName).blockingGet() == 1L) {
+                if (redisClient.rxGetKey(actualLockName, contextLogger).blockingGet().equals("success")) {
+                    contextLogger.debug("Not pushing the mapping again since, it has already been pushed by another pod");
                     return new AcknowledgedResponse(true);
                 }
             }
@@ -247,11 +247,11 @@ public class ElasticsearchUtils {
 
             try {
                 // TODO Perform the mapping update operation
-                Thread.sleep(3000); // Delay to check race-condition case
+                Thread.sleep(2900); // Delay to check race-condition case
                 contextLogger.info("Mapping successfully pushed for type: {}, UUID: {}", type, uuid);
                 // TODO put success entry in Redis with actualLockName key
                 if (redisClient != null) {
-                    redisClient.setKeyWithExpiry(actualLockName, 900, "success", contextLogger);
+                    redisClient.setKeyWithExpiry(actualLockName, 900, "success", contextLogger).blockingGet();
                 }
                 return new AcknowledgedResponse(true); // Dummy response for now
             } finally {
@@ -266,14 +266,19 @@ public class ElasticsearchUtils {
             }
         } catch (Exception e) {
             if (e.getCause() instanceof TimeoutException) {
-                contextLogger.warn("TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
+                Thread.sleep(3000);
+                contextLogger.debug("TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
                         actualLockName, uuid, e.getMessage());
+                contextLogger.debug("About to call makeMappingRequestWithLock after a 3 second sleep");
+                makeMappingRequestWithLock(dnpContextRx, type, mapping,
+                                    restHighLevelClient, redisClient, contextLogger);
             } else {
                 contextLogger.error("Error in makeMappingRequestWithLock for UUID: {}, Message: {}",
                         uuid, e.getMessage());
+                throw new InternalServerErrorException("Error while pushing ES mapping", e);
             }
-            throw new InternalServerErrorException("Error while pushing ES mapping", e);
         }
+        return new AcknowledgedResponse(true); // Dummy response for now
     }
 
 

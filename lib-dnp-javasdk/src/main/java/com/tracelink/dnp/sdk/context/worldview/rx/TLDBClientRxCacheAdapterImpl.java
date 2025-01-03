@@ -30,7 +30,9 @@ import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_ERROR;
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_HIT;
+import static com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfoMap.PAGING_INFO_KEY_PREFIX;
 import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CACHE_PAGE_AGE;
+import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader.MAX_CACHE_PAGE_AGE_NO_QC;
 
 /**
  * Adapts the memcachedClientRx to the TLDBDelegator, simplifying calls between the TLDBDelegator and the
@@ -202,16 +204,16 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
     /**
      * {@inheritDoc}
      */
-    public Single<String> addPagingInfo(PagingInfoWrapper pagingInfo) {
-        String pagingInfoKey = "page-" + Guid.type1();
+    public Single<String> addPagingInfo(PagingInfoWrapper pagingInfo, int ttl) {
+        String pagingInfoKey = PAGING_INFO_KEY_PREFIX + Guid.type1();
         String pagingInfoStr = Json.encode(pagingInfo);
         logger.debug(
-                "TLDBClientRxCacheAdapterImpl#mapPagingInfoToKey pagingInfo set key '{}' value '{}'",
-                pagingInfoKey, pagingInfoStr);
-        return memcachedClient.set(pagingInfoKey, MAX_CACHE_PAGE_AGE, pagingInfoStr)
-                .doOnError(throwable -> {
-                    logger.error("Failed to add to memcached query pagingInfo " + pagingInfoKey, throwable);
-                })
+                "TLDBClientRxCacheAdapterImpl#mapPagingInfoToKey pagingInfo set key '{}' value '{}' ttl '{}'",
+                pagingInfoKey, pagingInfoStr, ttl);
+
+        return memcachedClient.set(pagingInfoKey, ttl, pagingInfoStr)
+                .doOnError(throwable ->
+                        logger.error("Failed to add to memcached query pagingInfo " + pagingInfoKey, throwable))
                 .map(ignored -> pagingInfoKey);
     }
 

@@ -1844,6 +1844,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 assertTrue(new ReflectionEquals(requestDetails.getRequestRetrialConfiguration()).matches(replayedMessage.getRetrialConfiguration())); // missing a proper equals method
             }
 
+            verify(redisClient).rxDeleteKey(eq(MESSAGE_STATE_PREFIX + replayedMessage.getMessageProcessingId()));
+
         } else {
             // Verify that the fact or request message was replayed "as-is" except for totalMessageSize and published time and messageReplayedTimes.
             assertEquals(Json.encode(message.withTotalMessageSize(0).withCurrentRetryCount(0)),

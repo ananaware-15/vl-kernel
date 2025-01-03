@@ -1,0 +1,2906 @@
+{
+  "took" : 2,
+  "timed_out" : false,
+  "_shards" : {
+    "total" : 5,
+    "successful" : 5,
+    "skipped" : 0,
+    "failed" : 0
+  },
+  "hits" : {
+    "total" : {
+      "value" : 1,
+      "relation" : "eq"
+    },
+    "max_score" : null,
+    "hits" : [
+      {
+        "_index" : "randomValue",
+        "_type" : "randomValue",
+        "_id" : "randomValue",
+        "_score" : null,
+        "_source" : {
+          "multienterprise-process-connect:mpcBusinessTransactionObject" : {
+            "ext_TRACELINK_customerEntityInformation" : {
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#alternateCompanyLocationIdentifierValue" : "randomValue"
+                  }
+                ],
+                "address" : {
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address2" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#telephone" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#fax" : "randomValue"
+                },
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue"
+              },
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#contactPhone" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#alternateCompanyLocationIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#telephone" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address2" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#fax" : "randomValue"
+            },
+            "ext_TRACELINK_supplierEntityInformation" : {
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#alternateCompanyLocationIdentifierValue" : "randomValue"
+                  }
+                ],
+                "address" : {
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address2" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#telephone" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#fax" : "randomValue"
+                },
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue"
+              },
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#contactPhone" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#alternateCompanyLocationIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#telephone" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address2" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#fax" : "randomValue"
+            },
+            "externalTransactionNumber" : "randomValue",
+            "ext_TRACELINK_purchaseOrderItemDetails" : [
+              {
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 1000,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitPriceBasisQuantity" : "randomValue"
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productDescription" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 1000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1734476400000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 1000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productDescription" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1734476400000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemUnitPrice" : 8,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 10
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 10000,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitPriceBasisQuantity" : "randomValue"
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productDescription" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 10000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1734476400000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 10000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productDescription" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1734476400000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemUnitPrice" : 5,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 7
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 500,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitPriceBasisQuantity" : "randomValue"
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productDescription" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 500,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1734476400000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 500,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productDescription" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1734476400000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemUnitPrice" : 20,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 25
+              }
+            ],
+            "ext_TRACELINK_deliveryTerms" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#deliveryTermCode" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#description" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_billToLocationEntityInformation" : {
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#alternateCompanyLocationIdentifierValue" : "randomValue"
+                  }
+                ],
+                "address" : {
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address2" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#telephone" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#fax" : "randomValue"
+                },
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue"
+              },
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#contactPhone" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#alternateCompanyLocationIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#telephone" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address2" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#fax" : "randomValue"
+            },
+            "ext_TRACELINK_shipToLocationEntityInformation" : {
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#alternateCompanyLocationIdentifierValue" : "randomValue"
+                  }
+                ],
+                "address" : {
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address2" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#telephone" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#fax" : "randomValue"
+                },
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue"
+              },
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#contactPhone" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#alternateCompanyLocationIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#telephone" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address2" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#fax" : "randomValue"
+            },
+            "fkProcessNetworkId" : "randomValue",
+            "ext_TRACELINK_termsOfPayment" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#numberOfDays" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#termsOfPaymentPercent" : "randomValue"
+              }
+            ],
+            "fkPartnerNetworkNodeId" : "randomValue",
+            "currentState" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoFromCanonicalMapNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoFromCanonicalMapVersionSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_b2bTransactionIdentifierTypeNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_numberOfDays" : 60,
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_purchaseOrderNumber" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_deliveryTermCode" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_b2bTransactionTypeNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoToCanonicalMapVersionSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_termsOfPaymentPercent" : 1,
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_deliveryTermDescription" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_deliveryDate" : 1734476400000,
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_currencyCode" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_purchaseOrderDate" : 1731452400000,
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoToCanonicalMapNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_processingFunctionTypeCode" : "randomValue"
+          },
+          "id" : "randomValue",
+          "schemaId" : "randomValue",
+          "objectType" : "randomValue",
+          "schemaVersion" : 1,
+          "lastUpdatedDateTime" : 1732153818353,
+          "currentBaseState" : "randomValue",
+          "subType" : "randomValue",
+          "transactionDetails" : {
+            "processStatus" : "randomValue"
+          },
+          "appName" : "randomValue",
+          "dataspace" : "randomValue",
+          "ownerId" : "randomValue",
+          "contextualOwnerId" : "randomValue",
+          "creationDateTime" : "randomValue",
+          "createdByUserId" : "randomValue",
+          "tiebreakerId" : "randomValue"
+        },
+        "sort" : [
+          1732153818353
+        ]
+      },
+      {
+        "_index" : "randomValue",
+        "_type" : "randomValue",
+        "_id" : "randomValue",
+        "_score" : null,
+        "_source" : {
+          "multienterprise-process-connect:mpcBusinessTransactionObject" : {
+            "ext_TRACELINK_customerEntityInformation" : {
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue"
+                  }
+                ],
+                "address" : {
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+                },
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue"
+              },
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+            },
+            "ext_TRACELINK_mpcOrganizationList" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationValue" : "randomValue"
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationValue" : "randomValue"
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationValue" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_supplierEntityInformation" : {
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue"
+                  }
+                ],
+                "address" : {
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+                },
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue"
+              },
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+            },
+            "externalTransactionNumber" : "randomValue",
+            "ext_TRACELINK_purchaseOrderSummary" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#summaryValueUnit" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#summaryType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#summaryValue" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_purchaseOrderItemDetails" : [
+              {
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 115,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#isAcknowledgmentRequired" : false,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 115,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 115,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 51
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 95,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#isAcknowledgmentRequired" : false,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 95,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 95,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 59
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 210,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#isAcknowledgmentRequired" : false,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 210,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 210,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 21
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 300,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#isAcknowledgmentRequired" : false,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 300,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 300,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 30
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 100,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#isAcknowledgmentRequired" : false,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 100,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 100,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 10
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 55,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#isAcknowledgmentRequired" : false,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 55,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 55,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 55
+              }
+            ],
+            "ext_TRACELINK_deliveryTerms" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#deliveryTermCode" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#description" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_mpcCurrency" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#currencyCode" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_shipToLocationEntityInformation" : {
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue"
+                  }
+                ],
+                "address" : {
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+                },
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue"
+              },
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+            },
+            "ext_TRACELINK_mpcDates" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateType" : "randomValue"
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateType" : "randomValue"
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateType" : "randomValue"
+              }
+            ],
+            "fkProcessNetworkId" : "randomValue",
+            "ext_TRACELINK_termsOfPayment" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#numberOfDays" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#termsOfPaymentKey" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#termsOfPaymentPercent" : "randomValue"
+              }
+            ],
+            "fkPartnerNetworkNodeId" : "randomValue",
+            "ext_TRACELINK_carrierInformation" : [
+              {
+                "canonicalEntityInformation" : {
+                  "mpcCompanyLocationIdentifierList" : [
+                    {
+                      "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                      "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue"
+                    }
+                  ],
+                  "address" : {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+                  },
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue"
+                },
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+              }
+            ],
+            "currentState" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoFromCanonicalMapNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoFromCanonicalMapVersionSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_purchaseOrderType" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_b2bTransactionIdentifierTypeNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_numberOfDays" : 129,
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_purchaseOrderNumber" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_deliveryTermCode" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_isAcknowledgmentRequired" : false,
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_b2bTransactionTypeNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoToCanonicalMapVersionSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_termsOfPaymentPercent" : 1,
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_deliveryTermDescription" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_deliveryDate" : 1732492800000,
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_currencyCode" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_purchaseOrderDate" : 1732060800000,
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoToCanonicalMapNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_processingFunctionTypeCode" : "randomValue"
+          },
+          "id" : "randomValue",
+          "schemaId" : "randomValue",
+          "objectType" : "randomValue",
+          "schemaVersion" : 1,
+          "lastUpdatedDateTime" : 1732153368186,
+          "currentBaseState" : "randomValue",
+          "subType" : "randomValue",
+          "transactionDetails" : {
+            "processStatus" : "randomValue"
+          },
+          "appName" : "randomValue",
+          "dataspace" : "randomValue",
+          "ownerId" : "randomValue",
+          "contextualOwnerId" : "randomValue",
+          "creationDateTime" : "randomValue",
+          "createdByUserId" : "randomValue",
+          "tiebreakerId" : "randomValue"
+        },
+        "sort" : [
+          1732153368186
+        ]
+      },
+      {
+        "_index" : "randomValue",
+        "_type" : "randomValue",
+        "_id" : "randomValue",
+        "_score" : null,
+        "_source" : {
+          "createdByUserId" : "randomValue",
+          "schemaId" : "randomValue",
+          "schemaVersion" : 1,
+          "id" : "randomValue",
+          "ownerId" : "randomValue",
+          "currentBaseState" : "randomValue",
+          "transactionDetails" : {
+            "processStatus" : "randomValue",
+            "messageService" : "randomValue",
+            "baseTransitionPostAction" : "randomValue"
+          },
+          "subType" : "randomValue",
+          "lastUpdatedByUserId" : "randomValue",
+          "contextualOwnerId" : "randomValue",
+          "objectType" : "randomValue",
+          "lastUpdatedDateTime" : "randomValue",
+          "creationDateTime" : "randomValue",
+          "multienterprise-process-connect:mpcBusinessTransactionObject" : {
+            "b2bTransaction" : {
+              "b2bProcessingTimingInformation" : {
+                "inboundTimestampInformation" : {
+                  "fileArrivedTimestamp" : 1732101209000,
+                  "receivedByB2bTransactionProcessorTimestamp" : 1732101246956,
+                  "sentToTransformTimestamp" : 1732101247440,
+                  "receivedByGatewayTimestamp" : 1732101242131,
+                  "receivedTransformedFileByB2bTransactionProcessorTimestamp" : 1732101265166,
+                  "sentToBusinessApplicationTimestamp" : 1732101302243
+                }
+              },
+              "inbound" : {
+                "inboundDeliveryOption" : "randomValue",
+                "fileName" : "randomValue",
+                "targetApplicationName" : "randomValue",
+                "transformVersion" : 1,
+                "b2bConnectionIdentifier" : "randomValue",
+                "originatingTLRegion" : "randomValue",
+                "b2bConnectionName" : "randomValue",
+                "payloadS3FilePresignedURL" : "randomValue",
+                "integrationPrincipalUserIdentifier" : "randomValue",
+                "transformSetName" : "randomValue",
+                "linkedB2bTransactionIdentifier" : "randomValue",
+                "payloadS3FileIdentifier" : "randomValue",
+                "b2bResponseOption" : "randomValue",
+                "transformName" : "randomValue",
+                "originatingApplicationName" : "randomValue",
+                "transformVersionIdentifier" : "randomValue"
+              },
+              "searchTerms" : [ ],
+              "canonicalPayloadPresignedURL" : "randomValue",
+              "ownerServiceId" : "randomValue",
+              "processNetworkId" : "randomValue",
+              "ownerNetworkNodeId" : "randomValue",
+              "senderNetworkNodeId" : "randomValue",
+              "appData" : "randomValue",
+              "b2bTransactionTypeName" : "randomValue",
+              "ownerTLRegion" : "randomValue",
+              "recipientNetworkNodeId" : "randomValue",
+              "b2bTransactionResponse" : {
+                "b2bResultCode" : "randomValue"
+              },
+              "b2bTransactionIdentifier" : "randomValue"
+            },
+            "fkPartnerNetworkNodeId" : "randomValue",
+            "transitionPostActionStatus" : null,
+            "ext_TRACELINK_btoFromCanonicalMapNameSubtype" : null,
+            "ext_TRACELINK_b2bTransactionTypeNameSubtype" : null,
+            "ext_TRACELINK_btoToCanonicalMapNameSubtype" : null,
+            "ext_TRACELINK_btoToCanonicalMapVersionSubtype" : null,
+            "ext_TRACELINK_btoFromCanonicalMapVersionSubtype" : null,
+            "ext_TRACELINK_b2bTransactionIdentifierTypeNameSubtype" : null,
+            "fkProcessNetworkId" : "randomValue",
+            "currentState" : "randomValue",
+            "inboundTransactionDetail" : [
+              {
+                "inboundTransformVersion" : "randomValue",
+                "inboundCustomerFormattedDataFileName" : "randomValue",
+                "responseTimestamp" : 1732101361287,
+                "inboundB2bTransactionIdentifier" : "randomValue",
+                "inboundCanonicalFileName" : "randomValue",
+                "inboundCustomerFormattedDataS3FilePath" : "randomValue",
+                "inboundTransformName" : "randomValue",
+                "inboundCanonicalS3FilePath" : "randomValue",
+                "transactionState" : "randomValue",
+                "inboundHasError" : false
+              }
+            ],
+            "senderCompanyPrimaryIdentifierValue" : "randomValue",
+            "lastStep" : "randomValue",
+            "receiverBusinessName" : "randomValue",
+            "receiverCompanyPrimaryIdentifierValue" : "randomValue",
+            "partnerBusinessName" : "randomValue",
+            "externalTransactionNumber" : "randomValue",
+            "recipientNetworkNodeIdentifier" : [
+              "d25ab887-247f-4147-b8f1-36ff70ccd594"
+            ],
+            "resultDetails" : "randomValue",
+            "senderName" : "randomValue",
+            "senderCompanyIdentifierValue" : "randomValue",
+            "receiverCompanyPrimaryIdentifierType" : "randomValue",
+            "submittedByUser" : "randomValue",
+            "receiverCompanyIdentifierType" : "randomValue",
+            "senderCompanyNetworkNodeId" : "randomValue",
+            "receiverNetworkNodeId" : "randomValue",
+            "inboundCustomerFormattedDataFileName" : "randomValue",
+            "receiverName" : "randomValue",
+            "receiverCompanyIdentifierValue" : "randomValue",
+            "senderCompanyPrimaryIdentifierType" : "randomValue",
+            "mpfId" : null,
+            "senderNetworkNodeId" : "randomValue",
+            "senderCompanyIdentifierType" : "randomValue",
+            "submittedTimestamp" : 1732101322492,
+            "receiverCompanyNetworkNodeId" : "randomValue",
+            "senderBusinessName" : "randomValue",
+            "b2bTransactionTypeName" : "randomValue",
+            "resultTimestamp" : 1732101322492,
+            "btoToCanonicalMapName" : "randomValue",
+            "btoFromCanonicalMapVersion" : "randomValue",
+            "btoToCanonicalMapVersion" : "randomValue",
+            "btoFromCanonicalMapName" : "randomValue",
+            "b2bTransactionIdentifierTypeName" : "randomValue",
+            "subtypeCategory" : "randomValue",
+            "distinguishingDisplayText" : "randomValue",
+            "transactionDisplayDescription" : "randomValue",
+            "ext_TRACELINK_deliveryTermCode" : null,
+            "ext_TRACELINK_deliveryTermDescription" : null,
+            "ext_TRACELINK_currencyCode" : null,
+            "ext_TRACELINK_processingFunctionTypeCode" : null,
+            "referenceTransactionsIdentifierList" : [
+              {
+                "referenceTransactionIdentifierValue" : "randomValue",
+                "referenceTransactionIdentifierType" : "randomValue",
+                "referenceTransactionDate" : "randomValue"
+              },
+              {
+                "referenceTransactionIdentifierValue" : "randomValue",
+                "referenceTransactionIdentifierType" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_referenceTransactionsIdentifierList" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceB2bTransactionTypeName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionDate" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierValue" : "randomValue"
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceB2bTransactionTypeName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierValue" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_mpcDates" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateType" : "randomValue"
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateType" : "randomValue"
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#dateType" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_mpcCurrency" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#currencyCode" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_supplierEntityInformation" : {
+              "city" : null,
+              "address1" : null,
+              "postalCode" : null,
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue"
+                  }
+                ],
+                "address" : {
+                  "country" : null,
+                  "city" : null,
+                  "address1" : null,
+                  "postalCode" : null,
+                  "state" : null,
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+                },
+                "businessName" : null,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue"
+              },
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+            },
+            "ext_TRACELINK_customerEntityInformation" : {
+              "city" : null,
+              "address1" : null,
+              "postalCode" : null,
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue"
+                  }
+                ],
+                "address" : {
+                  "country" : null,
+                  "city" : null,
+                  "address1" : null,
+                  "postalCode" : null,
+                  "state" : null,
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+                },
+                "businessName" : null,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue"
+              },
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+            },
+            "ext_TRACELINK_shipToLocationEntityInformation" : {
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue"
+                  }
+                ],
+                "address" : {
+                  "country" : null,
+                  "city" : null,
+                  "address1" : null,
+                  "postalCode" : null,
+                  "state" : null,
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+                  "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+                },
+                "businessName" : null,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue"
+              },
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierValue" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#postalCode" : "randomValue"
+            },
+            "ext_TRACELINK_mpcOrganizationList" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationValue" : "randomValue"
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationValue" : "randomValue"
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#organizationValue" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_deliveryTerms" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#deliveryTermCode" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#description" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_purchaseOrderItemDetails" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 115,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "referenceTransactionsIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceLineItemNumber" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceB2bTransactionTypeName" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionDate" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 115,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1733769000000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 115,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1733356800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineNotes" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 51,
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ]
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 95,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "referenceTransactionsIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceLineItemNumber" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceB2bTransactionTypeName" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionDate" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 95,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1733077800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 95,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1732924800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineNotes" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 59,
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ]
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 210,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "referenceTransactionsIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceLineItemNumber" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceB2bTransactionTypeName" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionDate" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 210,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1732991400000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 210,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1733097600000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineNotes" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 21,
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ]
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 300,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "referenceTransactionsIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceLineItemNumber" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceB2bTransactionTypeName" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionDate" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 300,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1733164200000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 300,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineNotes" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 30,
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ]
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 100,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "referenceTransactionsIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceLineItemNumber" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceB2bTransactionTypeName" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionDate" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 100,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1732732200000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 100,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 10,
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ]
+              },
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 55,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                "itemQuantity" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityValue" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#quantityType" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#itemCategory" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemNumber" : "randomValue",
+                "productCodesIdentifiers" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  },
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeType" : "randomValue",
+                "referenceTransactionsIdentifierList" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceLineItemNumber" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceB2bTransactionTypeName" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionDate" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#referenceTransactionIdentifierValue" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#processingFunctionTypeCode" : "randomValue",
+                "deliverySchedule" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledQuantity" : 55,
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#scheduledDateTime" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#epochScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#lineItemQuantityValue" : 55,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#latestScheduledDateTime" : 1732492800000,
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productCodeValue" : "randomValue",
+                "orderPricing" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingType" : "randomValue",
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#pricingAmount" : "randomValue"
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#netPricingAmount" : 55,
+                "productItemInformation" : [
+                  {
+                    "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#productName" : "randomValue"
+                  }
+                ]
+              }
+            ],
+            "ext_TRACELINK_purchaseOrderSummary" : [
+              {
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#summaryValueUnit" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#summaryType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#summaryValue" : "randomValue"
+              }
+            ],
+            "outboundTransactionDetail" : [
+              {
+                "receiverNetworkNodeId" : null,
+                "outboundCanonicalFileName" : "randomValue",
+                "outboundPastDeliveryDetails" : [ ],
+                "b2bResultCode" : "randomValue",
+                "outboundHasError" : false,
+                "outboundCanonicalS3FilePath" : "randomValue",
+                "transactionState" : "randomValue"
+              }
+            ],
+            "originalOutboundCanonicalS3FilePath" : "randomValue",
+            "isPaused" : false,
+            "currentOutboundIndex" : 0,
+            "selectedIndex" : [
+              0
+            ],
+            "resultCode" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_deliveryDate" : 1733356800000,
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_purchaseOrderDate" : 1732060800000,
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_purchaseOrderNumber" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_currencyCode" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoToCanonicalMapNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoFromCanonicalMapNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_b2bTransactionTypeNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoFromCanonicalMapVersionSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_b2bTransactionIdentifierTypeNameSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_deliveryTermCode" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_btoToCanonicalMapVersionSubtype" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_deliveryTermDescription" : "randomValue",
+            "ext_TRACELINK_externalManufacturingReceivedPurchaseOrderAcknowledgement#ext_TRACELINK_processingFunctionTypeCode" : "randomValue"
+          },
+          "appName" : "randomValue",
+          "dataspace" : "randomValue",
+          "tiebreakerId" : "randomValue"
+        },
+        "sort" : [
+          1732101922445
+        ]
+      },
+      {
+        "_index" : "randomValue",
+        "_type" : "randomValue",
+        "_id" : "randomValue",
+        "_score" : null,
+        "_source" : {
+          "createdByUserId" : "randomValue",
+          "schemaId" : "randomValue",
+          "schemaVersion" : 1,
+          "id" : "randomValue",
+          "ownerId" : "randomValue",
+          "currentBaseState" : "randomValue",
+          "transactionDetails" : {
+            "processStatus" : "randomValue",
+            "messageService" : "randomValue",
+            "baseTransitionPostAction" : "randomValue"
+          },
+          "subType" : "randomValue",
+          "lastUpdatedByUserId" : "randomValue",
+          "contextualOwnerId" : "randomValue",
+          "objectType" : "randomValue",
+          "lastUpdatedDateTime" : "randomValue",
+          "creationDateTime" : "randomValue",
+          "multienterprise-process-connect:mpcBusinessTransactionObject" : {
+            "b2bTransaction" : {
+              "b2bProcessingTimingInformation" : {
+                "inboundTimestampInformation" : {
+                  "fileArrivedTimestamp" : null,
+                  "receivedByB2bTransactionProcessorTimestamp" : null,
+                  "sentToTransformTimestamp" : null,
+                  "receivedByGatewayTimestamp" : null,
+                  "receivedTransformedFileByB2bTransactionProcessorTimestamp" : null,
+                  "sentToBusinessApplicationTimestamp" : null
+                }
+              },
+              "inbound" : {
+                "inboundDeliveryOption" : null,
+                "fileName" : null,
+                "targetApplicationName" : null,
+                "transformVersion" : null,
+                "b2bConnectionIdentifier" : null,
+                "originatingTLRegion" : null,
+                "b2bConnectionName" : null,
+                "payloadS3FilePresignedURL" : null,
+                "integrationPrincipalUserIdentifier" : null,
+                "transformSetName" : null,
+                "linkedB2bTransactionIdentifier" : null,
+                "payloadS3FileIdentifier" : null,
+                "b2bResponseOption" : null,
+                "transformName" : null,
+                "originatingApplicationName" : null,
+                "transformVersionIdentifier" : null
+              },
+              "searchTerms" : [ ],
+              "canonicalPayloadPresignedURL" : null,
+              "ownerServiceId" : null,
+              "processNetworkId" : null,
+              "ownerNetworkNodeId" : null,
+              "senderNetworkNodeId" : null,
+              "appData" : null,
+              "b2bTransactionTypeName" : null,
+              "ownerTLRegion" : null,
+              "recipientNetworkNodeId" : null,
+              "b2bTransactionResponse" : {
+                "b2bResultCode" : null
+              },
+              "b2bTransactionIdentifier" : null
+            },
+            "transitionPostActionStatus" : null,
+            "ext_TRACELINK_btoFromCanonicalMapNameSubtype" : null,
+            "ext_TRACELINK_b2bTransactionTypeNameSubtype" : null,
+            "ext_TRACELINK_btoToCanonicalMapNameSubtype" : null,
+            "ext_TRACELINK_btoToCanonicalMapVersionSubtype" : null,
+            "ext_TRACELINK_btoFromCanonicalMapVersionSubtype" : null,
+            "ext_TRACELINK_b2bTransactionIdentifierTypeNameSubtype" : null,
+            "fkProcessNetworkId" : "randomValue",
+            "currentState" : "randomValue",
+            "inboundTransactionDetail" : [
+              {
+                "inboundTransformVersion" : null,
+                "inboundCustomerFormattedDataFileName" : null,
+                "responseTimestamp" : null,
+                "inboundB2bTransactionIdentifier" : null,
+                "inboundCanonicalFileName" : null,
+                "inboundCustomerFormattedDataS3FilePath" : null,
+                "inboundTransformName" : null,
+                "inboundCanonicalS3FilePath" : null,
+                "transactionState" : null,
+                "inboundHasError" : null
+              }
+            ],
+            "senderCompanyPrimaryIdentifierValue" : null,
+            "lastStep" : null,
+            "receiverBusinessName" : "randomValue",
+            "receiverCompanyPrimaryIdentifierValue" : null,
+            "partnerBusinessName" : "randomValue",
+            "externalTransactionNumber" : "randomValue",
+            "recipientNetworkNodeIdentifier" : null,
+            "resultDetails" : null,
+            "senderName" : "randomValue",
+            "senderCompanyIdentifierValue" : null,
+            "receiverCompanyPrimaryIdentifierType" : null,
+            "submittedByUser" : "randomValue",
+            "receiverCompanyIdentifierType" : null,
+            "senderCompanyNetworkNodeId" : "randomValue",
+            "receiverNetworkNodeId" : "randomValue",
+            "inboundCustomerFormattedDataFileName" : "randomValue",
+            "receiverName" : "randomValue",
+            "receiverCompanyIdentifierValue" : null,
+            "senderCompanyPrimaryIdentifierType" : null,
+            "mpfId" : null,
+            "fkPartnerNetworkNodeId" : "randomValue",
+            "senderNetworkNodeId" : "randomValue",
+            "senderCompanyIdentifierType" : null,
+            "submittedTimestamp" : 1732100146965,
+            "receiverCompanyNetworkNodeId" : "randomValue",
+            "senderBusinessName" : "randomValue",
+            "b2bTransactionTypeName" : "randomValue",
+            "resultTimestamp" : null,
+            "btoToCanonicalMapName" : null,
+            "btoFromCanonicalMapVersion" : null,
+            "btoToCanonicalMapVersion" : null,
+            "btoFromCanonicalMapName" : null,
+            "b2bTransactionIdentifierTypeName" : "randomValue",
+            "subtypeCategory" : "randomValue",
+            "distinguishingDisplayText" : null,
+            "transactionDisplayDescription" : "randomValue",
+            "ext_TRACELINK_deliveryTermCode" : null,
+            "ext_TRACELINK_deliveryTermDescription" : null,
+            "ext_TRACELINK_numberOfDays" : null,
+            "ext_TRACELINK_termsOfPaymentPercent" : null,
+            "ext_TRACELINK_currencyCode" : null,
+            "ext_TRACELINK_processingFunctionTypeCode" : null,
+            "ext_TRACELINK_isAcknowledgmentRequired" : null,
+            "referenceTransactionsIdentifierList" : [
+              {
+                "b2bTransactionIdentifierValue" : null,
+                "b2bTransactionIdentifierType" : null
+              }
+            ],
+            "ext_TRACELINK_referenceTransactionsIdentifierList" : [
+              {
+                "referenceTransactionIdentifierValue" : null,
+                "referenceB2bTransactionTypeName" : null,
+                "referenceTransactionIdentifierType" : null,
+                "referenceTransactionDate" : null
+              },
+              {
+                "referenceTransactionIdentifierValue" : null,
+                "referenceB2bTransactionTypeName" : null,
+                "referenceTransactionIdentifierType" : null
+              }
+            ],
+            "ext_TRACELINK_mpcDates" : [
+              {
+                "dateValue" : null,
+                "dateType" : null
+              },
+              {
+                "dateValue" : null,
+                "dateType" : null
+              },
+              {
+                "dateValue" : null,
+                "dateType" : null
+              }
+            ],
+            "ext_TRACELINK_mpcCurrency" : [
+              {
+                "currencyCode" : null
+              }
+            ],
+            "ext_TRACELINK_supplierEntityInformation" : {
+              "city" : null,
+              "address1" : null,
+              "postalCode" : null,
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "companyIdentifierType" : null,
+                    "companyIdentifierValue" : null
+                  }
+                ],
+                "address" : {
+                  "country" : null,
+                  "city" : null,
+                  "address1" : null,
+                  "postalCode" : null,
+                  "state" : null
+                },
+                "businessName" : null
+              },
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierValue" : "randomValue"
+            },
+            "ext_TRACELINK_customerEntityInformation" : {
+              "city" : null,
+              "address1" : null,
+              "postalCode" : null,
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "companyIdentifierType" : null,
+                    "companyIdentifierValue" : null
+                  }
+                ],
+                "address" : {
+                  "country" : null,
+                  "city" : null,
+                  "address1" : null,
+                  "postalCode" : null,
+                  "state" : null
+                },
+                "businessName" : null
+              },
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierValue" : "randomValue"
+            },
+            "ext_TRACELINK_shipToLocationEntityInformation" : {
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "companyIdentifierType" : null,
+                    "companyIdentifierValue" : null
+                  }
+                ],
+                "address" : {
+                  "country" : null,
+                  "city" : null,
+                  "address1" : null,
+                  "postalCode" : null,
+                  "state" : null
+                },
+                "businessName" : null
+              },
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#postalCode" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierValue" : "randomValue"
+            },
+            "ext_TRACELINK_carrierInformation" : [
+              {
+                "canonicalEntityInformation" : {
+                  "mpcCompanyLocationIdentifierList" : [
+                    {
+                      "companyIdentifierType" : null,
+                      "companyIdentifierValue" : null
+                    }
+                  ],
+                  "address" : {
+                    "country" : null,
+                    "city" : null,
+                    "address1" : null,
+                    "postalCode" : null,
+                    "state" : null
+                  },
+                  "businessName" : null
+                },
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#state" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#city" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#postalCode" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#country" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#address1" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#businessName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierValue" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_mpcOrganizationList" : [
+              {
+                "organizationType" : null,
+                "organizationValue" : null
+              },
+              {
+                "organizationType" : null,
+                "organizationValue" : null
+              },
+              {
+                "organizationType" : null,
+                "organizationValue" : null
+              }
+            ],
+            "ext_TRACELINK_termsOfPayment" : [
+              {
+                "termsOfPaymentPercent" : null,
+                "numberOfDays" : null,
+                "termsOfPaymentKey" : null
+              }
+            ],
+            "ext_TRACELINK_deliveryTerms" : [
+              {
+                "deliveryTermCode" : null,
+                "description" : null
+              }
+            ],
+            "ext_TRACELINK_purchaseOrderItemDetails" : [
+              {
+                "itemQuantity" : [
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  },
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  }
+                ],
+                "itemCategory" : null,
+                "productCodesIdentifiers" : [
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  },
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  }
+                ],
+                "scheduledDateTime" : null,
+                "processingFunctionTypeCode" : null,
+                "latestScheduledDateTime" : null,
+                "deliverySchedule" : [
+                  {
+                    "scheduledQuantity" : null,
+                    "scheduledDateTime" : null
+                  }
+                ],
+                "scheduledQuantity" : null,
+                "isAcknowledgmentRequired" : null,
+                "epochScheduledDateTime" : null,
+                "orderPricing" : [
+                  {
+                    "pricingAmount" : null,
+                    "pricingType" : null
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "productName" : null
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemQuantityValue" : 115,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#netPricingAmount" : 51,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#quantityValue" : "randomValue"
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  },
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  }
+                ],
+                "itemCategory" : null,
+                "productCodesIdentifiers" : [
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  },
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  }
+                ],
+                "scheduledDateTime" : null,
+                "processingFunctionTypeCode" : null,
+                "latestScheduledDateTime" : null,
+                "deliverySchedule" : [
+                  {
+                    "scheduledQuantity" : null,
+                    "scheduledDateTime" : null
+                  }
+                ],
+                "scheduledQuantity" : null,
+                "isAcknowledgmentRequired" : null,
+                "epochScheduledDateTime" : null,
+                "orderPricing" : [
+                  {
+                    "pricingAmount" : null,
+                    "pricingType" : null
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "productName" : null
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemQuantityValue" : 95,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#netPricingAmount" : 59,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#quantityValue" : "randomValue"
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  },
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  }
+                ],
+                "itemCategory" : null,
+                "productCodesIdentifiers" : [
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  },
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  }
+                ],
+                "scheduledDateTime" : null,
+                "processingFunctionTypeCode" : null,
+                "latestScheduledDateTime" : null,
+                "deliverySchedule" : [
+                  {
+                    "scheduledQuantity" : null,
+                    "scheduledDateTime" : null
+                  }
+                ],
+                "scheduledQuantity" : null,
+                "isAcknowledgmentRequired" : null,
+                "epochScheduledDateTime" : null,
+                "orderPricing" : [
+                  {
+                    "pricingAmount" : null,
+                    "pricingType" : null
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "productName" : null
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemQuantityValue" : 210,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#netPricingAmount" : 21,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#quantityValue" : "randomValue"
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  },
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  }
+                ],
+                "itemCategory" : null,
+                "productCodesIdentifiers" : [
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  },
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  }
+                ],
+                "scheduledDateTime" : null,
+                "processingFunctionTypeCode" : null,
+                "latestScheduledDateTime" : null,
+                "deliverySchedule" : [
+                  {
+                    "scheduledQuantity" : null,
+                    "scheduledDateTime" : null
+                  }
+                ],
+                "scheduledQuantity" : null,
+                "isAcknowledgmentRequired" : null,
+                "epochScheduledDateTime" : null,
+                "orderPricing" : [
+                  {
+                    "pricingAmount" : null,
+                    "pricingType" : null
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "productName" : null
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemQuantityValue" : 300,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#netPricingAmount" : 30,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#quantityValue" : "randomValue"
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  },
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  }
+                ],
+                "itemCategory" : null,
+                "productCodesIdentifiers" : [
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  },
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  }
+                ],
+                "scheduledDateTime" : null,
+                "processingFunctionTypeCode" : null,
+                "latestScheduledDateTime" : null,
+                "deliverySchedule" : [
+                  {
+                    "scheduledQuantity" : null,
+                    "scheduledDateTime" : null
+                  }
+                ],
+                "scheduledQuantity" : null,
+                "isAcknowledgmentRequired" : null,
+                "epochScheduledDateTime" : null,
+                "orderPricing" : [
+                  {
+                    "pricingAmount" : null,
+                    "pricingType" : null
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "productName" : null
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemQuantityValue" : 100,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#netPricingAmount" : 10,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#quantityValue" : "randomValue"
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  },
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  }
+                ],
+                "itemCategory" : null,
+                "productCodesIdentifiers" : [
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  },
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  }
+                ],
+                "scheduledDateTime" : null,
+                "processingFunctionTypeCode" : null,
+                "latestScheduledDateTime" : null,
+                "deliverySchedule" : [
+                  {
+                    "scheduledQuantity" : null,
+                    "scheduledDateTime" : null
+                  }
+                ],
+                "scheduledQuantity" : null,
+                "isAcknowledgmentRequired" : null,
+                "epochScheduledDateTime" : null,
+                "orderPricing" : [
+                  {
+                    "pricingAmount" : null,
+                    "pricingType" : null
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "productName" : null
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemQuantityValue" : 55,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#netPricingAmount" : 55,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#quantityValue" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_purchaseOrderSummary" : [
+              {
+                "summaryType" : null,
+                "summaryValue" : null,
+                "summaryValueUnit" : null
+              }
+            ],
+            "outboundTransactionDetail" : [
+              {
+                "receiverNetworkNodeId" : null,
+                "outboundCanonicalFileName" : null,
+                "b2bResultCode" : null,
+                "outboundHasError" : null,
+                "outboundCanonicalS3FilePath" : null,
+                "outboundCustomerFormattedDataS3FilePath" : null,
+                "outboundB2bTransactionIdentifier" : null,
+                "responseTimestamp" : null,
+                "outboundPastDeliveryDetails" : [ ],
+                "outboundTransformVersion" : null,
+                "outboundCustomerFormattedDataFileName" : null,
+                "transactionState" : null,
+                "outboundTransformName" : null
+              }
+            ],
+            "originalOutboundCanonicalS3FilePath" : null,
+            "isPaused" : null,
+            "outboundCustomerFormattedDataFileName" : "randomValue",
+            "currentOutboundIndex" : null,
+            "selectedIndex" : null,
+            "resultCode" : "randomValue",
+            "ext_TRACELINK_externalManufacturingSentPurchaseOrder#ext_TRACELINK_purchaseOrderDate" : 1732060800000,
+            "ext_TRACELINK_externalManufacturingSentPurchaseOrder#ext_TRACELINK_purchaseOrderNumber" : "randomValue",
+            "ext_TRACELINK_externalManufacturingSentPurchaseOrder#ext_TRACELINK_purchaseOrderType" : "randomValue",
+            "ext_TRACELINK_externalManufacturingSentPurchaseOrder#ext_TRACELINK_deliveryDate" : 1732492800000
+          },
+          "appName" : "randomValue",
+          "dataspace" : "randomValue",
+          "tiebreakerId" : "randomValue"
+        },
+        "sort" : [
+          1732100302615
+        ]
+      },
+      {
+        "_index" : "randomValue",
+        "_type" : "randomValue",
+        "_id" : "randomValue",
+        "_score" : null,
+        "_source" : {
+          "createdByUserId" : "randomValue",
+          "schemaId" : "randomValue",
+          "schemaVersion" : 1,
+          "id" : "randomValue",
+          "ownerId" : "randomValue",
+          "currentBaseState" : "randomValue",
+          "transactionDetails" : {
+            "processStatus" : "randomValue",
+            "messageService" : "randomValue",
+            "baseTransitionPostAction" : "randomValue"
+          },
+          "subType" : "randomValue",
+          "lastUpdatedByUserId" : "randomValue",
+          "contextualOwnerId" : "randomValue",
+          "objectType" : "randomValue",
+          "lastUpdatedDateTime" : "randomValue",
+          "creationDateTime" : "randomValue",
+          "multienterprise-process-connect:mpcBusinessTransactionObject" : {
+            "b2bTransaction" : {
+              "b2bProcessingTimingInformation" : {
+                "inboundTimestampInformation" : {
+                  "fileArrivedTimestamp" : null,
+                  "receivedByB2bTransactionProcessorTimestamp" : null,
+                  "sentToTransformTimestamp" : null,
+                  "receivedByGatewayTimestamp" : null,
+                  "receivedTransformedFileByB2bTransactionProcessorTimestamp" : null,
+                  "sentToBusinessApplicationTimestamp" : null
+                }
+              },
+              "inbound" : {
+                "inboundDeliveryOption" : null,
+                "fileName" : null,
+                "targetApplicationName" : null,
+                "transformVersion" : null,
+                "b2bConnectionIdentifier" : null,
+                "originatingTLRegion" : null,
+                "b2bConnectionName" : null,
+                "payloadS3FilePresignedURL" : null,
+                "integrationPrincipalUserIdentifier" : null,
+                "transformSetName" : null,
+                "linkedB2bTransactionIdentifier" : null,
+                "payloadS3FileIdentifier" : null,
+                "b2bResponseOption" : null,
+                "transformName" : null,
+                "originatingApplicationName" : null,
+                "transformVersionIdentifier" : null
+              },
+              "searchTerms" : [ ],
+              "canonicalPayloadPresignedURL" : null,
+              "ownerServiceId" : null,
+              "processNetworkId" : null,
+              "ownerNetworkNodeId" : null,
+              "senderNetworkNodeId" : null,
+              "appData" : null,
+              "b2bTransactionTypeName" : null,
+              "ownerTLRegion" : null,
+              "recipientNetworkNodeId" : null,
+              "b2bTransactionResponse" : {
+                "b2bResultCode" : null
+              },
+              "b2bTransactionIdentifier" : null
+            },
+            "transitionPostActionStatus" : null,
+            "ext_TRACELINK_btoFromCanonicalMapNameSubtype" : null,
+            "ext_TRACELINK_b2bTransactionTypeNameSubtype" : null,
+            "ext_TRACELINK_btoToCanonicalMapNameSubtype" : null,
+            "ext_TRACELINK_btoToCanonicalMapVersionSubtype" : null,
+            "ext_TRACELINK_btoFromCanonicalMapVersionSubtype" : null,
+            "ext_TRACELINK_b2bTransactionIdentifierTypeNameSubtype" : null,
+            "fkProcessNetworkId" : "randomValue",
+            "currentState" : "randomValue",
+            "inboundTransactionDetail" : [
+              {
+                "inboundTransformVersion" : null,
+                "inboundCustomerFormattedDataFileName" : null,
+                "responseTimestamp" : null,
+                "inboundB2bTransactionIdentifier" : null,
+                "inboundCanonicalFileName" : null,
+                "inboundCustomerFormattedDataS3FilePath" : null,
+                "inboundTransformName" : null,
+                "inboundCanonicalS3FilePath" : null,
+                "transactionState" : null,
+                "inboundHasError" : null
+              }
+            ],
+            "senderCompanyPrimaryIdentifierValue" : null,
+            "lastStep" : null,
+            "receiverBusinessName" : "randomValue",
+            "receiverCompanyPrimaryIdentifierValue" : null,
+            "partnerBusinessName" : "randomValue",
+            "externalTransactionNumber" : "randomValue",
+            "recipientNetworkNodeIdentifier" : null,
+            "resultDetails" : null,
+            "senderName" : "randomValue",
+            "senderCompanyIdentifierValue" : null,
+            "receiverCompanyPrimaryIdentifierType" : null,
+            "submittedByUser" : "randomValue",
+            "receiverCompanyIdentifierType" : null,
+            "senderCompanyNetworkNodeId" : "randomValue",
+            "receiverNetworkNodeId" : "randomValue",
+            "inboundCustomerFormattedDataFileName" : "randomValue",
+            "receiverName" : "randomValue",
+            "receiverCompanyIdentifierValue" : null,
+            "senderCompanyPrimaryIdentifierType" : null,
+            "mpfId" : null,
+            "fkPartnerNetworkNodeId" : "randomValue",
+            "senderNetworkNodeId" : "randomValue",
+            "senderCompanyIdentifierType" : null,
+            "submittedTimestamp" : 1732095557709,
+            "receiverCompanyNetworkNodeId" : "randomValue",
+            "senderBusinessName" : "randomValue",
+            "b2bTransactionTypeName" : "randomValue",
+            "resultTimestamp" : null,
+            "btoToCanonicalMapName" : null,
+            "btoFromCanonicalMapVersion" : null,
+            "btoToCanonicalMapVersion" : null,
+            "btoFromCanonicalMapName" : null,
+            "b2bTransactionIdentifierTypeName" : "randomValue",
+            "subtypeCategory" : "randomValue",
+            "distinguishingDisplayText" : null,
+            "transactionDisplayDescription" : "randomValue",
+            "ext_TRACELINK_deliveryTermCode" : null,
+            "ext_TRACELINK_deliveryTermDescription" : null,
+            "ext_TRACELINK_numberOfDays" : null,
+            "ext_TRACELINK_termsOfPaymentPercent" : null,
+            "ext_TRACELINK_currencyCode" : null,
+            "ext_TRACELINK_processingFunctionTypeCode" : null,
+            "ext_TRACELINK_isAcknowledgmentRequired" : null,
+            "referenceTransactionsIdentifierList" : [
+              {
+                "b2bTransactionIdentifierValue" : null,
+                "b2bTransactionIdentifierType" : null
+              }
+            ],
+            "ext_TRACELINK_referenceTransactionsIdentifierList" : [
+              {
+                "referenceTransactionIdentifierValue" : null,
+                "referenceB2bTransactionTypeName" : null,
+                "referenceTransactionIdentifierType" : null,
+                "referenceTransactionDate" : null
+              },
+              {
+                "referenceTransactionIdentifierValue" : null,
+                "referenceB2bTransactionTypeName" : null,
+                "referenceTransactionIdentifierType" : null
+              }
+            ],
+            "ext_TRACELINK_mpcDates" : [
+              {
+                "dateValue" : null,
+                "dateType" : null
+              },
+              {
+                "dateValue" : null,
+                "dateType" : null
+              },
+              {
+                "dateValue" : null,
+                "dateType" : null
+              }
+            ],
+            "ext_TRACELINK_mpcCurrency" : [
+              {
+                "currencyCode" : null
+              }
+            ],
+            "ext_TRACELINK_supplierEntityInformation" : {
+              "city" : null,
+              "address1" : null,
+              "postalCode" : null,
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "companyIdentifierType" : null,
+                    "companyIdentifierValue" : null
+                  }
+                ],
+                "address" : {
+                  "country" : null,
+                  "city" : null,
+                  "address1" : null,
+                  "postalCode" : null,
+                  "state" : null
+                },
+                "businessName" : null
+              },
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierValue" : "randomValue"
+            },
+            "ext_TRACELINK_customerEntityInformation" : {
+              "city" : null,
+              "address1" : null,
+              "postalCode" : null,
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "companyIdentifierType" : null,
+                    "companyIdentifierValue" : null
+                  }
+                ],
+                "address" : {
+                  "country" : null,
+                  "city" : null,
+                  "address1" : null,
+                  "postalCode" : null,
+                  "state" : null
+                },
+                "businessName" : null
+              },
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierValue" : "randomValue"
+            },
+            "ext_TRACELINK_shipToLocationEntityInformation" : {
+              "canonicalEntityInformation" : {
+                "mpcCompanyLocationIdentifierList" : [
+                  {
+                    "companyIdentifierType" : null,
+                    "companyIdentifierValue" : null
+                  }
+                ],
+                "address" : {
+                  "country" : null,
+                  "city" : null,
+                  "address1" : null,
+                  "postalCode" : null,
+                  "state" : null
+                },
+                "businessName" : null
+              },
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#state" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#city" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#postalCode" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#country" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierType" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#address1" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#businessName" : "randomValue",
+              "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierValue" : "randomValue"
+            },
+            "ext_TRACELINK_carrierInformation" : [
+              {
+                "canonicalEntityInformation" : {
+                  "mpcCompanyLocationIdentifierList" : [
+                    {
+                      "companyIdentifierType" : null,
+                      "companyIdentifierValue" : null
+                    }
+                  ],
+                  "address" : {
+                    "country" : null,
+                    "city" : null,
+                    "address1" : null,
+                    "postalCode" : null,
+                    "state" : null
+                  },
+                  "businessName" : null
+                },
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#state" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#city" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#postalCode" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#country" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#address1" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#businessName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#companyIdentifierValue" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_mpcOrganizationList" : [
+              {
+                "organizationType" : null,
+                "organizationValue" : null
+              },
+              {
+                "organizationType" : null,
+                "organizationValue" : null
+              },
+              {
+                "organizationType" : null,
+                "organizationValue" : null
+              }
+            ],
+            "ext_TRACELINK_termsOfPayment" : [
+              {
+                "termsOfPaymentPercent" : null,
+                "numberOfDays" : null,
+                "termsOfPaymentKey" : null
+              }
+            ],
+            "ext_TRACELINK_deliveryTerms" : [
+              {
+                "deliveryTermCode" : null,
+                "description" : null
+              }
+            ],
+            "ext_TRACELINK_purchaseOrderItemDetails" : [
+              {
+                "itemQuantity" : [
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  },
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  }
+                ],
+                "itemCategory" : null,
+                "productCodesIdentifiers" : [
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  },
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  }
+                ],
+                "scheduledDateTime" : null,
+                "processingFunctionTypeCode" : null,
+                "latestScheduledDateTime" : null,
+                "deliverySchedule" : [
+                  {
+                    "scheduledQuantity" : null,
+                    "scheduledDateTime" : null
+                  }
+                ],
+                "scheduledQuantity" : null,
+                "isAcknowledgmentRequired" : null,
+                "epochScheduledDateTime" : null,
+                "orderPricing" : [
+                  {
+                    "pricingAmount" : null,
+                    "pricingType" : null
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "productName" : null
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemQuantityValue" : 100,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#netPricingAmount" : 10,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#quantityValue" : "randomValue"
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  },
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  }
+                ],
+                "itemCategory" : null,
+                "productCodesIdentifiers" : [
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  },
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  }
+                ],
+                "scheduledDateTime" : null,
+                "processingFunctionTypeCode" : null,
+                "latestScheduledDateTime" : null,
+                "deliverySchedule" : [
+                  {
+                    "scheduledQuantity" : null,
+                    "scheduledDateTime" : null
+                  }
+                ],
+                "scheduledQuantity" : null,
+                "isAcknowledgmentRequired" : null,
+                "epochScheduledDateTime" : null,
+                "orderPricing" : [
+                  {
+                    "pricingAmount" : null,
+                    "pricingType" : null
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "productName" : null
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemQuantityValue" : 100,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#netPricingAmount" : 10,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#quantityValue" : "randomValue"
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  },
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  }
+                ],
+                "itemCategory" : null,
+                "productCodesIdentifiers" : [
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  },
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  }
+                ],
+                "scheduledDateTime" : null,
+                "processingFunctionTypeCode" : null,
+                "latestScheduledDateTime" : null,
+                "deliverySchedule" : [
+                  {
+                    "scheduledQuantity" : null,
+                    "scheduledDateTime" : null
+                  }
+                ],
+                "scheduledQuantity" : null,
+                "isAcknowledgmentRequired" : null,
+                "epochScheduledDateTime" : null,
+                "orderPricing" : [
+                  {
+                    "pricingAmount" : null,
+                    "pricingType" : null
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "productName" : null
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemQuantityValue" : 100,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#netPricingAmount" : 10,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#quantityValue" : "randomValue"
+              },
+              {
+                "itemQuantity" : [
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  },
+                  {
+                    "quantityType" : null,
+                    "unitOfMeasure" : null,
+                    "quantityValue" : null
+                  }
+                ],
+                "itemCategory" : null,
+                "productCodesIdentifiers" : [
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  },
+                  {
+                    "productCodeValue" : null,
+                    "productCodeType" : null
+                  }
+                ],
+                "scheduledDateTime" : null,
+                "processingFunctionTypeCode" : null,
+                "latestScheduledDateTime" : null,
+                "deliverySchedule" : [
+                  {
+                    "scheduledQuantity" : null,
+                    "scheduledDateTime" : null
+                  }
+                ],
+                "scheduledQuantity" : null,
+                "isAcknowledgmentRequired" : null,
+                "epochScheduledDateTime" : null,
+                "orderPricing" : [
+                  {
+                    "pricingAmount" : null,
+                    "pricingType" : null
+                  }
+                ],
+                "productItemInformation" : [
+                  {
+                    "productName" : null
+                  }
+                ],
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeType" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productName" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#productCodeValue" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#unitOfMeasure" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemNumber" : "randomValue",
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#lineItemQuantityValue" : 100,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#netPricingAmount" : 10,
+                "ext_TRACELINK_externalManufacturingSentPurchaseOrder#quantityValue" : "randomValue"
+              }
+            ],
+            "ext_TRACELINK_purchaseOrderSummary" : [
+              {
+                "summaryType" : null,
+                "summaryValue" : null,
+                "summaryValueUnit" : null
+              }
+            ],
+            "outboundTransactionDetail" : [
+              {
+                "receiverNetworkNodeId" : null,
+                "outboundCanonicalFileName" : null,
+                "b2bResultCode" : null,
+                "outboundHasError" : null,
+                "outboundCanonicalS3FilePath" : null,
+                "outboundCustomerFormattedDataS3FilePath" : null,
+                "outboundB2bTransactionIdentifier" : null,
+                "responseTimestamp" : null,
+                "outboundPastDeliveryDetails" : [ ],
+                "outboundTransformVersion" : null,
+                "outboundCustomerFormattedDataFileName" : null,
+                "transactionState" : null,
+                "outboundTransformName" : null
+              }
+            ],
+            "originalOutboundCanonicalS3FilePath" : null,
+            "isPaused" : null,
+            "outboundCustomerFormattedDataFileName" : "randomValue",
+            "currentOutboundIndex" : null,
+            "selectedIndex" : null,
+            "resultCode" : "randomValue",
+            "ext_TRACELINK_externalManufacturingSentPurchaseOrder#ext_TRACELINK_purchaseOrderDate" : 1732060800000,
+            "ext_TRACELINK_externalManufacturingSentPurchaseOrder#ext_TRACELINK_purchaseOrderNumber" : "randomValue",
+            "ext_TRACELINK_externalManufacturingSentPurchaseOrder#ext_TRACELINK_purchaseOrderType" : "randomValue",
+            "ext_TRACELINK_externalManufacturingSentPurchaseOrder#ext_TRACELINK_deliveryDate" : 1732060800000
+          },
+          "appName" : "randomValue",
+          "dataspace" : "randomValue",
+          "tiebreakerId" : "randomValue"
+        },
+        "sort" : [
+          1732095722559
+        ]
+      }
+    ]
+  }
+}

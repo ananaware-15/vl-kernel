@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.synchronize.rx.LockClientRx;
 import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -33,23 +32,17 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -78,13 +71,15 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         DnpContextBuilder builder = createBuilder();
         DnpContextRxImpl source = (DnpContextRxImpl) builder.buildRx().blockingGet();
         assertThat(source, is(notNullValue()));
+
         redisClient = mock(RedisClient.class);
         doReturn(Single.just("success"))
                 .when(redisClient).rxGetKey(anyString(), any());
-        ElasticsearchUtils.makeMappingRequestWithLock(source, ESIndexTypeEnum.MUTABLE,
-                "testMapping", null, redisClient, contextLogger);
+
+        ElasticsearchUtils.pushESMappingForModuleWithLock(source,
+                List.of("testMapping1","testMapping2"), null, redisClient, contextLogger);
+
         verify(redisClient, times(1)).rxGetKey(anyString(), any());
-        verify(contextLogger).debug("Not pushing the mapping again since, it has already been pushed by another pod");
 
         ArgumentCaptor<Object> captorArg1 = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> captorArg2 = ArgumentCaptor.forClass(Object.class);
@@ -92,9 +87,10 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         ArgumentCaptor<String> captorInfo = ArgumentCaptor.forClass(String.class);
         verify(contextLogger, atLeastOnce()).info(captorInfo.capture(), captorArg1.capture(), captorArg2.capture());
         List<String> capturedLogInfo = captorInfo.getAllValues();
+        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Mapping already pushed by another pod, skipping further steps")).findAny().isPresent());
         assertFalse(capturedLogInfo.stream().filter(log -> log.contains("Lock acquired with lockName:")).findAny().isPresent());
-        assertFalse(capturedLogInfo.stream().filter(log -> log.contains("Mapping successfully pushed for type:")).findAny().isPresent());
-        assertFalse(capturedLogInfo.stream().filter(log -> log.contains("Lock released lock:")).findAny().isPresent());
+        assertFalse(capturedLogInfo.stream().filter(log -> log.contains("Mapping successfully pushed for lock:")).findAny().isPresent());
+        assertFalse(capturedLogInfo.stream().filter(log -> log.contains("Lock released for lock:")).findAny().isPresent());
     }
 
     @Test
@@ -110,8 +106,8 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
                 .when(redisClient).rxGetKey(anyString(), any());
         doReturn(Single.just("OK"))
                 .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
-        ElasticsearchUtils.makeMappingRequestWithLock(source, ESIndexTypeEnum.MUTABLE,
-                "testMapping", null, redisClient, contextLogger);
+        ElasticsearchUtils.pushESMappingForModuleWithLock(source,
+                List.of("testMapping1","testMapping2"), null, redisClient, contextLogger);
         verify(redisClient, times(1)).rxGetKey(anyString(), any());
         verify(redisClient, times(1)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
         ArgumentCaptor<Object> captorArg1 = ArgumentCaptor.forClass(Object.class);
@@ -121,8 +117,8 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         verify(contextLogger, atLeastOnce()).info(captorInfo.capture(), captorArg1.capture(), captorArg2.capture());
         List<String> capturedLogInfo = captorInfo.getAllValues();
         assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Lock acquired with lockName:")).findAny().isPresent());
-        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Mapping successfully pushed for type:")).findAny().isPresent());
-        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Lock released lock:")).findAny().isPresent());
+        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Mapping successfully pushed for lock:")).findAny().isPresent());
+        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Lock released for lock:")).findAny().isPresent());
     }
 
 
@@ -154,8 +150,8 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         Runnable task1 = () -> {
             try {
                 ElasticsearchUtils
-                        .makeMappingRequestWithLock(dnpContextRx, ESIndexTypeEnum.MUTABLE,
-                                "testMapping", null, null, contextLogger);
+                        .pushESMappingForModuleWithLock(dnpContextRx,
+                                List.of("testMapping1","testMapping2"), null, null, contextLogger);
             } catch (InternalServerErrorException e) {
                 throw new RuntimeException(e);
             } catch (InterruptedException e) {
@@ -165,8 +161,8 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         executor.execute(task1);
 
         executor.shutdown();
-        ElasticsearchUtils.makeMappingRequestWithLock(dnpContextRx, ESIndexTypeEnum.MUTABLE,
-                "testMapping", null, redisClient, contextLogger);
+        ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx,
+                List.of("testMapping1","testMapping2"), null, redisClient, contextLogger);
         verify(redisClient, times(1)).rxGetKey(anyString(), any());
 
         ArgumentCaptor<Object> captorArg1 = ArgumentCaptor.forClass(Object.class);
@@ -206,24 +202,18 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
 
         // Callable task to execute the first mapping request
         Callable<Void> task1 = () -> {
-            ElasticsearchUtils.makeMappingRequestWithLock(source, ESIndexTypeEnum.MUTABLE, "testMapping", null, null, logger);
+            ElasticsearchUtils.pushESMappingForModuleWithLock(source, List.of("testMapping1","testMapping2"), null, null, logger);
             return null;
         };
 
         // Callable task to execute the second mapping request
         Callable<Void> task2 = () -> {
-            ElasticsearchUtils.makeMappingRequestWithLock(source, ESIndexTypeEnum.WRITE_ONCE, "testMapping 2", null, null, logger);
-            return null;
-        };
-
-        // Callable task to execute the second mapping request
-        Callable<Void> task3 = () -> {
-            ElasticsearchUtils.makeMappingRequestWithLock(source, ESIndexTypeEnum.MUTABLE, "testMapping 3", null, null, logger);
+            ElasticsearchUtils.pushESMappingForModuleWithLock(source, List.of("testMapping1","testMapping2"), null, null, logger);
             return null;
         };
 
         // Execute both tasks in parallel
-        List<Callable<Void>> tasks = Arrays.asList(task1, task2, task3);
+        List<Callable<Void>> tasks = Arrays.asList(task1, task2);
         List<Future<Void>> futures = executor.invokeAll(tasks);
 
         // Wait for both tasks to complete and check results

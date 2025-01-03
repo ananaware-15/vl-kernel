@@ -30,6 +30,7 @@ import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.Opensea
 import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.OpensearchPayload;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
@@ -96,10 +97,12 @@ import org.elasticsearch.client.ResponseException;
 import org.elasticsearch.client.indices.GetIndexRequest;
 import org.elasticsearch.common.xcontent.XContentFactory;
 import org.elasticsearch.common.xcontent.XContentType;
+import org.elasticsearch.common.xcontent.json.JsonXContent;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.aggregations.bucket.terms.Terms;
 import org.elasticsearch.search.aggregations.metrics.Avg;
+import org.json.JSONException;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -121,6 +124,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.time.Instant;
@@ -146,6 +150,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -155,6 +160,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.doThrow;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -167,7 +173,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({XContentFactory.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
+@PrepareForTest({SchemasRepo.class, XContentFactory.class, ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
 ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class, ResponseException.class, SubTypeUtils.class})
 public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
@@ -176,6 +182,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
+    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRxSpy;
+
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
     private static ElasticsearchClientRxImpl accessControlDisabledElasticsearchClientRx;
     private static ContextLogger contextLogger;
@@ -267,6 +275,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
                 .create(vertx, RestClient.builder(
                         HttpHost.create(container.getHttpHostAddress())));
+        restHighLevelClientRxSpy = Mockito.mock(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class);
 
         // default setting for ES client, if need to test things like access control with different ownerId
         // or token membership, please create an ES client with different params
@@ -4112,6 +4121,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
                 .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
+        PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doCallRealMethod().when(SchemasRepo.class, "removeTopLevelFields", anyString());
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json"));
 
         Query query = new Query();
@@ -4575,6 +4586,51 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             return hit;
         });
         deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
+    }
+
+    @Test
+    public void testReadResponseWithDuplicatedAttributesAtTheSameLevel() throws Exception {
+        //This is a production use-case where we had something like the following structure under one node:
+        //ext_city: null
+        //ext_TL_someSubtype#ext_city: "Valid City".
+        //So when the ext_TL_someSubtype prefix was removed, this resulted in two elements in one jsonObject with same key,
+        //causing an exception.
+
+        System.out.println("***** " + name.getMethodName() + " *****");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        String redisResponse = ResourceUtils.loadResource("/redis/"
+                + "SMDM_CUSTOMIAZATION_TABLE-dnpUserSubType.json");
+        ObjectMapper objectMapper = new ObjectMapper();
+        ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
+                = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
+        PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
+                .when(SubTypeUtils.class, "getSubTypeFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        Query query = new Query();
+        query.setQueryStringQuery("subType:ext_custom_1");
+
+        String aggregationQuery = "{\"aggs\": {\"total_custAttr\":{\"sum\":{\"field\":\"tlqe:dnpUser.ext_CustAttrInt\"}}}}";
+        QueryObject queryObject = QueryObject.builder(new String[]{"tlqe:dnpUser"})
+                .withQuery(query)
+                .withAggregationQuery(aggregationQuery)
+                .build();
+        String esResponse = ResourceUtils.loadResource("/elasticsearch/data/dnpCitySameFieldTwiceUnderOneNode.data.json");
+
+        SearchResponse searchResponse = SearchResponse.fromXContent(
+                JsonXContent.jsonXContent.createParser(null, null, new ByteArrayInputStream(esResponse.getBytes()))
+        );
+        when(restHighLevelClientRxSpy.rxSearchAsync(any(), any())).thenReturn(Single.just(searchResponse));
+        when(elasticsearchClientRxFactory.getElasticsearchRxClient(anyBoolean())).thenReturn(restHighLevelClientRxSpy);
+        when(elasticsearchClientRxFactory.getElasticsearchRxClient()).thenReturn(restHighLevelClientRxSpy);
+
+        try {
+            SearchResponse finalParsedResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                    .blockingGet();
+        } catch (JSONException ex) {
+            if (ex.getMessage().contains("Duplicate key")) {
+                fail("All null fields from the payload should be removed and there shouldn't be any duplicates detected");
+            }
+        }
     }
 
 

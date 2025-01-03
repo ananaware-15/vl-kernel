@@ -892,9 +892,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private XContentBuilder stringToXContentBuilder(String sourceString) {
         try (XContentBuilder builder = XContentFactory.jsonBuilder()) {
-            JSONObject jsonObject = new JSONObject(sourceString);
+            JsonObject jsonObject = JsonObject.fromJson(sourceString).get();
 
-            builder.map(jsonObject.toMap());
+            builder.map(jsonObject.getMap());
             return builder;
         } catch (IOException e) {
             contextLogger.error("OS_SubType: Error while parsing source returned from opensearch response,",

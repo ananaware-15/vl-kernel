@@ -39,7 +39,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -223,15 +222,16 @@ public class TLMessagePipelineManager {
     }
 
     protected void pollSqs() {
-        Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
-        if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
-            pollSqsAndResume(pipeline.get())
-                    .doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
-                    .subscribeOn(Schedulers.io())
-                    .subscribe();
-        } else {
-            vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
-        }
+        //TODO : TL-59795
+        //Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
+        //if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
+        //pollSqsAndResume(pipeline.get())
+        //.doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
+        //.subscribeOn(Schedulers.io())
+        //.subscribe();
+        //} else {
+        //vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
+        //}
     }
 
     /**

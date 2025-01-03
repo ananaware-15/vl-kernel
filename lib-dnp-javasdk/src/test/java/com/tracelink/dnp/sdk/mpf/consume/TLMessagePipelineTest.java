@@ -17,8 +17,9 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev5.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev5.ApplicationManagerFetchAppMessageInfoResponseV5;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -43,6 +44,12 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.OffsetManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.RebalanceNotifier;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
@@ -50,7 +57,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -63,6 +69,7 @@ import io.reactivex.Single;
 import io.vavr.control.Try;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import org.apache.commons.lang3.tuple.Pair;
@@ -133,6 +140,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.verifyStatic;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 import static org.testcontainers.shaded.org.bouncycastle.asn1.ASN1Boolean.TRUE;
 
 /**
@@ -237,7 +245,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Vertx vertx = VERTX;
 
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV5.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV6.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -425,6 +433,46 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         messagePipelineConfig.setBatchConsumerMaxConcurrentMessages(7);
         messagePipelineConfig.setNumberOfConsumers(4);
         assertPipelineConfig(messagePipelineConfig, 7, 70);
+    }
+
+    @Test
+    public void testStartPipelineParallelConsumer() throws Exception{
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        messagePipelineConfig.setParallelConsumerEnabled(true);
+        int partitionQueueSize = 20;
+        int numOfProcessors = 25;
+        ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
+                .withPartitionQueueSize(partitionQueueSize)
+                .withDefaultNumberOfProcessors(numOfProcessors);
+        messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
+
+        PartitionQueueManager partitionQueueManager = mock(PartitionQueueManager.class);
+        whenNew(PartitionQueueManager.class).withArguments(eq(partitionQueueSize), any(ContextLogger.class))
+                .thenReturn(partitionQueueManager);
+        SimpleWorkQueueManager workQueueManager = mock(SimpleWorkQueueManager.class);
+        whenNew(SimpleWorkQueueManager.class).withArguments(eq(partitionQueueManager), eq(numOfProcessors))
+                .thenReturn(workQueueManager);
+        OffsetManager offsetManager = mock(OffsetManager.class);
+        whenNew(OffsetManager.class).withArguments(any(Vertx.class), any(ContextLogger.class))
+                .thenReturn(offsetManager);
+        ProcessingManager processingManager = mock(ProcessingManager.class);
+        whenNew(ProcessingManager.class).withArguments(any(MPFController.class), eq(workQueueManager),
+                eq(offsetManager), any(ContextLogger.class)).thenReturn(processingManager);
+        RebalanceNotifier rebalanceNotifier = mock(RebalanceNotifier.class);
+        whenNew(RebalanceNotifier.class).withArguments(eq(partitionQueueManager), eq(workQueueManager),
+                eq(processingManager), eq(offsetManager)).thenReturn(rebalanceNotifier);
+        ParallelKafkaConsumer parallelKafkaConsumer = mock(ParallelKafkaConsumer.class);
+        KafkaConsumer<String, String> kafkaConsumer = mock(KafkaConsumer.class);
+        when(parallelKafkaConsumer.init(anyString())).thenReturn(Single.just(kafkaConsumer));
+        whenNew(ParallelKafkaConsumer.class).withArguments(any(ActionFetchAppMessageInfoMessagePipelineTypeDef.class),
+                eq(partitionQueueManager), eq(rebalanceNotifier), any(ContextLogger.class), any(Vertx.class))
+                .thenReturn(parallelKafkaConsumer);
+
+        new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient)
+                .start().test().awaitCount(1).assertNoErrors();
+
+        verify(parallelKafkaConsumer).init(anyString());
+        verify(offsetManager).init(eq(kafkaConsumer));
     }
 
     @Test

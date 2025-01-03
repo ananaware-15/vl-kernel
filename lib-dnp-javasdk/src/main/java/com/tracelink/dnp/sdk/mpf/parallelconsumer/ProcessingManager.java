@@ -63,7 +63,7 @@ public class ProcessingManager {
      *
      * @param processorClasses  Processor classes to create processors for
      */
-    public void startProcessing(Set<? extends WorkClassification> processorClasses) {
+    public void startProcessing(List<? extends WorkClassification> processorClasses) {
         processorClasses.forEach(this::createProcessors);
     }
 
@@ -139,5 +139,14 @@ public class ProcessingManager {
         processors.values().forEach(processorList -> processorList
                 .forEach(processor -> processor.unsubscribeOn(Schedulers.io())));
         processors.clear();
+    }
+
+    /**
+     * Handle partitions revoked.
+     *
+     * @param revokedPartitions Set of revoked partitions
+     */
+    public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
+        //TODO TL-59796
     }
 }

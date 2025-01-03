@@ -97,7 +97,7 @@ public class ProcessingManagerTest {
 
     @Test
     public void testCreateProcessors() {
-        processingManager.startProcessing(Set.of(simpleWorkClassification));
+        processingManager.startProcessing(List.of(simpleWorkClassification));
 
         Map<WorkClassification, List<Flowable<KafkaConsumerRecord<String, String>>>> processorMap = Whitebox
                 .getInternalState(processingManager, "processors", ProcessingManager.class);
@@ -132,7 +132,7 @@ public class ProcessingManagerTest {
 
     @Test
     public void testShutdown() {
-        processingManager.startProcessing(Set.of(simpleWorkClassification));
+        processingManager.startProcessing(List.of(simpleWorkClassification));
 
         // Execute
         processingManager.shutdown();
@@ -146,7 +146,7 @@ public class ProcessingManagerTest {
     public void testShutdownBehavior() throws Exception {
         // Set up
         WorkClassification testClassification = new WorkClassification("testClassification", 1);
-        processingManager.startProcessing(Set.of(testClassification));
+        processingManager.startProcessing(List.of(testClassification));
 
         // Set isShuttingDown to true
         Whitebox.setInternalState(processingManager, "isShuttingDown", new AtomicBoolean(true));
@@ -200,7 +200,7 @@ public class ProcessingManagerTest {
                 return Optional.empty();
             }
         });
-        processingManager.startProcessing(Set.of(simpleWorkClassification));
+        processingManager.startProcessing(List.of(simpleWorkClassification));
 
         int iterations = 0;
         while (!((Set) Whitebox.getInternalState(processingManager, "activePartitions", ProcessingManager.class)).isEmpty()) {

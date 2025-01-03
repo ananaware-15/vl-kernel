@@ -19,6 +19,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -93,5 +94,14 @@ public class OffsetManager {
                     vertx.setTimer(kafkaCommitIntervalMs, id -> commitToKafkaIfNeeded());
                 })
                 .subscribeOn(Schedulers.io()).subscribe();
+    }
+
+    /**
+     * Handle revoked partitions.
+     *
+     * @param revokedPartitions Set of revoked partitions
+     */
+    public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
+        // TODO TL-59796
     }
 }

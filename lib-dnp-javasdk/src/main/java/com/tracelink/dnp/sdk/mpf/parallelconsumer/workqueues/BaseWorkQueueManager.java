@@ -30,11 +30,11 @@ public abstract class BaseWorkQueueManager {
 
     protected final PartitionQueueManager partitionQueueManager;
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
-    private final List<? extends WorkClassification> workClassifications;
+    private final List<WorkClassification> workClassifications;
     private Disposable partitionsNotProcessingDisposable;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
-                                   List<? extends WorkClassification> workClassifications) {
+                                   List<WorkClassification> workClassifications) {
         this.partitionQueueManager = partitionQueueManager;
         this.workClassifications = workClassifications;
     }
@@ -112,7 +112,7 @@ public abstract class BaseWorkQueueManager {
      *
      * @return Set of WorkClassification subclasses
      */
-    public List<? extends WorkClassification> getProcessorClassifications() {
+    public List<WorkClassification> getProcessorClassifications() {
         return workClassifications;
     }
 

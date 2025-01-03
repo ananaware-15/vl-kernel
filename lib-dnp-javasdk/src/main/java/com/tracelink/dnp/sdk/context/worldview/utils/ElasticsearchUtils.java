@@ -301,7 +301,7 @@ public class ElasticsearchUtils {
         return Single.fromCallable(() -> {
             try {
                 // Load the Elasticsearch mapping
-                // loadElasticsearchMapping(restHighLevelClient, contextLogger, newEsMappings);
+                loadElasticsearchMapping(restHighLevelClient, contextLogger, newEsMappings);
                 contextLogger.info("Mapping successfully pushed for lock: {}, UUID: {}",lockKey,  uuid);
 
                 // Set the Redis key with expiry

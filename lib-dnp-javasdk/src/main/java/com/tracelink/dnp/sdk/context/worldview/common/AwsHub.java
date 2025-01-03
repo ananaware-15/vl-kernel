@@ -2,9 +2,12 @@ package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.factory.CoreClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.InternalElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -41,6 +44,7 @@ public class AwsHub implements SchemaRepoObserver {
     private final CoreClientsCache clientsCache;
     private final ContextLogger logger;
     private final Vertx vertx;
+    private DnpContextRx dnpContextRx;
 
     // supported client classes
     private static final List<Class<?>> SUPPORTED_CLASSES = Arrays.asList(
@@ -87,6 +91,20 @@ public class AwsHub implements SchemaRepoObserver {
         String module = moduleContext.getModuleName();
         return CONCURRENT_HUBMAP.computeIfAbsent(module, name ->
                 new AwsHub(vertx, moduleContext, contextLogger).initialize(moduleContext));
+    }
+
+    /**
+     * Sets the {@link DnpContextRx} instance for this {@code AwsHub}.
+     *
+     * @param dnpContextRx the {@link DnpContextRx} instance to be associated with this {@code AwsHub}.
+     *                     Must not be {@code null}.
+     * @return the current {@code AwsHub} instance, allowing method chaining.
+     * @throws IllegalArgumentException if the provided {@code dnpContextRx} is {@code null}.
+     */
+    public AwsHub withDnpContextRx(DnpContextRx dnpContextRx) {
+        logger.info("AWSHub with dnpContextRx:{}", dnpContextRx);
+        this.dnpContextRx = dnpContextRx;
+        return this;
     }
 
     /**
@@ -221,7 +239,7 @@ public class AwsHub implements SchemaRepoObserver {
                     .map(Map.Entry::getValue)
                     .map(SchemasRepo::removeTopLevelFields)
                     .collect(Collectors.toList());
-            loadElasticsearchMappings(newEsMappings);
+            loadElasticsearchMappings(newEsMappings, this.dnpContextRx);
         });
     }
 
@@ -234,7 +252,8 @@ public class AwsHub implements SchemaRepoObserver {
      * Loads mappings to Es
      * @param newEsMappings es mappings
      */
-    private void loadElasticsearchMappings(List<String> newEsMappings) {
+    private void loadElasticsearchMappings(List<String> newEsMappings, DnpContextRx dnpContextRx)
+            throws InternalServerErrorException, InterruptedException {
 
         var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
         if (awsHubMapIterator.hasNext() && newEsMappings.size() > 0) {
@@ -243,6 +262,8 @@ public class AwsHub implements SchemaRepoObserver {
             var client = new InternalElasticsearchClientFactory(logger, vertx,
                     ModuleContext.builder().withModuleName(moduleName).build()).getClient();
             ElasticsearchUtils.loadElasticsearchMapping(client, logger, newEsMappings);
+            ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, client,
+                    ((DnpContextRxImpl)dnpContextRx).getRedisClient(), logger);
         }
     }
 

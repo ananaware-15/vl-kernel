@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.exceptions.ConnectionNotAvailableException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -160,7 +161,7 @@ public class TLOpaClientImpl implements TLOpaClient {
                 .doOnError(ex -> onSendFailure())
                 .retryWhen(retryRx)
                 .onErrorResumeNext(ex ->
-                        Single.error(new InternalServerErrorException("Failed to connect to OPA server: "
+                        Single.error(new ConnectionNotAvailableException("Failed to connect to OPA server: "
                                 + ex.getMessage())))
                 .doOnSuccess(ign -> failureCount.set(0))
                 .flatMap(response -> {

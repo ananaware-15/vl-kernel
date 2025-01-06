@@ -79,6 +79,7 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -685,6 +686,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
         // Set core size to MAX_PARALLEL_DEPLOYS otherwise RX will only use 1 thread
         deployExecutor.setCorePoolSize(MAX_PARALLEL_DEPLOYS);
 
+        // Sort modules to deploy by application startup priority
+        Collection<ModuleContext> sortedModules = modules.stream()
+                .sorted(Comparator.comparing(ModuleContext::getApplicationStartupPriority))
+                .collect(Collectors.toList());
+
         // Create S3 client
         ThreadFactory factory = new ThreadFactoryBuilder().setNameFormat("kernel-download-%d").build();
         ExecutorService downloadExecutor = Executors.newFixedThreadPool(16, factory);
@@ -698,7 +704,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Scheduler extractScheduler = Schedulers.from(extractExecutor);
 
         // Download artifacts
-        Single<Map<String, Path>> artifactDownloads = Flowable.fromIterable(modules)
+        Single<Map<String, Path>> artifactDownloads = Flowable.fromIterable(sortedModules)
                 .distinct(ModuleContext::getArtifactName)
                 .map(mod -> new ArtifactDownloader(bucket_name, kernelLogger, mod))
                 .flatMap(downloader -> downloader.downloadArtifactFromBucket(s3Client)
@@ -707,7 +713,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .collect(Functions.justCallable(Maps.newHashMap()),
                         (map, item) -> map.put(item.getLeft(), item.getRight()));
 
-        Single<List<DeploymentData>> deploymentDatas = artifactDownloads.map(map -> modules.stream()
+        Single<List<DeploymentData>> deploymentDatas = artifactDownloads.map(map -> sortedModules.stream()
                 .map(ctx -> {
                     Path outputFilePath = map.get(ctx.getArtifactName());
                     return new DeploymentData()

@@ -520,7 +520,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 });
 
         Consumer<String> appDeployDone = app -> {
-            TitleBanner.logAlert(kernelLogger, "Application [" + app + "] deployed");
+            TitleBanner.logAlert(kernelLogger, "Application deployed: " + app);
             /* Call triggerDeploymentFinished?? */
         };
         var deployWork = deployModules(modulesToDeploy, appDeployDone)
@@ -565,7 +565,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Single<List<DeploymentData>> processConfig(JsonObject config) {
         Consumer<String> appDeployDone = app -> {
-            TitleBanner.logAlert(kernelLogger, "Application [" + app + "] deployed");
+            TitleBanner.logAlert(kernelLogger, "Application deployed: " + app);
             /* Call triggerDeploymentFinished?? */
         };
 

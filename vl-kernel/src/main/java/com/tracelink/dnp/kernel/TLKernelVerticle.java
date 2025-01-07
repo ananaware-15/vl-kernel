@@ -58,6 +58,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
@@ -124,17 +125,39 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final Scheduler deployScheduler;
     private final AtomicReference<String> runtimeStartupCompleteMsg = new AtomicReference<>(StringUtils.EMPTY);
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
+    private final ArtifactDownloaderFactory artifactDownloaderFactory;
+    private final VerticleDeployerFactory verticleDeployerFactory;
     private Router router;
+
+    @FunctionalInterface
+    interface ArtifactDownloaderFactory {
+        ArtifactDownloader create(String artifactBucket, ContextLogger logger, ModuleContext moduleContext);
+    }
+
+    @FunctionalInterface
+    interface VerticleDeployerFactory {
+        VerticleDeployer create(Vertx vertx,
+                                DeploymentConfig deploymentConfig,
+                                ContextLogger baseLogger,
+                                TLLoaderManager loaderManager,
+                                DeploymentData deploymentData);
+    }
 
     /**
      * Construct TLKernelVerticle.
      */
     public TLKernelVerticle() {
+        this(ArtifactDownloader::new, VerticleDeployer::new);
+    }
+
+    TLKernelVerticle(ArtifactDownloaderFactory downloaderFactory, VerticleDeployerFactory deployerFactory) {
         ThreadFactory factory = new ThreadFactoryBuilder().setNameFormat("kernel-deploy-%d").build();
         deployExecutor = new ThreadPoolExecutor(0, MAX_PARALLEL_DEPLOYS,
                 1L, TimeUnit.MINUTES,
                 new LinkedBlockingQueue<>(), factory);
         deployScheduler = Schedulers.from(deployExecutor);
+        artifactDownloaderFactory = downloaderFactory;
+        verticleDeployerFactory = deployerFactory;
     }
 
     protected String getVerticleName() {
@@ -682,7 +705,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         mapModuleToDeployIdAndIsoGroup.put(deploymentData.getModuleContext(), deploymentIdAndIsoGroup);
     }
 
-    private Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules) {
+    Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules) {
         // Set core size to MAX_PARALLEL_DEPLOYS otherwise RX will only use 1 thread
         deployExecutor.setCorePoolSize(MAX_PARALLEL_DEPLOYS);
 
@@ -706,7 +729,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         // Download artifacts
         Single<Map<String, Path>> artifactDownloads = Flowable.fromIterable(sortedModules)
                 .distinct(ModuleContext::getArtifactName)
-                .map(mod -> new ArtifactDownloader(bucket_name, kernelLogger, mod))
+                .map(mod -> artifactDownloaderFactory.create(bucket_name, kernelLogger, mod))
                 .flatMap(downloader -> downloader.downloadArtifactFromBucket(s3Client)
                         .map(path -> Pair.of(downloader.getArtifactName(), path))
                         .toFlowable())
@@ -728,7 +751,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flattenAsFlowable(list -> list)
                 .observeOn(extractScheduler)
                 .flatMap(dd -> {
-                    var vd = new VerticleDeployer(vertx, deploymentConfig, kernelLogger, loaderManager, dd);
+                    var vd = verticleDeployerFactory.create(vertx, deploymentConfig, kernelLogger, loaderManager, dd);
                     return vd.expandArtifactAndCreateVerticleTemplate()
                             .toFlowable();
                 })

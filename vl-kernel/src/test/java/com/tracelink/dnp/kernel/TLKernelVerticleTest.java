@@ -1,11 +1,17 @@
 package com.tracelink.dnp.kernel;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
+import com.tracelink.dnp.kernel.deploy.ArtifactDownloader;
+import com.tracelink.dnp.kernel.deploy.VerticleDeployer;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.EnvironmentManagerRuntimeDeploymentDefinitionV2;
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -17,16 +23,21 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.lang.reflect.Field;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -47,8 +58,10 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({TLKernelVerticle.class, KernelConfigMonitor.class, DeployConfigUtil.class, MessageRegistries.class,
         TitleBanner.class})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class TLKernelVerticleTest {
 
     private TLKernelVerticle verticle;
@@ -178,9 +191,51 @@ public class TLKernelVerticleTest {
         assertThat(applications, is(notNullValue()));
     }
 
-    private TLKernelVerticle setupVerticle() throws Exception {
-        TLKernelVerticle kernelVerticle = spy(new TLKernelVerticle());
+    @Test
+    public void testDeployModules() {
+        List<ModuleContext> modules = Lists.newArrayList(
+                generateModuleContext("low"),
+                generateModuleContext("high"),
+                generateModuleContext("low"),
+                generateModuleContext("critical"));
 
+        verticle.deployModules(modules)
+                .map(dds -> {
+                    assertThat(dds.size(), is(modules.size()));
+                    assertThat(dds.get(0).getModuleContext().getModuleName(), is("module-critical"));
+                    assertThat(dds.get(1).getModuleContext().getModuleName(), is("module-high"));
+                    assertThat(dds.get(2).getModuleContext().getModuleName(), is("module-low"));
+                    assertThat(dds.get(3).getModuleContext().getModuleName(), is("module-low"));
+                    return dds;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    private TLKernelVerticle setupVerticle() throws Exception {
+        TLKernelVerticle.ArtifactDownloaderFactory downloaderFactory = (bucket, log, ctx) -> {
+            ArtifactDownloader downloader = Mockito.mock(ArtifactDownloader.class);
+            Mockito.when(downloader.getArtifactName())
+                    .thenReturn(ctx.getArtifactName());
+            Mockito.when(downloader.downloadArtifactFromBucket(any()))
+                    .thenReturn(Single.just(Path.of(ctx.getModuleName())));
+            return downloader;
+        };
+
+        TLKernelVerticle.VerticleDeployerFactory deployerFactory = (vertx, cfg, log, mgr, dd) -> {
+            TLApplicationVerticle applicationVerticle = Mockito.mock(TLApplicationVerticle.class);
+            dd.withDeployedVerticle(applicationVerticle);
+
+            VerticleDeployer deployer = Mockito.mock(VerticleDeployer.class);
+            Mockito.when(deployer.expandArtifactAndCreateVerticleTemplate())
+                    .thenReturn(Single.just(deployer));
+            Mockito.when(deployer.deploy()).thenReturn(Single.just(Pair.of(dd, "success")));
+            Mockito.when(deployer.getLogger()).thenReturn(log);
+            return deployer;
+        };
+
+        TLKernelVerticle kernelVerticle = spy(new TLKernelVerticle(downloaderFactory, deployerFactory));
         Try<Void> whitebox = Try.run(() ->
                 Whitebox.invokeMethod(kernelVerticle, "setupConfigChange"));
         assertThat(whitebox.isSuccess(), is(true));
@@ -210,5 +265,17 @@ public class TLKernelVerticleTest {
         }).when(verticle, "handleConfigChange", any(ConfigChange.class));
 
         return answered;
+    }
+
+    private ModuleContext generateModuleContext(String startupPriority) {
+        return ModuleContext.builder()
+                .withApplicationStartupPriority(startupPriority)
+                .withDeploymentName("test")
+                .withProvider("test")
+                .withAppName(getClass().getSimpleName())
+                .withModuleName("module-" + startupPriority)
+                .withModuleType(ModuleType.JAVA.name())
+                .withJar("file-" + startupPriority)
+                .build();
     }
 }

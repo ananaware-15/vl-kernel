@@ -120,7 +120,7 @@ public class TLKernelVerticleTest {
         KernelConfigurationSettingsTypeDefinition kernelConfig = DeployConfigUtil.parseConfig(config).getKernelConfig();
 
         // Mock the deployment of modules.
-        doReturn(Single.just(new ArrayList<>())).when(verticle, "deployModules", any());
+        doReturn(Single.just(new ArrayList<>())).when(verticle, "deployModules", any(), any());
 
         // Mock KernelConfigMonitor but remember any values passed to notify(KernelConfigurationSettingsTypeDefinition)
         mockStatic(KernelConfigMonitor.class);
@@ -193,13 +193,17 @@ public class TLKernelVerticleTest {
 
     @Test
     public void testDeployModules() {
+        String critPrioApp = "app-critical";
+        String hiPrioApp = "app-hi-prio";
+        String lowPrioApp = "app-low-prio";
         List<ModuleContext> modules = Lists.newArrayList(
-                generateModuleContext("low"),
-                generateModuleContext("high"),
-                generateModuleContext("low"),
-                generateModuleContext("critical"));
+                generateModuleContext("low", lowPrioApp),
+                generateModuleContext("high", hiPrioApp),
+                generateModuleContext("low", lowPrioApp),
+                generateModuleContext("critical", critPrioApp));
 
-        verticle.deployModules(modules, 1)
+        List<String> appsDeployed = Lists.newArrayList();
+        verticle.deployModules(modules, appsDeployed::add, 1)
                 .map(dds -> {
                     assertThat(dds.size(), is(modules.size()));
                     assertThat(dds.get(0).getModuleContext().getModuleName(), is("module-critical"));
@@ -211,6 +215,11 @@ public class TLKernelVerticleTest {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+
+        assertThat(appsDeployed.size(), is(3));
+        assertThat(appsDeployed.get(0), is(critPrioApp));
+        assertThat(appsDeployed.get(1), is(hiPrioApp));
+        assertThat(appsDeployed.get(2), is(lowPrioApp));
     }
 
     private TLKernelVerticle setupVerticle() throws Exception {
@@ -267,12 +276,12 @@ public class TLKernelVerticleTest {
         return answered;
     }
 
-    private ModuleContext generateModuleContext(String startupPriority) {
+    private ModuleContext generateModuleContext(String startupPriority, String appName) {
         return ModuleContext.builder()
                 .withApplicationStartupPriority(startupPriority)
                 .withDeploymentName("test")
                 .withProvider("test")
-                .withAppName(getClass().getSimpleName())
+                .withAppName(appName)
                 .withModuleName("module-" + startupPriority)
                 .withModuleType(ModuleType.JAVA.name())
                 .withJar("file-" + startupPriority)

@@ -98,6 +98,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -146,6 +147,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     /**
      * Construct TLKernelVerticle.
      */
+    @SuppressWarnings("unused")
     public TLKernelVerticle() {
         this(ArtifactDownloader::new, VerticleDeployer::new);
     }
@@ -517,7 +519,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     LivenessManager.getInstance().setAliveStatusFalse("Undeploy failed");
                 });
 
-        var deployWork = deployModules(modulesToDeploy)
+        Consumer<String> appDeployDone = app -> {
+            TitleBanner.logAlert(kernelLogger, "Application [" + app + "] deployed");
+            /* Call triggerDeploymentFinished?? */
+        };
+        var deployWork = deployModules(modulesToDeploy, appDeployDone)
                 .doOnSuccess(deps -> kernelLogger.info("Deployed all verticles from the list: size: {}",
                         deps.size()))
                 .doOnError(err -> kernelLogger.error("Error while deploying verticles:", err))
@@ -558,6 +564,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<List<DeploymentData>> processConfig(JsonObject config) {
+        Consumer<String> appDeployDone = app -> {
+            TitleBanner.logAlert(kernelLogger, "Application [" + app + "] deployed");
+            /* Call triggerDeploymentFinished?? */
+        };
+
         return Single.just(config)
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
@@ -579,7 +590,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     return modules;
                 })
                 .flatMap(modules -> triggerStartupStarted().andThen(Single.just(modules)))
-                .flatMap(this::deployModules)
+                .flatMap(modules -> deployModules(modules, appDeployDone))
                 .flatMap(dd -> triggerStartupFinished().andThen(Single.just(dd)))
                 .onErrorResumeNext(ex -> triggerStartupFinished().andThen(Single.error(ex)));
     }
@@ -705,16 +716,27 @@ public class TLKernelVerticle extends TLBaseVerticle {
         mapModuleToDeployIdAndIsoGroup.put(deploymentData.getModuleContext(), deploymentIdAndIsoGroup);
     }
 
-    Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules) {
-        return deployModules(modules, MAX_PARALLEL_DEPLOYS);
+    Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules,
+                                               Consumer<String> appDeployDoneCallback) {
+        return deployModules(modules, appDeployDoneCallback, MAX_PARALLEL_DEPLOYS);
     }
 
-    Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules, int maxParallelDeploys) {
+    Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules,
+                                               Consumer<String> appDeployDoneCallback,
+                                               int maxParallelDeploys) {
         // Set core size to MAX_PARALLEL_DEPLOYS otherwise RX will only use 1 thread
         deployExecutor.setCorePoolSize(maxParallelDeploys);
 
+        // Group modules by application name to know when all modules of an application have been deployed
+        Map<String, AtomicInteger> modulesToBeDeployed = Maps.newHashMap();
+
         // Sort modules to deploy by application startup priority
-        Collection<ModuleContext> sortedModules = modules.stream()
+        List<ModuleContext> sortedModules = modules.stream()
+                .peek(ctx -> {
+                    AtomicInteger counter = modulesToBeDeployed
+                            .computeIfAbsent(ctx.getApplicationName(), ign -> new AtomicInteger(0));
+                    counter.incrementAndGet();
+                })
                 .sorted(Comparator.comparing(ModuleContext::getApplicationStartupPriority))
                 .collect(Collectors.toList());
 
@@ -774,6 +796,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                     deploymentData.getModuleContext().moduleHash(),
                                     deploymentData.getDeployedVerticle());
                             totalDeployedVerticles.getAndIncrement();
+
+                            String appName = deploymentData.getModuleContext().getApplicationName();
+                            int modulesRemain = modulesToBeDeployed.get(appName).decrementAndGet();
+                            if (modulesRemain == 0) {
+                                appDeployDoneCallback.accept(appName);
+                            }
                         })
                         .map(Pair::getLeft)
                         .toFlowable())

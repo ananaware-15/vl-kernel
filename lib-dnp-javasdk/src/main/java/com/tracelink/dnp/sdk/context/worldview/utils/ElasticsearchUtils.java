@@ -110,7 +110,6 @@ public class ElasticsearchUtils {
     public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
                                                                       ContextLogger contextLogger,
                                                                       List<String> newEsMappings) {
-
         return newEsMappings.stream()
                 .flatMap(mapping -> {
                     return Arrays.stream(ESIndexTypeEnum.values()).distinct()

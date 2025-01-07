@@ -283,7 +283,7 @@ public class SchemasRepo implements TLCache {
      */
     public Completable appendSchemasForAppFromDirPath(String appName, Path dirPath) {
         return getSchemasFromDirPath(dirPath)
-                .flatMapCompletable(schemas -> appendSchemasForApp(appName, schemas));
+                .flatMapCompletable(schemas -> appendSchemasForApp(appName, schemas, null));
     }
 
     /**
@@ -295,7 +295,7 @@ public class SchemasRepo implements TLCache {
      */
     public Completable putSchemasForApp(String appName, ConcurrentMap<String, String> schemas) {
         return Completable.fromAction(() -> schemasCache.put(appName, schemas))
-                .andThen(Completable.defer(() -> notify(appName, schemas)));
+                .andThen(Completable.defer(() -> notify(appName, schemas, null)));
     }
 
     /**
@@ -334,9 +334,10 @@ public class SchemasRepo implements TLCache {
      *
      * @param appName - Application name
      * @param schemas - Map of schema names to schemas
+     * @param moduleContext - Module context
      * @return Completable
      */
-    public Completable appendSchemasForApp(String appName, Map<String, String> schemas) {
+    public Completable appendSchemasForApp(String appName, Map<String, String> schemas, ModuleContext moduleContext) {
         return Single.fromCallable(() -> {
             Map<String, String> newSchemas = Maps.newHashMap();
             schemasCache.compute(appName, (name, map) -> {
@@ -350,10 +351,10 @@ public class SchemasRepo implements TLCache {
                 }
             });
             return newSchemas;
-        }).flatMapCompletable(newSchemas -> notify(appName, newSchemas));
+        }).flatMapCompletable(newSchemas -> notify(appName, newSchemas, moduleContext));
     }
 
-    private Completable notify(String appName, Map<String, String> newItems) {
+    private Completable notify(String appName, Map<String, String> newItems, ModuleContext moduleContext) {
         if (MapUtils.isEmpty(newItems)) {
             return Completable.complete();
         }
@@ -364,7 +365,7 @@ public class SchemasRepo implements TLCache {
         }
 
         List<Completable> updateTasks = observers.stream()
-                .map(observer -> observer.update(this, appName, newItems)
+                .map(observer -> observer.update(this, appName, newItems, moduleContext)
                         .doOnComplete(() -> contextLogger.trace("Notification is successful to observer {} for {}",
                                 observer.getClass(), appName))
                         .doOnError(ex -> {
@@ -393,7 +394,7 @@ public class SchemasRepo implements TLCache {
         this.observers.add(observer);
         List<Completable> updateTasks = this.schemasCache.entrySet().stream()
                 .filter(entry -> MapUtils.isNotEmpty(entry.getValue()))
-                .map(entry -> observer.update(this, entry.getKey(), entry.getValue()))
+                .map(entry -> observer.update(this, entry.getKey(), entry.getValue(), null))
                 .collect(Collectors.toList());
         Completable.mergeDelayError(updateTasks)
                 .onErrorComplete()
@@ -454,7 +455,7 @@ public class SchemasRepo implements TLCache {
                                                 }))
                                 .toMap(Pair::getLeft, Pair::getRight)
                                 .flatMapCompletable(mapOfTypesAndSchema ->
-                                        appendSchemasForApp(appName, mapOfTypesAndSchema)))
+                                        appendSchemasForApp(appName, mapOfTypesAndSchema, moduleContext)))
                 //printing schemas that were loaded
                 .andThen(getSchemasForApp(appName)
                         .doOnSuccess(schemasForApp -> {

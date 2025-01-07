@@ -36,7 +36,7 @@ import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
 
 public class AwsHub implements SchemaRepoObserver {
 
-    private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
+    private static final Map<ModuleContext, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private static final Map<SchemaType,
             ClientSchemaManager> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
     private static final AtomicBoolean SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX =  new AtomicBoolean(false);
@@ -88,8 +88,7 @@ public class AwsHub implements SchemaRepoObserver {
      * @return AwsHub. This is just a control container to manage AWS clients.
      */
     public static AwsHub getInstance(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
-        String module = moduleContext.getModuleName();
-        return CONCURRENT_HUBMAP.computeIfAbsent(module, name ->
+        return CONCURRENT_HUBMAP.computeIfAbsent(moduleContext, context ->
                 new AwsHub(vertx, moduleContext, contextLogger).initialize(moduleContext));
     }
 
@@ -230,16 +229,23 @@ public class AwsHub implements SchemaRepoObserver {
     }
 
     @Override
-    public Completable update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+    public Completable update(SchemasRepo repo,
+                              String appName,
+                              Map<String, String> newItems,
+                              ModuleContext moduleContext) {
         return Completable.fromAction(() -> {
-            logger.debug("New schemas detected, refreshing ClientSchemaManager...");
-            loadNewSchemas(newItems);
-            var newEsMappings = newItems.entrySet().stream()
-                    .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
-                    .map(Map.Entry::getValue)
-                    .map(SchemasRepo::removeTopLevelFields)
-                    .collect(Collectors.toList());
-            loadElasticsearchMappings(newEsMappings, this.dnpContextRx);
+            if ((moduleContext != null
+                    && moduleContext.equals(this))
+                    || moduleContext.getApplicationName().equals(appName)) {
+                logger.debug("New schemas detected, refreshing ClientSchemaManager...");
+                loadNewSchemas(newItems);
+                var newEsMappings = newItems.entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
+                        .map(Map.Entry::getValue)
+                        .map(SchemasRepo::removeTopLevelFields)
+                        .collect(Collectors.toList());
+                loadElasticsearchMappings(newEsMappings, this.dnpContextRx);
+            }
         });
     }
 
@@ -257,11 +263,9 @@ public class AwsHub implements SchemaRepoObserver {
 
         var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
         if (awsHubMapIterator.hasNext() && newEsMappings.size() > 0) {
-            // User whatever key of the first instance AwsHub cached in the map
-            var moduleName = awsHubMapIterator.next();
+            var moduleContext = awsHubMapIterator.next();
             var client = new InternalElasticsearchClientFactory(logger, vertx,
-                    ModuleContext.builder().withModuleName(moduleName).build()).getClient();
-            ElasticsearchUtils.loadElasticsearchMapping(client, logger, newEsMappings);
+                    ModuleContext.builder().withModuleName(moduleContext.getModuleName()).build()).getClient();
             ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, client,
                     ((DnpContextRxImpl)dnpContextRx).getRedisClient(), logger);
         }

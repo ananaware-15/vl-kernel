@@ -6,9 +6,11 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.junit.AfterClass;
@@ -50,6 +52,7 @@ public class BaseWorkQueueManagerTest {
     private SimpleWorkQueueManager workQueueManager;
     private PartitionQueueManager partitionQueueManager;
     private BaseWorkQueueManager spiedWorkQueueManager;
+    private ContextLogger logger = UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class);
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -68,7 +71,7 @@ public class BaseWorkQueueManagerTest {
     @Before
     public void beforeEach() {
         partitionQueueManager = mock(PartitionQueueManager.class);
-        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10);
+        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, logger);
         spiedWorkQueueManager = spy(workQueueManager);
     }
 
@@ -221,7 +224,7 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testGetProcessorClassificationsWithSingleClassification() {
-        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1);
+        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, logger);
 
         List<? extends WorkClassification> result = workQueueManager.getProcessorClassifications();
 

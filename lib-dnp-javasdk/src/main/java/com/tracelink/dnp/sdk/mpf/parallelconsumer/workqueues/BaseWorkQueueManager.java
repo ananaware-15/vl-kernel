@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import io.reactivex.Observable;
@@ -30,13 +31,16 @@ public abstract class BaseWorkQueueManager {
 
     protected final PartitionQueueManager partitionQueueManager;
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
+    protected final ContextLogger logger;
     private final List<WorkClassification> workClassifications;
     private Disposable partitionsNotProcessingDisposable;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
-                                   List<WorkClassification> workClassifications) {
+                                   List<WorkClassification> workClassifications,
+                                   ContextLogger logger) {
         this.partitionQueueManager = partitionQueueManager;
         this.workClassifications = workClassifications;
+        this.logger = logger;
     }
 
     /**
@@ -99,8 +103,11 @@ public abstract class BaseWorkQueueManager {
             queuePartitionForProcessing(recordOptional.get(), topicPartition);
         } else {
             if (partitionQueueManager.isPartitionAssigned(topicPartition)) {
+                logger.info("No more records in partition {}. Partition will be polled until records are available",
+                        topicPartition);
                 partitionsNotProcessing.add(topicPartition);
                 if (isPartitionPollingPaused()) {
+                    logger.info("Partition polling was paused. Resuming partition polling...");
                     pollPartitionsNotProcessing();
                 }
             }
@@ -120,9 +127,10 @@ public abstract class BaseWorkQueueManager {
      * Poll partitions that do not contain work.
      */
     private void pollPartitionsNotProcessing() {
-        partitionsNotProcessingDisposable = Observable.interval(100, TimeUnit.MILLISECONDS)
+        partitionsNotProcessingDisposable = Observable.interval(500, TimeUnit.MILLISECONDS)
                 .takeWhile(interval -> !partitionsNotProcessing.isEmpty())
                 .flatMap(tick -> Observable.fromIterable(partitionsNotProcessing))
+                .doOnEach(partition -> logger.info("Polling partition {} for work", partition))
                 .flatMap(partition -> Observable.fromCallable(() -> peekPartition(partition))
                         .subscribeOn(Schedulers.io()))
                 .filter(Optional::isPresent)

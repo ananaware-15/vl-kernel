@@ -103,7 +103,7 @@ public class ProcessingManager {
                 // This will trigger the repeatWhen operator
                 emitter.onComplete();
             }
-        }).repeatWhen(completed -> completed.delay(100, TimeUnit.MILLISECONDS, Schedulers.io())
+        }).repeatWhen(completed -> completed.delay(500, TimeUnit.MILLISECONDS, Schedulers.io())
                         .takeWhile(v -> !isShuttingDown.get()))
                 .doOnComplete(() -> logger.info("Processor for {} completed", workClassification));
     }
@@ -112,6 +112,7 @@ public class ProcessingManager {
         logger.info("Processing record from topic {} and partition {}", record.topic(), record.partition());
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         activePartitions.add(topicPartition);
+        logger.info("Active partitions size after add: {}", activePartitions.size());
         return controller.processConsumerRecord(record)
                 .doOnComplete(() -> {
                     offsetManager.onCompletedProcessing(record);

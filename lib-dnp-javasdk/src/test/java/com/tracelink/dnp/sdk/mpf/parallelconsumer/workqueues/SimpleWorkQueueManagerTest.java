@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.junit.AfterClass;
@@ -60,7 +61,8 @@ public class SimpleWorkQueueManagerTest {
     @Before
     public void beforeEach() {
         partitionQueueManager = mock(PartitionQueueManager.class);
-        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10);
+        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10,
+                UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
     }
 
     @Test

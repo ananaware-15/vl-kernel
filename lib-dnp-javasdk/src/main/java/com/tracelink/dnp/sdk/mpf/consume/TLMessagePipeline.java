@@ -249,7 +249,7 @@ public class TLMessagePipeline {
                         getLogger().createChildLogger());
         // TODO: TL-60838 Handle size based work queue manager
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
-                parallelConsumerConfig.getDefaultNumberOfProcessors());
+                parallelConsumerConfig.getDefaultNumberOfProcessors(), getLogger().createChildLogger());
         OffsetManager offsetManager = new OffsetManager(pipelineManager.getVertx(), getLogger().createChildLogger());
         ProcessingManager processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
                 getLogger().createChildLogger());

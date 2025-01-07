@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import io.vertx.kafka.client.common.TopicPartition;
@@ -27,8 +28,9 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     public static final String SIMPLE_CLASS_NAME = "SIMPLE_CLASS";
     private final ConcurrentLinkedQueue<TopicPartition> workQueue = new ConcurrentLinkedQueue<>();
 
-    public SimpleWorkQueueManager(PartitionQueueManager partitionQueueManager, int numberOfProcessors) {
-        super(partitionQueueManager, List.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)));
+    public SimpleWorkQueueManager(PartitionQueueManager partitionQueueManager, int numberOfProcessors,
+                                  ContextLogger logger) {
+        super(partitionQueueManager, List.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)), logger);
         simpleWorkClassification = getProcessorClassifications().get(0);
     }
 
@@ -45,6 +47,7 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     @Override
     protected void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record,
                                                TopicPartition topicPartition) {
+        logger.info("Queueing partition {} for processing.", topicPartition);
         workQueue.add(topicPartition);
     }
 

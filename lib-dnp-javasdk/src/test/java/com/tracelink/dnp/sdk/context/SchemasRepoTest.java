@@ -330,7 +330,10 @@ public class SchemasRepoTest {
         }
 
         @Override
-        public Completable update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+        public Completable update(SchemasRepo repo,
+                                  String appName,
+                                  Map<String, String> newItems,
+                                  ModuleContext moduleContext) {
             return Completable.fromAction(() -> {
                 logger.debug("UPDATE {} for idx {} = {}", appName, idx, newItems);
                 updateNotify.clear();

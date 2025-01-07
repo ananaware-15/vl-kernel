@@ -706,8 +706,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules) {
+        return deployModules(modules, MAX_PARALLEL_DEPLOYS);
+    }
+
+    Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules, int maxParallelDeploys) {
         // Set core size to MAX_PARALLEL_DEPLOYS otherwise RX will only use 1 thread
-        deployExecutor.setCorePoolSize(MAX_PARALLEL_DEPLOYS);
+        deployExecutor.setCorePoolSize(maxParallelDeploys);
 
         // Sort modules to deploy by application startup priority
         Collection<ModuleContext> sortedModules = modules.stream()
@@ -759,7 +763,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         // Deploy modules
         return deployers.flattenAsFlowable(list -> list)
-                .parallel(MAX_PARALLEL_DEPLOYS)
+                .parallel(maxParallelDeploys)
                 .runOn(deployScheduler)
                 .flatMap(vd -> vd.deploy()
                         .doOnSuccess(res -> {

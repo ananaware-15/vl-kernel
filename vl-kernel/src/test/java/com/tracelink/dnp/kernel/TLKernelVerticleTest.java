@@ -199,7 +199,7 @@ public class TLKernelVerticleTest {
                 generateModuleContext("low"),
                 generateModuleContext("critical"));
 
-        verticle.deployModules(modules)
+        verticle.deployModules(modules, 1)
                 .map(dds -> {
                     assertThat(dds.size(), is(modules.size()));
                     assertThat(dds.get(0).getModuleContext().getModuleName(), is("module-critical"));

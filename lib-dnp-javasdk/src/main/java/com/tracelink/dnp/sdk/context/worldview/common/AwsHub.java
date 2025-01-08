@@ -246,12 +246,17 @@ public class AwsHub implements SchemaRepoObserver {
             final String uuid = UUID.randomUUID().toString();
             logger.info("TL-60106 uuid: {}, getModuleName: {}, getManifestId:{}, getApplicationName:{}, appName:{}, "
                             + "moduleContext.equals(this): {}, moduleContext.getApplicationName().equals(appName):{}, "
-                            + "this.getClass().getTypeName():{}, moduleContext:{}, this.moduleContext):{})",
+                            + "this.getClass().getTypeName():{}, moduleContext.moduleHash:{}, "
+                            + "this.moduleContext.moduleHash:{}, this.moduleContext.getModuleName():{}, "
+                            + "this.moduleContext.getManifestId():{}",
                     uuid, moduleContext.getModuleName(), moduleContext.getManifestId(),
                     moduleContext.getApplicationName(),
                     appName, moduleContext.equals(this), moduleContext.getApplicationName().equals(appName),
-                    this.getClass().getTypeName(), moduleContext.moduleHash(), this.moduleContext.moduleHash());
-            if (moduleContext != null && moduleContext.moduleHash() == this.moduleContext.moduleHash()) {
+                    this.getClass().getTypeName(), moduleContext.moduleHash(), this.moduleContext.moduleHash(),
+                    this.moduleContext.getModuleName(), this.moduleContext.getManifestId());
+            if (moduleContext != null
+                    && (moduleContext.getModuleName().equals(this.moduleContext.getModuleName())
+                    && moduleContext.getManifestId().equals(this.moduleContext.getManifestId()))) {
                 logger.info("TL-60106 uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
                 loadNewSchemas(newItems);
                 var newEsMappings = newItems.entrySet().stream()

@@ -259,7 +259,8 @@ public class AwsHub implements SchemaRepoObserver {
                     this.moduleContext.getModuleName(), this.moduleContext.getManifestId());
             if ((moduleContext != null
                     && moduleContext.moduleHash() == this.moduleContext.moduleHash())
-                    || appName.equals(moduleContext.getApplicationName())) {
+                    || (moduleContext == null
+                    && appName.equals(moduleContext.getApplicationName()))) {
                 logger.info("TL-60106 TESTING UPDATE METHOD AFTER "
                                 + "uuid: {}, getModuleName: {}, getManifestId:{}, "
                                 + "getApplicationName:{}, appName:{}, "

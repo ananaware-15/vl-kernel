@@ -37,7 +37,7 @@ import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
 
 public class AwsHub implements SchemaRepoObserver {
 
-    private static final Map<ModuleContext, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
+    private static final Map<Integer, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private static final Map<SchemaType,
             ClientSchemaManager> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
     private static final AtomicBoolean SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX =  new AtomicBoolean(false);
@@ -74,12 +74,12 @@ public class AwsHub implements SchemaRepoObserver {
     /**
      * Initialization method to pass self in as a SchemasRepo listener after construction.
      */
-    private AwsHub initialize(ModuleContext moduleContext) {
+    private AwsHub initialize() {
         SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, logger);
         logger.debug("Adding AwsHub schema listener...");
         schemasRepo.addListener(this);
         logger.debug("Adding schemas to ClientSchemaManager...");
-        refreshSchemas(schemasRepo, moduleContext.getApplicationName());
+        refreshSchemas(schemasRepo, this.moduleContext.getApplicationName());
         return this;
     }
 
@@ -92,8 +92,8 @@ public class AwsHub implements SchemaRepoObserver {
      * @return AwsHub. This is just a control container to manage AWS clients.
      */
     public static AwsHub getInstance(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
-        return CONCURRENT_HUBMAP.computeIfAbsent(moduleContext, context ->
-                new AwsHub(vertx, moduleContext, contextLogger).initialize(moduleContext));
+        return CONCURRENT_HUBMAP.computeIfAbsent(moduleContext.moduleHash(), context ->
+                new AwsHub(vertx, moduleContext, contextLogger).initialize());
     }
 
     /**
@@ -241,12 +241,38 @@ public class AwsHub implements SchemaRepoObserver {
     public Completable update(SchemasRepo repo,
                               String appName,
                               Map<String, String> newItems,
-                              ModuleContext moduleContextLocal) {
+                              ModuleContext moduleContext) {
         return Completable.fromAction(() -> {
             final String uuid = UUID.randomUUID().toString();
-            logger.info("TL-60106 uuid: {}, appName:{}, moduleContextLocal:{}, moduleContext:{}",
-                    uuid, appName, moduleContextLocal.toString(), moduleContext.toString());
-            if (appName.equals(this.moduleContext.getApplicationName())) {
+            logger.info("TL-60106 TESTING UPDATE METHOD BEFORE "
+                            + "uuid: {}, getModuleName: {}, getManifestId:{}, "
+                            + "getApplicationName:{}, appName:{}, "
+                            + "moduleContext.equals(this): {}, "
+                            + "moduleContext.getApplicationName().equals(appName):{}, "
+                            + "this.getClass().getTypeName():{}, moduleContext.moduleHash:{}, "
+                            + "this.moduleContext.moduleHash:{}, this.moduleContext.getModuleName():{}, "
+                            + "this.moduleContext.getManifestId():{}",
+                    uuid, moduleContext.getModuleName(), moduleContext.getManifestId(),
+                    moduleContext.getApplicationName(),
+                    appName, moduleContext.equals(this), moduleContext.getApplicationName().equals(appName),
+                    this.getClass().getTypeName(), moduleContext.moduleHash(), this.moduleContext.moduleHash(),
+                    this.moduleContext.getModuleName(), this.moduleContext.getManifestId());
+            if ((moduleContext != null
+                    && moduleContext.moduleHash() == this.moduleContext.moduleHash())
+                    || appName.equals(moduleContext.getApplicationName())) {
+                logger.info("TL-60106 TESTING UPDATE METHOD AFTER "
+                                + "uuid: {}, getModuleName: {}, getManifestId:{}, "
+                                + "getApplicationName:{}, appName:{}, "
+                                + "moduleContext.equals(this): {}, "
+                                + "moduleContext.getApplicationName().equals(appName):{}, "
+                                + "this.getClass().getTypeName():{}, moduleContext.moduleHash:{}, "
+                                + "this.moduleContext.moduleHash:{}, this.moduleContext.getModuleName():{}, "
+                                + "this.moduleContext.getManifestId():{}",
+                        uuid, moduleContext.getModuleName(), moduleContext.getManifestId(),
+                        moduleContext.getApplicationName(),
+                        appName, moduleContext.equals(this), moduleContext.getApplicationName().equals(appName),
+                        this.getClass().getTypeName(), moduleContext.moduleHash(), this.moduleContext.moduleHash(),
+                        this.moduleContext.getModuleName(), this.moduleContext.getManifestId());
                 logger.info("TL-60106 uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
                 loadNewSchemas(newItems);
                 var newEsMappings = newItems.entrySet().stream()
@@ -281,11 +307,13 @@ public class AwsHub implements SchemaRepoObserver {
     private void loadElasticsearchMappings(List<String> newEsMappings, DnpContextRx dnpContextRx, String uuid)
             throws InternalServerErrorException, InterruptedException {
 
-        var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
-        if (awsHubMapIterator.hasNext() && newEsMappings.size() > 0) {
-            var moduleContext = awsHubMapIterator.next();
+        if (newEsMappings != null && newEsMappings.size() > 0) {
             var client = new InternalElasticsearchClientFactory(logger, vertx,
-                    ModuleContext.builder().withModuleName(moduleContext.getModuleName()).build()).getClient();
+                    ModuleContext
+                            .builder()
+                            .withModuleName(this.moduleContext.getModuleName())
+                            .build())
+                    .getClient();
             if (((DnpContextRxImpl) dnpContextRx).getRedisClient() != null) {
                 logger.info("TL-60106 uuid:{}, calling pushESMappingForModuleWithLock",
                         uuid);

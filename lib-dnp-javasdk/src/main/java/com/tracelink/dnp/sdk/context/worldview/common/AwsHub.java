@@ -47,6 +47,8 @@ public class AwsHub implements SchemaRepoObserver {
     private final Vertx vertx;
     private DnpContextRx dnpContextRx;
 
+    private ModuleContext moduleContext;
+
     // supported client classes
     private static final List<Class<?>> SUPPORTED_CLASSES = Arrays.asList(
             io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class,
@@ -66,6 +68,7 @@ public class AwsHub implements SchemaRepoObserver {
         this.clientsCache = new CoreClientsCache(50, 45, TimeUnit.MINUTES, SUPPORTED_CLASSES, contextLogger);
         this.logger = contextLogger;
         this.vertx = vertx;
+        this.moduleContext = moduleContext;
     }
 
     /**
@@ -238,14 +241,14 @@ public class AwsHub implements SchemaRepoObserver {
             final String uuid = UUID.randomUUID().toString();
             logger.info("TL-60106 uuid: {}, getModuleName: {}, getManifestId:{}, getApplicationName:{}, appName:{}, "
                             + "moduleContext.equals(this): {}, moduleContext.getApplicationName().equals(appName):{}, "
-                            + "this.getClass().getTypeName():{}",
+                            + "this.getClass().getTypeName():{}, moduleContext:{}, this.moduleContext):{})",
                     uuid, moduleContext.getModuleName(), moduleContext.getManifestId(),
                     moduleContext.getApplicationName(),
                     appName, moduleContext.equals(this), moduleContext.getApplicationName().equals(appName),
-                    this.getClass().getTypeName());
-            if ((moduleContext != null
-                    && moduleContext.equals(this))
-                    || moduleContext.getApplicationName().equals(appName)) {
+                    this.getClass().getTypeName(), moduleContext.hashCode(), this.moduleContext.hashCode());
+            if (moduleContext != null
+                    && (moduleContext.getModuleName().equals(this.moduleContext.getModuleName())
+                    || moduleContext.getManifestId().equals(this.moduleContext.getManifestId()))) {
                 logger.info("TL-60106 uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
                 loadNewSchemas(newItems);
                 var newEsMappings = newItems.entrySet().stream()

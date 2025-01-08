@@ -277,7 +277,7 @@ public class AwsHub implements SchemaRepoObserver {
      * Loads mappings to Es
      * @param newEsMappings es mappings
      */
-    private void loadElasticsearchMappings(List<String> newEsMappings, DnpContextRx dnpContextRx)
+    private void loadElasticsearchMappings(List<String> newEsMappings, DnpContextRx dnpContextRx, String uuid)
             throws InternalServerErrorException, InterruptedException {
 
         var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();

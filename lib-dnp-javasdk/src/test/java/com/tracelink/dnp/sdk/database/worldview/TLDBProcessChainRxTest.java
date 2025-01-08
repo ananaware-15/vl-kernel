@@ -210,7 +210,7 @@ public class TLDBProcessChainRxTest {
         when(dnpContext.worldview()).thenReturn(worldviewClient);
         s3ClientRx = PowerMockito.mock(S3ClientRxImpl.class);
         when(((WorldviewClientRxImpl)dnpContext.worldview()).getRawS3Client()).thenReturn(s3ClientRx);
-        when(com.tracelink.wv.utils.common.util.schema.SchemaUtils.getAttachmentsMap(anyString(),any(),any(),any())).thenReturn(createMockAttachmentList());
+        when(com.tracelink.wv.utils.common.util.schema.SchemaUtils.getAttachmentsMap(anyString(),any(),any(),any(),any())).thenReturn(createMockAttachmentList());
 
     }
 

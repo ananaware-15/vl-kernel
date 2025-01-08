@@ -241,22 +241,14 @@ public class AwsHub implements SchemaRepoObserver {
     public Completable update(SchemasRepo repo,
                               String appName,
                               Map<String, String> newItems,
-                              ModuleContext moduleContext) {
+                              ModuleContext moduleContextLocal) {
         return Completable.fromAction(() -> {
             final String uuid = UUID.randomUUID().toString();
-            logger.info("TL-60106 uuid: {}, getModuleName: {}, getManifestId:{}, getApplicationName:{}, appName:{}, "
-                            + "moduleContext.equals(this): {}, moduleContext.getApplicationName().equals(appName):{}, "
-                            + "this.getClass().getTypeName():{}, moduleContext.moduleHash:{}, "
-                            + "this.moduleContext.moduleHash:{}, this.moduleContext.getModuleName():{}, "
-                            + "this.moduleContext.getManifestId():{}",
-                    uuid, moduleContext.getModuleName(), moduleContext.getManifestId(),
-                    moduleContext.getApplicationName(),
-                    appName, moduleContext.equals(this), moduleContext.getApplicationName().equals(appName),
-                    this.getClass().getTypeName(), moduleContext.moduleHash(), this.moduleContext.moduleHash(),
-                    this.moduleContext.getModuleName(), this.moduleContext.getManifestId());
-            if (moduleContext != null
-                    && (moduleContext.getModuleName().equals(this.moduleContext.getModuleName())
-                    && moduleContext.getManifestId().equals(this.moduleContext.getManifestId()))) {
+            logger.info("TL-60106 uuid: {}, appName:{}, moduleContextLocal:{}, moduleContext:{}",
+                    uuid, appName, moduleContextLocal.toString(), moduleContext.toString());
+            if (moduleContextLocal != null
+                    && (moduleContextLocal.getModuleName().equals(this.moduleContext.getModuleName())
+                    && moduleContextLocal.getManifestId().equals(this.moduleContext.getManifestId()))) {
                 logger.info("TL-60106 uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
                 loadNewSchemas(newItems);
                 var newEsMappings = newItems.entrySet().stream()

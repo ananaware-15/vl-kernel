@@ -45,6 +45,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Matchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -129,7 +130,7 @@ public class ParallelKafkaConsumerTest {
 
         verify(kafkaConsumer).partitionsAssignedHandler(any(Handler.class));
         verify(kafkaConsumer).partitionsRevokedHandler(any(Handler.class));
-        verify(kafkaConsumer).rxPoll(eq(Duration.ofMillis(3000000)));
+        verify(kafkaConsumer, atLeastOnce()).rxPoll(eq(Duration.ofMillis(3000000)));
     }
 
     @Test

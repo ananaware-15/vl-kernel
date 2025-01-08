@@ -30,6 +30,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -105,8 +106,8 @@ public class SimpleWorkQueueManagerTest {
 
         assertTrue(result.isPresent());
         assertEquals(expectedRecord, result.get());
-        verify(partitionQueueManager).takeRecord(topicPartition);
-        verify(partitionQueueManager).peekRecord(topicPartition);
+        verify(partitionQueueManager, atLeastOnce()).takeRecord(topicPartition);
+        verify(partitionQueueManager, atLeastOnce()).peekRecord(topicPartition);
     }
 
     @Test

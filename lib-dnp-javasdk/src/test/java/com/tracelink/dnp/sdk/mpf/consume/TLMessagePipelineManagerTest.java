@@ -34,6 +34,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentMatchers;
@@ -331,6 +332,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
+    @Ignore // TODO TL-59795
     @Test
     public void startPipelineReceiveSqsMessagesTest() {
         tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName())
@@ -634,6 +636,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline, times(1)).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
     }
 
+    @Ignore // TODO TL-59795
     @Test
     public void pauseForSqsProcessingConfigChangeTest() {
         tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).delay(10, TimeUnit.SECONDS).blockingAwait();

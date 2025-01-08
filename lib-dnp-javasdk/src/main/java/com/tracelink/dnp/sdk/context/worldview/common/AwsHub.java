@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
@@ -234,17 +235,35 @@ public class AwsHub implements SchemaRepoObserver {
                               Map<String, String> newItems,
                               ModuleContext moduleContext) {
         return Completable.fromAction(() -> {
+            final String uuid = UUID.randomUUID().toString();
+            logger.info("TL-60106 uuid: {}, getModuleName: {}, getManifestId:{}, getApplicationName:{}, appName:{}, "
+                            + "moduleContext.equals(this): {}, moduleContext.getApplicationName().equals(appName):{}, "
+                            + "this.getClass().getTypeName():{}",
+                    uuid, moduleContext.getModuleName(), moduleContext.getManifestId(),
+                    moduleContext.getApplicationName(),
+                    appName, moduleContext.equals(this), moduleContext.getApplicationName().equals(appName),
+                    this.getClass().getTypeName());
             if ((moduleContext != null
                     && moduleContext.equals(this))
                     || moduleContext.getApplicationName().equals(appName)) {
-                logger.debug("New schemas detected, refreshing ClientSchemaManager...");
+                logger.info("TL-60106 uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
                 loadNewSchemas(newItems);
                 var newEsMappings = newItems.entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
                         .map(Map.Entry::getValue)
                         .map(SchemasRepo::removeTopLevelFields)
                         .collect(Collectors.toList());
-                loadElasticsearchMappings(newEsMappings, this.dnpContextRx);
+                logger.info("TL-60106 uuid:{}, New schemas detected, refreshing ClientSchemaManager..."
+                        + "newEsMappings.size: {}", uuid, newEsMappings.size());
+                logger.info("TL-60106 uuid:{}, New schemas detected, refreshing ClientSchemaManager ESMapping..."
+                        + "newEsMappings: {}", uuid, newEsMappings);
+                if (this.dnpContextRx != null) {
+                    loadElasticsearchMappings(newEsMappings, this.dnpContextRx, uuid);
+                } else {
+                    logger.warn("TL-60106 uuid:{}, this.dnpContextRx found as null", uuid);
+                }
+            } else {
+                logger.warn("TL-60106 uuid:{}, update ELSE executed", uuid);
             }
         });
     }
@@ -266,8 +285,15 @@ public class AwsHub implements SchemaRepoObserver {
             var moduleContext = awsHubMapIterator.next();
             var client = new InternalElasticsearchClientFactory(logger, vertx,
                     ModuleContext.builder().withModuleName(moduleContext.getModuleName()).build()).getClient();
-            ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, client,
-                    ((DnpContextRxImpl)dnpContextRx).getRedisClient(), logger);
+            if (((DnpContextRxImpl) dnpContextRx).getRedisClient() != null) {
+                logger.info("TL-60106 uuid:{}, calling pushESMappingForModuleWithLock",
+                        uuid);
+                ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, client,
+                        ((DnpContextRxImpl) dnpContextRx).getRedisClient(), logger);
+            } else {
+                logger.warn("TL-60106 uuid:{}, ((DnpContextRxImpl)dnpContextRx).getRedisClient() found as null",
+                        uuid);
+            }
         }
     }
 

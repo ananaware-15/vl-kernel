@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
+import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -46,8 +47,7 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
 import com.tracelink.wvcache.WVCacheCompartment;
 import com.tracelink.wvcache.WVCacheCompartmentImpl;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Tag;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
@@ -57,7 +57,6 @@ import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.json.JsonObject;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
@@ -110,6 +109,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private static final int MAX_PARALLEL_DEPLOYS = Runtime.getRuntime().availableProcessors() * 2;
     private static final boolean DISABLE_KUBERNETES_PROBES =
             EnvironmentUtils.getValue("DISABLE_KUBERNETES_PROBES", false);
+    private static final String METRICS_PREFIX = "kernel.";
+    private static final String METRICS_DEPLOY_PREFIX = METRICS_PREFIX + "deploy.";
     private static String bucket_name = "";
     private final Map<ModuleContext, DeploymentIdAndIsoGroup> mapModuleToDeployIdAndIsoGroup = Maps.newConcurrentMap();
     private static DeploymentConfig deploymentConfig;
@@ -120,7 +121,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final BlockingDeque<ConfigChange> configChangeQueue = new LinkedBlockingDeque<>();
     private final Map<Integer, TLApplicationVerticle> moduleKeyToVerticle = Maps.newConcurrentMap();
     private final AtomicBoolean isShutdown = new AtomicBoolean();
-    private final MeterRegistry meterRegistry = BackendRegistries.getDefaultNow();
     private final AtomicInteger totalDeployedVerticles = new AtomicInteger(0);
     private final ThreadPoolExecutor deployExecutor;
     private final Scheduler deployScheduler;
@@ -569,19 +569,25 @@ public class TLKernelVerticle extends TLBaseVerticle {
             /* Call triggerDeploymentFinished?? */
         };
 
+        var metricsRegistry = ContainerMetricRegistry.getInstance();
+        Map<String, String> tags = Map.of(
+                "deploymentName", deploymentConfig.getDeploymentName(),
+                "deploymentTag", deploymentConfig.getDeploymentTag());
+        metricsRegistry.gauge(METRICS_PREFIX + "running_modules",
+                totalDeployedVerticles,
+                AtomicInteger::doubleValue,
+                tags);
+
+        metricsRegistry.gauge(METRICS_PREFIX + "running_applications",
+                mapModuleToDeployIdAndIsoGroup,
+                map -> map.keySet().stream().map(ModuleContext::getApplicationId).distinct().count(),
+                tags);
+
         return Single.just(config)
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
                 .doOnSuccess(this::notifyAndSetNewConfigChange)
                 .map(this::getModuleContextList)
-                .doOnSuccess(ign -> {
-                    this.meterRegistry.gauge(TLKernelVerticle.class.getName() + ".total_deployed_verticles",
-                            List.of(
-                                    Tag.of("deploymentName", deploymentConfig.getDeploymentName()),
-                                    Tag.of("deploymentTag", deploymentConfig.getDeploymentTag())),
-                            totalDeployedVerticles
-                    );
-                })
                 .map(modules -> {
                     if (modules.isEmpty()) {
                         kernelLogger.error("Kernel running with No manifests to deploy. "
@@ -753,6 +759,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Scheduler extractScheduler = Schedulers.from(extractExecutor);
 
         // Download artifacts
+        long deployStartTime = System.currentTimeMillis();
         Single<Map<String, Path>> artifactDownloads = Flowable.fromIterable(sortedModules)
                 .distinct(ModuleContext::getArtifactName)
                 .map(mod -> artifactDownloaderFactory.create(bucket_name, kernelLogger, mod))
@@ -787,24 +794,36 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return deployers.flattenAsFlowable(list -> list)
                 .parallel(maxParallelDeploys)
                 .runOn(deployScheduler)
-                .flatMap(vd -> vd.deploy()
-                        .doOnSuccess(res -> {
-                            storeDeploymentId(res, vd.getLogger());
-                            // Save the verticle so we can notify it for reset-cache calls
-                            DeploymentData deploymentData = res.getLeft();
-                            moduleKeyToVerticle.put(
-                                    deploymentData.getModuleContext().moduleHash(),
-                                    deploymentData.getDeployedVerticle());
-                            totalDeployedVerticles.getAndIncrement();
+                .flatMap(vd -> {
+                    Timer.Sample deployTimerSample = Timer.start();
+                    return vd.deploy().doOnSuccess(res -> {
+                        storeDeploymentId(res, vd.getLogger());
+                        // Save the verticle so we can notify it for reset-cache calls
+                        DeploymentData deploymentData = res.getLeft();
+                        moduleKeyToVerticle.put(
+                                deploymentData.getModuleContext().moduleHash(),
+                                deploymentData.getDeployedVerticle());
+                        totalDeployedVerticles.incrementAndGet();
 
-                            String appName = deploymentData.getModuleContext().getApplicationName();
-                            int modulesRemain = modulesToBeDeployed.get(appName).decrementAndGet();
-                            if (modulesRemain == 0) {
-                                appDeployDoneCallback.accept(appName);
-                            }
-                        })
-                        .map(Pair::getLeft)
-                        .toFlowable())
+                        String appName = deploymentData.getModuleContext().getApplicationName();
+                        var metricRegistry = ContainerMetricRegistry.getInstance();
+                        Map<String, String> tags = Map.of(
+                                "deploymentName", deploymentConfig.getDeploymentName(),
+                                "deploymentTag", deploymentConfig.getDeploymentTag());
+                        var timer = metricRegistry.timer(METRICS_DEPLOY_PREFIX + appName + ".modules", tags);
+                        deployTimerSample.stop(timer);
+
+                        int modulesRemain = modulesToBeDeployed.get(appName).decrementAndGet();
+                        if (modulesRemain == 0) {
+                            long diff = deployStartTime - System.currentTimeMillis();
+                            metricRegistry.timer(METRICS_DEPLOY_PREFIX + appName, tags)
+                                    .record(diff, TimeUnit.MILLISECONDS);
+                            appDeployDoneCallback.accept(appName);
+                        }
+                    })
+                    .map(Pair::getLeft)
+                    .toFlowable();
+                })
                 .sequential()
                 .toList()
                 .doOnEvent((ign, ex) -> {
@@ -825,7 +844,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return vertx.rxUndeploy(deploymentID)
                 .doOnComplete(() -> {
                     kernelLogger.info("Undeployed deployment ID [{}]", deploymentID);
-                    totalDeployedVerticles.getAndDecrement();
+                    totalDeployedVerticles.decrementAndGet();
                 });
     }
 

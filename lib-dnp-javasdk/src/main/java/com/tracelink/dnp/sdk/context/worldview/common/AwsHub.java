@@ -246,9 +246,7 @@ public class AwsHub implements SchemaRepoObserver {
             final String uuid = UUID.randomUUID().toString();
             logger.info("TL-60106 uuid: {}, appName:{}, moduleContextLocal:{}, moduleContext:{}",
                     uuid, appName, moduleContextLocal.toString(), moduleContext.toString());
-            if (moduleContextLocal != null
-                    && (moduleContextLocal.getModuleName().equals(this.moduleContext.getModuleName())
-                    && moduleContextLocal.getManifestId().equals(this.moduleContext.getManifestId()))) {
+            if (appName.equals(this.moduleContext.getApplicationName())) {
                 logger.info("TL-60106 uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
                 loadNewSchemas(newItems);
                 var newEsMappings = newItems.entrySet().stream()

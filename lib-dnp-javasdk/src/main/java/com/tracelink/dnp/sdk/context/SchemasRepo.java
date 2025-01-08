@@ -394,7 +394,8 @@ public class SchemasRepo implements TLCache {
         this.observers.add(observer);
         List<Completable> updateTasks = this.schemasCache.entrySet().stream()
                 .filter(entry -> MapUtils.isNotEmpty(entry.getValue()))
-                .map(entry -> observer.update(this, entry.getKey(), entry.getValue(), null))
+                .map(entry -> observer.update(this, entry.getKey(), entry.getValue(),
+                        observer.getModuleContext()))
                 .collect(Collectors.toList());
         Completable.mergeDelayError(updateTasks)
                 .onErrorComplete()

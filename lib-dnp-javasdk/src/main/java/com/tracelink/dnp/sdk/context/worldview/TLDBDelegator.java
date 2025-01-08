@@ -1186,6 +1186,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     @Override
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    @Override
     public Completable update(SchemasRepo repo,
                               String appName,
                               Map<String, String> newItems,

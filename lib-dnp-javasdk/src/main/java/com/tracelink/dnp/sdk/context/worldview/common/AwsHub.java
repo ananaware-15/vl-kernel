@@ -233,6 +233,11 @@ public class AwsHub implements SchemaRepoObserver {
     }
 
     @Override
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    @Override
     public Completable update(SchemasRepo repo,
                               String appName,
                               Map<String, String> newItems,
@@ -246,9 +251,7 @@ public class AwsHub implements SchemaRepoObserver {
                     moduleContext.getApplicationName(),
                     appName, moduleContext.equals(this), moduleContext.getApplicationName().equals(appName),
                     this.getClass().getTypeName(), moduleContext.hashCode(), this.moduleContext.hashCode());
-            if (moduleContext != null
-                    && (moduleContext.getModuleName().equals(this.moduleContext.getModuleName())
-                    || moduleContext.getManifestId().equals(this.moduleContext.getManifestId()))) {
+            if (moduleContext != null && moduleContext.moduleHash() == this.moduleContext.moduleHash()) {
                 logger.info("TL-60106 uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
                 loadNewSchemas(newItems);
                 var newEsMappings = newItems.entrySet().stream()

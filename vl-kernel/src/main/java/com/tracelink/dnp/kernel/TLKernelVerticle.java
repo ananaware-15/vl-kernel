@@ -70,6 +70,7 @@ import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -97,7 +98,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -519,11 +520,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     LivenessManager.getInstance().setAliveStatusFalse("Undeploy failed");
                 });
 
-        Consumer<String> appDeployDone = app -> {
-            TitleBanner.logAlert(kernelLogger, "Application deployed: " + app);
-            /* Call triggerDeploymentFinished?? */
-        };
-        var deployWork = deployModules(modulesToDeploy, appDeployDone)
+        var deployWork = deployModules(modulesToDeploy, this::appDeployComplete)
                 .doOnSuccess(deps -> kernelLogger.info("Deployed all verticles from the list: size: {}",
                         deps.size()))
                 .doOnError(err -> kernelLogger.error("Error while deploying verticles:", err))
@@ -564,11 +561,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<List<DeploymentData>> processConfig(JsonObject config) {
-        Consumer<String> appDeployDone = app -> {
-            TitleBanner.logAlert(kernelLogger, "Application deployed: " + app);
-            /* Call triggerDeploymentFinished?? */
-        };
-
         return Single.just(config)
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
@@ -596,7 +588,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     return modules;
                 })
                 .flatMap(modules -> triggerStartupStarted().andThen(Single.just(modules)))
-                .flatMap(modules -> deployModules(modules, appDeployDone))
+                .flatMap(modules -> deployModules(modules, this::appDeployComplete))
                 .flatMap(dd -> triggerStartupFinished().andThen(Single.just(dd)))
                 .onErrorResumeNext(ex -> triggerStartupFinished().andThen(Single.error(ex)));
     }
@@ -723,7 +715,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules,
-                                               Consumer<String> appDeployCallback) {
+                                               BiConsumer<String, Throwable> appDeployCallback) {
         // Set core size to MAX_PARALLEL_DEPLOYS otherwise RX will only use 1 thread
         deployExecutor.setCorePoolSize(MAX_PARALLEL_DEPLOYS);
 
@@ -772,7 +764,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Single<List<DeploymentData>> deployModules(
             Collection<ModuleContext> modules,
-            Consumer<String> appDeployDoneCallback,
+            BiConsumer<String, Throwable> appDeployDoneCallback,
             S3AsyncClient s3Client,
             Scheduler extractScheduler) {
 
@@ -809,11 +801,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .toList();
 
         // Group modules by application name to know when all modules of an application have been deployed
-        Map<String, AtomicInteger> modulesToBeDeployed = Maps.newHashMap();
+        Map<String, MutablePair<AtomicInteger, Throwable>> modulesToBeDeployed = Maps.newHashMap();
         modules.forEach(ctx -> {
-            AtomicInteger counter = modulesToBeDeployed.computeIfAbsent(ctx.getApplicationName(),
-                    ign -> new AtomicInteger(0));
-            counter.incrementAndGet();
+            var counterPair = modulesToBeDeployed.computeIfAbsent(ctx.getApplicationName(),
+                    ign -> MutablePair.of(new AtomicInteger(0), null));
+            counterPair.getLeft().incrementAndGet();
         });
 
         Map<String, String> tags = Map.of(
@@ -834,25 +826,44 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                 deploymentData.getModuleContext().moduleHash(),
                                 deploymentData.getDeployedVerticle());
                         totalDeployedVerticles.incrementAndGet();
-
-                        String appName = deploymentData.getModuleContext().getApplicationName();
+                    })
+                    .doOnEvent((res, ex) -> {
+                        ModuleContext ctx = vd.getModuleContext();
+                        String appName = ctx.getApplicationName();
+                        String moduleName = ctx.getModuleName();
+                        String metricName = METRICS_DEPLOY_PREFIX + appName + "." + moduleName + "."
+                                + (ex == null ? "success" : "failure");
                         var metricRegistry = ContainerMetricRegistry.getInstance();
-                        var timer = metricRegistry.timer(METRICS_DEPLOY_PREFIX + appName + ".modules", tags);
+                        var timer = metricRegistry.timer(metricName, tags);
                         deployTimerSample.stop(timer);
 
-                        int modulesRemain = modulesToBeDeployed.get(appName).decrementAndGet();
+                        var appPair = modulesToBeDeployed.get(appName);
+                        if (ex != null) {
+                            appPair.setRight(ex);
+                        }
+
+                        int modulesRemain = appPair.getLeft().decrementAndGet();
                         if (modulesRemain == 0) {
                             long diff = System.currentTimeMillis() - deployStartTime;
-                            metricRegistry.timer(METRICS_DEPLOY_PREFIX + appName, tags)
-                                    .record(diff, TimeUnit.MILLISECONDS);
-                            appDeployDoneCallback.accept(appName);
+                            String appMetricName = METRICS_DEPLOY_PREFIX + appName + "."
+                                    + (ex == null ? "success" : "failure");
+                            metricRegistry.timer(appMetricName, tags).record(diff, TimeUnit.MILLISECONDS);
+                            appDeployDoneCallback.accept(appName, appPair.getRight());
                         }
                     })
+                    .onErrorResumeNext(ex -> Single.just(Pair.of(null, "")))
+                    .filter(pair -> pair.getLeft() != null)
                     .map(Pair::getLeft)
                     .toFlowable();
                 })
                 .sequential()
                 .toList();
+    }
+
+    private void appDeployComplete(String appName, Throwable ex) {
+        String msg = String.format("Deploy application %s: %s", appName, ex == null ? "success" : "FAIL");
+        TitleBanner.logAlert(kernelLogger, msg);
+        /* Call triggerDeploymentFinished?? If so this method would need to be a BiFunction and return Completable */
     }
 
     private Completable undeployVerticle(String deploymentID) {

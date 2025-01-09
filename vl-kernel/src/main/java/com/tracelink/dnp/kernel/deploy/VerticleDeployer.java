@@ -75,6 +75,10 @@ public class VerticleDeployer {
                 baseLogger.createChildLogger().getLicensePlate(), moduleContext);
     }
 
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
     /**
      * Get context logger for the deployer.
      *

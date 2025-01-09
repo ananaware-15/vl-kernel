@@ -71,7 +71,7 @@ public class BaseWorkQueueManagerTest {
     @Before
     public void beforeEach() {
         partitionQueueManager = mock(PartitionQueueManager.class);
-        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, logger);
+        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500, logger);
         spiedWorkQueueManager = spy(workQueueManager);
     }
 
@@ -224,7 +224,7 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testGetProcessorClassificationsWithSingleClassification() {
-        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, logger);
+        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, 500, logger);
 
         List<? extends WorkClassification> result = workQueueManager.getProcessorClassifications();
 

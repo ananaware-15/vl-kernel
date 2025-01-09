@@ -28,9 +28,18 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     public static final String SIMPLE_CLASS_NAME = "SIMPLE_CLASS";
     private final ConcurrentLinkedQueue<TopicPartition> workQueue = new ConcurrentLinkedQueue<>();
 
+    /**
+     * Constructor.
+     *
+     * @param partitionQueueManager     PartitionQueueManager
+     * @param numberOfProcessors        Number of processors to create
+     * @param workQueuePollingDelayMs   Polling delay when queue is empty
+     * @param logger                    Context logger
+     */
     public SimpleWorkQueueManager(PartitionQueueManager partitionQueueManager, int numberOfProcessors,
-                                  ContextLogger logger) {
-        super(partitionQueueManager, List.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)), logger);
+                                  long workQueuePollingDelayMs, ContextLogger logger) {
+        super(partitionQueueManager, List.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
+                workQueuePollingDelayMs, logger);
         simpleWorkClassification = getProcessorClassifications().get(0);
     }
 

@@ -41,20 +41,23 @@ public class ProcessingManager {
     private final Set<TopicPartition> activePartitions = new ConcurrentHashSet<>();
     private final Map<WorkClassification, List<Flowable<KafkaConsumerRecord<String, String>>>> processors =
             new ConcurrentHashMap<>();
+    private final long processorPollingDelayMs;
 
     /**
      * Constructor.
      *
-     * @param controller        MPF Controller
-     * @param workQueueManager  Work Queue Manager
-     * @param offsetManager     Offset Manager
-     * @param logger            Context Logger
+     * @param controller            MPF Controller
+     * @param workQueueManager      Work Queue Manager
+     * @param offsetManager         Offset Manager
+     * @param processorPollingDelay Delay between polls when no work is available in the work queue
+     * @param logger                Context Logger
      */
     public ProcessingManager(MPFController controller, BaseWorkQueueManager workQueueManager,
-                             OffsetManager offsetManager, ContextLogger logger) {
+                             OffsetManager offsetManager, long processorPollingDelay, ContextLogger logger) {
         this.controller = controller;
         this.workQueueManager = workQueueManager;
         this.offsetManager = offsetManager;
+        this.processorPollingDelayMs = processorPollingDelay;
         this.logger = logger;
     }
 
@@ -103,7 +106,7 @@ public class ProcessingManager {
                 // This will trigger the repeatWhen operator
                 emitter.onComplete();
             }
-        }).repeatWhen(completed -> completed.delay(500, TimeUnit.MILLISECONDS, Schedulers.io())
+        }).repeatWhen(completed -> completed.delay(processorPollingDelayMs, TimeUnit.MILLISECONDS, Schedulers.io())
                         .takeWhile(v -> !isShuttingDown.get()))
                 .doOnComplete(() -> logger.info("Processor for {} completed", workClassification));
     }

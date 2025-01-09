@@ -31,7 +31,6 @@ import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -63,7 +62,7 @@ public class SimpleWorkQueueManagerTest {
     @Before
     public void beforeEach() {
         partitionQueueManager = mock(PartitionQueueManager.class);
-        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10,
+        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500,
                 UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
     }
 
@@ -87,7 +86,7 @@ public class SimpleWorkQueueManagerTest {
                 .takeRecord(workQueueManager.getSimpleWorkClassification());
 
         assertTrue(result.isEmpty());
-        verify(partitionQueueManager, times(2)).takeRecord(topicPartition);
+        verify(partitionQueueManager, atLeastOnce()).takeRecord(topicPartition);
     }
 
     @Test

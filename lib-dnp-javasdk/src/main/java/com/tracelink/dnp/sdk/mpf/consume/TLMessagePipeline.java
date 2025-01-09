@@ -249,10 +249,12 @@ public class TLMessagePipeline {
                         getLogger().createChildLogger());
         // TODO: TL-60838 Handle size based work queue manager
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
-                parallelConsumerConfig.getDefaultNumberOfProcessors(), getLogger().createChildLogger());
-        OffsetManager offsetManager = new OffsetManager(pipelineManager.getVertx(), getLogger().createChildLogger());
-        ProcessingManager processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
+                parallelConsumerConfig.getDefaultNumberOfProcessors(),
+                parallelConsumerConfig.getWorkQueuePollingDelayMs(), getLogger().createChildLogger());
+        OffsetManager offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig,
                 getLogger().createChildLogger());
+        ProcessingManager processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
+                parallelConsumerConfig.getProcessorPollingDelayMs(), getLogger().createChildLogger());
         RebalanceNotifier rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager,
                 processingManager, offsetManager);
         ParallelKafkaConsumer parallelConsumer = new ParallelKafkaConsumer(config, partitionQueueManager,

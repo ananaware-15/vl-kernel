@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
@@ -34,16 +36,33 @@ public class OffsetManager {
     private final Vertx vertx;
     private final ContextLogger logger;
     private KafkaConsumer<String, String> kafkaConsumer;
-    private long kafkaCommitIntervalMs = 5000;
+    private final long kafkaCommitIntervalMs;
+    private final int kafkaCommitIntervalMessages;
+    private Long kafkaPollingTimerId;
+    private final AtomicInteger kafkaMessageBufferSize = new AtomicInteger(0);
 
-    public OffsetManager(Vertx vertx, ContextLogger contextLogger) {
+    /**
+     * Constructor.
+     *
+     * @param vertx             Vertx instance
+     * @param consumerConfig    ParallelConsumer configuration
+     * @param contextLogger     Context logger
+     */
+    public OffsetManager(Vertx vertx, ParallelConsumer consumerConfig, ContextLogger contextLogger) {
         this.vertx = vertx;
         this.logger = contextLogger;
+        this.kafkaCommitIntervalMs = consumerConfig.getKafkaCommitIntervalMs();
+        this.kafkaCommitIntervalMessages = consumerConfig.getKafkaCommitIntervalMessages();
     }
 
+    /**
+     * Initiaalize the OffsetManager.
+     *
+     * @param kafkaConsumer KafkaConsumer
+     */
     public void init(KafkaConsumer<String, String> kafkaConsumer) {
         this.kafkaConsumer = kafkaConsumer;
-        vertx.setTimer(kafkaCommitIntervalMs, id -> commitToKafkaIfNeeded());
+        setCommitTimer();
     }
 
     /**
@@ -58,42 +77,82 @@ public class OffsetManager {
         if (offsetToCommit > currentOffset) {
             offsetTracker.put(topicPartition, offsetToCommit);
         }
+        incrementKafkaMessageBuffer();
     }
 
     /**
      * Performs a commit to Kafka if there are any offsets to commit and then sets a timer to commit again.
      */
     private void commitToKafkaIfNeeded() {
-        Single.fromCallable(offsetTracker::isEmpty)
-                .flatMapCompletable(offsetTrackerIsEmpty -> {
-                    if (!offsetTrackerIsEmpty) {
-                        Map<TopicPartition, Long> latestOffsets = Map.copyOf(offsetTracker);
-                        Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
-                                .filter(entry ->
-                                        committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
-                                .peek(entry -> logger.info("Committing offset of {} for topicPartition {} to "
-                                        + "Kafka", entry.getValue(), entry.getKey()))
-                                .collect(Collectors.toMap(Map.Entry::getKey,
-                                        entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
-                        if (!offsetMap.isEmpty()) {
-                            logger.info("Sending Kafka commit");
-                            return ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit(offsetMap)
-                                            .toCompletionStage())
-                                    .doOnComplete(() -> committedOffsets.putAll(offsetMap.entrySet().stream()
-                                            .collect(Collectors.toMap(Map.Entry::getKey,
-                                                    entry -> entry.getValue().getOffset()))));
-                        }
-                    }
-                    return Completable.complete();
-                })
-                .doOnEvent(err -> {
-                    if (Objects.nonNull(err)) {
-                        logger.error("Error occurred during Kafka commit", err);
-                        // TODO Handle error appropriately: TL-59793
-                    }
-                    vertx.setTimer(kafkaCommitIntervalMs, id -> commitToKafkaIfNeeded());
-                })
-                .subscribeOn(Schedulers.io()).subscribe();
+        Single.fromCallable(() -> {
+            kafkaPollingTimerId = null;
+            return offsetTracker.isEmpty();
+        })
+        .flatMapCompletable(offsetTrackerIsEmpty -> offsetTrackerIsEmpty
+                ? Completable.complete()
+                : commitLatestOffsetsToKafka())
+        .doOnEvent(this::handleCompletedCommit)
+        .subscribeOn(Schedulers.io()).subscribe();
+    }
+
+    private void handleCompletedCommit(Throwable err) {
+        if (Objects.nonNull(err)) {
+            logger.error("Error occurred during Kafka commit", err);
+            // TODO Handle error appropriately: TL-59793
+        }
+        setCommitTimer();
+    }
+
+    /**
+     * Commit the latest offsets to Kafka.
+     *
+     * @return Completable
+     */
+    private Completable commitLatestOffsetsToKafka() {
+        Map<TopicPartition, Long> latestOffsets = Map.copyOf(offsetTracker);
+        Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
+                .filter(entry ->
+                        committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
+                .peek(entry -> logger.info("Committing offset of {} for topicPartition {} to "
+                        + "Kafka", entry.getValue(), entry.getKey()))
+                .collect(Collectors.toMap(Map.Entry::getKey,
+                        entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
+        if (!offsetMap.isEmpty()) {
+            kafkaMessageBufferSize.set(0);
+            logger.info("Sending Kafka commit");
+            return ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit(offsetMap)
+                            .toCompletionStage())
+                    .doOnComplete(() -> committedOffsets.putAll(offsetMap.entrySet().stream()
+                            .collect(Collectors.toMap(Map.Entry::getKey,
+                                    entry -> entry.getValue().getOffset()))));
+        }
+        return Completable.complete();
+    }
+
+    /**
+     * Set timer to commit to Kafka.
+     */
+    private synchronized void setCommitTimer() {
+        if (Objects.isNull(kafkaPollingTimerId)) {
+            vertx.setTimer(kafkaCommitIntervalMs, id -> {
+                kafkaPollingTimerId = id;
+                commitToKafkaIfNeeded();
+            });
+        }
+    }
+
+    /**
+     * Increment the commit buffer and call to commit offsets to Kafka if the buffer size is reached.
+     */
+    private synchronized void incrementKafkaMessageBuffer() {
+        int bufferSize = kafkaMessageBufferSize.incrementAndGet();
+        if (bufferSize >= kafkaCommitIntervalMessages) {
+            vertx.cancelTimer(kafkaPollingTimerId);
+            logger.info("Buffer has reached size of {}. Committing offsets to Kafka", bufferSize);
+            commitLatestOffsetsToKafka()
+                    .doOnEvent(this::handleCompletedCommit)
+                    .subscribeOn(Schedulers.io()).subscribe();
+        }
     }
 
     /**

@@ -33,13 +33,16 @@ public abstract class BaseWorkQueueManager {
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
     protected final ContextLogger logger;
     private final List<WorkClassification> workClassifications;
+    private final long workQueuePollingDelayMs;
     private Disposable partitionsNotProcessingDisposable;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
                                    List<WorkClassification> workClassifications,
+                                   long workQueuePollingDelayMs,
                                    ContextLogger logger) {
         this.partitionQueueManager = partitionQueueManager;
         this.workClassifications = workClassifications;
+        this.workQueuePollingDelayMs = workQueuePollingDelayMs;
         this.logger = logger;
     }
 
@@ -127,7 +130,7 @@ public abstract class BaseWorkQueueManager {
      * Poll partitions that do not contain work.
      */
     private void pollPartitionsNotProcessing() {
-        partitionsNotProcessingDisposable = Observable.interval(500, TimeUnit.MILLISECONDS)
+        partitionsNotProcessingDisposable = Observable.interval(workQueuePollingDelayMs, TimeUnit.MILLISECONDS)
                 .takeWhile(interval -> !partitionsNotProcessing.isEmpty())
                 .flatMap(tick -> Observable.fromIterable(partitionsNotProcessing))
                 .doOnEach(partition -> logger.info("Polling partition {} for work", partition))

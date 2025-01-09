@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.core.Future;
@@ -41,6 +42,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.spy;
+import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
@@ -78,7 +80,9 @@ public class OffsetManagerTest {
     public void beforeEach() {
         vertx = mock(Vertx.class);
         contextLogger = UnitTestUtils.createUnitTestLogger(OffsetManagerTest.class);
-        offsetManager = new OffsetManager(vertx, contextLogger);
+        offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withKafkaCommitIntervalMessages(50)
+                .withKafkaCommitIntervalMs(5000), contextLogger);
         kafkaConsumer = mock(KafkaConsumer.class);
         consumerDelegate = mock(io.vertx.kafka.client.consumer.KafkaConsumer.class);
         when(kafkaConsumer.getDelegate()).thenReturn(consumerDelegate);
@@ -255,5 +259,19 @@ public class OffsetManagerTest {
 
         // Verify that the timer was set again for the next commit
         verify(vertx, times(2)).setTimer(eq(5000L), any());
+    }
+
+    @Test
+    public void testIncrementKafkaMessageBufferWhenBufferSizeReachesCommitInterval() throws Exception {
+        OffsetManager spyOffsetManager = spy(offsetManager);
+        spyOffsetManager.init(kafkaConsumer);
+        Whitebox.setInternalState(spyOffsetManager, "kafkaPollingTimerId", 123L);
+        for (int i = 0; i < 50; i++) {
+            spyOffsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, i));
+        }
+
+        verify(vertx).cancelTimer(123L);
+        verifyPrivate(spyOffsetManager, times(50)).invoke("incrementKafkaMessageBuffer");
+        verifyPrivate(spyOffsetManager).invoke("commitLatestOffsetsToKafka");
     }
 }

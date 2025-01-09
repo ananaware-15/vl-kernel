@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
+import com.tracelink.dnp.sdk.models.moduledef.ApplicationStartupPriority;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -80,7 +81,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -717,28 +717,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules,
-                                               Consumer<String> appDeployDoneCallback) {
-        return deployModules(modules, appDeployDoneCallback, MAX_PARALLEL_DEPLOYS);
-    }
-
-    Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules,
-                                               Consumer<String> appDeployDoneCallback,
-                                               int maxParallelDeploys) {
+                                               Consumer<String> appDeployCallback) {
         // Set core size to MAX_PARALLEL_DEPLOYS otherwise RX will only use 1 thread
-        deployExecutor.setCorePoolSize(maxParallelDeploys);
-
-        // Group modules by application name to know when all modules of an application have been deployed
-        Map<String, AtomicInteger> modulesToBeDeployed = Maps.newHashMap();
-
-        // Sort modules to deploy by application startup priority
-        List<ModuleContext> sortedModules = modules.stream()
-                .peek(ctx -> {
-                    AtomicInteger counter = modulesToBeDeployed
-                            .computeIfAbsent(ctx.getApplicationName(), ign -> new AtomicInteger(0));
-                    counter.incrementAndGet();
-                })
-                .sorted(Comparator.comparing(ModuleContext::getApplicationStartupPriority))
-                .collect(Collectors.toList());
+        deployExecutor.setCorePoolSize(MAX_PARALLEL_DEPLOYS);
 
         // Create S3 client
         ThreadFactory factory = new ThreadFactoryBuilder().setNameFormat("kernel-download-%d").build();
@@ -752,8 +733,44 @@ public class TLKernelVerticle extends TLBaseVerticle {
         ExecutorService extractExecutor = Executors.newSingleThreadExecutor();
         Scheduler extractScheduler = Schedulers.from(extractExecutor);
 
+        Map<ApplicationStartupPriority, List<ModuleContext>> modulesMap = modules.stream()
+                .collect(Collectors.groupingBy(ModuleContext::getApplicationStartupPriority));
+
+        // Loop through each priority level in priority order and deploy the modules for each
+        Single<List<DeploymentData>> results = Single.just(Lists.newArrayList());
+        for (ApplicationStartupPriority priority : ApplicationStartupPriority.values()) {
+            List<ModuleContext> moduleList = modulesMap.get(priority);
+            if (CollectionUtils.isNotEmpty(moduleList)) {
+                results = results.flatMap(allDeploys ->
+                        deployModules(moduleList, appDeployCallback, s3Client, extractScheduler)
+                                .doOnSuccess(allDeploys::addAll)
+                                .map(dd -> allDeploys));
+            }
+        }
+
+        return results
+                .doOnEvent((ign, ex) -> {
+                    // Close S3 client
+                    Try.run(s3Client::close);
+
+                    // Shutdown the download and extract executors
+                    Try.run(extractScheduler::shutdown);
+                    Try.run(extractExecutor::shutdown);
+                    Try.run(downloadExecutor::shutdown);
+
+                    // Set core size to 0 to clean up all deployment threads
+                    deployExecutor.setCorePoolSize(0);
+                });
+    }
+
+    private Single<List<DeploymentData>> deployModules(
+            Collection<ModuleContext> modules,
+            Consumer<String> appDeployDoneCallback,
+            S3AsyncClient s3Client,
+            Scheduler extractScheduler) {
+
         // Download artifacts
-        Single<Map<String, Path>> artifactDownloads = Flowable.fromIterable(sortedModules)
+        Single<Map<String, Path>> artifactDownloads = Flowable.fromIterable(modules)
                 .distinct(ModuleContext::getArtifactName)
                 .map(mod -> artifactDownloaderFactory.create(bucket_name, kernelLogger, mod))
                 .flatMap(downloader -> downloader.downloadArtifactFromBucket(s3Client)
@@ -762,7 +779,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .collect(Functions.justCallable(Maps.newHashMap()),
                         (map, item) -> map.put(item.getLeft(), item.getRight()));
 
-        Single<List<DeploymentData>> deploymentDatas = artifactDownloads.map(map -> sortedModules.stream()
+        Single<List<DeploymentData>> deploymentDatas = artifactDownloads.map(map -> modules.stream()
                 .map(ctx -> {
                     Path outputFilePath = map.get(ctx.getArtifactName());
                     return new DeploymentData()
@@ -783,9 +800,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 })
                 .toList();
 
+        // Group modules by application name to know when all modules of an application have been deployed
+        Map<String, AtomicInteger> modulesToBeDeployed = Maps.newHashMap();
+        modules.forEach(ctx -> {
+            AtomicInteger counter = modulesToBeDeployed.computeIfAbsent(ctx.getApplicationName(),
+                    ign -> new AtomicInteger(0));
+            counter.incrementAndGet();
+        });
+
         // Deploy modules
         return deployers.flattenAsFlowable(list -> list)
-                .parallel(maxParallelDeploys)
+                .parallel(MAX_PARALLEL_DEPLOYS)
                 .runOn(deployScheduler)
                 .flatMap(vd -> vd.deploy()
                         .doOnSuccess(res -> {
@@ -806,19 +831,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         .map(Pair::getLeft)
                         .toFlowable())
                 .sequential()
-                .toList()
-                .doOnEvent((ign, ex) -> {
-                    // Close S3 client
-                    Try.run(s3Client::close);
-
-                    // Shutdown the download and extract executors
-                    Try.run(extractScheduler::shutdown);
-                    Try.run(extractExecutor::shutdown);
-                    Try.run(downloadExecutor::shutdown);
-
-                    // Set core size to 0 to clean up all deployment threads
-                    deployExecutor.setCorePoolSize(0);
-                });
+                .toList();
     }
 
     private Completable undeployVerticle(String deploymentID) {

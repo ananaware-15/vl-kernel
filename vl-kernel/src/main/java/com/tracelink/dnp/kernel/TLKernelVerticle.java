@@ -741,8 +741,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
         for (ApplicationStartupPriority priority : ApplicationStartupPriority.values()) {
             List<ModuleContext> moduleList = modulesMap.get(priority);
             if (CollectionUtils.isNotEmpty(moduleList)) {
-                results = results.flatMap(allDeploys ->
-                        deployModules(moduleList, appDeployCallback, s3Client, extractScheduler)
+                results = results
+                        .doOnSuccess(ign -> kernelLogger.debug("Deploying modules for priority {}", priority))
+                        .flatMap(allDeploys -> deployModules(moduleList, appDeployCallback, s3Client, extractScheduler)
                                 .doOnSuccess(allDeploys::addAll)
                                 .map(dd -> allDeploys));
             }

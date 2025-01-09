@@ -231,7 +231,7 @@ public class TLKernelVerticleTest {
                 generateModuleContext("critical", critPrioApp, 3));
 
         List<String> appsDeployed = Lists.newArrayList();
-        verticle.deployModules(modules, appsDeployed::add, 1)
+        verticle.deployModules(modules, appsDeployed::add)
                 .map(dds -> {
                     assertThat(dds.size(), is(modules.size()));
                     assertThat(dds.get(0).getModuleContext().getModuleName(), is("module-critical-3"));

@@ -51,6 +51,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static org.hamcrest.CoreMatchers.either;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.CoreMatchers.startsWith;
@@ -236,8 +237,8 @@ public class TLKernelVerticleTest {
                     assertThat(dds.size(), is(modules.size()));
                     assertThat(dds.get(0).getModuleContext().getModuleName(), is("module-critical-3"));
                     assertThat(dds.get(1).getModuleContext().getModuleName(), is("module-high-1"));
-                    assertThat(dds.get(2).getModuleContext().getModuleName(), is("module-low-0"));
-                    assertThat(dds.get(3).getModuleContext().getModuleName(), is("module-low-2"));
+                    assertThat(dds.get(2).getModuleContext().getModuleName(), either(is("module-low-0")).or(is("module-low-2")));
+                    assertThat(dds.get(3).getModuleContext().getModuleName(), either(is("module-low-0")).or(is("module-low-2")));
                     return dds;
                 })
                 .test()

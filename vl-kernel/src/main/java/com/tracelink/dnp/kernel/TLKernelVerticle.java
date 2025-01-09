@@ -569,24 +569,24 @@ public class TLKernelVerticle extends TLBaseVerticle {
             /* Call triggerDeploymentFinished?? */
         };
 
-        var metricsRegistry = ContainerMetricRegistry.getInstance();
-        Map<String, String> tags = Map.of(
-                "deploymentName", deploymentConfig.getDeploymentName(),
-                "deploymentTag", deploymentConfig.getDeploymentTag());
-        metricsRegistry.gauge(METRICS_PREFIX + "running_modules",
-                totalDeployedVerticles,
-                AtomicInteger::doubleValue,
-                tags);
-
-        metricsRegistry.gauge(METRICS_PREFIX + "running_applications",
-                mapModuleToDeployIdAndIsoGroup,
-                map -> map.keySet().stream().map(ModuleContext::getApplicationId).distinct().count(),
-                tags);
-
         return Single.just(config)
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
                 .doOnSuccess(this::notifyAndSetNewConfigChange)
+                .doOnSuccess(cfg -> {
+                    var metricsRegistry = ContainerMetricRegistry.getInstance();
+                    Map<String, String> tags = Map.of(
+                            "deploymentName", deploymentConfig.getDeploymentName(),
+                            "deploymentTag", deploymentConfig.getDeploymentTag());
+                    metricsRegistry.gauge(METRICS_PREFIX + "running_modules",
+                            totalDeployedVerticles,
+                            AtomicInteger::doubleValue,
+                            tags);
+                    metricsRegistry.gauge(METRICS_PREFIX + "running_applications",
+                            mapModuleToDeployIdAndIsoGroup,
+                            map -> map.keySet().stream().map(ModuleContext::getApplicationId).distinct().count(),
+                            tags);
+                })
                 .map(this::getModuleContextList)
                 .map(modules -> {
                     if (modules.isEmpty()) {
@@ -815,7 +815,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
                         int modulesRemain = modulesToBeDeployed.get(appName).decrementAndGet();
                         if (modulesRemain == 0) {
-                            long diff = deployStartTime - System.currentTimeMillis();
+                            long diff = System.currentTimeMillis() - deployStartTime;
                             metricRegistry.timer(METRICS_DEPLOY_PREFIX + appName, tags)
                                     .record(diff, TimeUnit.MILLISECONDS);
                             appDeployDoneCallback.accept(appName);

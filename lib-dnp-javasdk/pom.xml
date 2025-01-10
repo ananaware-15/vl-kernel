@@ -104,7 +104,6 @@
             <artifactId>jackson-datatype-jdk8</artifactId>
             <version>${fasterxml.jackson.version}</version>
         </dependency>
-
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>

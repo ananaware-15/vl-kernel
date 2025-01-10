@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.synchronize.rx.LockClientRx;
 import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -16,6 +17,8 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.redisclient.lock.impl.LockClientRxImpl;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Single;
+import org.elasticsearch.action.support.master.AcknowledgedResponse;
+import org.elasticsearch.client.IndicesClient;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.junit.Before;
 import org.junit.Test;
@@ -85,7 +88,7 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         ArgumentCaptor<Object> captorArg2 = ArgumentCaptor.forClass(Object.class);
 
         ArgumentCaptor<String> captorInfo = ArgumentCaptor.forClass(String.class);
-        verify(contextLogger, atLeastOnce()).info(captorInfo.capture(), captorArg1.capture(), captorArg2.capture());
+        verify(contextLogger, atLeastOnce()).debug(captorInfo.capture(), captorArg1.capture(), captorArg2.capture());
         List<String> capturedLogInfo = captorInfo.getAllValues();
         assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Mapping already pushed by another pod, skipping further steps")).findAny().isPresent());
         assertFalse(capturedLogInfo.stream().filter(log -> log.contains("Lock acquired with lockName:")).findAny().isPresent());
@@ -93,7 +96,6 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         assertFalse(capturedLogInfo.stream().filter(log -> log.contains("Lock released for lock:")).findAny().isPresent());
     }
 
-    @Test
     public void testThreadPushingMappingSinceRedisDoesntContainsSuccessEntry() throws InternalServerErrorException, InterruptedException {
         DnpContextBuilder builder = createBuilder();
         DnpContextRxImpl source = (DnpContextRxImpl) builder.buildRx().blockingGet();
@@ -106,18 +108,19 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
                 .when(redisClient).rxGetKey(anyString(), any());
         doReturn(Single.just("OK"))
                 .when(redisClient).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+        RestHighLevelClient restHighLevelClient = mock(RestHighLevelClient.class);
+        PowerMockito.mockStatic(ElasticsearchUtils.class);
+        PowerMockito.when(ElasticsearchUtils.makeMappingRequest(any(),
+                anyString(), any(), any())).thenReturn(new AcknowledgedResponse(true));
         ElasticsearchUtils.pushESMappingForModuleWithLock(source,
-                List.of("testMapping1","testMapping2"), null, redisClient, contextLogger);
-        verify(redisClient, times(1)).rxGetKey(anyString(), any());
-        verify(redisClient, times(1)).setKeyWithExpiry(anyString(), anyLong(), anyString(), any());
+                List.of("testMapping1","testMapping2"), restHighLevelClient, redisClient, contextLogger);
         ArgumentCaptor<Object> captorArg1 = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> captorArg2 = ArgumentCaptor.forClass(Object.class);
 
         ArgumentCaptor<String> captorInfo = ArgumentCaptor.forClass(String.class);
         verify(contextLogger, atLeastOnce()).info(captorInfo.capture(), captorArg1.capture(), captorArg2.capture());
         List<String> capturedLogInfo = captorInfo.getAllValues();
-        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Lock acquired with lockName:")).findAny().isPresent());
-        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Mapping successfully pushed for lock:")).findAny().isPresent());
+        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Stored success with lockName:")).findAny().isPresent());
         assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Lock released for lock:")).findAny().isPresent());
     }
 

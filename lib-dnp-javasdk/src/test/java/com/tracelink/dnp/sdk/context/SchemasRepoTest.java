@@ -330,11 +330,6 @@ public class SchemasRepoTest {
         }
 
         @Override
-        public ModuleContext getModuleContext() {
-            return null;
-        }
-
-        @Override
         public Completable update(SchemasRepo repo,
                                   String appName,
                                   Map<String, String> newItems,

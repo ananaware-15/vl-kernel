@@ -220,20 +220,20 @@ public class ElasticsearchUtils {
             ContextLogger contextLogger) throws InternalServerErrorException, InterruptedException {
 
         final String LOCK_NAME = "push-es-mapping-lock";
-        contextLogger.info("Attempting to push mapping for UUID: {}", uuid);
+        contextLogger.debug("Attempting to push mapping for UUID: {}", uuid);
 
         // Create a lock-client To get lock at Module and Manifest level
         final var esMappingPushLockClient = dnpContextRx.synchronization().lock(LOCK_NAME,
                 EnumSet.of(Uniqueness.MODULE, Uniqueness.MANIFEST));
 
         String lockKey = generateLockName(dnpContextRx, LOCK_NAME);
-        contextLogger.info("Generated lock key: {} for UUID: {}", lockKey, uuid);
+        contextLogger.debug("Generated lock key: {} for UUID: {}", lockKey, uuid);
 
         try {
             return checkRedisForSuccessEntry(redisClient, lockKey, contextLogger)
                     .flatMap(redisResult -> {
                         if ("success".equals(redisResult)) {
-                            contextLogger.info("Mapping already pushed by another pod, skipping further steps "
+                            contextLogger.debug("Mapping already pushed by another pod, skipping further steps "
                                     + "for lock:{} & UUID: {}", lockKey, uuid);
                             return Single.just(new AcknowledgedResponse(true));
                         }
@@ -280,7 +280,7 @@ public class ElasticsearchUtils {
         return esMappingPushLockClient.tryAcquire(0, 180000, TimeUnit.MILLISECONDS)
                 .doOnSuccess(lock -> {
                     if (lock != null) {
-                        contextLogger.info("Lock acquired with lockName: {}, UUID: {}", actualLockName, uuid);
+                        contextLogger.debug("Lock acquired with lockName: {}, UUID: {}", actualLockName, uuid);
                     }
                 })
                 .onErrorResumeNext(error -> {
@@ -309,8 +309,8 @@ public class ElasticsearchUtils {
                 if (redisClient != null) {
                     redisClient.setKeyWithExpiry(lockKey, 900, "success", contextLogger)
                             .subscribe(
-                                result -> contextLogger.info("Stored success with lockName: {}", lockKey),
-                                (Throwable error) -> contextLogger.error("Failed to store success for "
+                                result -> contextLogger.debug("Stored success with lockName: {}", lockKey),
+                                (Throwable error) -> contextLogger.debug("Failed to store success for "
                                         + "lockName: {}, Error: {}", lockKey, error.getMessage())
                         );
                 }
@@ -329,7 +329,7 @@ public class ElasticsearchUtils {
     private static void releaseLock(LockClientRx lockAcquired, String actualLockName, ContextLogger contextLogger,
                                     String uuid) {
         lockAcquired.release().subscribe(
-                () -> contextLogger.info("Lock released for lock: {}, UUID: {}", actualLockName, uuid),
+                () -> contextLogger.debug("Lock released for lock: {}, UUID: {}", actualLockName, uuid),
                 err -> contextLogger.error("Error releasing for lock: {}, UUID: {}, Message: {}", actualLockName,
                         uuid, err.getMessage())
         );
@@ -346,7 +346,7 @@ public class ElasticsearchUtils {
             String actualLockName) throws InterruptedException, InternalServerErrorException {
         if (exception.getCause() instanceof TimeoutException) {
             Thread.sleep(3000);
-            contextLogger.warn("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
+            contextLogger.debug("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
                     actualLockName, uuid, exception.getMessage());
             pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, restHighLevelClient, redisClient, uuid,
                     contextLogger);

@@ -211,7 +211,7 @@ public class ElasticsearchUtils {
                 contextLogger);
     }
 
-    private static AcknowledgedResponse pushESMappingForModuleWithLock(
+    protected static AcknowledgedResponse pushESMappingForModuleWithLock(
             DnpContextRx dnpContextRx,
             List<String> newEsMappings,
             RestHighLevelClient restHighLevelClient,
@@ -256,7 +256,7 @@ public class ElasticsearchUtils {
         return new AcknowledgedResponse(false); // Default fallback response
     }
 
-    private static String generateLockName(DnpContextRx dnpContextRx, String lockName) {
+    protected static String generateLockName(DnpContextRx dnpContextRx, String lockName) {
         ModuleContext moduleContext = ((DnpContextRxImpl) dnpContextRx).getModuleContext();
         return moduleContext.getApplicationName()
                 + "." + moduleContext.getManifestId()
@@ -264,7 +264,7 @@ public class ElasticsearchUtils {
                 + "." + lockName;
     }
 
-    private static Single<String> checkRedisForSuccessEntry(RedisClient redisClient, String lockKey,
+    protected static Single<String> checkRedisForSuccessEntry(RedisClient redisClient, String lockKey,
                                                             ContextLogger contextLogger) {
         return redisClient.rxGetKey(lockKey, contextLogger)
                 .doOnSuccess(value -> contextLogger.debug("Redis check result for {}: {}", lockKey,
@@ -272,7 +272,7 @@ public class ElasticsearchUtils {
                 .onErrorReturnItem(""); // Default to empty string on error
     }
 
-    private static Single<LockClientRx> acquireLock(LockClientRx esMappingPushLockClient, String actualLockName,
+    protected static Single<LockClientRx> acquireLock(LockClientRx esMappingPushLockClient, String actualLockName,
                                                     ContextLogger contextLogger, String uuid) {
         return esMappingPushLockClient.tryAcquire(0, 180000, TimeUnit.MILLISECONDS)
                 .doOnSuccess(lock -> {
@@ -330,7 +330,7 @@ public class ElasticsearchUtils {
         );
     }
 
-    private static void handleException(
+    protected static void handleException(
             Exception exception,
             DnpContextRx dnpContextRx,
             List<String> newEsMappings,

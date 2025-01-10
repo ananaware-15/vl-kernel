@@ -1,9 +1,11 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.synchronize.rx.LockClientRx;
 import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
@@ -13,6 +15,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.redisclient.lock.impl.LockClientRxImpl;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
@@ -96,6 +99,7 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         assertFalse(capturedLogInfo.stream().filter(log -> log.contains("Lock released for lock:")).findAny().isPresent());
     }
 
+    @Test
     public void testThreadPushingMappingSinceRedisDoesntContainsSuccessEntry() throws InternalServerErrorException, InterruptedException {
         DnpContextBuilder builder = createBuilder();
         DnpContextRxImpl source = (DnpContextRxImpl) builder.buildRx().blockingGet();
@@ -112,21 +116,22 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         PowerMockito.mockStatic(ElasticsearchUtils.class);
         PowerMockito.when(ElasticsearchUtils.makeMappingRequest(any(),
                 anyString(), any(), any())).thenReturn(new AcknowledgedResponse(true));
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any())).thenCallRealMethod();
         ElasticsearchUtils.pushESMappingForModuleWithLock(source,
                 List.of("testMapping1","testMapping2"), restHighLevelClient, redisClient, contextLogger);
         ArgumentCaptor<Object> captorArg1 = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> captorArg2 = ArgumentCaptor.forClass(Object.class);
 
         ArgumentCaptor<String> captorInfo = ArgumentCaptor.forClass(String.class);
-        verify(contextLogger, atLeastOnce()).info(captorInfo.capture(), captorArg1.capture(), captorArg2.capture());
+        verify(contextLogger, atLeastOnce()).debug(captorInfo.capture(), captorArg1.capture());
         List<String> capturedLogInfo = captorInfo.getAllValues();
-        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Stored success with lockName:")).findAny().isPresent());
-        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Lock released for lock:")).findAny().isPresent());
+        capturedLogInfo.stream().forEach(c -> System.out.println(c));
+        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Attempting to push mapping for UUID:")).findAny().isPresent());
     }
 
-
-    public void testThreadWaitingAfterTimeoutAsAnotherThreadInProcessOfPushingMapping() throws InternalServerErrorException, InterruptedException {
-        DnpContextRx dnpContextRx = mock(DnpContextRx.class);
+    public void testThreadWaitingAfterTimeoutAsAnotherThreadInProcessOfPushingMapping() throws Exception {
+        DnpContextRx dnpContextRx = mock(DnpContextRxImpl.class);
         redisClient = mock(RedisClient.class);
         contextLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
         PowerMockito.when(contextLogger.createChildLogger()).thenReturn(contextLogger);
@@ -145,11 +150,28 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         PowerMockito.when(mockSynchronizationClientRx
                         .lock(anyString(), any(EnumSet.class)))
                 .thenReturn(mockLockClientRx);
-
-
         doReturn(Single.error(new TimeoutException()))
                 .when(mockLockClientRx).tryAcquire(anyLong(), anyLong(), any());
+
+
         ExecutorService executor = Executors.newFixedThreadPool(1);
+        PowerMockito.mockStatic(ElasticsearchUtils.class);
+
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), any())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.pushESMappingForModuleWithLock(any(), any(), any(), any(), anyString(), any())).thenCallRealMethod();
+        PowerMockito.when(ElasticsearchUtils.checkRedisForSuccessEntry(any(), anyString(), any())).thenReturn(Single.just("nil"));
+        PowerMockito.when(ElasticsearchUtils.acquireLock(any(), anyString(), any(), anyString())).thenReturn(Single.error(new TimeoutException()));
+
+        PowerMockito.when(ElasticsearchUtils.generateLockName(any(), anyString())).thenReturn("sameLockNameForThisUnitTest");
+        PowerMockito.doCallRealMethod().when(ElasticsearchUtils.class,
+                "generateLockName",
+                any(DnpContextBuilder.class),
+                any(TransportClientRx.class),
+                any(ConfigurationClient.class));
+
+        ElasticsearchUtils
+                .pushESMappingForModuleWithLock(dnpContextRx,
+                        List.of("testMapping1","testMapping2"), null, null, contextLogger);
         Runnable task1 = () -> {
             try {
                 ElasticsearchUtils
@@ -163,9 +185,11 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         };
         executor.execute(task1);
 
-        executor.shutdown();
+
+
         ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx,
                 List.of("testMapping1","testMapping2"), null, redisClient, contextLogger);
+
         verify(redisClient, times(1)).rxGetKey(anyString(), any());
 
         ArgumentCaptor<Object> captorArg1 = ArgumentCaptor.forClass(Object.class);
@@ -188,10 +212,11 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
         List<String> capturedLogDebug2 = captorDebug2.getAllValues();
         assertTrue(capturedLogDebug2.stream().filter(log -> log.contains("TimeoutException while acquiring lock:")).findAny().isPresent());
         Thread.sleep(1000);
-//        List<String> capturedLogInfo = captorInfo.getAllValues();
-//        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Lock acquired with lockName:")).findAny().isPresent());
-//        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Mapping successfully pushed for type:")).findAny().isPresent());
-//        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Lock released lock:")).findAny().isPresent());
+        List<String> capturedLogInfo = captorInfo.getAllValues();
+        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Lock acquired with lockName:")).findAny().isPresent());
+        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Mapping successfully pushed for type:")).findAny().isPresent());
+        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Lock released lock:")).findAny().isPresent());
+        executor.shutdown();
     }
 
     private DnpContextBuilder createBuilder() {

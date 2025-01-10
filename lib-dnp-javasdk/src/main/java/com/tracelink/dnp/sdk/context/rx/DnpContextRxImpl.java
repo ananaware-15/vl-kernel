@@ -419,7 +419,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                                                               TLAuthzTokenClient tokenClient,
                                                               DnpContextRx dnpContextRx,
                                                               boolean isLinking) {
-        AwsHub awsHub = AwsHub.getInstance(vertx, moduleContext, dnpContextRx.log()).withDnpContextRx(dnpContextRx);
+        AwsHub awsHub = AwsHub.getInstance(vertx, moduleContext, dnpContextRx.log(), dnpContextRx);
         return MemcachedClientRxImpl.getMemcacheClientRx(
                 dnpContextRx.log(),
                 moduleContext,

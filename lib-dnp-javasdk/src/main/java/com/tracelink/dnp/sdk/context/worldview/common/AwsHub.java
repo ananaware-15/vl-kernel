@@ -73,6 +73,27 @@ public class AwsHub implements SchemaRepoObserver {
     }
 
     /**
+     * AwsHub Constructor
+     *
+     * @param vertx         Vertx vertx
+     * @param moduleContext Module context
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     * @param dnpContextRx Shared Logger {@link ContextLogger}
+     */
+    private AwsHub(Vertx vertx,
+                   ModuleContext moduleContext,
+                   ContextLogger contextLogger,
+                   DnpContextRx dnpContextRx) {
+        this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+        // (cache size: 50, time to live: 45 mins, need to be below the default expiry of AWS security token of 60 mins)
+        this.clientsCache = new CoreClientsCache(50, 45, TimeUnit.MINUTES, SUPPORTED_CLASSES, contextLogger);
+        this.logger = contextLogger;
+        this.vertx = vertx;
+        this.moduleContext = moduleContext;
+        this.dnpContextRx = dnpContextRx;
+    }
+
+    /**
      * Initialization method to pass self in as a SchemasRepo listener after construction.
      */
     private AwsHub initialize() {
@@ -95,6 +116,23 @@ public class AwsHub implements SchemaRepoObserver {
     public static AwsHub getInstance(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
         return CONCURRENT_HUBMAP.computeIfAbsent(moduleContext.moduleHash(), context ->
                 new AwsHub(vertx, moduleContext, contextLogger).initialize());
+    }
+
+    /**
+     * Static Factory for AwsHub.
+     *
+     * @param vertx         Vertx instance
+     * @param moduleContext Module context
+     * @param contextLogger context logger {@link ContextLogger}
+     * @param dnpContextRx dnpContextRx {@link DnpContextRx}
+     * @return AwsHub. This is just a control container to manage AWS clients.
+     */
+    public static AwsHub getInstance(Vertx vertx,
+                                     ModuleContext moduleContext,
+                                     ContextLogger contextLogger,
+                                     DnpContextRx dnpContextRx) {
+        return CONCURRENT_HUBMAP.computeIfAbsent(moduleContext.moduleHash(), context ->
+                new AwsHub(vertx, moduleContext, contextLogger, dnpContextRx).initialize());
     }
 
     /**
@@ -244,41 +282,47 @@ public class AwsHub implements SchemaRepoObserver {
                               ModuleContext moduleCtxFrmSchemaRepo) {
         return Completable.fromAction(() -> {
             final String uuid = UUID.randomUUID().toString();
-            logger.debug("TL-60106 TESTING UPDATE METHOD BEFORE uuid: {}, moduleCtxFrmSchemaRepo.getModuleName(): {} "
-                            + ", this.getModuleContext().getModuleName():{}, moduleCtxFrmSchemaRepo.getManifestId(): {} "
-                            + ", this.getModuleContext().getManifestId():{}, moduleCtxFrmSchemaRepo.getApplicationName():{}"
+            logger.debug("TL-60106 TESTING UPDATE METHOD BEFORE uuid: {}, " 
+                            + " moduleCtxFrmSchemaRepo.getModuleName(): {} "
+                            + ", this.getModuleContext().getModuleName():{},"
+                            + "  moduleCtxFrmSchemaRepo.getManifestId(): {} "
+                            + ", this.getModuleContext().getManifestId():{}, "
+                            + " moduleCtxFrmSchemaRepo.getApplicationName():{}"
                             + ", this.getModuleContext().getApplicationName():{}"
                             + ", appNameFrmSchemaRepo: {}"
                             + " moduleCtxFrmSchemaRepo.moduleHash:{}, "
                             + " this.getModuleContext().moduleHash:{}, ",
-                    uuid, Objects.isNull(moduleCtxFrmSchemaRepo) ? "null": moduleCtxFrmSchemaRepo.getModuleName(),
+                    uuid, Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getModuleName(),
                     this.getModuleContext().getModuleName(),
-                    Objects.isNull(moduleCtxFrmSchemaRepo) ? "null": moduleCtxFrmSchemaRepo.getManifestId(),
+                    Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getManifestId(),
                     this.getModuleContext().getManifestId(),
-                    Objects.isNull(moduleCtxFrmSchemaRepo) ? "null": moduleCtxFrmSchemaRepo.getApplicationName(),
+                    Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getApplicationName(),
                     this.getModuleContext().getApplicationName(),
                     appNameFrmSchemaRepo,
-                    Objects.isNull(moduleCtxFrmSchemaRepo) ? "null": moduleCtxFrmSchemaRepo.moduleHash(),
+                    Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.moduleHash(),
                     this.getModuleContext().moduleHash());
             if ((moduleCtxFrmSchemaRepo != null
                     && moduleCtxFrmSchemaRepo.moduleHash() == this.getModuleContext().moduleHash())
                     || (moduleCtxFrmSchemaRepo == null
                     && appNameFrmSchemaRepo.equals(this.getModuleContext().getApplicationName()))) {
-                logger.debug("TL-60106 TESTING UPDATE METHOD AFTER uuid: {}, moduleCtxFrmSchemaRepo.getModuleName(): {} "
-                                + ", this.getModuleContext().getModuleName():{}, moduleCtxFrmSchemaRepo.getManifestId(): {} "
-                                + ", this.getModuleContext().getManifestId():{}, moduleCtxFrmSchemaRepo.getApplicationName():{}"
+                logger.debug("TL-60106 TESTING UPDATE METHOD AFTER uuid: {}, "
+                                + " moduleCtxFrmSchemaRepo.getModuleName(): {} "
+                                + ", this.getModuleContext().getModuleName():{}, "
+                                + " moduleCtxFrmSchemaRepo.getManifestId(): {} "
+                                + ", this.getModuleContext().getManifestId():{}, "
+                                + " moduleCtxFrmSchemaRepo.getApplicationName():{}"
                                 + ", this.getModuleContext().getApplicationName():{}"
                                 + ", appNameFrmSchemaRepo: {}"
                                 + " moduleCtxFrmSchemaRepo.moduleHash:{}, "
                                 + " this.getModuleContext().moduleHash:{}, ",
-                        uuid, Objects.isNull(moduleCtxFrmSchemaRepo) ? "null": moduleCtxFrmSchemaRepo.getModuleName(),
+                        uuid, Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getModuleName(),
                         this.getModuleContext().getModuleName(),
-                        Objects.isNull(moduleCtxFrmSchemaRepo) ? "null": moduleCtxFrmSchemaRepo.getManifestId(),
+                        Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getManifestId(),
                         this.getModuleContext().getManifestId(),
-                        Objects.isNull(moduleCtxFrmSchemaRepo) ? "null": moduleCtxFrmSchemaRepo.getApplicationName(),
+                        Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getApplicationName(),
                         this.getModuleContext().getApplicationName(),
                         appNameFrmSchemaRepo,
-                        Objects.isNull(moduleCtxFrmSchemaRepo) ? "null": moduleCtxFrmSchemaRepo.moduleHash(),
+                        Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.moduleHash(),
                         this.getModuleContext().moduleHash());
                 logger.info("TL-60106 uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
                 loadNewSchemas(newItems);

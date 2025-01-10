@@ -197,7 +197,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
      */
     public Maybe<PagingInfoWrapper> getPagingInfo(String pagingInfoKey) {
         return memcachedClient.get(pagingInfoKey).map(obj ->
-                (PagingInfoWrapper) Json.decodeValue(obj, PagingInfoWrapper.class));
+                (PagingInfoWrapper) Json.decodeValue(obj, PagingInfoWrapper.class).get());
     }
 
     /**

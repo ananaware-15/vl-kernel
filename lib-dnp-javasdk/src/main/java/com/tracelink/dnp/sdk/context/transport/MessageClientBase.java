@@ -82,7 +82,6 @@ import java.util.function.Supplier;
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfigurationIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
@@ -836,7 +835,8 @@ public class MessageClientBase {
                     // Adding current time to indicating a message replay.
                     message.getMessageReplayTimes().add(currentTime);
                     // track the replayed message in its parents child list.
-                    return updateParentMessageForReplay(message, currentRegion);
+                    return removeCompletedStatusFromRedis(message.getMessageProcessingId())
+                            .andThen(Single.defer(() -> updateParentMessageForReplay(message, currentRegion)));
                 });
     }
 

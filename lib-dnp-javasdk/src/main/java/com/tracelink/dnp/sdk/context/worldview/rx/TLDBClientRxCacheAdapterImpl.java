@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.common.model.context.ReadContext;
 import com.tracelink.wv.utils.common.model.misc.PagingInfoWrapper;
 import com.tracelink.wv.utils.common.util.Guid;
@@ -19,7 +20,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.core.json.Json;
+//import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -128,14 +129,14 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
      * converts a json string to the corresponding WorldviewReadResultEntryImpl
      */
     private WorldviewReadResultEntryImpl toReadResultEntry(String json) {
-        return Json.decodeValue(json, WorldviewReadResultEntryImpl.class);
+        return Json.decodeValue(json, WorldviewReadResultEntryImpl.class).get();
     }
 
     /*
      * converts a json string to the corresponding WorldviewReadResultImpl
      */
     private WorldviewReadResultImpl toReadResult(String json) {
-        return Json.decodeValue(json, WorldviewReadResultImpl.class);
+        return Json.decodeValue(json, WorldviewReadResultImpl.class).get();
     }
 
 
@@ -204,7 +205,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
      */
     public Single<String> addPagingInfo(PagingInfoWrapper pagingInfo) {
         String pagingInfoKey = "page-" + Guid.type1();
-        String pagingInfoStr = Json.encode(pagingInfo);
+        String pagingInfoStr = Json.encode(pagingInfo).get();
         logger.debug(
                 "TLDBClientRxCacheAdapterImpl#mapPagingInfoToKey pagingInfo set key '{}' value '{}'",
                 pagingInfoKey, pagingInfoStr);

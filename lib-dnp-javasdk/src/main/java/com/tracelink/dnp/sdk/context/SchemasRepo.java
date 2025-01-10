@@ -61,7 +61,7 @@ public class SchemasRepo implements TLCache {
         this.schemasCache = new ConcurrentHashMap<>();
         this.contextLogger = contextLogger;
         this.observers = new CopyOnWriteArrayList<>();
-        contextLogger.info("SchemasRepo instance has been created");
+        contextLogger.debug("SchemasRepo instance has been created");
     }
 
     /**
@@ -83,7 +83,7 @@ public class SchemasRepo implements TLCache {
      */
     @SuppressWarnings("DoubleCheckedLocking")
     public static SchemasRepo getInstance(ContextLogger contextLogger) {
-        contextLogger.info("SchemasRepo getInstance called");
+        contextLogger.debug("SchemasRepo getInstance called");
         if (INSTANCE == null) {
             synchronized (LOCK) {
                 if (INSTANCE == null) {
@@ -340,7 +340,7 @@ public class SchemasRepo implements TLCache {
      * @return Completable
      */
     public Completable appendSchemasForApp(String appName, Map<String, String> schemas, ModuleContext moduleContext) {
-        contextLogger.info("SchemasRepo appendSchemasForApp called. appName:{}, schemas.size:{}, "
+        contextLogger.debug("SchemasRepo appendSchemasForApp called. appName:{}, schemas.size:{}, "
                 + "moduleContext:{}", appName, schemas.size(), moduleContext.toString());
         return Single.fromCallable(() -> {
             Map<String, String> newSchemas = Maps.newHashMap();
@@ -354,7 +354,7 @@ public class SchemasRepo implements TLCache {
                     return map;
                 }
             });
-            contextLogger.info("SchemasRepo appendSchemasForApp called appName: {}.  "
+            contextLogger.debug("SchemasRepo appendSchemasForApp called appName: {}.  "
                             + "schemasCache.size:{}, newSchemas:{}",
                     appName, schemasCache.get(appName).size(), newSchemas);
             return newSchemas;
@@ -364,18 +364,18 @@ public class SchemasRepo implements TLCache {
     }
 
     private void handleNotifyError(String appName, Map<String, String> newSchemas, Throwable error) {
-        contextLogger.info("Error in notify method for appName: {}. test1 schemasCache.size:{}, newSchemas:{} ",
+        contextLogger.debug("Error in notify method for appName: {}. test1 schemasCache.size:{}, newSchemas:{} ",
                 appName, schemasCache.get(appName).size(), newSchemas.size());
 
         schemasCache.computeIfPresent(appName, (name, existingSchemas) -> {
             for (String schemaKey : newSchemas.keySet()) {
-                contextLogger.info("Error in notify method for appName: {}. test2 "
+                contextLogger.debug("Error in notify method for appName: {}. test2 "
                         + "Removing schemaKey: {}", appName, schemaKey);
                 existingSchemas.remove(schemaKey);
             }
             return existingSchemas.isEmpty() ? null : existingSchemas;
         });
-        contextLogger.info("Error in notify method for appName: {}. test3 schemasCache.size:{}, newSchemas:{} ",
+        contextLogger.debug("Error in notify method for appName: {}. test3 schemasCache.size:{}, newSchemas:{} ",
                 appName, schemasCache.get(appName).size(), newSchemas.size());
         contextLogger.error("Error in notify method for appName: {}. error schemasCache.size:{}, newSchemas:{} ",
                 appName, schemasCache.get(appName).size(), newSchemas.size(), error);
@@ -467,7 +467,7 @@ public class SchemasRepo implements TLCache {
     private Maybe<Map<String, String>> loadSchemasToCacheRepo(ModuleContext moduleContext,
             InputStreamFetcher inputStreamFetcher) {
         String appName = moduleContext.getApplicationName();
-        contextLogger.info("loadSchemasToCacheRepo appName:{}, moduleContext:{}", appName, moduleContext.toString());
+        contextLogger.debug("loadSchemasToCacheRepo appName:{}, moduleContext:{}", appName, moduleContext.toString());
         return listTypesRelationshipsAndEvents(inputStreamFetcher)
                 .flatMapCompletable(listOfRelationshipsAndEvents ->
                         Observable.fromIterable(listOfRelationshipsAndEvents)

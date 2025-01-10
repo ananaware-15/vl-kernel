@@ -267,7 +267,7 @@ public class ElasticsearchUtils {
     private static Single<String> checkRedisForSuccessEntry(RedisClient redisClient, String lockKey,
                                                             ContextLogger contextLogger) {
         return redisClient.rxGetKey(lockKey, contextLogger)
-                .doOnSuccess(value -> contextLogger.info("Redis check result for {}: {}", lockKey,
+                .doOnSuccess(value -> contextLogger.debug("Redis check result for {}: {}", lockKey,
                         value))
                 .onErrorReturnItem(""); // Default to empty string on error
     }
@@ -364,7 +364,7 @@ public class ElasticsearchUtils {
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {
-        contextLogger.info("TL-60106 makeMappingRequest for type:{}, mapping:{}", type, mapping);
+        contextLogger.debug("TL-60106 makeMappingRequest for type:{}, mapping:{}", type, mapping);
         AtomicReference<Map<String, Object>> mappingFromServer = new AtomicReference<>(new HashMap<>());
         return Try.of(() -> {
             PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient

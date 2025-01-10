@@ -355,7 +355,13 @@ public class SchemasRepo implements TLCache {
                 }
             });
             return newSchemas;
-        }).flatMapCompletable(newSchemas -> notify(appName, newSchemas, moduleContext));
+        }).flatMapCompletable(newSchemas -> notify(appName, newSchemas, moduleContext)
+                .doOnError(error -> {
+                    contextLogger.error("Error in notify method for appName: {}. Clearing schemasCache for test",
+                            appName, error);
+                    schemasCache.clear(); // Actually need to remove newSchemas onl for that app.
+                })
+        );
     }
 
     private Completable notify(String appName, Map<String, String> newItems, ModuleContext moduleContext) {

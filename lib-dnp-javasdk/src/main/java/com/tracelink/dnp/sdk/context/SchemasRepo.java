@@ -354,14 +354,30 @@ public class SchemasRepo implements TLCache {
                     return map;
                 }
             });
+            contextLogger.info("SchemasRepo appendSchemasForApp called.  schemasCache.size:{}, newSchemas:{}",
+                    appName, schemasCache.get(appName).size(), newSchemas);
             return newSchemas;
         }).flatMapCompletable(newSchemas -> notify(appName, newSchemas, moduleContext)
-                .doOnError(error -> {
-                    contextLogger.error("Error in notify method for appName: {}. Clearing schemasCache for test",
-                            appName, error);
-                    schemasCache.clear(); // Actually need to remove newSchemas onl for that app.
-                })
+                .doOnError(error -> handleNotifyError(appName, newSchemas, error))
         );
+    }
+
+    private void handleNotifyError(String appName, Map<String, String> newSchemas, Throwable error) {
+        contextLogger.info("Error in notify method for appName: {}. test1 schemasCache.size:{}, newSchemas:{} ",
+                appName, schemasCache.get(appName).size(), newSchemas.size());
+
+        schemasCache.computeIfPresent(appName, (name, existingSchemas) -> {
+            for (String schemaKey : newSchemas.keySet()) {
+                contextLogger.info("Error in notify method for appName: {}. test2 "
+                        + "Removing schemaKey: {}", appName, schemaKey);
+                existingSchemas.remove(schemaKey);
+            }
+            return existingSchemas.isEmpty() ? null : existingSchemas;
+        });
+        contextLogger.info("Error in notify method for appName: {}. test3 schemasCache.size:{}, newSchemas:{} ",
+                appName, schemasCache.get(appName).size(), newSchemas.size());
+        contextLogger.error("Error in notify method for appName: {}. error schemasCache.size:{}, newSchemas:{} ",
+                appName, schemasCache.get(appName).size(), newSchemas.size(), error);
     }
 
     private Completable notify(String appName, Map<String, String> newItems, ModuleContext moduleContext) {

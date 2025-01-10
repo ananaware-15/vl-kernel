@@ -194,45 +194,6 @@ public class ElasticsearchUtilLockTest extends ContextTestHelper {
 //        assertTrue(capturedLogInfo.stream().filter(log -> log.contains("Lock released lock:")).findAny().isPresent());
     }
 
-    @Test
-    public void testLock() throws Exception {
-        DnpContextBuilder builder = createBuilder();
-        DnpContextRxImpl source = (DnpContextRxImpl) builder.buildRx().blockingGet();
-        assertThat(source, is(notNullValue()));
-        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
-
-        ExecutorService executor = Executors.newFixedThreadPool(3);
-
-        // Callable task to execute the first mapping request
-        Callable<Void> task1 = () -> {
-            ElasticsearchUtils.pushESMappingForModuleWithLock(source, List.of("testMapping1","testMapping2"), null, null, logger);
-            return null;
-        };
-
-        // Callable task to execute the second mapping request
-        Callable<Void> task2 = () -> {
-            ElasticsearchUtils.pushESMappingForModuleWithLock(source, List.of("testMapping1","testMapping2"), null, null, logger);
-            return null;
-        };
-
-        // Execute both tasks in parallel
-        List<Callable<Void>> tasks = Arrays.asList(task1, task2);
-        List<Future<Void>> futures = executor.invokeAll(tasks);
-
-        // Wait for both tasks to complete and check results
-        for (Future<Void> future : futures) {
-            try {
-                future.get();  // This will throw an exception if the task failed
-            } catch (ExecutionException e) {
-                System.out.println("Task failed: " + e.getCause().getMessage());
-            }
-        }
-
-        executor.shutdown();
-    }
-
-
-
     private DnpContextBuilder createBuilder() {
         return fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
     }

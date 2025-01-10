@@ -136,20 +136,6 @@ public class AwsHub implements SchemaRepoObserver {
     }
 
     /**
-     * Sets the {@link DnpContextRx} instance for this {@code AwsHub}.
-     *
-     * @param dnpContextRx the {@link DnpContextRx} instance to be associated with this {@code AwsHub}.
-     *                     Must not be {@code null}.
-     * @return the current {@code AwsHub} instance, allowing method chaining.
-     * @throws IllegalArgumentException if the provided {@code dnpContextRx} is {@code null}.
-     */
-    public AwsHub withDnpContextRx(DnpContextRx dnpContextRx) {
-        logger.info("AWSHub with dnpContextRx:{}", dnpContextRx);
-        this.dnpContextRx = dnpContextRx;
-        return this;
-    }
-
-    /**
      * Getter
      *
      * @param schemaType Schema type e.g. S3, Elasticsearch
@@ -358,7 +344,7 @@ public class AwsHub implements SchemaRepoObserver {
     private void loadElasticsearchMappings(List<String> newEsMappings, DnpContextRx dnpContextRx, String uuid)
             throws InternalServerErrorException, InterruptedException {
 
-        if (newEsMappings != null && newEsMappings.size() > 0) {
+        if (newEsMappings != null && !newEsMappings.isEmpty()) {
             var client = new InternalElasticsearchClientFactory(logger, vertx,
                     ModuleContext
                             .builder()

@@ -266,13 +266,10 @@ public class ElasticsearchUtils {
 
     private static Single<String> checkRedisForSuccessEntry(RedisClient redisClient, String lockKey,
                                                             ContextLogger contextLogger) {
-        if (redisClient != null) {
-            return redisClient.rxGetKey(lockKey, contextLogger)
-                    .doOnSuccess(value -> contextLogger.info("Redis check result for {}: {}", lockKey,
-                            value))
-                    .onErrorReturnItem(""); // Default to empty string on error
-        }
-        return Single.just("");
+        return redisClient.rxGetKey(lockKey, contextLogger)
+                .doOnSuccess(value -> contextLogger.info("Redis check result for {}: {}", lockKey,
+                        value))
+                .onErrorReturnItem(""); // Default to empty string on error
     }
 
     private static Single<LockClientRx> acquireLock(LockClientRx esMappingPushLockClient, String actualLockName,
@@ -306,14 +303,12 @@ public class ElasticsearchUtils {
                 // Set the Redis key with expiry
                 // If pod crashed at this point, it's okay to not have redis entry and another instance will push
                 // mapping again by acquiring the same lock.
-                if (redisClient != null) {
-                    redisClient.setKeyWithExpiry(lockKey, 900, "success", contextLogger)
-                            .subscribe(
-                                result -> contextLogger.debug("Stored success with lockName: {}", lockKey),
-                                (Throwable error) -> contextLogger.debug("Failed to store success for "
-                                        + "lockName: {}, Error: {}", lockKey, error.getMessage())
-                        );
-                }
+                redisClient.setKeyWithExpiry(lockKey, 900, "success", contextLogger)
+                        .subscribe(
+                            result -> contextLogger.debug("Stored success with lockName: {}", lockKey),
+                            (Throwable error) -> contextLogger.debug("Failed to store success for "
+                                    + "lockName: {}, Error: {}", lockKey, error.getMessage())
+                    );
 
                 // Return the success response
                 return new AcknowledgedResponse(true);

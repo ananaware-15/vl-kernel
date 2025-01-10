@@ -61,6 +61,7 @@ public class SchemasRepo implements TLCache {
         this.schemasCache = new ConcurrentHashMap<>();
         this.contextLogger = contextLogger;
         this.observers = new CopyOnWriteArrayList<>();
+        contextLogger.info("SchemasRepo instance has been created");
     }
 
     /**
@@ -82,6 +83,7 @@ public class SchemasRepo implements TLCache {
      */
     @SuppressWarnings("DoubleCheckedLocking")
     public static SchemasRepo getInstance(ContextLogger contextLogger) {
+        contextLogger.info("SchemasRepo getInstance called");
         if (INSTANCE == null) {
             synchronized (LOCK) {
                 if (INSTANCE == null) {
@@ -338,6 +340,8 @@ public class SchemasRepo implements TLCache {
      * @return Completable
      */
     public Completable appendSchemasForApp(String appName, Map<String, String> schemas, ModuleContext moduleContext) {
+        contextLogger.info("SchemasRepo appendSchemasForApp called. appName:{}, schemas.size:{}, "
+                + "moduleContext:{}", appName, schemas.size(), moduleContext.toString());
         return Single.fromCallable(() -> {
             Map<String, String> newSchemas = Maps.newHashMap();
             schemasCache.compute(appName, (name, map) -> {

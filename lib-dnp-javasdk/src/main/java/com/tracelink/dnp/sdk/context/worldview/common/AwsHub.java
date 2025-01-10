@@ -70,6 +70,7 @@ public class AwsHub implements SchemaRepoObserver {
         this.logger = contextLogger;
         this.vertx = vertx;
         this.moduleContext = moduleContext;
+        contextLogger.info("AwsHub instance has been created old");
     }
 
     /**
@@ -91,6 +92,7 @@ public class AwsHub implements SchemaRepoObserver {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.dnpContextRx = dnpContextRx;
+        contextLogger.info("AwsHub instance has been created new");
     }
 
     /**
@@ -98,9 +100,9 @@ public class AwsHub implements SchemaRepoObserver {
      */
     private AwsHub initialize() {
         SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, logger);
-        logger.debug("Adding AwsHub schema listener...");
+        logger.info("Adding AwsHub schema listener...");
         schemasRepo.addListener(this);
-        logger.debug("Adding schemas to ClientSchemaManager...");
+        logger.info("Adding schemas to ClientSchemaManager...");
         refreshSchemas(schemasRepo, this.moduleContext.getApplicationName());
         return this;
     }
@@ -114,6 +116,7 @@ public class AwsHub implements SchemaRepoObserver {
      * @return AwsHub. This is just a control container to manage AWS clients.
      */
     public static AwsHub getInstance(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
+        contextLogger.info("AwsHub getInstance called old");
         return CONCURRENT_HUBMAP.computeIfAbsent(moduleContext.moduleHash(), context ->
                 new AwsHub(vertx, moduleContext, contextLogger).initialize());
     }
@@ -131,6 +134,7 @@ public class AwsHub implements SchemaRepoObserver {
                                      ModuleContext moduleContext,
                                      ContextLogger contextLogger,
                                      DnpContextRx dnpContextRx) {
+        contextLogger.info("AwsHub getInstance called new");
         return CONCURRENT_HUBMAP.computeIfAbsent(moduleContext.moduleHash(), context ->
                 new AwsHub(vertx, moduleContext, contextLogger, dnpContextRx).initialize());
     }

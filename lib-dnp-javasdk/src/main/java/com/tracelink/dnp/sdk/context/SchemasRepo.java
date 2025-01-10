@@ -354,7 +354,8 @@ public class SchemasRepo implements TLCache {
                     return map;
                 }
             });
-            contextLogger.info("SchemasRepo appendSchemasForApp called.  schemasCache.size:{}, newSchemas:{}",
+            contextLogger.info("SchemasRepo appendSchemasForApp called appName: {}.  "
+                            + "schemasCache.size:{}, newSchemas:{}",
                     appName, schemasCache.get(appName).size(), newSchemas);
             return newSchemas;
         }).flatMapCompletable(newSchemas -> notify(appName, newSchemas, moduleContext)

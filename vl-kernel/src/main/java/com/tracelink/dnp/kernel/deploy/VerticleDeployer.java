@@ -112,9 +112,7 @@ public class VerticleDeployer {
                 logger)
                 .createEMStartupMPFMetadataIfNotExists()
                 .onErrorComplete()
-                .andThen(Single.defer(() -> invokeDeploy(deploymentData)
-                        .doOnSuccess(res -> logger.info("Deployment succeeded")))
-                        .doOnError(e -> logger.error("Error in deploying verticle", e)));
+                .andThen(Single.defer(() -> invokeDeploy(deploymentData)));
     }
 
     private Single<Pair<DeploymentData, String>> invokeDeploy(DeploymentData deploymentData) {
@@ -126,9 +124,7 @@ public class VerticleDeployer {
                 .map(dd -> createDeploymentOptions(isoGroup, dd))
                 .flatMapSingle(this::vertxDeployVerticle)
                 .map(dd -> Pair.of(dd, isoGroup))
-                .doOnSuccess(res -> logger.info("Finished deploying"))
                 .onErrorResumeNext(e -> {
-                    logger.error("Error in deploying verticle", e);
                     MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
                     return pipelineManagerRegistry.handleDeploymentFinishedInError(
                             Set.of(deploymentData.getModuleContext().getApplicationName()), e)
@@ -136,7 +132,8 @@ public class VerticleDeployer {
                                     + "encountered an error"))
                             .doOnError(ex -> logger.error("Failed to trigger stop after MPF deployment encountered "
                                     + "an error", ex))
-                            .toSingleDefault(Pair.of(deploymentData, isoGroup)); // Fallback logic
+                            .onErrorComplete()
+                            .andThen(Single.defer(() -> Single.error(e)));
                 });
     }
 
@@ -222,8 +219,7 @@ public class VerticleDeployer {
                     }
                 })
                 .map(dd::withDeploymentId)
-                .doOnError(err -> logger.error("Error While Deploying Verticle: [" + dd.getArtifactName() + "]", err))
-                .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
+                .doOnError(err -> logger.error("Error While Deploying Verticle: [" + dd.getArtifactName() + "]", err));
     }
 
     /**

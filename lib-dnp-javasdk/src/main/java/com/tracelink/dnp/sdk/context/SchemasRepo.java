@@ -339,9 +339,10 @@ public class SchemasRepo implements TLCache {
      * @return Completable
      */
     public Completable appendSchemasForApp(String appName, Map<String, String> schemas, ModuleContext moduleContext) {
-        contextLogger.debug("SchemasRepo appendSchemasForApp called. appName:{}, schemas.size:{}, "
-                + "moduleContext:{}", appName, schemas.size(),
-                Objects.isNull(moduleContext) ? "null" : moduleContext.toString());
+        contextLogger.debug(() -> "SchemasRepo appendSchemasForApp called. appName: " + appName
+                + ", schemas.size: " + schemas.size()
+                + ", moduleContext: " + (moduleContext == null ? "null" : moduleContext.toString()));
+
         return Single.fromCallable(() -> {
             Map<String, String> newSchemas = Maps.newHashMap();
             schemasCache.compute(appName, (name, map) -> {
@@ -354,9 +355,9 @@ public class SchemasRepo implements TLCache {
                     return map;
                 }
             });
-            contextLogger.debug("SchemasRepo appendSchemasForApp called appName: {}.  "
-                            + "schemasCache.size:{}, newSchemas:{}",
-                    appName, schemasCache.get(appName).size(), newSchemas);
+            contextLogger.debug(() -> "SchemasRepo appendSchemasForApp called appName: "
+                    + appName + ". schemasCache.size: " + schemasCache.get(appName).size()
+                    + ", newSchemas: " + newSchemas);
             return newSchemas;
         }).flatMapCompletable(newSchemas -> notify(appName, newSchemas, moduleContext)
                 .doOnError(error -> handleNotifyError(appName, newSchemas, error))
@@ -364,21 +365,23 @@ public class SchemasRepo implements TLCache {
     }
 
     private void handleNotifyError(String appName, Map<String, String> newSchemas, Throwable error) {
-        contextLogger.debug("Error in notify method for appName: {}. test1 schemasCache.size:{}, newSchemas:{} ",
-                appName, schemasCache.get(appName).size(), newSchemas.size());
+        int schemaCntForApp = schemasCache.get(appName).size();
+        contextLogger.debug(() -> "Error in notify method for appName: " + appName
+                + ". test1 schemasCache.size: " + schemaCntForApp
+                + ", newSchemas: " + newSchemas.size());
 
         schemasCache.computeIfPresent(appName, (name, existingSchemas) -> {
             for (String schemaKey : newSchemas.keySet()) {
-                contextLogger.debug("Error in notify method for appName: {}. test2 "
-                        + "Removing schemaKey: {}", appName, schemaKey);
+                contextLogger.debug("Error in notify method for appName: " + appName
+                        + ". test2 Removing schemaKey: " + schemaKey);
                 existingSchemas.remove(schemaKey);
             }
             return existingSchemas.isEmpty() ? null : existingSchemas;
         });
-        contextLogger.debug("Error in notify method for appName: {}. test3 schemasCache.size:{}, newSchemas:{} ",
-                appName, schemasCache.get(appName).size(), newSchemas.size());
-        contextLogger.error("Error in notify method for appName: {}. error schemasCache.size:{}, newSchemas:{} ",
-                appName, schemasCache.get(appName).size(), newSchemas.size(), error);
+        contextLogger.debug(() -> "Error in notify method for appName: " + appName
+                + ". test3 schemasCache.size: " + schemaCntForApp
+                + ", newSchemas: " + newSchemas.size()
+                + ", Error Message: " + error.getMessage());
     }
 
     private Completable notify(String appName, Map<String, String> newItems, ModuleContext moduleContext) {
@@ -467,7 +470,8 @@ public class SchemasRepo implements TLCache {
     private Maybe<Map<String, String>> loadSchemasToCacheRepo(ModuleContext moduleContext,
             InputStreamFetcher inputStreamFetcher) {
         String appName = moduleContext.getApplicationName();
-        contextLogger.debug("loadSchemasToCacheRepo appName:{}, moduleContext:{}", appName, moduleContext.toString());
+        contextLogger.debug(() -> "loadSchemasToCacheRepo appName: " + appName
+                + ", moduleContext: " + (moduleContext != null ? moduleContext.toString() : "null"));
         return listTypesRelationshipsAndEvents(inputStreamFetcher)
                 .flatMapCompletable(listOfRelationshipsAndEvents ->
                         Observable.fromIterable(listOfRelationshipsAndEvents)

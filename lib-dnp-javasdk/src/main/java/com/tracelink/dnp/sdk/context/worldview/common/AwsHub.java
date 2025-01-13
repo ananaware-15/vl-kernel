@@ -272,48 +272,45 @@ public class AwsHub implements SchemaRepoObserver {
                               ModuleContext moduleCtxFrmSchemaRepo) {
         return Completable.fromAction(() -> {
             final String uuid = UUID.randomUUID().toString();
-            logger.debug("TL-60106 TESTING UPDATE METHOD BEFORE uuid: {}, " 
-                            + " moduleCtxFrmSchemaRepo.getModuleName(): {} "
-                            + ", this.getModuleContext().getModuleName():{},"
-                            + "  moduleCtxFrmSchemaRepo.getManifestId(): {} "
-                            + ", this.getModuleContext().getManifestId():{}, "
-                            + " moduleCtxFrmSchemaRepo.getApplicationName():{}"
-                            + ", this.getModuleContext().getApplicationName():{}"
-                            + ", appNameFrmSchemaRepo: {}"
-                            + " moduleCtxFrmSchemaRepo.moduleHash:{}, "
-                            + " this.getModuleContext().moduleHash:{}, ",
-                    uuid, Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getModuleName(),
-                    this.getModuleContext().getModuleName(),
-                    Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getManifestId(),
-                    this.getModuleContext().getManifestId(),
-                    Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getApplicationName(),
-                    this.getModuleContext().getApplicationName(),
-                    appNameFrmSchemaRepo,
-                    Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.moduleHash(),
-                    this.getModuleContext().moduleHash());
+            logger.debug(() -> "TL-60106 TESTING UPDATE METHOD BEFORE uuid: " + uuid
+                    + ", moduleCtxFrmSchemaRepo.getModuleName(): "
+                    + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getModuleName() : "null")
+                    + ", this.getModuleContext().getModuleName(): "
+                    + this.getModuleContext().getModuleName()
+                    + ", moduleCtxFrmSchemaRepo.getManifestId(): "
+                    + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getManifestId() : "null")
+                    + ", this.getModuleContext().getManifestId(): "
+                    + this.getModuleContext().getManifestId()
+                    + ", moduleCtxFrmSchemaRepo.getApplicationName(): "
+                    + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getApplicationName() : "null")
+                    + ", this.getModuleContext().getApplicationName(): "
+                    + this.getModuleContext().getApplicationName()
+                    + ", appNameFrmSchemaRepo: " + appNameFrmSchemaRepo
+                    + ", moduleCtxFrmSchemaRepo.moduleHash: "
+                    + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.moduleHash() : "null")
+                    + ", this.getModuleContext().moduleHash: " + this.getModuleContext().moduleHash());
             if ((moduleCtxFrmSchemaRepo != null
                     && moduleCtxFrmSchemaRepo.moduleHash() == this.getModuleContext().moduleHash())
                     || (moduleCtxFrmSchemaRepo == null
                     && appNameFrmSchemaRepo.equals(this.getModuleContext().getApplicationName()))) {
-                logger.debug("TL-60106 TESTING UPDATE METHOD AFTER uuid: {}, "
-                                + " moduleCtxFrmSchemaRepo.getModuleName(): {} "
-                                + ", this.getModuleContext().getModuleName():{}, "
-                                + " moduleCtxFrmSchemaRepo.getManifestId(): {} "
-                                + ", this.getModuleContext().getManifestId():{}, "
-                                + " moduleCtxFrmSchemaRepo.getApplicationName():{}"
-                                + ", this.getModuleContext().getApplicationName():{}"
-                                + ", appNameFrmSchemaRepo: {}"
-                                + " moduleCtxFrmSchemaRepo.moduleHash:{}, "
-                                + " this.getModuleContext().moduleHash:{}, ",
-                        uuid, Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getModuleName(),
-                        this.getModuleContext().getModuleName(),
-                        Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getManifestId(),
-                        this.getModuleContext().getManifestId(),
-                        Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.getApplicationName(),
-                        this.getModuleContext().getApplicationName(),
-                        appNameFrmSchemaRepo,
-                        Objects.isNull(moduleCtxFrmSchemaRepo) ? "null" : moduleCtxFrmSchemaRepo.moduleHash(),
-                        this.getModuleContext().moduleHash());
+                logger.debug(() -> "TL-60106 TESTING UPDATE METHOD AFTER uuid: " + uuid
+                        + ", moduleCtxFrmSchemaRepo.getModuleName(): "
+                        + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getModuleName() : "null")
+                        + ", this.getModuleContext().getModuleName(): "
+                        + this.getModuleContext().getModuleName()
+                        + ", moduleCtxFrmSchemaRepo.getManifestId(): "
+                        + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getManifestId() : "null")
+                        + ", this.getModuleContext().getManifestId(): "
+                        + this.getModuleContext().getManifestId()
+                        + ", moduleCtxFrmSchemaRepo.getApplicationName(): "
+                        + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getApplicationName() : "null")
+                        + ", this.getModuleContext().getApplicationName(): "
+                        + this.getModuleContext().getApplicationName()
+                        + ", appNameFrmSchemaRepo: " + appNameFrmSchemaRepo
+                        + ", moduleCtxFrmSchemaRepo.moduleHash: "
+                        + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.moduleHash() : "null")
+                        + ", this.getModuleContext().moduleHash: "
+                        + this.getModuleContext().moduleHash());
                 logger.debug("TL-60106 uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
                 loadNewSchemas(newItems);
                 var newEsMappings = newItems.entrySet().stream()

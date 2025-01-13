@@ -272,7 +272,7 @@ public class AwsHub implements SchemaRepoObserver {
                               ModuleContext moduleCtxFrmSchemaRepo) {
         return Completable.fromAction(() -> {
             final String uuid = UUID.randomUUID().toString();
-            logger.debug(() -> "TL-60106 TESTING UPDATE METHOD BEFORE uuid: " + uuid
+            logger.debug(() -> "TESTING UPDATE METHOD BEFORE uuid: " + uuid
                     + ", moduleCtxFrmSchemaRepo.getModuleName(): "
                     + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getModuleName() : "null")
                     + ", this.getModuleContext().getModuleName(): "
@@ -293,7 +293,7 @@ public class AwsHub implements SchemaRepoObserver {
                     && moduleCtxFrmSchemaRepo.moduleHash() == this.getModuleContext().moduleHash())
                     || (moduleCtxFrmSchemaRepo == null
                     && appNameFrmSchemaRepo.equals(this.getModuleContext().getApplicationName()))) {
-                logger.debug(() -> "TL-60106 TESTING UPDATE METHOD AFTER uuid: " + uuid
+                logger.debug(() -> "TESTING UPDATE METHOD AFTER uuid: " + uuid
                         + ", moduleCtxFrmSchemaRepo.getModuleName(): "
                         + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getModuleName() : "null")
                         + ", this.getModuleContext().getModuleName(): "
@@ -311,24 +311,24 @@ public class AwsHub implements SchemaRepoObserver {
                         + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.moduleHash() : "null")
                         + ", this.getModuleContext().moduleHash: "
                         + this.getModuleContext().moduleHash());
-                logger.debug("TL-60106 uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
+                logger.debug("uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
                 loadNewSchemas(newItems);
                 var newEsMappings = newItems.entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
                         .map(Map.Entry::getValue)
                         .map(SchemasRepo::removeTopLevelFields)
                         .collect(Collectors.toList());
-                logger.debug("TL-60106 uuid:{}, New schemas detected, refreshing ClientSchemaManager..."
+                logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager..."
                         + "newEsMappings.size: {}", uuid, newEsMappings.size());
-                logger.debug("TL-60106 uuid:{}, New schemas detected, refreshing ClientSchemaManager ESMapping..."
+                logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager ESMapping..."
                         + "newEsMappings: {}", uuid, newEsMappings);
                 if (this.dnpContextRx != null) {
                     loadElasticsearchMappings(newEsMappings, this.dnpContextRx, uuid);
                 } else {
-                    logger.warn("TL-60106 uuid:{}, this.dnpContextRx found as null", uuid);
+                    logger.warn("uuid:{}, this.dnpContextRx found as null", uuid);
                 }
             } else {
-                logger.debug("TL-60106 uuid:{}, update ELSE executed", uuid);
+                logger.debug("uuid:{}, update ELSE executed", uuid);
             }
         });
     }
@@ -353,12 +353,12 @@ public class AwsHub implements SchemaRepoObserver {
                             .build())
                     .getClient();
             if (((DnpContextRxImpl) dnpContextRx).getRedisClient() != null) {
-                logger.debug("TL-60106 uuid:{}, calling pushESMappingForModuleWithLock",
+                logger.debug("uuid:{}, calling pushESMappingForModuleWithLock",
                         uuid);
                 ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, client,
                         ((DnpContextRxImpl) dnpContextRx).getRedisClient(), logger);
             } else {
-                logger.warn("TL-60106 uuid:{}, ((DnpContextRxImpl)dnpContextRx).getRedisClient() found as null",
+                logger.warn("uuid:{}, ((DnpContextRxImpl)dnpContextRx).getRedisClient() found as null",
                         uuid);
             }
         }

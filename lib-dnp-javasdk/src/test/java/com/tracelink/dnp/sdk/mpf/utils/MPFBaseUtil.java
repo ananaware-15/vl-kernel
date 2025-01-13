@@ -156,6 +156,10 @@ public class MPFBaseUtil {
     public static final String PUBLISHER = "publisher";
     public static final String EVENT_ID = "eventId";
     public static final String PAYLOAD_URI = "payloadUri";
+    public static final String MESSAGE_PAYLOAD_ID = "messageId";
+    public static final String RESPONSE_PAYLOAD_ID = "responseId";
+    public static final String PARENT_PAYLOAD_ID = "parentId";
+    public static final String PARENT_RESPONSE_PAYLOAD_ID = "parentResponseId";
     public static final long TIMESTAMP = 1000L;
     public static final String EVENT_NAME = "eventName";
     public static final String CORRELATION_ID = "correlationId";
@@ -671,7 +675,7 @@ public class MPFBaseUtil {
                                                          boolean shouldRemoveLastStackEntry) {
         int endStackIndex = childMessage.getStack().size() - (shouldRemoveLastStackEntry ? 2 : 1);
         MessageStackEntry parentStackEntry = childMessage.getStack().get(endStackIndex);
-        Message parentMessage = createMockDeciderMessage(logger, new MessagePayload())
+        Message parentMessage = createMockDeciderMessage(logger, new MessagePayload().withId(PARENT_PAYLOAD_ID))
                 .withS3MessageFile(parentStackEntry.getMessageProcessingId())
                 .withStack(new ArrayList<>(childMessage.getStack().subList(0, endStackIndex)))
                 .withMessageProcessingId(parentStackEntry.getMessageProcessingId())
@@ -693,7 +697,7 @@ public class MPFBaseUtil {
 
     public static Message createMockParentDeciderResponseMessage(ContextLogger logger, Message childMessage) {
         MessageStackEntry parentStackEntry = childMessage.getStack().get(childMessage.getStack().size() - 1);
-        Message parentMessage = createMockDeciderResponseMessage(logger, new MessagePayload())
+        Message parentMessage = createMockDeciderResponseMessage(logger, new MessagePayload().withId(PARENT_RESPONSE_PAYLOAD_ID))
                 .withS3MessageFile(parentStackEntry.getMessageProcessingId())
                 .withStack(new ArrayList<>(childMessage.getStack()))
                 .withMessageProcessingId(parentStackEntry.getMessageProcessingId())
@@ -709,7 +713,7 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger) {
-        return createMockDeciderMessage(logger, new MessagePayload());
+        return createMockDeciderMessage(logger, new MessagePayload().withId(MESSAGE_PAYLOAD_ID));
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger, TLObject messagePayload) {
@@ -744,7 +748,8 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger) {
-        return createMockDeciderResponseMessage(logger, new MessagePayload());
+        return createMockDeciderResponseMessage(logger, new MessagePayload()
+                .withId(RESPONSE_PAYLOAD_ID));
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger, TLObject messagePayload) {

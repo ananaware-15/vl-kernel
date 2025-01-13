@@ -14,8 +14,10 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
@@ -49,6 +51,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaul
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validatePublishFactRequest;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestinationTLRegion;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_GROUP;
 
 /**
  * Util class for message timers
@@ -110,7 +113,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         Collections.emptyList(),
                         null,
                         getDestinationTLRegion(messageOptions).orElse(null),
-                                null, header.getContext().getEventId()))));
+                                null, header.getContext().getEventId(), null))));
     }
 
 
@@ -143,7 +146,11 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                             return createTimerMessage(mpfIntermediateMessage, updatedStack,
                                     translateClient, timerMessage, disableTranslate, logger, messageKey,
                                     parentProcessingID);
-                        }));
+                        }))
+                .map(messageTimer -> mpfIntermediateMessage.getMessage().getMessageType()
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE) ? messageTimer.withPartitionGroupConfiguration(
+                                new PartitionGroupConfiguration().withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP))
+                        : messageTimer);
     }
 
     /**
@@ -198,7 +205,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         updatedMessageStack,
                                         mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                         destinationRegion.orElse(null),
-                                        messageKey, parentProcessingId)
+                                        messageKey, parentProcessingId, message.getMessageError())
                                 )));
     }
 
@@ -234,7 +241,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 .flatMap(timerMessage -> createTimerMessage(intermediateMessage,
                         intermediateMessage.getMessage().getStack(), translateClient, timerMessage, disableTranslate,
                         intermediateMessage.getContextLogger(), intermediateMessage.getMessage().getS3MessageKey(),
-                        intermediateMessage.getMessage().getParentProcessingId()));
+                        intermediateMessage.getMessage().getParentProcessingId()))
+                .map(messageTimer -> messageTimer.withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                        .withPartitionGroupName(ERROR_RETRY_PARTITION_GROUP)));
     }
 
     /**
@@ -292,7 +301,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             TranslateClient translateClient, boolean disableTranslate, ContextLogger contextLogger,
             String finalProcessNetworkId, Integer maxRetryCount, Long parkBackOffInSeconds,
             List<MessageStackEntry> updatedMessageStack, String transactionObjectId,
-            String destinationRegion, String messageKey, String parentProcessingID) {
+            String destinationRegion, String messageKey, String parentProcessingID, MessageError messageError) {
 
         String lp = header.getLicensePlate();
         Map<String, Object> headerStack = header.getStack();
@@ -329,6 +338,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         .withParentProcessingID(parentProcessingID)
                         .withServiceId(header.getServiceId())
                         .withTimerMessage(timerMessage)
+                        .withMessageError(messageError)
                         .buildTimerPayload())
                         .flatMap(timerMessagePayload -> NotificationMessageUtils.createFactMessage(contextLogger,
                                 useLatestTimerMessageType

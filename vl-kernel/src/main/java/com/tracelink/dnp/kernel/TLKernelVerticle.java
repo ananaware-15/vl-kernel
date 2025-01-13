@@ -855,7 +855,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                 if (modulesRemain == 0) {
                                     long diff = System.currentTimeMillis() - deployStartTime;
                                     String appMetricName = METRICS_DEPLOY_PREFIX + appName + "."
-                                            + (ex == null ? "success" : "failure");
+                                            + (appPair.getRight() == null ? "success" : "failure");
                                     metricRegistry.timer(appMetricName, tags).record(diff, TimeUnit.MILLISECONDS);
                                     appDeployDoneCallback.accept(appName, appPair.getRight());
                                 }

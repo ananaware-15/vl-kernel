@@ -212,7 +212,69 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .setContextualOwner("contextualOwner")
                 .setOwnerId("ownerId")
                 .setStack("")
-                .setHeaderStack("{\"id\":\"value\"}")
+                .setHeaderStack("null")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
+
+        HeadersInternalRequestHeaderV2 headers =
+                MessageUtils.createTimerMessageInternalRequestHeader(headersV2,factHolder);
+
+        assertEquals("AuthTokenOVERWRITE", headers.getContext().getAuthzToken());
+        assertEquals("licensePlateOVERWRITE", headers.getLicensePlate());
+        assertEquals("localeOVERWRITE", headers.getLocalizationCode());
+        assertEquals("TestApp", headers.getContext().getAppName());
+    }
+
+    @Test
+    public void testTimerPublishFactInvalidHeaderStack() {
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext, contextLogger);
+        var metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext,
+                verticleMessenger,
+                metricRegistry);
+        HeaderContextV2 contextV2 = new HeaderContextV2()
+                .withOwnerId("OwnerPerson")
+                .withAppName("TestApp")
+                .withAuthzToken("AuthToken");
+        HeadersInternalRequestHeaderV2 headersV2 = new HeadersInternalRequestHeaderV2()
+                .withContext(contextV2)
+                .withLicensePlate("ILOVNY")
+                .withLocalizationCode("locale")
+                .withDataspace("Spaaaace")
+                .withProcessNetworkId("412")
+                .withContextualOwner("416")
+                .withSpanId("Spinspan")
+                .withTraceId("Tracetrack")
+                .withStack(new HashMap<>());
+
+        TransportClientRx clients = Mockito.mock(TransportClientRx.class);
+        EventClientRx eventClient = Mockito.mock(EventClientRx.class);
+        context = Mockito.mock(DnpContextRx.class);
+        doReturn(clients).when(context).transport();
+        doReturn(eventClient).when(clients).events();
+
+        Vertx vertx = Mockito.mock(Vertx.class);
+        MessageClientRxImpl spiedMessageClientRx;
+        MessageClientRxImpl messageClientRx = new MessageClientRxImpl(contextLogger,
+                createMockHeadersInternalRequestHeaderV2(),
+                moduleContext,
+                vertx,
+                eventClient, contextReqs);
+        spiedMessageClientRx = spy(messageClientRx);
+        ForwardingOutboundMpfMessageV1 message = new ForwardingOutboundMpfMessageV1();
+
+        TimerFactHolder factHolder = new TimerFactHolder.Builder<>()
+                .setMessageClient(spiedMessageClientRx)
+                .setMessageType("type")
+                .setPayload(message)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateOVERWRITE")
+                .setLocalizationCode("localeOVERWRITE")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("")
+                .setHeaderStack(null)
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .build();
 

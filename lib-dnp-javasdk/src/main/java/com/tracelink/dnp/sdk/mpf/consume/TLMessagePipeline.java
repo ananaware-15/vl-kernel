@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.RebalanceNotifier;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
@@ -94,6 +95,13 @@ public class TLMessagePipeline {
     public static final String INITIAL_DELAY_HEADER = "INITIAL_DELAY_HEADER";
     public static final String RECEIVE_COUNT_HEADER = "RECEIVE_COUNT_HEADER";
     private final MPFSqsClient mpfSqsClient;
+    // Parallel Consumer Components
+    private PartitionQueueManager partitionQueueManager;
+    private BaseWorkQueueManager workQueueManager;
+    private OffsetManager offsetManager;
+    private ProcessingManager processingManager;
+    private RebalanceNotifier rebalanceNotifier;
+    private ParallelKafkaConsumer parallelKafkaConsumer;
 
     /**
      * The constructor for TLMessagePipeline
@@ -244,24 +252,24 @@ public class TLMessagePipeline {
     private Completable startParallelConsumer(MPFController mpfController) {
         getLogger().info("Message pipeline is starting parallel consumer");
         ParallelConsumer parallelConsumerConfig = config.getParallelConsumer();
-        PartitionQueueManager partitionQueueManager =
-                new PartitionQueueManager(parallelConsumerConfig.getPartitionQueueSize(),
-                        getLogger().createChildLogger());
+        partitionQueueManager = new PartitionQueueManager(parallelConsumerConfig.getPartitionQueueSize(),
+                getLogger().createChildLogger());
         // TODO: TL-60838 Handle size based work queue manager
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
                 parallelConsumerConfig.getDefaultNumberOfProcessors(),
                 parallelConsumerConfig.getWorkQueuePollingDelayMs(), getLogger().createChildLogger());
-        OffsetManager offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig,
+        this.workQueueManager = workQueueManager;
+        offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig,
                 getLogger().createChildLogger());
-        ProcessingManager processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
+        processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
                 parallelConsumerConfig.getProcessorPollingDelayMs(), getLogger().createChildLogger());
-        RebalanceNotifier rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager,
+        rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager,
                 processingManager, offsetManager);
-        ParallelKafkaConsumer parallelConsumer = new ParallelKafkaConsumer(config, partitionQueueManager,
+        parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager,
                 rebalanceNotifier, getLogger().createChildLogger(), pipelineManager.getVertx());
 
         return MPFConfigRetriever.getInstance().getKafkaBootstrapServerAddress()
-                .flatMap(parallelConsumer::init)
+                .flatMap(parallelKafkaConsumer::init)
                 .doOnSuccess(offsetManager::init)
                 .ignoreElement()
                 .doOnComplete(() -> getLogger().info("Successfully started message pipeline with parallel consumer"));
@@ -467,8 +475,20 @@ public class TLMessagePipeline {
                     .map(TLKafkaConsumer::stopPoll)
                     .collect(Collectors.toList());
 
+            consumerStops.add(stopParallelConsumer());
+
             return Completable.merge(consumerStops);
         });
+    }
+
+    private Completable stopParallelConsumer() {
+        return Completable.fromAction(() -> {
+            processingManager.shutdown();
+            workQueueManager.clearQueues();
+            partitionQueueManager.clearQueues();
+        })
+        .andThen(Completable.defer(offsetManager::shutdown))
+        .andThen(Completable.defer(parallelKafkaConsumer::closeConsumer));
     }
 
     /**

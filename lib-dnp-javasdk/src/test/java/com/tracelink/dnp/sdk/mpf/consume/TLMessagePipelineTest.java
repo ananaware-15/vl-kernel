@@ -441,12 +441,10 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
         messagePipelineConfig.setParallelConsumerEnabled(true);
         int partitionQueueSize = 20;
-        int numOfProcessors = 25;
-        int workQueuePollDelay = 500;
         ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
                 .withPartitionQueueSize(partitionQueueSize)
-                .withDefaultNumberOfProcessors(numOfProcessors)
-                .withWorkQueuePollingDelayMs(workQueuePollDelay)
+                .withDefaultNumberOfProcessors(25)
+                .withWorkQueuePollingDelayMs(500)
                         .withProcessorPollingDelayMs(500);
         messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
 
@@ -458,6 +456,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .withAnyArguments()
                 .thenReturn(workQueueManager);
         OffsetManager offsetManager = mock(OffsetManager.class);
+        when(offsetManager.shutdown()).thenReturn(Completable.complete());
         whenNew(OffsetManager.class)
                 .withAnyArguments()
                 .thenReturn(offsetManager);
@@ -470,17 +469,33 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .withArguments(eq(partitionQueueManager), eq(workQueueManager),
                 eq(processingManager), eq(offsetManager)).thenReturn(rebalanceNotifier);
         ParallelKafkaConsumer parallelKafkaConsumer = mock(ParallelKafkaConsumer.class);
+        when(parallelKafkaConsumer.closeConsumer()).thenReturn(Completable.complete());
         KafkaConsumer<String, String> kafkaConsumer = mock(KafkaConsumer.class);
         when(parallelKafkaConsumer.init(anyString())).thenReturn(Single.just(kafkaConsumer));
         whenNew(ParallelKafkaConsumer.class)
                 .withAnyArguments()
                 .thenReturn(parallelKafkaConsumer);
 
-        new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient)
-                .start().test().awaitCount(1).assertNoErrors();
+        TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+         pipeline.start().test().awaitCount(1).assertNoErrors();
 
         verify(parallelKafkaConsumer).init(anyString());
         verify(offsetManager).init(eq(kafkaConsumer));
+        verify(processingManager, never()).shutdown();
+        verify(workQueueManager, never()).clearQueues();
+        verify(partitionQueueManager, never()).clearQueues();
+        verify(offsetManager, never()).shutdown();
+        verify(parallelKafkaConsumer, never()).closeConsumer();
+
+        pipeline.shutdown()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        verify(processingManager).shutdown();
+        verify(workQueueManager).clearQueues();
+        verify(partitionQueueManager).clearQueues();
+        verify(offsetManager).shutdown();
+        verify(parallelKafkaConsumer).closeConsumer();
     }
 
     @Test

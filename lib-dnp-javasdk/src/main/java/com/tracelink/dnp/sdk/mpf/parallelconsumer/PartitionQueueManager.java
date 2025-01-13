@@ -137,4 +137,11 @@ public class PartitionQueueManager {
     protected double getQueueResumePercentage() {
         return QUEUE_RESUME_PERCENTAGE;
     }
+
+    /**
+     * Clear all partition queues.
+     */
+    public void clearQueues() {
+        partitionToQueue.clear();
+    }
 }

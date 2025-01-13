@@ -60,6 +60,11 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
         workQueue.add(topicPartition);
     }
 
+    @Override
+    public void clearQueues() {
+        workQueue.clear();
+    }
+
     /**
      * Return the SimpleWorkClassification
      *

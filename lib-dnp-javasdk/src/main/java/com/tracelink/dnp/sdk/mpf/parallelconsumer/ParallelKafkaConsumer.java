@@ -201,4 +201,13 @@ public class ParallelKafkaConsumer {
     private void pollWithDelay() {
         vertx.setTimer(parallelConsumerConfig.getConsumerPollIntervalMs(), id -> poll());
     }
+
+    /**
+     * Close the consumer instance.
+     *
+     * @return Completable
+     */
+    public Completable closeConsumer() {
+        return kafkaConsumer.rxClose();
+    }
 }

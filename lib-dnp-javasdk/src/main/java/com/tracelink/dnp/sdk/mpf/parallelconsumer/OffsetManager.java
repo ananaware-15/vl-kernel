@@ -165,4 +165,14 @@ public class OffsetManager {
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
         // TODO TL-59796
     }
+
+    /**
+     * Cancel the commit timer and immediately commit records to Kafka
+     *
+     * @return Completable
+     */
+    public Completable shutdown() {
+        return Completable.fromAction(() -> vertx.cancelTimer(kafkaPollingTimerId))
+                .andThen(commitLatestOffsetsToKafka());
+    }
 }

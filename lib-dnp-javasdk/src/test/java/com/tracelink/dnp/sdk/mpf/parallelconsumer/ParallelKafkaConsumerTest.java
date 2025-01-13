@@ -104,6 +104,7 @@ public class ParallelKafkaConsumerTest {
         when(kafkaConsumer.rxSubscribe(topicsCaptor.capture())).thenReturn(Completable.complete());
         KafkaConsumerRecords<String, String> records = getConsumerRecords(50, 10);
         when(kafkaConsumer.rxPoll(any(Duration.class))).thenReturn(Single.just(records));
+        when(kafkaConsumer.rxClose()).thenReturn(Completable.complete());
         mockStatic(KafkaConsumer.class);
         when(KafkaConsumer.<String, String>create(any(Vertx.class), configCaptor.capture())).thenReturn(kafkaConsumer);
         spiedParallelKafkaConsumer = spy(parallelKafkaConsumer);
@@ -131,6 +132,9 @@ public class ParallelKafkaConsumerTest {
         verify(kafkaConsumer).partitionsAssignedHandler(any(Handler.class));
         verify(kafkaConsumer).partitionsRevokedHandler(any(Handler.class));
         verify(kafkaConsumer, atLeastOnce()).rxPoll(eq(Duration.ofMillis(3000000)));
+
+        spiedParallelKafkaConsumer.closeConsumer().test().awaitCount(1).assertNoErrors();
+        verify(kafkaConsumer).rxClose();
     }
 
     @Test

@@ -82,6 +82,11 @@ public abstract class BaseWorkQueueManager {
     }
 
     /**
+     * Clear work queues.
+     */
+    public abstract void clearQueues();
+
+    /**
      * Assign partitions for the WorkQueueManager to poll. Each partition must first be checked for a lock before
      * being queued for processing
      *

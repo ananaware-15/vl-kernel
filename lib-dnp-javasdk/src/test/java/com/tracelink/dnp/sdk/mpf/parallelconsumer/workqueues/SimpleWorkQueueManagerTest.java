@@ -132,5 +132,8 @@ public class SimpleWorkQueueManagerTest {
         assertFalse(workQueue.contains(partition1));
         assertFalse(workQueue.contains(partition3));
         assertFalse(workQueue.contains(partition4));
+
+        workQueueManager.clearQueues();
+        assertTrue(workQueue.isEmpty());
     }
 }

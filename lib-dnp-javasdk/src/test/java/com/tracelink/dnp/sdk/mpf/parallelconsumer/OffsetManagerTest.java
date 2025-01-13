@@ -35,6 +35,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.never;
@@ -99,6 +101,25 @@ public class OffsetManagerTest {
 
         // Verify that the timer is set up correctly
         verify(vertx).setTimer(eq(5000L), any());
+    }
+
+    @Test
+    public void testShutDown() {
+        offsetManager.init(kafkaConsumer);
+
+        KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
+
+        offsetManager.onCompletedProcessing(record1);
+
+        Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
+
+        offsetManager.shutdown()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(vertx).cancelTimer(anyLong());
+        verify(consumerDelegate).commit(anyMap());
     }
 
     @Test

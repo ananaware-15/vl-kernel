@@ -91,6 +91,9 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         assertEquals(55, topicPartitions.size());
         verifyPartitions(TOPIC_ONE, 0, 4, topicPartitions);
         verifyPartitions(TOPIC_THREE, 50, 99, topicPartitions);
+
+        partitionQueueManager.clearQueues();
+        assertTrue(partitionQueueManager.getAssignedPartitions().isEmpty());
     }
 
     @Test

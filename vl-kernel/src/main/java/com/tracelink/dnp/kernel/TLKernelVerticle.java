@@ -818,43 +818,52 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .runOn(deployScheduler)
                 .flatMap(vd -> {
                     Timer.Sample deployTimerSample = Timer.start();
-                    return vd.deploy().doOnSuccess(res -> {
-                        storeDeploymentId(res, vd.getLogger());
-                        // Save the verticle so we can notify it for reset-cache calls
-                        DeploymentData deploymentData = res.getLeft();
-                        moduleKeyToVerticle.put(
-                                deploymentData.getModuleContext().moduleHash(),
-                                deploymentData.getDeployedVerticle());
-                        totalDeployedVerticles.incrementAndGet();
-                    })
-                    .doOnEvent((res, ex) -> {
-                        ModuleContext ctx = vd.getModuleContext();
-                        String appName = ctx.getApplicationName();
-                        String moduleName = ctx.getModuleName();
-                        String metricName = METRICS_DEPLOY_PREFIX + appName + "." + moduleName + "."
-                                + (ex == null ? "success" : "failure");
-                        var metricRegistry = ContainerMetricRegistry.getInstance();
-                        var timer = metricRegistry.timer(metricName, tags);
-                        deployTimerSample.stop(timer);
+                    return vd.deploy()
+                            .doOnSuccess(res -> {
+                                storeDeploymentId(res, vd.getLogger());
+                                // Save the verticle so we can notify it for reset-cache calls
+                                DeploymentData deploymentData = res.getLeft();
+                                moduleKeyToVerticle.put(
+                                        deploymentData.getModuleContext().moduleHash(),
+                                        deploymentData.getDeployedVerticle());
+                                totalDeployedVerticles.incrementAndGet();
+                            })
+                            .doOnEvent((res, ex) -> {
+                                ModuleContext ctx = vd.getModuleContext();
+                                String appName = ctx.getApplicationName();
+                                String moduleName = ctx.getModuleName();
+                                String msg = String.format("Deploy module %s:%s:%s:%s : ",
+                                        appName, ctx.getManifestId(), moduleName, ctx.getBuildName());
+                                if (ex != null) {
+                                    kernelLogger.error(msg + "FAIL", ex);
+                                } else {
+                                    kernelLogger.info(msg + "SUCCESS");
+                                }
 
-                        var appPair = modulesToBeDeployed.get(appName);
-                        if (ex != null) {
-                            appPair.setRight(ex);
-                        }
+                                String metricName = METRICS_DEPLOY_PREFIX + appName + "." + moduleName + "."
+                                        + (ex == null ? "success" : "failure");
+                                var metricRegistry = ContainerMetricRegistry.getInstance();
+                                var timer = metricRegistry.timer(metricName, tags);
+                                deployTimerSample.stop(timer);
 
-                        int modulesRemain = appPair.getLeft().decrementAndGet();
-                        if (modulesRemain == 0) {
-                            long diff = System.currentTimeMillis() - deployStartTime;
-                            String appMetricName = METRICS_DEPLOY_PREFIX + appName + "."
-                                    + (ex == null ? "success" : "failure");
-                            metricRegistry.timer(appMetricName, tags).record(diff, TimeUnit.MILLISECONDS);
-                            appDeployDoneCallback.accept(appName, appPair.getRight());
-                        }
-                    })
-                    .onErrorResumeNext(ex -> Single.just(Pair.of(null, "")))
-                    .filter(pair -> pair.getLeft() != null)
-                    .map(Pair::getLeft)
-                    .toFlowable();
+                                var appPair = modulesToBeDeployed.get(appName);
+                                if (ex != null) {
+                                    appPair.setRight(ex);
+                                }
+
+                                int modulesRemain = appPair.getLeft().decrementAndGet();
+                                if (modulesRemain == 0) {
+                                    long diff = System.currentTimeMillis() - deployStartTime;
+                                    String appMetricName = METRICS_DEPLOY_PREFIX + appName + "."
+                                            + (ex == null ? "success" : "failure");
+                                    metricRegistry.timer(appMetricName, tags).record(diff, TimeUnit.MILLISECONDS);
+                                    appDeployDoneCallback.accept(appName, appPair.getRight());
+                                }
+                            })
+                            .onErrorResumeNext(ex -> Single.just(Pair.of(null, "")))
+                            .filter(pair -> pair.getLeft() != null)
+                            .map(Pair::getLeft)
+                            .toFlowable();
                 })
                 .sequential()
                 .toList();

@@ -107,7 +107,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.29.0-integration-TL-CMCP-38289-Changes-Mapper-Constructor-SNAPSHOT</version>
+            <version>1.28.0</version>
         </dependency>
 
         <dependency>

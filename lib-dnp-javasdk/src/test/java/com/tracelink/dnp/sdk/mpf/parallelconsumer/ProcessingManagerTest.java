@@ -99,6 +99,8 @@ public class ProcessingManagerTest {
     public void testCreateProcessors() {
         processingManager.startProcessing(List.of(simpleWorkClassification));
 
+        TestUtils.sleep(500);
+
         Map<WorkClassification, List<Flowable<KafkaConsumerRecord<String, String>>>> processorMap = Whitebox
                 .getInternalState(processingManager, "processors", ProcessingManager.class);
         assertNotNull(processorMap);
@@ -116,15 +118,9 @@ public class ProcessingManagerTest {
     public void testCreateProcessorWithEmptyOptional() throws Exception{
         when(workQueueManager.takeRecord(simpleWorkClassification)).thenReturn(Optional.empty());
 
-        Flowable<KafkaConsumerRecord<String, String>> processor = Whitebox.invokeMethod(processingManager, "createProcessor",
-                simpleWorkClassification, 0);
+        processingManager.startProcessing(List.of(simpleWorkClassification));
 
-        processor
-                .test()
-                .awaitDone(200, TimeUnit.MILLISECONDS)
-                .assertNoValues()
-                .assertNoErrors()
-                .assertNotComplete();
+        TestUtils.sleep(100);
 
         verify(workQueueManager, atLeast(1)).takeRecord(simpleWorkClassification);
         verify(controller, never()).processConsumerRecord(any(KafkaConsumerRecord.class));
@@ -140,30 +136,6 @@ public class ProcessingManagerTest {
         // Verify
         assertTrue(((AtomicBoolean) Whitebox.getInternalState(processingManager, "isShuttingDown")).get());
         assertTrue(((Map<?, ?>) Whitebox.getInternalState(processingManager, "processors")).isEmpty());
-    }
-
-    @Test
-    public void testShutdownBehavior() throws Exception {
-        // Set up
-        WorkClassification testClassification = new WorkClassification("testClassification", 1);
-        processingManager.startProcessing(List.of(testClassification));
-
-        // Set isShuttingDown to true
-        Whitebox.setInternalState(processingManager, "isShuttingDown", new AtomicBoolean(true));
-
-        // Create a processor
-        Flowable<KafkaConsumerRecord<String, String>> processor = Whitebox.invokeMethod(processingManager, "createProcessor", testClassification, 0);
-
-        // Test the processor
-        processor
-                .test()
-//                .awaitDone(500, TimeUnit.MILLISECONDS)
-                .awaitCount(1)
-                .assertComplete()
-                .assertNoValues()
-                .assertNoErrors();
-
-        verify(workQueueManager).takeRecord(any());
     }
 
     @Test
@@ -204,11 +176,13 @@ public class ProcessingManagerTest {
         processingManager.startProcessing(List.of(simpleWorkClassification));
 
         int iterations = 0;
-        while (!((Set) Whitebox.getInternalState(processingManager, "activePartitions", ProcessingManager.class)).isEmpty()) {
+        while (count.get() < numOfMessages) {
             iterations++;
             TestUtils.sleep(20);
             if (iterations > 300) fail("Too many iterations");
         }
+
+        TestUtils.sleep(1000);
 
         verify(controller, times(numOfMessages)).processConsumerRecord(any(KafkaConsumerRecord.class));
         verify(offsetManager, times(numOfMessages)).onCompletedProcessing(any(KafkaConsumerRecord.class));

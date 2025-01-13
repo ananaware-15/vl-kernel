@@ -147,7 +147,9 @@ public class OffsetManager {
     private synchronized void incrementKafkaMessageBuffer() {
         int bufferSize = kafkaMessageBufferSize.incrementAndGet();
         if (bufferSize >= kafkaCommitIntervalMessages) {
-            vertx.cancelTimer(kafkaPollingTimerId);
+            if (Objects.nonNull(kafkaPollingTimerId)) {
+                vertx.cancelTimer(kafkaPollingTimerId);
+            }
             logger.info("Buffer has reached size of {}. Committing offsets to Kafka", bufferSize);
             commitLatestOffsetsToKafka()
                     .doOnEvent(this::handleCompletedCommit)

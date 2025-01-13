@@ -98,6 +98,7 @@ public class PartitionQueueManager {
     public Optional<KafkaConsumerRecord<String, String>> peekRecord(TopicPartition topicPartition) {
         ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(topicPartition);
         if (Objects.isNull(queue)) {
+            logger.info("No Record available for {}", topicPartition);
             return Optional.empty();
         }
 

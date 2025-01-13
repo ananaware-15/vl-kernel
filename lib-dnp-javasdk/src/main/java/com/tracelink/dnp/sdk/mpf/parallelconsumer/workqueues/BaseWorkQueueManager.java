@@ -132,16 +132,20 @@ public abstract class BaseWorkQueueManager {
     private void pollPartitionsNotProcessing() {
         partitionsNotProcessingDisposable = Observable.interval(workQueuePollingDelayMs, TimeUnit.MILLISECONDS)
                 .takeWhile(interval -> !partitionsNotProcessing.isEmpty())
+                .doOnEach(interval -> logger.info("Polling paused partitions for work. Currently there are {} "
+                        + "partitions not processing", partitionsNotProcessing.size()))
                 .flatMap(tick -> Observable.fromIterable(partitionsNotProcessing))
-                .doOnEach(partition -> logger.info("Polling partition {} for work", partition))
-                .flatMap(partition -> Observable.fromCallable(() -> peekPartition(partition))
-                        .subscribeOn(Schedulers.io()))
+                .map(this::peekPartition)
                 .filter(Optional::isPresent)
-                .subscribe(
-                        recordOptional -> queuePartitionForProcessing(recordOptional.get()),
-                        error -> System.err.println("Error polling partitions: " + error.getMessage()),
-                        () -> System.out.println("Completed polling partitions")
-                );
+                .doOnEach(recordOptional -> {
+                    if (Objects.nonNull(recordOptional) && Objects.nonNull(recordOptional.getValue())) {
+                        queuePartitionForProcessing(recordOptional.getValue().get());
+                    }
+                })
+                .subscribeOn(Schedulers.io())
+                .doOnComplete(() -> logger.info("Polling of paused partitions completed"))
+                .doOnError(error -> logger.error("Error polling partitions", error))
+                .subscribe();
     }
 
     /**

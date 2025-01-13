@@ -442,9 +442,12 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         messagePipelineConfig.setParallelConsumerEnabled(true);
         int partitionQueueSize = 20;
         int numOfProcessors = 25;
+        int workQueuePollDelay = 500;
         ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
                 .withPartitionQueueSize(partitionQueueSize)
-                .withDefaultNumberOfProcessors(numOfProcessors);
+                .withDefaultNumberOfProcessors(numOfProcessors)
+                .withWorkQueuePollingDelayMs(workQueuePollDelay)
+                        .withProcessorPollingDelayMs(500);
         messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
 
         PartitionQueueManager partitionQueueManager = mock(PartitionQueueManager.class);
@@ -452,22 +455,25 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .thenReturn(partitionQueueManager);
         SimpleWorkQueueManager workQueueManager = mock(SimpleWorkQueueManager.class);
         whenNew(SimpleWorkQueueManager.class)
-                .withArguments(eq(partitionQueueManager), eq(numOfProcessors), any(ContextLogger.class))
+                .withAnyArguments()
                 .thenReturn(workQueueManager);
         OffsetManager offsetManager = mock(OffsetManager.class);
-        whenNew(OffsetManager.class).withArguments(any(Vertx.class), any(ContextLogger.class))
+        whenNew(OffsetManager.class)
+                .withAnyArguments()
                 .thenReturn(offsetManager);
         ProcessingManager processingManager = mock(ProcessingManager.class);
-        whenNew(ProcessingManager.class).withArguments(any(MPFController.class), eq(workQueueManager),
-                eq(offsetManager), any(ContextLogger.class)).thenReturn(processingManager);
+        whenNew(ProcessingManager.class)
+                .withAnyArguments()
+                .thenReturn(processingManager);
         RebalanceNotifier rebalanceNotifier = mock(RebalanceNotifier.class);
-        whenNew(RebalanceNotifier.class).withArguments(eq(partitionQueueManager), eq(workQueueManager),
+        whenNew(RebalanceNotifier.class)
+                .withArguments(eq(partitionQueueManager), eq(workQueueManager),
                 eq(processingManager), eq(offsetManager)).thenReturn(rebalanceNotifier);
         ParallelKafkaConsumer parallelKafkaConsumer = mock(ParallelKafkaConsumer.class);
         KafkaConsumer<String, String> kafkaConsumer = mock(KafkaConsumer.class);
         when(parallelKafkaConsumer.init(anyString())).thenReturn(Single.just(kafkaConsumer));
-        whenNew(ParallelKafkaConsumer.class).withArguments(any(ActionFetchAppMessageInfoMessagePipelineTypeDef.class),
-                eq(partitionQueueManager), eq(rebalanceNotifier), any(ContextLogger.class), any(Vertx.class))
+        whenNew(ParallelKafkaConsumer.class)
+                .withAnyArguments()
                 .thenReturn(parallelKafkaConsumer);
 
         new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient)

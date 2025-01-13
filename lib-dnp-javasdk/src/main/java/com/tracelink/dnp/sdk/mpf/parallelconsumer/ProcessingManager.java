@@ -20,7 +20,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -39,7 +38,7 @@ public class ProcessingManager {
     private final ContextLogger logger;
     private final AtomicBoolean isShuttingDown = new AtomicBoolean(false);
     private final Set<TopicPartition> activePartitions = new ConcurrentHashSet<>();
-    private final Map<WorkClassification, List<Flowable<KafkaConsumerRecord<String, String>>>> processors =
+    private final Map<WorkClassification, List<Flowable<Object>>> processors =
             new ConcurrentHashMap<>();
     private final long processorPollingDelayMs;
 
@@ -70,63 +69,66 @@ public class ProcessingManager {
         processorClasses.forEach(this::createProcessors);
     }
 
+    /**
+     * Create a set of processors for a work classification and start processing records as the become available.
+     *
+     * @param workClassification Work classification to create processors for
+     */
     private void createProcessors(WorkClassification workClassification) {
         logger.info("Creating {} processors for work classification {}",
                 workClassification.getNumberOfProcessors(), workClassification.getWorkClassification());
-        List<Completable> completables = new ArrayList<>();
+
+        List<Flowable<Object>> processorFlowables = new ArrayList<>();
+
         for (int i = 0; i < workClassification.getNumberOfProcessors(); i++) {
-            Flowable<KafkaConsumerRecord<String, String>> processor =
-                    createProcessor(workClassification, i);
-            processors.computeIfAbsent(workClassification,
-                    classification -> new ArrayList<>()).add(processor);
-            completables.add(processor.concatMapCompletable(this::processRecord)
-                    .doOnError(err -> handleError(workClassification.getWorkClassification(), err)));
-                    //.subscribe();
+            Flowable<Object> processor = Flowable.defer(() ->
+                    Flowable.fromCallable(() -> workQueueManager.takeRecord(workClassification))
+                            .flatMap(recordOptional -> {
+                                if (recordOptional.isPresent()) {
+                                    return processRecord(recordOptional.get())
+                                            .toFlowable()
+                                            .onErrorResumeNext(error -> {
+                                                logger.error("Error in processor for work classification "
+                                                        + workClassification.getWorkClassification(), error);
+                                                return Flowable.empty();
+                                            });
+                                } else {
+                                    return Flowable.timer(processorPollingDelayMs, TimeUnit.MILLISECONDS)
+                                            .flatMap(x -> Flowable.empty());
+                                }
+                            })
+                            .repeatWhen(completed -> completed.delay(1, TimeUnit.MILLISECONDS))
+            );
+
+            processorFlowables.add(processor);
+            processor.subscribeOn(Schedulers.io()).subscribe();
         }
-        Completable.mergeDelayError(completables).subscribe();
+
+        processors.put(workClassification, processorFlowables);
     }
 
-    private Flowable<KafkaConsumerRecord<String, String>> createProcessor(WorkClassification workClassification,
-                                                                          int processorNumber) {
-        logger.info("Creating processor {} for work classification {}", processorNumber, workClassification);
-        return Flowable.<KafkaConsumerRecord<String, String>>generate(emitter -> {
-            if (isShuttingDown.get()) {
-                emitter.onComplete();
-                return;
-            }
-
-            Optional<KafkaConsumerRecord<String, String>> recordOptional =
-                    workQueueManager.takeRecord(workClassification);
-            if (recordOptional.isPresent()) {
-                logger.info("Processor {} for class {} is processing a record",
-                        processorNumber, workClassification);
-                emitter.onNext(recordOptional.get());
-            } else {
-                // If no record is available, we complete the current cycle
-                // This will trigger the repeatWhen operator
-                emitter.onComplete();
-            }
-        }).repeatWhen(completed -> completed.delay(processorPollingDelayMs, TimeUnit.MILLISECONDS, Schedulers.io())
-                        .takeWhile(v -> !isShuttingDown.get()))
-                .doOnComplete(() -> logger.info("Processor for {} completed", workClassification));
-    }
-
+    /**
+     * Process a record after pulling it from the work queue.
+     *
+     * @param record    Rcord to process
+     * @return Completable
+     */
     private Completable processRecord(KafkaConsumerRecord<String, String> record) {
         logger.info("Processing record from topic {} and partition {}", record.topic(), record.partition());
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         activePartitions.add(topicPartition);
         logger.info("Active partitions size after add: {}", activePartitions.size());
         return controller.processConsumerRecord(record)
-                .doOnComplete(() -> {
+                .andThen(Completable.defer(() -> Completable.fromAction(() -> {
                     offsetManager.onCompletedProcessing(record);
                     workQueueManager.onCompletedProcessing(record);
                     activePartitions.remove(topicPartition);
-                })
+                })))
                 .doOnError(err -> {
                     logger.error("Error encountered processing record from topic {} and partition {}",
                             record.topic(), record.partition(), err);
                     activePartitions.remove(topicPartition);
-                });
+                }).subscribeOn(Schedulers.io());
     }
 
     private void handleError(String workClassification, Throwable throwable) {

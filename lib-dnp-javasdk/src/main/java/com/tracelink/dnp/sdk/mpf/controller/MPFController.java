@@ -203,15 +203,15 @@ public class MPFController {
                     } else if (messageAdapter.isInconclusiveTransactionConfig()) {
                         return messageAdapter.setMessageStateInRedis()
                                 .doOnComplete(() -> messageAdapter.getMessageLogger()
-                                        .info("Successfully processed and committed message to kafka "
-                                                + "with s3 object id: {}", messageAdapter.getS3ObjectId()));
+                                        .info("Successfully processed message with s3 object id: {}",
+                                                messageAdapter.getS3ObjectId()));
                     } else {
                         return messageAdapter.retrievePayload()
                                 .andThen(Completable.defer(() -> processRecord(messageAdapter, consumerRecord, null)
                                         .andThen(Completable.defer(messageAdapter::setMessageStateInRedis))
                                         .doOnComplete(() ->  messageAdapter.getMessageLogger()
-                                                .info("Successfully processed and committed message to kafka "
-                                                        + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
+                                                .info("Successfully processed message with s3 object id: {}",
+                                                        messageAdapter.getS3ObjectId()))
                                         .onErrorResumeNext(err -> {
                                             messageAdapter.getMessageLogger().error("Failed to process message."
                                                             + " Something went wrong, sending message to SQS to retry.",

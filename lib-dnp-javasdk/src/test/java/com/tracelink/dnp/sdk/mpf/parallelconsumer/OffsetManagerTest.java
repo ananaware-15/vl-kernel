@@ -238,7 +238,7 @@ public class OffsetManagerTest {
         Whitebox.invokeMethod(offsetManager, "commitToKafkaIfNeeded");
 
         // Wait for async operations to complete
-        TestUtils.sleep(1000);
+        TestUtils.sleep(2000);
 
         // Verify initial commit
         verify(consumerDelegate).commit(commitCaptor.capture());

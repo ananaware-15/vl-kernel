@@ -1122,10 +1122,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                               String subtypeName,
                                                               Boolean isProviderNameSetForSubtype) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
-        Map<String, Pair<String, Object>> subTypeFieldModifications = new HashMap<>();
+        Map<String, Object> subTypeFieldModifications = new HashMap<>();
+        Set<String> fieldsToStripOffFromPayload = new HashSet<>();
+
         while (fieldIterator.hasNext()) {
             String field = fieldIterator.next();
-            String absoluteField = parentField != null && !parentField.isEmpty() ? parentField + "." + field : field;
+            String absoluteField = StringUtils.isEmpty(parentField) ? field : parentField + "." + field;
             // This field is valid, recursively validate any nested objects
             if (jsonObject.getValue(field) instanceof JsonObject) {
                 stripOffAttributesFromPayload(jsonObject.getJsonObject(field), storedFields,
@@ -1153,7 +1155,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 if (doesJsonArrayNotContainJsonObject) {
                     if (absoluteField.startsWith(basetypeName) && !storedFields.contains(absoluteField)) {
                         Object currentValueOfField = jsonObject.getValue(field);
-                        jsonObject.putNull(field);
+                        fieldsToStripOffFromPayload.add(field);
 
                         /***
                          * Custom Attributes from payload will always end up here,
@@ -1198,8 +1200,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         .findFirst()
                                         .ifPresent(foundSubtype -> subTypeFieldModifications
                                                 .put(foundSubtype.getRight(),
-                                                        Pair.of(field,
-                                                                currentValueOfField)));
+                                                                currentValueOfField));
                             } catch (Exception ex) {
                                 throw new InternalException(String.format("Something went wrong while performing "
                                         + "payload strip off on field: %s", field), ex);
@@ -1212,7 +1213,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 // Skip top level (metadata fields)
                 if (absoluteField.startsWith(basetypeName) && !storedFields.contains(absoluteField)) {
                     Object currentValueOfField = jsonObject.getValue(field);
-                    jsonObject.putNull(field);
+                    fieldsToStripOffFromPayload.add(field);
 
                     /***
                      * Custom Attributes from payload will always end up here,
@@ -1256,9 +1257,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                     isProviderNameSetForSubtype))
                                     .findFirst()
                                     .ifPresent(foundSubtype -> subTypeFieldModifications
-                                                .put(foundSubtype.getRight(),
-                                                        Pair.of(field,
-                                                                currentValueOfField)));
+                                            .put(foundSubtype.getRight(),
+                                                    currentValueOfField));
                         } catch (Exception ex) {
                             throw new InternalException(String.format("Something went wrong while performing "
                                     + "payload strip off on field: %s", field), ex);
@@ -1271,19 +1271,13 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         //And because we are inside a nested jsonobject its
         //not as easy to switch between an input and output json object.
         //so do the modifications out of the loop.
+        fieldsToStripOffFromPayload
+                .stream()
+                .forEach(field -> jsonObject.remove(field));
         subTypeFieldModifications.entrySet()
-                .stream().forEach(entry -> {
-                    Pair<String, Object> fieldToRemoveAndActualValue =
-                            entry.getValue();
-                    //We don't want the null valued attribute in the req payload.
-                    //Unnecessarily increasing size & clutter in the req payload.
-                    jsonObject.remove(fieldToRemoveAndActualValue
-                            .getLeft());
-                    jsonObject
-                            .put(entry.getKey(),
-                                    fieldToRemoveAndActualValue
-                                            .getRight());
-                });
+                .stream().forEach(entry -> jsonObject
+                        .put(entry.getKey(),
+                                entry.getValue()));
         return jsonObject;
     }
 

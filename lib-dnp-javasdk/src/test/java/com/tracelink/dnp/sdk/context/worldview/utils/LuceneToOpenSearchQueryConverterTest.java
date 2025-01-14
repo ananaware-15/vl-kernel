@@ -27,6 +27,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
@@ -41,6 +42,7 @@ import static org.mockito.Mockito.*;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({RedisManager.class})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class LuceneToOpenSearchQueryConverterTest {
 
     @Mock
@@ -670,6 +672,44 @@ public class LuceneToOpenSearchQueryConverterTest {
         Assert.assertEquals(expectedterm.getFtsInfo().getSortFieldMap().size(),
                 JsonObject.fromJson(queryObject.getSortingQuery()).get().getJsonArray("sort").size());
         Assert.assertEquals(convertJsonArrayToObjectArray(query.getPagingInfo()).length, queryObject.getSearchAfter().length);
+
+        // Verify that interactions occurred with Redis since exact single sybType filter is in query
+        verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));
+        verify(mockRedisClient, times(0)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SCHEMA_ID));
+    }
+
+    /**
+     * Tests the conversion of a Lucene query to an OpenSearch query when valid Include Fields are passed.
+     */
+    @Test
+    public void testConvertToOpenSearchQuery_WithIncludeFieldsAsValidValue() {
+        // Read json file and create JsonObject and then create Query object
+        String baseSchemaLuceneQuery = ResourceUtils.loadResource("/elasticsearch/lucene_query/LuceneQuery_WithIncludeFieldsAsValidValue.json");
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject(baseSchemaLuceneQuery);
+        Query query = LuceneToOpenSearchQueryConverterTest.toQuery(jsonObject).blockingGet();
+
+        Term expectedterm = (Term) query.getPredicates().get(0).getClauses().get(0);
+        String expectedFinalQueryStringQuery = "subType:ext_OpenSearchCustomization AND (tlqe-jswvtestapp\\:tlqeOSSubtype.ext_class:first OR tlqe-jswvtestapp\\:tlqeOSSubtype.tlqeESStudentName.tlqeESLname:Smith)";
+
+        // Call the method and test
+        TestObserver<QueryObject> queryObjectObserver = LuceneToOpenSearchQueryConverter.convertToOpenSearchQuery(query,
+                clientSchemaManager, tlCustomizationCache, SOLUTION_ID,
+                mockRedisClient).test();
+
+        queryObjectObserver.assertComplete();
+        queryObjectObserver.assertNoErrors();
+
+        QueryObject queryObject = queryObjectObserver.values().get(0);
+
+        // Asserts
+        Assert.assertNotNull(queryObject);
+        Assert.assertEquals(expectedterm.getSchemaId(), queryObject.getSchemaId());
+        Assert.assertEquals(query.getMaximumResults(), queryObject.getResultSize());
+        Assert.assertEquals(expectedFinalQueryStringQuery, queryObject.getQueryStringQuery());
+        Assert.assertEquals(expectedterm.getFtsInfo().getSortFieldMap().size(),
+                JsonObject.fromJson(queryObject.getSortingQuery()).get().getJsonArray("sort").size());
+        Assert.assertNull(queryObject.getSearchAfter());
+        Assert.assertEquals(query.getIncludeFields().length, queryObject.getIncludeFields().length);
 
         // Verify that interactions occurred with Redis since exact single sybType filter is in query
         verify(mockRedisClient, times(1)).rxGetMultiHashFieldValue("SMDM_GET_MODEL_OBJECT_TREE", List.of(SOLUTION_ID + ":" + SUBTYPE));

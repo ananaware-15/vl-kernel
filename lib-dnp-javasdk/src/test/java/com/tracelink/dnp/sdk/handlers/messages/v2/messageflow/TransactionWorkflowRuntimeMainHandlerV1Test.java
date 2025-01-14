@@ -194,7 +194,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
         existing.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
         existing.put(JsonAttributes.SCHEMA_VERSION, 1);
-        existing.put(JsonAttributes.DATA_VERSION, 1);
+        existing.put(JsonAttributes.DATA_VERSION, 5);
         existing.put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject());
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
@@ -230,7 +230,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         transformablePayload.put(JsonAttributes.ID, StringUtils.join(new String[]{"STATIC", TRANSACTION_ID}, "#"));
         transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
         transformablePayload.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
-        transformablePayload.put(JsonAttributes.DATA_VERSION, 1);
+        transformablePayload.put(JsonAttributes.DATA_VERSION, 9999);
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
         transformablePayload.put(JsonAttributes.DATA, new TLJsonObject());
@@ -328,6 +328,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 TransactionProcessStatus.SUBMITTED.value());
         transformablePayload.remove(JsonAttributes.SCHEMA_ID);
         SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        assert(9999 == transformablePayload.getInteger(JsonAttributes.DATA_VERSION));
         handler.processMessage(context, payload)
                 .test()
                 .assertNoErrors()
@@ -342,7 +343,38 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                         MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE, response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()))
                 .assertValue(response -> 1 == TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
-                        .get().getInteger(JsonAttributes.SCHEMA_VERSION));
+                        .get().getInteger(JsonAttributes.SCHEMA_VERSION))
+                .assertValue(response -> 5 == TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get().getInteger(JsonAttributes.DATA_VERSION));
+        verify(s3ClientRx, times(1)).getModeledObject(eq(S3TypeEnum.STATIC), any(), any());
+    }
+
+    @Test
+    public void testFirstTimeCallIsFoundInS3NoDataVersionOnRequest() {
+        mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+        transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.SUBMITTED.value());
+        transformablePayload.remove(JsonAttributes.SCHEMA_ID);
+        transformablePayload.remove(JsonAttributes.DATA_VERSION);
+        SingleMessageImpl<TLJsonObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        assert(null == transformablePayload.getInteger(JsonAttributes.DATA_VERSION));
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> {
+                    TLJsonObject payloadJson = TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get();
+                    return StringUtils.equals("STATIC#tracelink_twf/00/objectType=appName:objectType/id=00000000-0000-0000-0000-000000000000",
+                            payloadJson.getString(JsonAttributes.ID));
+                })
+                .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
+                .assertValue(response -> StringUtils.equals(
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()))
+                .assertValue(response -> 1 == TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get().getInteger(JsonAttributes.SCHEMA_VERSION))
+                .assertValue(response -> 5 == TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get().getInteger(JsonAttributes.DATA_VERSION));
         verify(s3ClientRx, times(1)).getModeledObject(eq(S3TypeEnum.STATIC), any(), any());
     }
 
@@ -1072,7 +1104,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever")
                 .put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE)
                 .put(JsonAttributes.SCHEMA_VERSION, 1)
-                .put(JsonAttributes.DATA_VERSION, 1)
+                .put(JsonAttributes.DATA_VERSION, 5)
                 .put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject()
                         .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED.value())
                         .put(JsonAttributes.MESSAGE_SERVICE, mpfIntermediateMessage.getMessage().getMessageService())
@@ -1103,7 +1135,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever")
                 .put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE)
                 .put(JsonAttributes.SCHEMA_VERSION, 1)
-                .put(JsonAttributes.DATA_VERSION, 1)
+                .put(JsonAttributes.DATA_VERSION, 5)
                 .put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject()
                         .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.PAUSED_WTH_ERROR.value())
                         .put(JsonAttributes.MESSAGE_SERVICE, mpfIntermediateMessage.getMessage().getMessageService())

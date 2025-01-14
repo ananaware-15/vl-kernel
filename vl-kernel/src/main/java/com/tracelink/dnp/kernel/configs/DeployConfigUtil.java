@@ -161,9 +161,9 @@ public class DeployConfigUtil {
         return moduleContextList;
     }
 
-    static List<ModuleContext> createModuleContextsFromManifests(ApplicationConfig applicationConfig,
+    static List<ModuleContext> createModuleContextsFromManifests(ApplicationConfig appConfig,
                                                                  String deploymentName) {
-        return applicationConfig.getManifests()
+        return appConfig.getManifests()
                 .stream()
                 .map(manifestConfig ->
                         manifestConfig.getModules()
@@ -171,8 +171,8 @@ public class DeployConfigUtil {
                                 .filter(DeployConfigUtil::moduleConfigCheckNull)
                                 .map(moduleConfig -> ModuleContext.builder()
                                         .withDeploymentName(deploymentName)
-                                        .withAppName(applicationConfig.getName())
-                                        .withApplicationId(applicationConfig.getApplicationId())
+                                        .withAppName(appConfig.getName())
+                                        .withApplicationId(appConfig.getApplicationId())
                                         .withManifestId(manifestConfig.getManifestIdentifier())
                                         .withProjectId(manifestConfig.getProjectIdentifier())
                                         .withModuleName(moduleConfig.getName())
@@ -184,6 +184,7 @@ public class DeployConfigUtil {
                                         .withAws(moduleConfig.getAws())
                                         .withConfigs(moduleConfig.getConfigs())
                                         .withConfigMap(moduleConfig.getConfigMap())
+                                        .withApplicationStartupPriority(appConfig.getApplicationStartupPriority())
                                         .build()
                                 ).collect(Collectors.toList())
                 ).flatMap(List::stream)

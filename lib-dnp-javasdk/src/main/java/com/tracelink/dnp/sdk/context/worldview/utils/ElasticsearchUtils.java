@@ -3,13 +3,20 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.carrotsearch.hppc.procedures.ObjectProcedure;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.synchronize.Uniqueness;
+import com.tracelink.dnp.api.context.synchronize.rx.LockClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -50,6 +57,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.EnumSet;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
@@ -61,6 +72,8 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.QUERY_ALL_REGEX;
 
 public class ElasticsearchUtils {
+
+    private static final String LOCK_NAME = "push-es-mapping-lock";
 
     /**
      * Stripping off null from the Java Map recursively
@@ -97,7 +110,6 @@ public class ElasticsearchUtils {
     public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
                                                                       ContextLogger contextLogger,
                                                                       List<String> newEsMappings) {
-
         return newEsMappings.stream()
                 .flatMap(mapping -> {
                     return Arrays.stream(ESIndexTypeEnum.values()).distinct()
@@ -175,6 +187,169 @@ public class ElasticsearchUtils {
                 solutionId, cl, rl, index, es);
     }
 
+    /**
+     * Pushes the OpenSearch mapping for the specific module, ensuring proper locking
+     * If the mapping has already been pushed by another instance, it avoids redundant processing.
+     *
+     * @param dnpContextRx        The DnpContextRx instance for distributed locking and synchronization.
+     * @param newEsMappings       The list of OpenSearch mappings to be pushed.
+     * @param restHighLevelClient The OpenSearch client used to make the request.
+     * @param redisClient         The Redis client used to check for pre-existing success entries.
+     * @param contextLogger       The logger used to log execution details.
+     * @return An AcknowledgedResponse indicating the success of the operation.
+     * @throws InternalServerErrorException If an error occurs during the push or lock acquisition.
+     * @throws InterruptedException If the thread is interrupted during the process.
+     */
+    public static AcknowledgedResponse pushESMappingForModuleWithLock(
+            DnpContextRx dnpContextRx,
+            List<String> newEsMappings,
+            RestHighLevelClient restHighLevelClient,
+            RedisClient redisClient,
+            ContextLogger contextLogger) throws InternalServerErrorException, InterruptedException {
+        final String uuid = UUID.randomUUID().toString();
+        return pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, restHighLevelClient, redisClient, uuid,
+                contextLogger);
+    }
+
+    protected static AcknowledgedResponse pushESMappingForModuleWithLock(
+            DnpContextRx dnpContextRx,
+            List<String> newEsMappings,
+            RestHighLevelClient restHighLevelClient,
+            RedisClient redisClient,
+            String uuid,
+            ContextLogger contextLogger) throws InternalServerErrorException, InterruptedException {
+
+        final String LOCK_NAME = "push-es-mapping-lock";
+        contextLogger.debug("Attempting to push mapping for UUID: {}", uuid);
+
+        // Create a lock-client To get lock at Module and Manifest level
+        final var esMappingPushLockClient = dnpContextRx.synchronization().lock(LOCK_NAME,
+                EnumSet.of(Uniqueness.MODULE, Uniqueness.MANIFEST));
+
+        String lockKey = generateLockName(dnpContextRx, LOCK_NAME);
+        contextLogger.debug("Generated lock key: {} for UUID: {}", lockKey, uuid);
+
+        try {
+            return checkRedisForSuccessEntry(redisClient, lockKey, contextLogger)
+                    .flatMap(redisResult -> {
+                        if ("success".equals(redisResult)) {
+                            contextLogger.debug("Mapping already pushed by another pod, skipping further steps "
+                                    + "for lock:{} & UUID: {}", lockKey, uuid);
+                            return Single.just(new AcknowledgedResponse(true));
+                        }
+                        return acquireLock(esMappingPushLockClient, lockKey, contextLogger, uuid)
+                                .flatMap(lockAcquired -> {
+                                    if (lockAcquired == null) {
+                                        throw new InternalServerErrorException("lockAcquired is null for lock:"
+                                                + lockKey + " & UUID:{}" + uuid);
+                                    }
+                                    return performMappingUpdate(restHighLevelClient, redisClient, newEsMappings,
+                                            lockKey, lockAcquired, contextLogger, uuid);
+                                });
+                    })
+                    .blockingGet();
+        } catch (Exception e) {
+            handleException(e, dnpContextRx, newEsMappings, restHighLevelClient, redisClient, contextLogger, uuid,
+                    lockKey);
+        }
+
+        return new AcknowledgedResponse(false); // Default fallback response
+    }
+
+    protected static String generateLockName(DnpContextRx dnpContextRx, String lockName) {
+        ModuleContext moduleContext = ((DnpContextRxImpl) dnpContextRx).getModuleContext();
+        return moduleContext.getApplicationName()
+                + "." + moduleContext.getManifestId()
+                + "." + moduleContext.getModuleName()
+                + "." + lockName;
+    }
+
+    protected static Single<String> checkRedisForSuccessEntry(RedisClient redisClient, String lockKey,
+                                                            ContextLogger contextLogger) {
+        return redisClient.rxGetKey(lockKey, contextLogger)
+                .doOnSuccess(value -> contextLogger.debug("Redis check result for {}: {}", lockKey,
+                        value))
+                .onErrorReturnItem(""); // Default to empty string on error
+    }
+
+    protected static Single<LockClientRx> acquireLock(LockClientRx esMappingPushLockClient, String actualLockName,
+                                                    ContextLogger contextLogger, String uuid) {
+        return esMappingPushLockClient.tryAcquire(0, 180000, TimeUnit.MILLISECONDS)
+                .doOnSuccess(lock -> {
+                    if (lock != null) {
+                        contextLogger.debug("Lock acquired with lockName: {}, UUID: {}", actualLockName, uuid);
+                    }
+                })
+                .onErrorResumeNext(error -> {
+                    contextLogger.error("Error acquiring lock with UUID: {}, : Error: {}", uuid, error.getMessage());
+                    return Single.error(error);
+                });
+    }
+
+    private static Single<AcknowledgedResponse> performMappingUpdate(
+            RestHighLevelClient restHighLevelClient,
+            RedisClient redisClient,
+            List<String> newEsMappings,
+            String lockKey,
+            LockClientRx lockAcquired,
+            ContextLogger contextLogger,
+            String uuid) {
+        return Single.fromCallable(() -> {
+            try {
+                // Load the Elasticsearch mapping
+                loadElasticsearchMapping(restHighLevelClient, contextLogger, newEsMappings);
+                contextLogger.info("Mapping successfully pushed for lock: {}, UUID: {}",lockKey,  uuid);
+
+                // Set the Redis key with expiry
+                // If pod crashed at this point, it's okay to not have redis entry and another instance will push
+                // mapping again by acquiring the same lock.
+                redisClient.setKeyWithExpiry(lockKey, 900, "success", contextLogger)
+                        .subscribe(
+                            result -> contextLogger.debug("Stored success with lockName: {}", lockKey),
+                            (Throwable error) -> contextLogger.debug("Failed to store success for "
+                                    + "lockName: {}, Error: {}", lockKey, error.getMessage())
+                    );
+
+                // Return the success response
+                return new AcknowledgedResponse(true);
+            } finally {
+                // Ensure lock release in the finally block
+                // If pod crashed at this point, lock entry will be removed using TTL
+                releaseLock(lockAcquired, lockKey, contextLogger, uuid);
+            }
+        });
+    }
+
+
+    private static void releaseLock(LockClientRx lockAcquired, String actualLockName, ContextLogger contextLogger,
+                                    String uuid) {
+        lockAcquired.release().subscribe(
+                () -> contextLogger.debug("Lock released for lock: {}, UUID: {}", actualLockName, uuid),
+                err -> contextLogger.error("Error releasing for lock: {}, UUID: {}, Message: {}", actualLockName,
+                        uuid, err.getMessage())
+        );
+    }
+
+    protected static void handleException(
+            Exception exception,
+            DnpContextRx dnpContextRx,
+            List<String> newEsMappings,
+            RestHighLevelClient restHighLevelClient,
+            RedisClient redisClient,
+            ContextLogger contextLogger,
+            String uuid,
+            String actualLockName) throws InterruptedException, InternalServerErrorException {
+        if (exception.getCause() instanceof TimeoutException) {
+            Thread.sleep(3000);
+            contextLogger.debug("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
+                    actualLockName, uuid, exception.getMessage());
+            pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, restHighLevelClient, redisClient, uuid,
+                    contextLogger);
+        } else {
+            contextLogger.error("Error in pushing ES mapping for UUID: {}, Message: {}", uuid, exception.getMessage());
+            throw new InternalServerErrorException("Error while pushing ES mapping", exception);
+        }
+    }
 
     /***
      * This method will push the mapping to the specified indextype in opensearch. Then check if template exists
@@ -189,6 +364,7 @@ public class ElasticsearchUtils {
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {
+        contextLogger.debug("makeMappingRequest for type:{}, mapping:{}", type, mapping);
         AtomicReference<Map<String, Object>> mappingFromServer = new AtomicReference<>(new HashMap<>());
         return Try.of(() -> {
             PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient
@@ -303,11 +479,14 @@ public class ElasticsearchUtils {
                 throw ex;
             }
         }).getOrElseGet(exc -> {
-            if (exc.getMessage().contains("The security token included in the request is expired")) {
+            String exceptionMessage = exc.getCause() != null ? exc.getCause().getMessage() : ex.getMessage();
+            contextLogger.debug("Error when writing elasticsearch mapping: " + exceptionMessage);
+            if (exc.getCause() != null && exceptionMessage.contains("The security token included in the "
+                    + "request is expired")) {
                 contextLogger.error("The security token included in the request is expired. "
                         + "Please refresh your access token.");
                 throw new ElasticsearchStatusException("The security token included in the request is expired",
-                        RestStatus.fromCode(403), exc);
+                        RestStatus.fromCode(403), exc.getCause());
             } else {
                 contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
                 throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", exc);
@@ -463,8 +642,11 @@ public class ElasticsearchUtils {
         Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {
             String matchedFieldName = matcher.group();
-            source = source.replace(matchedFieldName,"\"" + matchedFieldName
-                    .substring(getIndexOfCustomAttribute(matchedFieldName)));
+            int indexOfCustomAttribute = getIndexOfCustomAttribute(matchedFieldName);
+            if (indexOfCustomAttribute != -1) {
+                source = source.replace(matchedFieldName,"\"" + matchedFieldName
+                        .substring(indexOfCustomAttribute));
+            }
         }
         return source;
     }

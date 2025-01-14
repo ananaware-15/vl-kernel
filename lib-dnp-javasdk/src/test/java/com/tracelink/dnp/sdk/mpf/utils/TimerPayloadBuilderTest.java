@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
@@ -21,6 +22,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
@@ -106,6 +108,8 @@ public class TimerPayloadBuilderTest {
                     assertEquals(MOCK_PARENT_PROCESSING_ID, jsonBlob.getParentProcessingID());
                     assertEquals(MOCK_SERVICE_ID, jsonBlob.getServiceId());
                     assertEquals(MOCK_MESSAGE_SERVICE, jsonBlob.getMessageService());
+                    assertEquals(EXPECTED_ERROR_MESSAGE, jsonBlob.getMessageError().getErrorMessage());
+                    assertTrue(jsonBlob.getMessageError().isRetryableError());
                 })
                 .test().assertNoErrors();
     }
@@ -138,6 +142,7 @@ public class TimerPayloadBuilderTest {
                     assertEquals(MOCK_PARENT_PROCESSING_ID, timerPayload.getData().getAdditionalProperties().get("parentProcessingId"));
                     assertEquals(MOCK_MESSAGE_SERVICE, timerPayload.getData().getMessageService());
                     assertNull(timerPayload.getData().getAdditionalProperties().get("serviceId"));
+                    assertNull(timerPayload.getData().getAdditionalProperties().get("messageError"));
                 })
                 .test().assertNoErrors();
     }
@@ -161,6 +166,9 @@ public class TimerPayloadBuilderTest {
                 .withTransactionObjectId(MOCK_TRANSACTION_ID)
                 .withParentProcessingID(MOCK_PARENT_PROCESSING_ID)
                 .withServiceId(MOCK_SERVICE_ID)
+                .withMessageError(new MessageError()
+                        .withErrorMessage(EXPECTED_ERROR_MESSAGE)
+                        .withIsRetryableError(true))
                 .withTimerMessage(new TLTimerMessageV2().withTimerName(MOCK_TIMER_NAME)
                         .withMessageType(MOCK_MESSAGE_TYPE)
                         .withMessageService(MOCK_MESSAGE_SERVICE)

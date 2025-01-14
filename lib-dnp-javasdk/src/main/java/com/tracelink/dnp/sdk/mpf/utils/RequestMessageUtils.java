@@ -47,10 +47,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.TRANSACTION_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlate;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
@@ -779,17 +775,18 @@ public class RequestMessageUtils {
                         "",
                         retrialConfig,
                         timerHolder.getParentProcessingId())
-                            // Preserve the origin of the original message in case failure happened within destination.
-                            .map(message -> message.withOriginatingTLRegion(
-                                    originalMessage.getMessageClass().isRequest
-                                    ? originalMessage.getDestinationTLRegion() /** Should be rare **/
-                                    : originalMessage.getOriginatingTLRegion()))
-
-                            // Preserve the S3 details of the original message
-                            .map(message -> message.withS3Details(originalMessage.getS3Details()))
-                            // Set the retry count on the message
-                            .map(message -> message.withCurrentRetryCount(
-                                    Optional.ofNullable(timerHolder.getCurrentRetryCount()).orElse(0)))
+                        // Preserve the origin of the original message in case failure happened within destination.
+                        .map(message -> message.withOriginatingTLRegion(
+                                originalMessage.getMessageClass().isRequest
+                                        ? originalMessage.getDestinationTLRegion() /** Should be rare **/
+                                        : originalMessage.getOriginatingTLRegion()))
+                        // Preserve the S3 details of the original message
+                        .map(message -> message.withS3Details(originalMessage.getS3Details()))
+                        // Set the retry count on the message
+                        .map(message -> message.withCurrentRetryCount(
+                                Optional.ofNullable(timerHolder.getCurrentRetryCount()).orElse(0)))
+                        // Set message error preserved on timer
+                        .map(message -> message.withMessageError(timerHolder.getMessageError()))
 
                 );
     }

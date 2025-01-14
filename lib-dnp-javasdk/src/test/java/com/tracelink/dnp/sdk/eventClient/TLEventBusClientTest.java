@@ -236,6 +236,12 @@ public class TLEventBusClientTest {
         DeploymentOptions options = new DeploymentOptions();
         options.setConfig(new io.vertx.core.json.JsonObject(deployConfig.getMap()));
 
+        TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
+        doReturn(Single.just(tlRedisClient))
+                .when(redisClient).init();
+        Mockito.when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
+                .thenReturn(Single.just("[mockedMessageServiceFQN]"));
+
         vertx.rxDeployVerticle(BootVerticle.class.getName(), options)
                 .doOnSuccess(id -> deploymentId = id)
                 .flatMap(id -> {
@@ -247,15 +253,9 @@ public class TLEventBusClientTest {
                                 || entry.getKey().startsWith("events/foo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
                 .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger)
-                        .appendSchemasForApp("demo", map))
+                        .appendSchemasForApp("demo", map, moduleContext))
                 .doOnError(ex -> contextLogger.error("Failed to deploy test verticle", ex))
                 .test().awaitDone(10, TimeUnit.SECONDS);
-
-        TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
-        doReturn(Single.just(tlRedisClient))
-                .when(redisClient).init();
-        Mockito.when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
-                .thenReturn(Single.just("[mockedMessageServiceFQN]"));
     }
 
     @After

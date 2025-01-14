@@ -14,12 +14,15 @@ import java.util.List;
 @JsonPropertyOrder({
         "name",
         "applicationId",
+        "applicationStartupPriority",
         "manifests"})
 public class ApplicationConfig {
     @JsonProperty("name")
     private String name;
     @JsonProperty("applicationId")
     private String applicationId;
+    @JsonProperty("applicationStartupPriority")
+    private String applicationStartupPriority;
     @JsonProperty("manifests")
     private List<ManifestConfig> manifests = new ArrayList<>();
 
@@ -50,6 +53,21 @@ public class ApplicationConfig {
 
     public ApplicationConfig withApplicationId(String applicationId) {
         this.applicationId = applicationId;
+        return this;
+    }
+
+    @JsonProperty("applicationStartupPriority")
+    public String getApplicationStartupPriority() {
+        return applicationStartupPriority;
+    }
+
+    @JsonProperty("applicationStartupPriority")
+    public void setApplicationStartupPriority(String applicationStartupPriority) {
+        this.applicationStartupPriority = applicationStartupPriority;
+    }
+
+    public ApplicationConfig withApplicationStartupPriority(String applicationStartupPriority) {
+        this.applicationStartupPriority = applicationStartupPriority;
         return this;
     }
 

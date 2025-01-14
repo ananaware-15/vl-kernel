@@ -112,7 +112,7 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
             long waitInterval = MPFErrorHandlingUtil.calculateWaitIntervalSecs(dnpContextRx,
                     errorHandler, singleErrorMessage.getPayload().getData().getCurrentRetryCount(),
                     singleErrorMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds(),
-                    singleErrorMessage);
+                    singleMessage);
             return new TLDefaultMpfErrorHandler(timerName, waitInterval)
                     .processMessage(dnpContextRx, singleErrorMessage)
                     .onErrorResumeNext(err -> {

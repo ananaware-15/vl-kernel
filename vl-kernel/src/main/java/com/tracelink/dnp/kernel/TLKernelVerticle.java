@@ -860,7 +860,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                     appDeployDoneCallback.accept(appName, appPair.getRight());
                                 }
                             })
-                            .onErrorResumeNext(ex -> Single.just(Pair.of(null, "")))
+                            .onErrorResumeNext(ex -> Single.just(Pair.of(null, null)))
                             .filter(pair -> pair.getLeft() != null)
                             .map(Pair::getLeft)
                             .toFlowable();
@@ -870,7 +870,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void appDeployComplete(String appName, Throwable ex) {
-        String msg = String.format("Deploy application %s: %s", appName, ex == null ? "success" : "FAIL");
+        String msg = String.format("Deploy application %s: %s", appName, ex == null ? "SUCCESS" : "FAIL");
         TitleBanner.logAlert(kernelLogger, msg);
         /* Call triggerDeploymentFinished?? If so this method would need to be a BiFunction and return Completable */
     }

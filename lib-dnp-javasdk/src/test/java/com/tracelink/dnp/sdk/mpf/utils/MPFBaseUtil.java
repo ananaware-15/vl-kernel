@@ -457,7 +457,8 @@ public class MPFBaseUtil {
                 .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC)
                 .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
                         .withMpfSqsPollIntervalInMs(1000L)
-                        .withMpfSqsResumeAfterEmptyPolls(3));
+                        .withMpfSqsResumeAfterEmptyPolls(3))
+                .withParallelConsumerEnabled(false);
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {

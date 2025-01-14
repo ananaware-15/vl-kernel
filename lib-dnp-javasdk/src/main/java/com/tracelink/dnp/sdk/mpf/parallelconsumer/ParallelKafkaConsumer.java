@@ -124,7 +124,7 @@ public class ParallelKafkaConsumer {
      * @return Completable to handle the poll cycle
      */
     private void poll() {
-        kafkaConsumer.rxPoll(Duration.ofMillis(parallelConsumerConfig.getConsumerMaxPollIntervalMs()))
+        kafkaConsumer.rxPoll(Duration.ofMillis(parallelConsumerConfig.getConsumerPollIntervalMs()))
                 .flatMapCompletable(records -> Observable.range(0, records.size())
                         .map(records::recordAt)
                         .filter(Objects::nonNull)

@@ -475,7 +475,9 @@ public class TLMessagePipeline {
                     .map(TLKafkaConsumer::stopPoll)
                     .collect(Collectors.toList());
 
-            consumerStops.add(stopParallelConsumer());
+            if (Objects.nonNull(parallelKafkaConsumer)) {
+                consumerStops.add(stopParallelConsumer());
+            }
 
             return Completable.merge(consumerStops);
         });

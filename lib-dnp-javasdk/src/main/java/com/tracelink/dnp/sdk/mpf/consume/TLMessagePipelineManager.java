@@ -39,6 +39,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -77,6 +78,7 @@ public class TLMessagePipelineManager {
             .withMpfSqsRetries(DEFAULT_SQS_RETRIES)
             .withMpfSqsPollIntervalInMs(DEFAULT_SQS_POLL_INTERVAL_IN_MS)
             .withMpfSqsResumeAfterEmptyPolls(DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS);
+    private boolean isParallelConsumerEnabled = false;
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -223,15 +225,15 @@ public class TLMessagePipelineManager {
 
     protected void pollSqs() {
         //TODO : TL-59795
-//        Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
-//        if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
-//        pollSqsAndResume(pipeline.get())
-//        .doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
-//        .subscribeOn(Schedulers.io())
-//        .subscribe();
-//        } else {
-//        vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
-//        }
+        Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
+        if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
+            pollSqsAndResume(pipeline.get())
+                    .doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
+                    .subscribeOn(Schedulers.io())
+                    .subscribe();
+        } else {
+            vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
+        }
     }
 
     /**
@@ -241,7 +243,7 @@ public class TLMessagePipelineManager {
      * @return Completable once next poll will be after a delay.
      */
     protected Completable pollSqsAndResume(TLMessagePipeline pipeline) {
-        if (true) {
+        if (isParallelConsumerEnabled) {
             // TODO TL-59795
             return resumeKafkaPollingIfNeeded();
         }
@@ -307,6 +309,7 @@ public class TLMessagePipelineManager {
             ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline, String deadletterQueueTopicName) {
         mpfSqsConfig = messagePipeline.getMpfSqsConfiguration() == null
                 ? DEFAULT_MPF_SQS_CONFIGURATION : messagePipeline.getMpfSqsConfiguration();
+        isParallelConsumerEnabled = messagePipeline.getParallelConsumerEnabled();
         return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName, mpfSqsClient);
     }
 

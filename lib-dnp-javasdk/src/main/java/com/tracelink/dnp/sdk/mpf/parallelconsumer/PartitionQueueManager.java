@@ -131,6 +131,11 @@ public class PartitionQueueManager {
      * @return true if the queue is under the threshold, false otherwise
      */
     public boolean canContinueQueue(TopicPartition topicPartition) {
+        ConcurrentLinkedDeque queue = partitionToQueue.get(topicPartition);
+        if (Objects.isNull(queue)) {
+            // TODO TL-59793 Handle null or empty queue
+            return false;
+        }
         return partitionToQueue.get(topicPartition).size() < maxSize * QUEUE_RESUME_PERCENTAGE;
     }
 

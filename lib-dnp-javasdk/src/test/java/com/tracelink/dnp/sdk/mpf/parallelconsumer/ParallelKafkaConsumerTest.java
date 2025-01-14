@@ -63,6 +63,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class ParallelKafkaConsumerTest {
 
 
+    private static final int CONSUMER_POLL_INTERVAL_MS = 2000;
     private ContextLogger contextLogger;
     private ParallelKafkaConsumer parallelKafkaConsumer;
     private ParallelKafkaConsumer spiedParallelKafkaConsumer;
@@ -131,7 +132,7 @@ public class ParallelKafkaConsumerTest {
 
         verify(kafkaConsumer).partitionsAssignedHandler(any(Handler.class));
         verify(kafkaConsumer).partitionsRevokedHandler(any(Handler.class));
-        verify(kafkaConsumer, atLeastOnce()).rxPoll(eq(Duration.ofMillis(3000000)));
+        verify(kafkaConsumer, atLeastOnce()).rxPoll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
 
         spiedParallelKafkaConsumer.closeConsumer().test().awaitCount(1).assertNoErrors();
         verify(kafkaConsumer).rxClose();
@@ -175,7 +176,7 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(500);
 
-        verify(kafkaConsumer, times(2)).rxPoll(eq(Duration.ofMillis(3000000)));
+        verify(kafkaConsumer, times(2)).rxPoll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         verify(partitionQueueManager, times(5)).addRecord(any());
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("pausePartition", any());
         verifyPrivate(spiedParallelKafkaConsumer, times(2)).invoke("resumePartitionsIfNeeded");
@@ -198,7 +199,7 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(500);
 
-        verify(kafkaConsumer, times(3)).rxPoll(eq(Duration.ofMillis(3000000)));
+        verify(kafkaConsumer, times(3)).rxPoll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         verify(partitionQueueManager, times(10)).addRecord(any());
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("pausePartition", any());
         verifyPrivate(spiedParallelKafkaConsumer, times(3)).invoke("resumePartitionsIfNeeded");
@@ -227,7 +228,7 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(1000);
 
-        verify(kafkaConsumer, times(2)).rxPoll(eq(Duration.ofMillis(3000000)));
+        verify(kafkaConsumer, times(2)).rxPoll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         verify(kafkaConsumer).rxResume(eq(pausedPartition));
         verify(partitionQueueManager, times(5)).addRecord(any());
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("pausePartition", any());
@@ -260,7 +261,7 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(1000);
 
-        verify(kafkaConsumer, times(2)).rxPoll(eq(Duration.ofMillis(3000000)));
+        verify(kafkaConsumer, times(2)).rxPoll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         verify(partitionQueueManager, times(5)).addRecord(any());
         verify(kafkaConsumer).rxPause(eq(fullPartition));
         verifyPrivate(spiedParallelKafkaConsumer, times(5)).invoke("pausePartition", eq(fullPartition));
@@ -279,7 +280,7 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(500);
 
-        verify(kafkaConsumer, times(1)).rxPoll(eq(Duration.ofMillis(3000000)));
+        verify(kafkaConsumer, times(1)).rxPoll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("pausePartition", any());
         verifyPrivate(spiedParallelKafkaConsumer).invoke("resumePartitionsIfNeeded");
         verifyPrivate(spiedParallelKafkaConsumer).invoke("pollWithDelay");
@@ -290,7 +291,7 @@ public class ParallelKafkaConsumerTest {
          return new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                  .withParallelConsumer(new ParallelConsumer()
                          .withConsumerMaxPollRecords(50)
-                         .withConsumerPollIntervalMs(2000)
+                         .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
                          .withConsumerMaxPollIntervalMs(3000000))
                  .withMessagePipelineName("TestPipeline")
                  .withTopicsToPoll(List.of("topic1", "topic2"));

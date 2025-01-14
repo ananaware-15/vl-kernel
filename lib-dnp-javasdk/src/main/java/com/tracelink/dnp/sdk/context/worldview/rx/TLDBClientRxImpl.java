@@ -292,7 +292,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         String jsonBeforeStatusUpdate = modifiedJson.get();
         getContextLogger().debug(" saveOne:modified json: " + jsonBeforeStatusUpdate);
-        Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId
+        Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId;
         try {
             attachmentsListWithId = SchemaUtils
                     .getAttachmentsMap(

@@ -35,6 +35,7 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_DONE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
@@ -128,9 +129,9 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         fullObject.put(JsonAttributes.TRANSACTION_DETAILS,
                 TLJsonObject.of(
                         existingObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject()).getMap()));
+        fullObject.put(JsonAttributes.DATA_VERSION, existingObject.getValue(JsonAttributes.DATA_VERSION));
         fullObject.put(JsonAttributes.DATA,
                 TLJsonObject.of(existingObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject()).getMap()));
-        fullObject.put(JsonAttributes.DATA_VERSION, requestObject.getValue(JsonAttributes.DATA_VERSION));
         requestObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
                 .forEach(attribute -> fullObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
                         .put(attribute.getKey(), attribute.getValue()));

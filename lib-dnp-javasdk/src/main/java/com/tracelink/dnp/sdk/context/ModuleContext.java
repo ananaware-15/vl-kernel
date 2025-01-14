@@ -5,6 +5,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.common.ModuleInfo;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.sdk.models.moduledef.ApplicationStartupPriority;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -39,6 +40,7 @@ public class ModuleContext implements ModuleInfo {
     private final List<ModuleVerticleConfig> configs;
     private final Map<String, Object> configMap;
     private final KernelConfigurationSettingsTypeDefinition kernelConfiguration;
+    private final ApplicationStartupPriority applicationStartupPriority;
 
     @JsonIgnore
     private final ClassLoader moduleClassLoader;
@@ -84,6 +86,7 @@ public class ModuleContext implements ModuleInfo {
 
         this.moduleClassLoader = moduleContextBuilder.getModuleClassLoader();
         this.kernelConfiguration = moduleContextBuilder.getKernelConfiguration();
+        this.applicationStartupPriority = moduleContextBuilder.getApplicationStartupPriority();
     }
 
     /**
@@ -116,6 +119,7 @@ public class ModuleContext implements ModuleInfo {
                 .withJsFile(config.getString("jsFile"))
                 .withDeployedAt(config.getString("deployedAt"))
                 .withAws(config.getString("aws"))
+                .withApplicationStartupPriority(config.getString("applicationStartupPriority"))
                 .withConfigMap(Try.ofNullable(config.getJsonObject("moduleConfigMap"))
                         .map(JsonObject::encode)
                         .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
@@ -146,7 +150,8 @@ public class ModuleContext implements ModuleInfo {
                 .withConfigs(context.configs)
                 .withConfigMap(context.configMap)
                 .withModuleClassLoader(context.moduleClassLoader)
-                .withKernelConfiguration(context.kernelConfiguration);
+                .withKernelConfiguration(context.kernelConfiguration)
+                .withApplicationStartupPriority(context.applicationStartupPriority.name());
     }
 
     public String getDeploymentName() {
@@ -237,6 +242,10 @@ public class ModuleContext implements ModuleInfo {
 
     public KernelConfigurationSettingsTypeDefinition getKernelConfiguration() {
         return kernelConfiguration;
+    }
+
+    public ApplicationStartupPriority getApplicationStartupPriority() {
+        return applicationStartupPriority;
     }
 
     public boolean isLinking() {
@@ -389,6 +398,7 @@ public class ModuleContext implements ModuleInfo {
         private Map<String, Object> configMap;
         private ClassLoader moduleClassLoader;
         private KernelConfigurationSettingsTypeDefinition kernelConfiguration;
+        private ApplicationStartupPriority applicationStartupPriority;
 
         public ModuleContextBuilder() {
         }
@@ -479,6 +489,11 @@ public class ModuleContext implements ModuleInfo {
             return this;
         }
 
+        public ModuleContextBuilder withApplicationStartupPriority(String applicationStartupPriority) {
+            this.applicationStartupPriority = ApplicationStartupPriority.fromValue(applicationStartupPriority);
+            return this;
+        }
+
         public ModuleContext build() {
             return new ModuleContext(this);
         }
@@ -537,6 +552,10 @@ public class ModuleContext implements ModuleInfo {
 
         public KernelConfigurationSettingsTypeDefinition getKernelConfiguration() {
             return kernelConfiguration;
+        }
+
+        public ApplicationStartupPriority getApplicationStartupPriority() {
+            return applicationStartupPriority;
         }
     }
 

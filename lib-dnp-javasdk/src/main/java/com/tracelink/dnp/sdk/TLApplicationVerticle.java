@@ -389,10 +389,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return pair.getKey().registerConsumers(moduleContext, pair.getValue())
                 .toSingleDefault(pair)
-                .onErrorResumeNext(ex -> {
-                    baseLogger.error("Failed to register consumers", ex);
-                    return Single.just(pair);
-                })
+                .doOnError(ex -> baseLogger.error("Failed to register consumers", ex))
                 .flatMap(p -> p.getKey()
                         .startMessagePipelineManager(moduleContext, p.getValue())
                         .toSingleDefault(p));

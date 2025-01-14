@@ -303,11 +303,14 @@ public class ElasticsearchUtils {
                 throw ex;
             }
         }).getOrElseGet(exc -> {
-            if (exc.getMessage().contains("The security token included in the request is expired")) {
+            String exceptionMessage = exc.getCause() != null ? exc.getCause().getMessage() : ex.getMessage();
+            contextLogger.debug("Error when writing elasticsearch mapping: " + exceptionMessage);
+            if (exc.getCause() != null && exceptionMessage.contains("The security token included in the "
+                    + "request is expired")) {
                 contextLogger.error("The security token included in the request is expired. "
                         + "Please refresh your access token.");
                 throw new ElasticsearchStatusException("The security token included in the request is expired",
-                        RestStatus.fromCode(403), exc);
+                        RestStatus.fromCode(403), exc.getCause());
             } else {
                 contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
                 throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", exc);
@@ -463,8 +466,11 @@ public class ElasticsearchUtils {
         Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {
             String matchedFieldName = matcher.group();
-            source = source.replace(matchedFieldName,"\"" + matchedFieldName
-                    .substring(getIndexOfCustomAttribute(matchedFieldName)));
+            int indexOfCustomAttribute = getIndexOfCustomAttribute(matchedFieldName);
+            if (indexOfCustomAttribute != -1) {
+                source = source.replace(matchedFieldName,"\"" + matchedFieldName
+                        .substring(indexOfCustomAttribute));
+            }
         }
         return source;
     }

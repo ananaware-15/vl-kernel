@@ -8,10 +8,12 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -50,6 +52,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EVENT_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PROCESSING_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
@@ -57,6 +60,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.SERVICE_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockPartitionGroupConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.updateIntermediateMessageHeadersForDecoupled;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V5;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V6;
 import static junit.framework.TestCase.assertTrue;
@@ -169,6 +173,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     assertEquals(partitionGroupConfiguration.getFailOnInvalidPartitionGroup(),
                             timerJsonData.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
                     assertNull(timerJsonData.getMessageService());
+                    assertNull(val.getPartitionGroupConfiguration());
                 })
                 .test().assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
@@ -192,6 +197,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     assertEquals(EVENT_ID, timerMessagePayload.getData().getAdditionalProperties().get("parentProcessingId"));
                     assertEquals(PARTITION_GROUP_NAME, timerMessagePayload.getData().getPartitionGroupName());
                     assertNull(timerMessagePayload.getData().getAdditionalProperties().get("serviceId"));
+                    assertNull(val.getPartitionGroupConfiguration());
                 })
                 .test().assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
@@ -206,6 +212,9 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .withMaxRetryCount(2)
                 .withParkBackOffInSeconds(80000));
         mpfIntermediateMessage.getMessage().setPartitionGroupConfiguration(MPFBaseUtil.createMockPartitionGroupConfiguration());
+        mpfIntermediateMessage.getMessage().setMessageError(new MessageError()
+                .withErrorMessage(EXPECTED_ERROR_MESSAGE)
+                .withIsRetryableError(true));
         MessageTimerUtils.createTimerMessageForReplay(mpfIntermediateMessage, 6000L, false, null)
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
@@ -226,7 +235,12 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                             timerJsonData.getPartitionGroupConfiguration().getResponsePartitionGroupName());
                     assertEquals(mpfIntermediateMessage.getMessage().getPartitionGroupConfiguration().getResponsePartitionKey(),
                             timerJsonData.getPartitionGroupConfiguration().getResponsePartitionKey());
+                    assertEquals(mpfIntermediateMessage.getMessage().getMessageError().getErrorMessage(),
+                            timerJsonData.getMessageError().getErrorMessage());
+                    assertEquals(mpfIntermediateMessage.getMessage().getMessageError().isRetryableError(),
+                            timerJsonData.getMessageError().isRetryableError());
                     assertNull(timerJsonData.getMessageService());
+                    assertEquals(ERROR_RETRY_PARTITION_GROUP, val.getPartitionGroupConfiguration().getPartitionGroupName());
                     return true;
                 });
     }
@@ -266,6 +280,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     String childId = keySplit[keySplit.length - 1];
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), childId);
+                    assertNull(val.get(0).getPartitionGroupConfiguration());
                     return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerJson.getMessageKey());
                 }).assertValue(val -> PARENT_PROCESSING_ID.equals(val.get(0).getParentProcessingId()));
     }
@@ -290,7 +305,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                             MessageServiceManagerTimerMessagePayloadV5.class).get();
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), mpfIntermediateMessage.getMessage().getMessageProcessingId());
-
+                    assertEquals(ERROR_RETRY_PARTITION_GROUP, (val.get(0)).getPartitionGroupConfiguration().getPartitionGroupName());
                     TimerJsonData timerJsonData = Json.decodeValue(timerMsg.getData().getJsonBlob(), TimerJsonData.class).get();
 
                     return mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerJsonData.getMessageKey())
@@ -322,6 +337,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                     String childId = keySplit[keySplit.length - 1];
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getMessageState(), MPFMessageState.AWAITING_RESPONSE);
                     assertEquals(mpfIntermediateMessage.getMessageStateHolder().getChildProcessingId(), childId);
+                    assertEquals(ERROR_RETRY_PARTITION_GROUP, (val.get(0)).getPartitionGroupConfiguration().getPartitionGroupName());
                     return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerJsonData.getMessageKey())
                             && StringUtils.isBlank(timerJsonData.getTransactionObjectId());
                 });

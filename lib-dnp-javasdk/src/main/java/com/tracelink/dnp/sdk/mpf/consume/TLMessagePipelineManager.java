@@ -223,15 +223,15 @@ public class TLMessagePipelineManager {
 
     protected void pollSqs() {
         //TODO : TL-59795
-        //Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
-        //if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
-        //pollSqsAndResume(pipeline.get())
-        //.doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
-        //.subscribeOn(Schedulers.io())
-        //.subscribe();
-        //} else {
-        //vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
-        //}
+//        Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
+//        if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
+//        pollSqsAndResume(pipeline.get())
+//        .doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
+//        .subscribeOn(Schedulers.io())
+//        .subscribe();
+//        } else {
+//        vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
+//        }
     }
 
     /**
@@ -241,6 +241,10 @@ public class TLMessagePipelineManager {
      * @return Completable once next poll will be after a delay.
      */
     protected Completable pollSqsAndResume(TLMessagePipeline pipeline) {
+        if (true) {
+            // TODO TL-59795
+            return resumeKafkaPollingIfNeeded();
+        }
         return pipeline.pollSqsOnce().flatMapCompletable(pollSizes -> {
             if (pollSizes.stream().allMatch(pollSize -> pollSize == 0)) {
                 return resumeKafkaPollingIfNeeded();

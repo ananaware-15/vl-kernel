@@ -89,10 +89,7 @@ public class OffsetManager {
      * Performs a commit to Kafka if there are any offsets to commit and then sets a timer to commit again.
      */
     private void commitToKafkaIfNeeded() {
-        Single.fromCallable(() -> {
-            logger.info("Kafka commit timer fired. checking offsets");
-            return offsetTracker.isEmpty();
-        })
+        Single.fromCallable(offsetTracker::isEmpty)
         .flatMapCompletable(offsetTrackerIsEmpty -> offsetTrackerIsEmpty
                 ? Completable.complete()
                 : commitLatestOffsetsToKafka())
@@ -118,13 +115,13 @@ public class OffsetManager {
         Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
                 .filter(entry ->
                         committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
-                .peek(entry -> logger.info(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
+                .peek(entry -> logger.debug(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
                         + entry.getKey() + "to Kafka"))
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
         if (!offsetMap.isEmpty()) {
             kafkaMessageBufferSize.set(0);
-            logger.info(() -> "Sending Kafka commit");
+            logger.debug(() -> "Sending Kafka commit");
             return ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit(offsetMap)
                             .toCompletionStage())
                     .doOnComplete(() -> committedOffsets.putAll(offsetMap.entrySet().stream()
@@ -157,7 +154,7 @@ public class OffsetManager {
                 timerIsSet.set(false);
                 vertx.cancelTimer(kafkaPollingTimerId);
             }
-            logger.info(() -> "Buffer has reached size of " + bufferSize + ". Committing offsets to Kafka");
+            logger.debug(() -> "Buffer has reached size of " + bufferSize + ". Committing offsets to Kafka");
             commitLatestOffsetsToKafka()
                     .doOnEvent(this::handleCompletedCommit)
                     .subscribeOn(Schedulers.io()).subscribe();

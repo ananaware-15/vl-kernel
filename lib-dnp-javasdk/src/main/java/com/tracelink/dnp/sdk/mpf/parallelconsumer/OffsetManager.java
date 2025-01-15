@@ -172,7 +172,11 @@ public class OffsetManager {
      * @return Completable
      */
     public Completable shutdown() {
-        return Completable.fromAction(() -> vertx.cancelTimer(kafkaPollingTimerId))
-                .andThen(commitLatestOffsetsToKafka());
+        return Completable.fromAction(() -> {
+            if (Objects.nonNull(kafkaPollingTimerId)) {
+                vertx.cancelTimer(kafkaPollingTimerId);
+            }
+        })
+        .andThen(commitLatestOffsetsToKafka());
     }
 }

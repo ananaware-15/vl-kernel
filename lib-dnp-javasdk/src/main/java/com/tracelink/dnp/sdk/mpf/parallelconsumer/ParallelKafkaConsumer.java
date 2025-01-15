@@ -25,6 +25,7 @@ import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
@@ -43,6 +44,7 @@ public class ParallelKafkaConsumer {
     private final ParallelConsumer parallelConsumerConfig;
     private static final int DEFAULT_SESSION_TIMEOUT_MS = 45000;
     private final Vertx vertx;
+    private final AtomicBoolean isShuttingDown = new AtomicBoolean(false);
 
     /**
      * Constructor to initialize the parallel consumer.
@@ -124,30 +126,36 @@ public class ParallelKafkaConsumer {
      * @return Completable to handle the poll cycle
      */
     private void poll() {
-        kafkaConsumer.rxPoll(Duration.ofMillis(parallelConsumerConfig.getConsumerPollIntervalMs()))
-                .flatMapCompletable(records -> Observable.range(0, records.size())
-                        .map(records::recordAt)
-                        .filter(Objects::nonNull)
-                        .map(partitionQueueManager::addRecord)
-                        .concatMapCompletable(partitionOptional -> Completable.defer(() -> {
-                            if (partitionOptional.isPresent()) {
-                                return pausePartition(partitionOptional.get());
-                            } else {
-                                return Completable.complete();
-                            }
-                        })).andThen(Completable.defer(this::resumePartitionsIfNeeded))
-                        .doOnComplete(() -> {
-                            if (records.isEmpty()) {
+        Single.fromCallable(isShuttingDown::get)
+                .flatMapCompletable(shuttingDown -> {
+                    if (shuttingDown) {
+                        return Completable.complete();
+                    }
+                    return kafkaConsumer.rxPoll(Duration.ofMillis(parallelConsumerConfig.getConsumerPollIntervalMs()))
+                            .flatMapCompletable(records -> Observable.range(0, records.size())
+                                    .map(records::recordAt)
+                                    .filter(Objects::nonNull)
+                                    .map(partitionQueueManager::addRecord)
+                                    .concatMapCompletable(partitionOptional -> Completable.defer(() -> {
+                                        if (partitionOptional.isPresent()) {
+                                            return pausePartition(partitionOptional.get());
+                                        } else {
+                                            return Completable.complete();
+                                        }
+                                    })).andThen(Completable.defer(this::resumePartitionsIfNeeded))
+                                    .doOnComplete(() -> {
+                                        if (records.isEmpty()) {
+                                            pollWithDelay();
+                                        } else {
+                                            poll();
+                                        }
+                                    }))
+                            .onErrorComplete(err -> {
+                                logger.error("Error polling Kafka records", err);
+                                // TODO TL-59793
                                 pollWithDelay();
-                            } else {
-                                poll();
-                            }
-                        }))
-                .onErrorComplete(err -> {
-                    logger.error("Error polling Kafka records", err);
-                    // TODO TL-59793
-                    pollWithDelay();
-                    return true;
+                                return true;
+                            });
                 })
                 .subscribeOn(Schedulers.io()).subscribe();
     }
@@ -203,11 +211,12 @@ public class ParallelKafkaConsumer {
     }
 
     /**
-     * Close the consumer instance.
+     * Set state to shutting down and close the consumer instance.
      *
      * @return Completable
      */
     public Completable closeConsumer() {
-        return kafkaConsumer.rxClose();
+        return Completable.fromAction(() -> isShuttingDown.set(true))
+                .andThen(Completable.defer(kafkaConsumer::rxClose));
     }
 }

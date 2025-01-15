@@ -40,9 +40,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
+import static junit.framework.TestCase.assertFalse;
+import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.atLeastOnce;
@@ -133,8 +136,12 @@ public class ParallelKafkaConsumerTest {
         verify(kafkaConsumer).partitionsAssignedHandler(any(Handler.class));
         verify(kafkaConsumer).partitionsRevokedHandler(any(Handler.class));
         verify(kafkaConsumer, atLeastOnce()).rxPoll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        assertFalse(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "isShuttingDown",
+                ParallelKafkaConsumer.class)).get());
 
         spiedParallelKafkaConsumer.closeConsumer().test().awaitCount(1).assertNoErrors();
+        assertTrue(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "isShuttingDown",
+                ParallelKafkaConsumer.class)).get());
         verify(kafkaConsumer).rxClose();
     }
 

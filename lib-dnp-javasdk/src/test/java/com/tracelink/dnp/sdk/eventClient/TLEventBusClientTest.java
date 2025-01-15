@@ -253,7 +253,7 @@ public class TLEventBusClientTest {
                                 || entry.getKey().startsWith("events/foo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
                 .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger)
-                        .appendSchemasForApp("demo", map))
+                        .appendSchemasForApp("demo", map, moduleContext))
                 .doOnError(ex -> contextLogger.error("Failed to deploy test verticle", ex))
                 .test().awaitDone(10, TimeUnit.SECONDS);
     }

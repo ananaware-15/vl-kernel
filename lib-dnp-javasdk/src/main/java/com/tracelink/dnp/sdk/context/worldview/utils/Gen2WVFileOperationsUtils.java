@@ -519,6 +519,6 @@ public class Gen2WVFileOperationsUtils {
         String parentKey = path.substring(0,
                 path.lastIndexOf("/"));
         JsonNode parentNode = jsonObject.at(parentKey);
-        ((ObjectNode) parentNode).putPOJO(nodeKey, attachment);
+        ((ObjectNode) parentNode).putPOJO(nodeKey, attachment.toString());
     }
 }

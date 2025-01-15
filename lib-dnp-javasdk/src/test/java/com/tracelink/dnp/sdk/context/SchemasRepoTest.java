@@ -182,7 +182,7 @@ public class SchemasRepoTest {
         schemasRepo.addListener(observer);
 
         Map<String, String> schemas = generateSchemas(0);
-        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas, null)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -201,7 +201,7 @@ public class SchemasRepoTest {
         String newSchemaName = "1:1:test";
         String newSchemaValue = uuid();
         schemas.put(newSchemaName, newSchemaValue);
-        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas, null)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -219,7 +219,7 @@ public class SchemasRepoTest {
         observer.setLatch(latch);
 
         // Send the same schema list again
-        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas, null)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -233,7 +233,7 @@ public class SchemasRepoTest {
     public void testNotifyAfterAppend() throws InterruptedException {
         // Add the schemas to the repo
         Map<String, String> schemas = generateSchemas(0);
-        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas, null)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -285,7 +285,7 @@ public class SchemasRepoTest {
         Map<String, String> schemasMap = generateSchemas(idx);
 
         TestUtils.sleep(RandomUtils.nextInt(10, 500));
-        return schemasRepo.appendSchemasForApp(appName, schemasMap)
+        return schemasRepo.appendSchemasForApp(appName, schemasMap, null)
                 .andThen(Completable.fromAction(() -> schemasRepo.addListener(new TestObserver(logger, idx))));
     }
 
@@ -330,7 +330,10 @@ public class SchemasRepoTest {
         }
 
         @Override
-        public Completable update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+        public Completable update(SchemasRepo repo,
+                                  String appName,
+                                  Map<String, String> newItems,
+                                  ModuleContext moduleContext) {
             return Completable.fromAction(() -> {
                 logger.debug("UPDATE {} for idx {} = {}", appName, idx, newItems);
                 updateNotify.clear();

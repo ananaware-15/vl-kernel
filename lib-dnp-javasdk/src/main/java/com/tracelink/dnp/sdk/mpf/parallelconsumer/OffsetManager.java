@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
@@ -40,6 +41,8 @@ public class OffsetManager {
     private final int kafkaCommitIntervalMessages;
     private Long kafkaPollingTimerId;
     private final AtomicInteger kafkaMessageBufferSize = new AtomicInteger(0);
+    private final AtomicBoolean isStarted = new AtomicBoolean(false);
+    private final AtomicBoolean timerIsSet = new AtomicBoolean(false);
 
     /**
      * Constructor.
@@ -60,9 +63,11 @@ public class OffsetManager {
      *
      * @param kafkaConsumer KafkaConsumer
      */
-    public void init(KafkaConsumer<String, String> kafkaConsumer) {
-        this.kafkaConsumer = kafkaConsumer;
-        setCommitTimer();
+    public synchronized void init(KafkaConsumer<String, String> kafkaConsumer) {
+        if (isStarted.compareAndSet(false, true)) {
+            this.kafkaConsumer = kafkaConsumer;
+            setCommitTimer();
+        }
     }
 
     /**
@@ -85,7 +90,7 @@ public class OffsetManager {
      */
     private void commitToKafkaIfNeeded() {
         Single.fromCallable(() -> {
-            kafkaPollingTimerId = null;
+            logger.info("Kafka commit timer fired. checking offsets");
             return offsetTracker.isEmpty();
         })
         .flatMapCompletable(offsetTrackerIsEmpty -> offsetTrackerIsEmpty
@@ -113,13 +118,13 @@ public class OffsetManager {
         Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
                 .filter(entry ->
                         committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
-                .peek(entry -> logger.debug(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
+                .peek(entry -> logger.info(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
                         + entry.getKey() + "to Kafka"))
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
         if (!offsetMap.isEmpty()) {
             kafkaMessageBufferSize.set(0);
-            logger.debug(() -> "Sending Kafka commit");
+            logger.info(() -> "Sending Kafka commit");
             return ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit(offsetMap)
                             .toCompletionStage())
                     .doOnComplete(() -> committedOffsets.putAll(offsetMap.entrySet().stream()
@@ -133,10 +138,11 @@ public class OffsetManager {
      * Set timer to commit to Kafka.
      */
     private synchronized void setCommitTimer() {
-        if (Objects.isNull(kafkaPollingTimerId)) {
+        if (timerIsSet.compareAndSet(false, true)) {
             vertx.setTimer(kafkaCommitIntervalMs, id -> {
                 kafkaPollingTimerId = id;
                 commitToKafkaIfNeeded();
+                timerIsSet.set(false);
             });
         }
     }
@@ -148,9 +154,10 @@ public class OffsetManager {
         int bufferSize = kafkaMessageBufferSize.incrementAndGet();
         if (bufferSize >= kafkaCommitIntervalMessages) {
             if (Objects.nonNull(kafkaPollingTimerId)) {
+                timerIsSet.set(false);
                 vertx.cancelTimer(kafkaPollingTimerId);
             }
-            logger.debug(() -> "Buffer has reached size of " + bufferSize + ". Committing offsets to Kafka");
+            logger.info(() -> "Buffer has reached size of " + bufferSize + ". Committing offsets to Kafka");
             commitLatestOffsetsToKafka()
                     .doOnEvent(this::handleCompletedCommit)
                     .subscribeOn(Schedulers.io()).subscribe();

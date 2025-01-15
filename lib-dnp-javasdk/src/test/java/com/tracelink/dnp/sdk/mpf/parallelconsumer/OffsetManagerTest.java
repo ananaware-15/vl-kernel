@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import io.reactivex.Completable;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
@@ -30,8 +31,11 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
@@ -100,6 +104,21 @@ public class OffsetManagerTest {
         assertEquals(kafkaConsumer, Whitebox.getInternalState(offsetManager, "kafkaConsumer", OffsetManager.class));
 
         // Verify that the timer is set up correctly
+        verify(vertx).setTimer(eq(5000L), any());
+    }
+
+    @Test
+    public void testInitMethodOnlyInitsOnce() {
+        List<Completable> completables = new ArrayList<>();
+        OffsetManager spiedOffsetManager = spy(offsetManager);
+        for (int i = 0; i < 5; i++) {
+            completables.add(Completable.fromAction(() -> spiedOffsetManager.init(kafkaConsumer)));
+        }
+
+        Completable.merge(completables)
+                .test().awaitCount(1).assertNoErrors();
+
+        verify(spiedOffsetManager, times(5)).init(eq(kafkaConsumer));
         verify(vertx).setTimer(eq(5000L), any());
     }
 
@@ -255,6 +274,7 @@ public class OffsetManagerTest {
             return Future.succeededFuture();
         });
 
+        Whitebox.setInternalState(offsetManager, "timerIsSet", new AtomicBoolean(false));
         // Trigger commit
         Whitebox.invokeMethod(offsetManager, "commitToKafkaIfNeeded");
 

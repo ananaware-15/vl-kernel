@@ -166,7 +166,7 @@ public class ParallelKafkaConsumer {
                     return Observable.fromIterable(pausedPartitions)
                             .filter(partitionQueueManager::canContinueQueue)
                             .flatMapCompletable(partition -> {
-                                logger.info("Resuming partition {}", partition);
+                                logger.debug(() -> "Resuming partition " + partition);
                                 pausedPartitions.remove(partition);
                                 return kafkaConsumer.rxResume(partition)
                                         .doOnError(err -> {
@@ -189,7 +189,7 @@ public class ParallelKafkaConsumer {
                     if (partitionIsPaused) {
                         return Completable.complete();
                     }
-                    logger.info("Pausing partition {} due to full queue", topicPartition);
+                    logger.debug(() -> "Pausing partition " + topicPartition + " due to full queue");
                     return kafkaConsumer.rxPause(topicPartition)
                             .doOnComplete(() -> pausedPartitions.add(topicPartition));
                 });

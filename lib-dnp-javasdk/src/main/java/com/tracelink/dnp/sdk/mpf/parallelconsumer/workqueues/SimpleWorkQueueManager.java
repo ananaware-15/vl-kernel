@@ -56,7 +56,7 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     @Override
     protected void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record,
                                                TopicPartition topicPartition) {
-        logger.info("Queueing partition {} for processing.", topicPartition);
+        logger.debug(() -> "Queueing partition " + topicPartition + " for processing.");
         workQueue.add(topicPartition);
     }
 

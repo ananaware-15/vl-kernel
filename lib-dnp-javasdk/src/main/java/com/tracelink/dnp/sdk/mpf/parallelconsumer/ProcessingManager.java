@@ -114,12 +114,13 @@ public class ProcessingManager {
      * @return Completable
      */
     private Completable processRecord(KafkaConsumerRecord<String, String> record) {
-        logger.info("Processing record from topic {} and partition {}", record.topic(), record.partition());
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         activePartitions.add(topicPartition);
-        logger.info("Active partitions size after add: {}", activePartitions.size());
+        logger.info("Processing record from topicPartition {}. Currently there are {} active partitions",
+                topicPartition, activePartitions.size());
         return controller.processConsumerRecord(record)
                 .andThen(Completable.defer(() -> Completable.fromAction(() -> {
+                    logger.debug("Completed processingRecord from topicPartition {}");
                     offsetManager.onCompletedProcessing(record);
                     workQueueManager.onCompletedProcessing(record);
                     activePartitions.remove(topicPartition);

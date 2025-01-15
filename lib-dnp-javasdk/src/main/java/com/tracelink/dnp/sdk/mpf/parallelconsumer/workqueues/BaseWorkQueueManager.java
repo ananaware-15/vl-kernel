@@ -111,11 +111,11 @@ public abstract class BaseWorkQueueManager {
             queuePartitionForProcessing(recordOptional.get(), topicPartition);
         } else {
             if (partitionQueueManager.isPartitionAssigned(topicPartition)) {
-                logger.info("No more records in partition {}. Partition will be polled until records are available",
-                        topicPartition);
+                logger.debug(() -> "No more records in partition " + topicPartition
+                        + ". Partition will be polled until records are available");
                 partitionsNotProcessing.add(topicPartition);
                 if (isPartitionPollingPaused()) {
-                    logger.info("Partition polling was paused. Resuming partition polling...");
+                    logger.debug(() -> "Partition polling was paused. Resuming partition polling...");
                     pollPartitionsNotProcessing();
                 }
             }
@@ -137,8 +137,8 @@ public abstract class BaseWorkQueueManager {
     private void pollPartitionsNotProcessing() {
         partitionsNotProcessingDisposable = Observable.interval(workQueuePollingDelayMs, TimeUnit.MILLISECONDS)
                 .takeWhile(interval -> !partitionsNotProcessing.isEmpty())
-                .doOnEach(interval -> logger.info("Polling paused partitions for work. Currently there are {} "
-                        + "partitions not processing", partitionsNotProcessing.size()))
+                .doOnEach(interval -> logger.debug(() -> "Polling paused partitions for work. Currently there are "
+                        + partitionsNotProcessing.size() + "partitions not processing"))
                 .flatMap(tick -> Observable.fromIterable(partitionsNotProcessing))
                 .map(this::peekPartition)
                 .filter(Optional::isPresent)
@@ -148,7 +148,7 @@ public abstract class BaseWorkQueueManager {
                     }
                 })
                 .subscribeOn(Schedulers.io())
-                .doOnComplete(() -> logger.info("Polling of paused partitions completed"))
+                .doOnComplete(() -> logger.debug(() -> "Polling of paused partitions completed"))
                 .doOnError(error -> logger.error("Error polling partitions", error))
                 .subscribe();
     }

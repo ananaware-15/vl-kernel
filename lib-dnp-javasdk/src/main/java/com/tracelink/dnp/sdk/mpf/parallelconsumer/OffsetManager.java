@@ -113,13 +113,13 @@ public class OffsetManager {
         Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
                 .filter(entry ->
                         committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
-                .peek(entry -> logger.info("Committing offset of {} for topicPartition {} to "
-                        + "Kafka", entry.getValue(), entry.getKey()))
+                .peek(entry -> logger.debug(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
+                        + entry.getKey() + "to Kafka"))
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
         if (!offsetMap.isEmpty()) {
             kafkaMessageBufferSize.set(0);
-            logger.info("Sending Kafka commit");
+            logger.debug(() -> "Sending Kafka commit");
             return ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit(offsetMap)
                             .toCompletionStage())
                     .doOnComplete(() -> committedOffsets.putAll(offsetMap.entrySet().stream()
@@ -150,7 +150,7 @@ public class OffsetManager {
             if (Objects.nonNull(kafkaPollingTimerId)) {
                 vertx.cancelTimer(kafkaPollingTimerId);
             }
-            logger.info("Buffer has reached size of {}. Committing offsets to Kafka", bufferSize);
+            logger.debug(() -> "Buffer has reached size of " + bufferSize + ". Committing offsets to Kafka");
             commitLatestOffsetsToKafka()
                     .doOnEvent(this::handleCompletedCommit)
                     .subscribeOn(Schedulers.io()).subscribe();

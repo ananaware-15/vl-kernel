@@ -21,7 +21,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 import static org.mockito.Matchers.eq;
@@ -68,7 +67,7 @@ public class RebalanceNotifierTest {
 
     @Test
     public void partitionsAssignedTest() {
-        List<WorkClassification> processorClasses = List.of(new WorkClassification(SimpleWorkQueueManager.SIMPLE_CLASS_NAME, 10));
+        Set<WorkClassification> processorClasses = Set.of(new WorkClassification(SimpleWorkQueueManager.SIMPLE_CLASS_NAME, 10));
         when(workQueueManager.getProcessorClassifications()).thenReturn(processorClasses);
 
         Set<TopicPartition> partitions = getTopicPartitions();

@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassi
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -38,9 +37,9 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
      */
     public SimpleWorkQueueManager(PartitionQueueManager partitionQueueManager, int numberOfProcessors,
                                   long workQueuePollingDelayMs, ContextLogger logger) {
-        super(partitionQueueManager, List.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
+        super(partitionQueueManager, Set.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
                 workQueuePollingDelayMs, logger);
-        simpleWorkClassification = getProcessorClassifications().get(0);
+        simpleWorkClassification = new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors);
     }
 
     @Override

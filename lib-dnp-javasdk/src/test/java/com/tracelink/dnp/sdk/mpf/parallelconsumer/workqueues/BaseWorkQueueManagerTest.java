@@ -25,7 +25,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -226,7 +225,7 @@ public class BaseWorkQueueManagerTest {
     public void testGetProcessorClassificationsWithSingleClassification() {
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, 500, logger);
 
-        List<? extends WorkClassification> result = workQueueManager.getProcessorClassifications();
+        Set<? extends WorkClassification> result = workQueueManager.getProcessorClassifications();
 
         assertEquals(1, result.size());
         result.forEach(classification -> {

@@ -65,7 +65,7 @@ public class ProcessingManager {
      *
      * @param processorClasses  Processor classes to create processors for
      */
-    public void startProcessing(List<? extends WorkClassification> processorClasses) {
+    public void startProcessing(Set<? extends WorkClassification> processorClasses) {
         processorClasses.forEach(this::createProcessors);
     }
 

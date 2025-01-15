@@ -97,7 +97,7 @@ public class ProcessingManagerTest {
 
     @Test
     public void testCreateProcessors() {
-        processingManager.startProcessing(List.of(simpleWorkClassification));
+        processingManager.startProcessing(Set.of(simpleWorkClassification));
 
         TestUtils.sleep(500);
 
@@ -118,7 +118,7 @@ public class ProcessingManagerTest {
     public void testCreateProcessorWithEmptyOptional() throws Exception{
         when(workQueueManager.takeRecord(simpleWorkClassification)).thenReturn(Optional.empty());
 
-        processingManager.startProcessing(List.of(simpleWorkClassification));
+        processingManager.startProcessing(Set.of(simpleWorkClassification));
 
         TestUtils.sleep(100);
 
@@ -128,7 +128,7 @@ public class ProcessingManagerTest {
 
     @Test
     public void testShutdown() {
-        processingManager.startProcessing(List.of(simpleWorkClassification));
+        processingManager.startProcessing(Set.of(simpleWorkClassification));
 
         // Execute
         processingManager.shutdown();
@@ -173,7 +173,7 @@ public class ProcessingManagerTest {
                 return Optional.empty();
             }
         });
-        processingManager.startProcessing(List.of(simpleWorkClassification));
+        processingManager.startProcessing(Set.of(simpleWorkClassification));
 
         int iterations = 0;
         while (count.get() < numOfMessages) {

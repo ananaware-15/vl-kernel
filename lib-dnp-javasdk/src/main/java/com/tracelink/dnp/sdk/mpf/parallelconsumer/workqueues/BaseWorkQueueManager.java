@@ -16,7 +16,6 @@ import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -32,12 +31,12 @@ public abstract class BaseWorkQueueManager {
     protected final PartitionQueueManager partitionQueueManager;
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
     protected final ContextLogger logger;
-    private final List<WorkClassification> workClassifications;
+    private final Set<WorkClassification> workClassifications;
     private final long workQueuePollingDelayMs;
     private Disposable partitionsNotProcessingDisposable;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
-                                   List<WorkClassification> workClassifications,
+                                   Set<WorkClassification> workClassifications,
                                    long workQueuePollingDelayMs,
                                    ContextLogger logger) {
         this.partitionQueueManager = partitionQueueManager;
@@ -127,7 +126,7 @@ public abstract class BaseWorkQueueManager {
      *
      * @return Set of WorkClassification subclasses
      */
-    public List<WorkClassification> getProcessorClassifications() {
+    public Set<WorkClassification> getProcessorClassifications() {
         return workClassifications;
     }
 

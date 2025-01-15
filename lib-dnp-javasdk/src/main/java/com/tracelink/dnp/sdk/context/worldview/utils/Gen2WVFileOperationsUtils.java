@@ -516,14 +516,9 @@ public class Gen2WVFileOperationsUtils {
         contextLogger.debug("Gen2WVFileOperationsUtils: replaceFileAttachmentFieldInJsonObject at path: {} ", path);
         String nodeKey = path.substring(
                 path.lastIndexOf("/") + 1);
-        contextLogger.debug("Gen2WVFileOperationsUtils: nodeKey: {} ", nodeKey);
         String parentKey = path.substring(0,
                 path.lastIndexOf("/"));
-        contextLogger.debug("Gen2WVFileOperationsUtils: parentKey: {} ", parentKey);
-        contextLogger.debug("Gen2WVFileOperationsUtils: jsonObject: {} ", jsonObject);
         JsonNode parentNode = jsonObject.at(parentKey);
-        contextLogger.debug("Gen2WVFileOperationsUtils: parentNode BEFORE: {} ", parentNode);
         ((ObjectNode) parentNode).putPOJO(nodeKey, attachment.toString());
-        contextLogger.debug("Gen2WVFileOperationsUtils: parentNode AFTER: {} ", parentNode);
     }
 }

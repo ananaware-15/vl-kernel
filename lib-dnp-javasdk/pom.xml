@@ -277,7 +277,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
-            <version>1.17.0-integration-TL-59790-create-initial-implementation-SNAPSHOT</version>
+            <version>1.17.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -835,7 +835,6 @@
                 <artifactId>dnpplugin-maven-plugin</artifactId>
                 <version>4.2.0</version>
                 <configuration>
-                    <schemaState>DRAFT</schemaState>
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>
                         <param>schemas/types/system:tldbQueryScope:v1</param>

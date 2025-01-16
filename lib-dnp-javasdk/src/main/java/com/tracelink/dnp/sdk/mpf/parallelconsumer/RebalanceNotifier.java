@@ -45,6 +45,7 @@ public class RebalanceNotifier {
      * @param assignedPartitions Set of assigned partitions
      */
     public void onPartitionsAssigned(Set<TopicPartition> assignedPartitions) {
+        offsetManager.partitionsAssigned(assignedPartitions);
         partitionQueueManager.partitionsAssigned(assignedPartitions);
         workQueueManager.assignPartitions(assignedPartitions);
         processingManager.startProcessing(workQueueManager.getProcessorClassifications());
@@ -56,9 +57,9 @@ public class RebalanceNotifier {
      * @param revokedPartitions Set of revoked partitions
      */
     public void onPartitionsRevoked(Set<TopicPartition> revokedPartitions) {
+        offsetManager.partitionsRevoked(revokedPartitions);
         partitionQueueManager.partitionsRevoked(revokedPartitions);
         workQueueManager.partitionsRevoked(revokedPartitions);
         processingManager.partitionsRevoked(revokedPartitions);
-        offsetManager.partitionsRevoked(revokedPartitions);
     }
 }

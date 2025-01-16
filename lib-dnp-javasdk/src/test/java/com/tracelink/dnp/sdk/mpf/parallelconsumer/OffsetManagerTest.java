@@ -34,11 +34,14 @@ import org.powermock.reflect.Whitebox;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
+import static junit.framework.TestCase.assertFalse;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Matchers.any;
@@ -314,5 +317,29 @@ public class OffsetManagerTest {
         verify(vertx).cancelTimer(123L);
         verifyPrivate(spyOffsetManager, times(50)).invoke("incrementKafkaMessageBuffer");
         verifyPrivate(spyOffsetManager).invoke("commitLatestOffsetsToKafka");
+    }
+
+    @Test
+    public void testPartitionRevokedSkipBuffer() {
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 100));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 200));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 0, 300));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 400));
+
+        offsetManager.partitionsRevoked(Set.of(new TopicPartition("topic1", 0),
+                new TopicPartition("topic2", 1)));
+
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 101));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 201));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 0, 301));
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 401));
+
+        AtomicInteger kafkaMessageBufferSize = Whitebox.getInternalState(offsetManager, "kafkaMessageBufferSize", OffsetManager.class);
+        assertEquals(6, kafkaMessageBufferSize.get());
+        Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(offsetManager, "offsetTracker", OffsetManager.class);
+        assertFalse(offsetTracker.containsKey(new TopicPartition("topic1", 0)));
+        assertEquals(202L, offsetTracker.get(new TopicPartition("topic1", 1)).longValue());
+        assertEquals(302L, offsetTracker.get(new TopicPartition("topic2", 0)).longValue());
+        assertFalse(offsetTracker.containsKey(new TopicPartition("topic2", 1)));
     }
 }

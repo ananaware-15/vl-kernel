@@ -111,7 +111,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private static final boolean DISABLE_KUBERNETES_PROBES =
             EnvironmentUtils.getValue("DISABLE_KUBERNETES_PROBES", false);
     private static final String METRICS_PREFIX = "kernel.";
+    private static final String METRICS_RUNNING_MODULES = METRICS_PREFIX + "running_modules";
+    private static final String METRICS_RUNNING_APPS = METRICS_PREFIX + "running_applications";
     private static final String METRICS_DEPLOY_PREFIX = METRICS_PREFIX + "deploy.";
+    private static final String METRICS_DEPLOY_MODULE_FORMAT =
+            METRICS_DEPLOY_PREFIX + "%s.%s.%s"; // appName.moduleName.[success|failure]
+    private static final String METRICS_DEPLOY_APP_FORMAT =
+            METRICS_DEPLOY_PREFIX + "%s.%s";    // appName.[success|failure]
     private static String bucket_name = "";
     private final Map<ModuleContext, DeploymentIdAndIsoGroup> mapModuleToDeployIdAndIsoGroup = Maps.newConcurrentMap();
     private static DeploymentConfig deploymentConfig;
@@ -570,11 +576,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     Map<String, String> tags = Map.of(
                             "deploymentName", deploymentConfig.getDeploymentName(),
                             "deploymentTag", deploymentConfig.getDeploymentTag());
-                    metricsRegistry.gauge(METRICS_PREFIX + "running_modules",
+                    metricsRegistry.gauge(METRICS_RUNNING_MODULES,
                             totalDeployedVerticles,
                             AtomicInteger::doubleValue,
                             tags);
-                    metricsRegistry.gauge(METRICS_PREFIX + "running_applications",
+                    metricsRegistry.gauge(METRICS_RUNNING_APPS,
                             mapModuleToDeployIdAndIsoGroup,
                             map -> map.keySet().stream().map(ModuleContext::getApplicationId).distinct().count(),
                             tags);
@@ -840,8 +846,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                     kernelLogger.info(msg + "SUCCESS");
                                 }
 
-                                String metricName = METRICS_DEPLOY_PREFIX + appName + "." + moduleName + "."
-                                        + (ex == null ? "success" : "failure");
+                                String metricName = String.format(METRICS_DEPLOY_MODULE_FORMAT,
+                                        appName, moduleName, (ex == null ? "success" : "failure"));
                                 var metricRegistry = ContainerMetricRegistry.getInstance();
                                 var timer = metricRegistry.timer(metricName, tags);
                                 deployTimerSample.stop(timer);
@@ -854,8 +860,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                 int modulesRemain = appPair.getLeft().decrementAndGet();
                                 if (modulesRemain == 0) {
                                     long diff = System.currentTimeMillis() - deployStartTime;
-                                    String appMetricName = METRICS_DEPLOY_PREFIX + appName + "."
-                                            + (appPair.getRight() == null ? "success" : "failure");
+                                    String appMetricName = String.format(METRICS_DEPLOY_APP_FORMAT,
+                                            appName, (appPair.getRight() == null ? "success" : "failure"));
                                     metricRegistry.timer(appMetricName, tags).record(diff, TimeUnit.MILLISECONDS);
                                     appDeployDoneCallback.accept(appName, appPair.getRight());
                                 }

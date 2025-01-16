@@ -22,10 +22,10 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ThrottlingOptOutTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
@@ -49,6 +49,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Single;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -456,7 +457,8 @@ public class MPFBaseUtil {
                 .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC)
                 .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
                         .withMpfSqsPollIntervalInMs(1000L)
-                        .withMpfSqsResumeAfterEmptyPolls(3));
+                        .withMpfSqsResumeAfterEmptyPolls(3))
+                .withParallelConsumerEnabled(false);
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
@@ -1174,6 +1176,18 @@ public class MPFBaseUtil {
                     headers.add(MESSAGE_ID_HEADER, messageId.getBytes());
                     headers.add(RECEIVE_COUNT_HEADER, receiveCount.getBytes());
                 }).collect(Collectors.toList());
+    }
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition) {
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, 0L, "{}", "{}");
+        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
+        return new KafkaConsumerRecord<>(kc);
+    }
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition, long offset) {
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
+        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
+        return new KafkaConsumerRecord<>(kc);
     }
 
     public static Try<JsonObject> getTransactionWorkflowObject() {

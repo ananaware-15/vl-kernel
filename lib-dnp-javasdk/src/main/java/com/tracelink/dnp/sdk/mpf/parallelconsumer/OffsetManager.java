@@ -185,7 +185,8 @@ public class OffsetManager {
      * @param assignedPartitions Set of assigned partitions
      */
     public void partitionsAssigned(Set<TopicPartition> assignedPartitions) {
-        this.revokedPartitions.removeAll(assignedPartitions);
+        // removeAll not supported by ConcurrentHashSet
+        assignedPartitions.forEach(revokedPartitions::remove);
     }
 
     /**

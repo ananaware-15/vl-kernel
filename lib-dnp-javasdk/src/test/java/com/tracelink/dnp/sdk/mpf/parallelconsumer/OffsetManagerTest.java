@@ -321,6 +321,11 @@ public class OffsetManagerTest {
 
     @Test
     public void testPartitionRevokedSkipBuffer() {
+        TopicPartition t1p0 = new TopicPartition("topic1", 0);
+        TopicPartition t1p1 = new TopicPartition("topic1", 1);
+        TopicPartition t2p0 = new TopicPartition("topic2", 0);
+        TopicPartition t2p1 = new TopicPartition("topic2", 1);
+        offsetManager.partitionsAssigned(Set.of(t1p0, t1p1, t2p0, t2p1));
         offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 100));
         offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 1, 200));
         offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 0, 300));
@@ -337,9 +342,9 @@ public class OffsetManagerTest {
         AtomicInteger kafkaMessageBufferSize = Whitebox.getInternalState(offsetManager, "kafkaMessageBufferSize", OffsetManager.class);
         assertEquals(6, kafkaMessageBufferSize.get());
         Map<TopicPartition, Long> offsetTracker = Whitebox.getInternalState(offsetManager, "offsetTracker", OffsetManager.class);
-        assertFalse(offsetTracker.containsKey(new TopicPartition("topic1", 0)));
-        assertEquals(202L, offsetTracker.get(new TopicPartition("topic1", 1)).longValue());
-        assertEquals(302L, offsetTracker.get(new TopicPartition("topic2", 0)).longValue());
-        assertFalse(offsetTracker.containsKey(new TopicPartition("topic2", 1)));
+        assertFalse(offsetTracker.containsKey(t1p0));
+        assertEquals(202L, offsetTracker.get(t1p1).longValue());
+        assertEquals(302L, offsetTracker.get(t2p0).longValue());
+        assertFalse(offsetTracker.containsKey(t2p1));
     }
 }

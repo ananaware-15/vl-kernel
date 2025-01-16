@@ -10,8 +10,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.polyglot.ApplicationEntity;
 import com.tracelink.dnp.polyglot.ApplicationEntityProvider;
-import com.tracelink.dnp.polyglot.config.GlobalPolyglotOptions;
-import com.tracelink.dnp.polyglot.config.PolyglotOption;
 import com.tracelink.dnp.polyglot.config.js.JavaScriptOptions;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -24,6 +22,7 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
+import com.tracelink.dnp.utils.cfg.FeatureFlagCache;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -177,18 +176,12 @@ public class DnpEventProcessorJs
 
     private void setConfigurationOptionsByFeatureFlags(TLContext context) {
         DnpContextRx contextRx = ((DnpContextJs) context).contextRx();
-        setConfigurationOptionsByFeatureFlag(contextRx, "TL_43227_SDK_FastJavaScriptDataAccess", false,
-                JavaScriptOptions.InteropOptions.USE_FAST_TO_GUEST_OBJECT);
-    }
 
-    @SuppressWarnings("SameParameterValue")
-    private void setConfigurationOptionsByFeatureFlag(DnpContextRx context,
-                                                      String flag,
-                                                      boolean defaultValue,
-                                                      PolyglotOption option) {
-        boolean check = FeatureToggleClient.check(flag, defaultValue, context);
-        context.log().debug("{} feature flag enabled: {}", flag, check);
-        GlobalPolyglotOptions.setOption(option, Boolean.toString(check));
+        JavaScriptOptions.getAllFeatureFlags().forEach(flag -> {
+            boolean check = FeatureToggleClient.check(flag.name(), flag.isEnabled(), contextRx);
+            context.log().debug("{} feature flag enabled: {}", flag.name(), check);
+            FeatureFlagCache.setFlag(flag.name(), check);
+        });
     }
 
     private static String getHandlerClassNameFromTopic(String topic) {

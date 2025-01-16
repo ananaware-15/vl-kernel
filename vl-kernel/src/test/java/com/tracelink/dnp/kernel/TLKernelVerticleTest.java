@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.json.JsonObject;
@@ -50,7 +51,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.CoreMatchers.either;
@@ -237,7 +238,7 @@ public class TLKernelVerticleTest {
                 generateModuleContext("critical", critPrioApp, "3"));
 
         List<String> appsDeployed = Lists.newArrayList();
-        BiConsumer<String, Throwable> appDeployDone = (appName, err) -> {
+        BiFunction<String, Throwable, Completable> appDeployDone = (appName, err) -> {
             System.out.printf("** Deployment of %s complete: %s\n", appName, (err == null ? "success" : "failed"));
             if (appName.equals(failedApp)) {
                 assertThat(err, is(notNullValue()));
@@ -245,6 +246,7 @@ public class TLKernelVerticleTest {
                 assertThat(err, is(nullValue()));
             }
             appsDeployed.add(appName);
+            return Completable.complete();
         };
         verticle.deployModules(modules, appDeployDone)
                 .map(dds -> {

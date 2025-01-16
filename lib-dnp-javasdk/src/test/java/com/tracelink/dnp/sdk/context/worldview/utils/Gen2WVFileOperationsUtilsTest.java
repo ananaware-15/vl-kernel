@@ -86,11 +86,12 @@ public class Gen2WVFileOperationsUtilsTest {
         assertEquals(1, responses.size());
         verify(contextLogger).debug("Gen2WVFileOperationsUtils: Tags updated for attachment with key {}", "s3-reference-1");
         assertEquals(FileStatus.ATTACHED, attachment.getFileStatus());
-        assertEquals(jsonObject
-                .getJsonObject("rftFileAttachment1")
+
+        JsonObject fileAttachment1 = JsonObject.fromJson(jsonObject.getString("rftFileAttachment1")).get();
+
+        assertEquals(fileAttachment1
                 .getString("fileStatus"), "ATTACHED");
-        assertNotEquals(jsonObject
-                .getJsonObject("rftFileAttachment1")
+        assertNotEquals(fileAttachment1
                 .getString("fileStatus"), "UPLOADED");
     }
 
@@ -153,21 +154,25 @@ public class Gen2WVFileOperationsUtilsTest {
 
         assertEquals(FileStatus.ATTACHED, attachment1.getFileStatus());  // Verify status updated for first attachment
         assertEquals(FileStatus.ATTACHED, attachment2.getFileStatus());  // Verify status updated for second attachment
-        assertEquals(jsonObject
+
+        JsonObject fileAttachment1 = JsonObject.fromJson(jsonObject
                 .getJsonObject("data")
-                .getJsonObject("rftFileAttachment1")
+                .getString("rftFileAttachment1")).get();
+
+        JsonObject fileAttachment2 = JsonObject.fromJson(jsonObject
+                .getJsonObject("data")
+                .getString("rftFileAttachment1")).get();
+
+        assertEquals(fileAttachment1
                 .getString("fileStatus"), "ATTACHED");
-        assertNotEquals(jsonObject
-                .getJsonObject("data")
-                .getJsonObject("rftFileAttachment1")
+
+        assertNotEquals(fileAttachment1
                 .getString("fileStatus"), "UPLOADED");
-        assertEquals(jsonObject
-                .getJsonObject("data")
-                .getJsonObject("rftFileAttachment2")
+
+        assertEquals(fileAttachment2
                 .getString("fileStatus"), "ATTACHED");
-        assertNotEquals(jsonObject
-                .getJsonObject("data")
-                .getJsonObject("rftFileAttachment2")
+
+        assertNotEquals(fileAttachment2
                 .getString("fileStatus"), "UPLOADED");
 
     }
@@ -557,14 +562,18 @@ public class Gen2WVFileOperationsUtilsTest {
         Assert.assertEquals(attachment1.getFileStatus(), FileStatus.ATTACHED);
         Assert.assertEquals(attachment2.getFileStatus(), FileStatus.ATTACHED);
 
-        assertEquals(jsonObject
+        JsonObject fileAttachment1 = JsonObject.fromJson(jsonObject
                 .getJsonObject("data")
-                .getJsonObject("rftFileAttachment1")
+                .getString("rftFileAttachment1")).get();
+
+        JsonObject fileAttachment2 = JsonObject.fromJson(jsonObject
+                .getJsonObject("data")
+                .getString("rftFileAttachment1")).get();
+
+        assertEquals(fileAttachment1
                 .getString("fileStatus"), "ATTACHED");
 
-        assertEquals(jsonObject
-                .getJsonObject("data")
-                .getJsonObject("rftFileAttachment2")
+        assertEquals(fileAttachment2
                 .getString("fileStatus"), "ATTACHED");
     }
 
@@ -620,13 +629,15 @@ public class Gen2WVFileOperationsUtilsTest {
         attachment2.setFileStatus(FileStatus.UPLOADED);
         attachment2.setS3FileReference("s3-reference-2");
 
+        var val = new JsonObject()
+                .put("fileStatus", "UPLOADED")
+                .put("s3FileReference", "s3-reference-2").toString();
+
         var jsonObject = new JsonObject();
         jsonObject
                 .put(ID, objectId)
                 .put("data", new JsonObject())
-                .put("rftFileAttachment2", new JsonObject()
-                        .put("fileStatus", "UPLOADED")
-                        .put("s3FileReference", "s3-reference-2"));
+                .put("rftFileAttachment2", val);
 
         rftAttachmentMap.put(objectId, Arrays.asList(
                 Pair.of("/data/rftFileAttachment2", attachment2)));
@@ -670,12 +681,13 @@ public class Gen2WVFileOperationsUtilsTest {
 
 
         var jsonObject = new JsonObject();
+        var val = new JsonObject()
+                .put("fileStatus", "UPLOADED")
+                .put("s3FileReference", "s3-reference-1").toString();
         jsonObject
                 .put(ID, objectId)
                 .put("data", new JsonObject()
-                .put("rftFileAttachment1", new JsonObject()
-                        .put("fileStatus", "UPLOADED")
-                        .put("s3FileReference", "s3-reference-1")));
+                .put("rftFileAttachment1", val));
 
         rftAttachmentMap.put(objectId, Arrays.asList(Pair.of("/data/rftFileAttachment1", attachment1)));
 
@@ -707,9 +719,11 @@ public class Gen2WVFileOperationsUtilsTest {
 
         Assert.assertEquals(attachment1.getFileStatus(), FileStatus.ATTACHED);
 
-        assertEquals(jsonObject
+        JsonObject fileAttachment1 = JsonObject.fromJson(jsonObject
                 .getJsonObject("data")
-                .getJsonObject("rftFileAttachment1")
+                .getString("rftFileAttachment1")).get();
+
+        assertEquals(fileAttachment1
                 .getString("fileStatus"), "ATTACHED");
     }
 
@@ -764,9 +778,11 @@ public class Gen2WVFileOperationsUtilsTest {
 
         Assert.assertEquals(attachment1.getFileStatus(), FileStatus.ATTACHED);
 
-        assertEquals(jsonObject
+        JsonObject fileAttachment1 = JsonObject.fromJson(jsonObject
                 .getJsonObject("data")
-                .getJsonObject("rftFileAttachment1")
+                .getString("rftFileAttachment1")).get();
+
+        assertEquals(fileAttachment1
                 .getString("fileStatus"), "ATTACHED");
     }
 

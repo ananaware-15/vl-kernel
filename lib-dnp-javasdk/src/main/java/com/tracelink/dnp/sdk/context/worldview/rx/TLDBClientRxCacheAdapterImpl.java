@@ -130,14 +130,14 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
      * converts a json string to the corresponding WorldviewReadResultEntryImpl
      */
     private WorldviewReadResultEntryImpl toReadResultEntry(String json) {
-        return Json.decodeValue(json, WorldviewReadResultEntryImpl.class).orElseThrow(RuntimeException::new);
+        return Json.decodeValueRelaxed(json, WorldviewReadResultEntryImpl.class).orElseThrow(RuntimeException::new);
     }
 
     /*
      * converts a json string to the corresponding WorldviewReadResultImpl
      */
     private WorldviewReadResultImpl toReadResult(String json) {
-        return Json.decodeValue(json, WorldviewReadResultImpl.class).orElseThrow(RuntimeException::new);
+        return Json.decodeValueRelaxed(json, WorldviewReadResultImpl.class).orElseThrow(RuntimeException::new);
     }
 
 
@@ -198,7 +198,8 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
      */
     public Maybe<PagingInfoWrapper> getPagingInfo(String pagingInfoKey) {
         return memcachedClient.get(pagingInfoKey).map(obj ->
-                (PagingInfoWrapper) Json.decodeValue(obj, PagingInfoWrapper.class).orElseThrow(RuntimeException::new));
+                (PagingInfoWrapper) Json.decodeValueRelaxed(obj, PagingInfoWrapper.class)
+                        .orElseThrow(RuntimeException::new));
     }
 
     /**

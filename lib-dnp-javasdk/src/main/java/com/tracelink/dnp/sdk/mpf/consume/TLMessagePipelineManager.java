@@ -9,9 +9,9 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -78,6 +78,7 @@ public class TLMessagePipelineManager {
             .withMpfSqsRetries(DEFAULT_SQS_RETRIES)
             .withMpfSqsPollIntervalInMs(DEFAULT_SQS_POLL_INTERVAL_IN_MS)
             .withMpfSqsResumeAfterEmptyPolls(DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS);
+    private boolean isParallelConsumerEnabled = false;
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -223,6 +224,7 @@ public class TLMessagePipelineManager {
     }
 
     protected void pollSqs() {
+        //TODO : TL-59795
         Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
         if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
             pollSqsAndResume(pipeline.get())
@@ -241,6 +243,10 @@ public class TLMessagePipelineManager {
      * @return Completable once next poll will be after a delay.
      */
     protected Completable pollSqsAndResume(TLMessagePipeline pipeline) {
+        if (isParallelConsumerEnabled) {
+            // TODO TL-59795
+            return resumeKafkaPollingIfNeeded();
+        }
         return pipeline.pollSqsOnce().flatMapCompletable(pollSizes -> {
             if (pollSizes.stream().allMatch(pollSize -> pollSize == 0)) {
                 return resumeKafkaPollingIfNeeded();
@@ -303,6 +309,8 @@ public class TLMessagePipelineManager {
             ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline, String deadletterQueueTopicName) {
         mpfSqsConfig = messagePipeline.getMpfSqsConfiguration() == null
                 ? DEFAULT_MPF_SQS_CONFIGURATION : messagePipeline.getMpfSqsConfiguration();
+        isParallelConsumerEnabled = Objects.nonNull(messagePipeline.getParallelConsumerEnabled())
+                && messagePipeline.getParallelConsumerEnabled();
         return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName, mpfSqsClient);
     }
 

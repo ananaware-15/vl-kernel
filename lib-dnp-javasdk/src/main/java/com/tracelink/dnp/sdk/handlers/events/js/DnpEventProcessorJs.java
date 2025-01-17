@@ -179,8 +179,11 @@ public class DnpEventProcessorJs
 
         JavaScriptOptions.getAllFeatureFlags().forEach(flag -> {
             boolean check = FeatureToggleClient.check(flag.name(), flag.isEnabled(), contextRx);
-            context.log().debug("{} feature flag enabled: {}", flag.name(), check);
-            FeatureFlagCache.setFlag(flag.name(), check);
+            boolean exist = FeatureFlagCache.checkFlag(flag);
+            if (check != exist) {
+                context.log().info("{} feature flag enabled: {}", flag.name(), check);
+                FeatureFlagCache.setFlag(flag.name(), check);
+            }
         });
     }
 

@@ -127,6 +127,7 @@ public class ParallelKafkaConsumer {
      */
     private void poll() {
         Single.fromCallable(isShuttingDown::get)
+                .doOnSuccess(x -> logger.debug("Polling kafka. isShuttingDown = {}", x))
                 .flatMapCompletable(shuttingDown -> {
                     if (shuttingDown) {
                         return Completable.complete();

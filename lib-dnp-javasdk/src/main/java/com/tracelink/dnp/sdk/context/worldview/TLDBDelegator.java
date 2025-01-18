@@ -1186,7 +1186,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     @Override
-    public Completable update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+    public Completable update(SchemasRepo repo,
+                              String appName,
+                              Map<String, String> newItems,
+                              ModuleContext moduleContext) {
         Completable result = Completable.complete();
         // Only update if load is for current app
         if (appName.equalsIgnoreCase(this.appName)) {

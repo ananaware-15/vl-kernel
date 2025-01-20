@@ -277,7 +277,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
-            <version>1.15.0</version>
+            <version>1.17.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -861,7 +861,7 @@
                         <param>schemas/events/application-manager:fetch-message-types-response:v3</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v2</param>
-                        <param>schemas/events/application-manager:fetch-app-message-info-response:v4</param>
+                        <param>schemas/events/application-manager:fetch-app-message-info-response:v6</param>
                         <param>schemas/types/workflow-manager:actionTransitionMessage:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>

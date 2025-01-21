@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2024. TraceLink Inc.
+ *  Copyright (C) 2025. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -244,7 +244,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(handler)
                         .withVertx(vertx)
-                        .withModuleConfig(new JsonObject(moduleContext.getConfigMap()))
+                        .withModuleConfig(JsonObject.of(moduleContext.getConfigMap()))
                         .withModuleContext(moduleContext)
                         .withLicensePlate(LICENSE_PLATE)
                         .withScanRecord(createScanRecord(handler))
@@ -502,6 +502,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
         Message outgoingMessageClone = outgoingMessage.clone()
                 .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null);
+        outgoingMessageClone.getContext().getHeaders().setStack(null);
+        outgoingMessageClone.getContext().getHeaders().getContext().setAuthzToken(null);
+        outgoingMessageClone.setMessageReplayTimes(null);
+        outgoingMessageClone.setMessageState(null);
+        outgoingMessageClone.setContextVariables(null);
         outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
@@ -537,6 +542,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         Message outgoingMessageClone = outgoingMessage.clone()
                 .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null);
+        outgoingMessageClone.getContext().getHeaders().setStack(null);
+        outgoingMessageClone.getContext().getHeaders().getContext().setAuthzToken(null);
+        outgoingMessageClone.setMessageReplayTimes(null);
+        outgoingMessageClone.setMessageState(null);
+        outgoingMessageClone.setContextVariables(null);
         outgoingMessageClone.getPartitionGroupConfiguration().setPartitionGroupName(DEFAULT_PARTITION_GROUP);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessageClone).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)

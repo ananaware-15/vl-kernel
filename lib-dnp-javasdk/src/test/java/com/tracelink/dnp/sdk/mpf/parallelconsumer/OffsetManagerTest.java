@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
+import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Matchers.any;
@@ -103,25 +104,80 @@ public class OffsetManagerTest {
 
     @Test
     public void testOnCompletedProcessingSkipsRevokedPartition() throws Exception {
-        // Arrange
         KafkaConsumerRecord<String, String> record = mock(KafkaConsumerRecord.class);
         TopicPartition topicPartition = new TopicPartition("test-topic", 0);
         when(record.topic()).thenReturn(topicPartition.getTopic());
         when(record.partition()).thenReturn(topicPartition.getPartition());
         when(record.offset()).thenReturn(10L);
 
-        // Revoke the partition
         offsetManager.partitionsRevoked(Collections.singleton(topicPartition));
 
-        // Act
         offsetManager.onCompletedProcessing(record);
 
-        // Verify that the offset wasn't added to the offsetTracker
-        // We need to use reflection to access the private offsetTracker field
         Field offsetTrackerField = OffsetManager.class.getDeclaredField("offsetTracker");
         offsetTrackerField.setAccessible(true);
         Map<TopicPartition, Long> offsetTracker = (Map<TopicPartition, Long>) offsetTrackerField.get(offsetManager);
         assertFalse(offsetTracker.containsKey(topicPartition));
+    }
+
+    @Test
+    public void testPartitionsAssigned() {
+        TopicPartition t1p0 = new TopicPartition("topic1", 0);
+        TopicPartition t2p1 = new TopicPartition("topic2", 1);
+        TopicPartition t3p2 = new TopicPartition("topic3", 2);
+        offsetManager.partitionsRevoked(Set.of(t1p0, t2p1));
+
+        offsetManager.partitionsAssigned(Set.of(t1p0, t3p2));
+
+        // Verify
+        Set<TopicPartition> remainingRevokedPartitions = Whitebox.getInternalState(offsetManager, "revokedPartitions");
+        assertEquals(1, remainingRevokedPartitions.size());
+        assertTrue(remainingRevokedPartitions.contains(t2p1));
+        assertFalse(remainingRevokedPartitions.contains(t1p0));
+        assertFalse(remainingRevokedPartitions.contains(t3p2));
+    }
+
+    @Test
+    public void testPartitionRevokedAndReassignedBeforeCommit() throws Exception {
+        TopicPartition topicPartition = new TopicPartition("test-topic", 0);
+        KafkaConsumerRecord<String, String> record = mock(KafkaConsumerRecord.class);
+        when(record.topic()).thenReturn(topicPartition.getTopic());
+        when(record.partition()).thenReturn(topicPartition.getPartition());
+        when(record.offset()).thenReturn(10L);
+        offsetManager.init(kafkaConsumer);
+
+        // Revoke the partition
+        offsetManager.partitionsRevoked(Collections.singleton(topicPartition));
+
+        // Process a record for the revoked partition
+        offsetManager.onCompletedProcessing(record);
+
+        // Verify that the offset is not tracked
+        Field offsetTrackerField = OffsetManager.class.getDeclaredField("offsetTracker");
+        offsetTrackerField.setAccessible(true);
+        Map<TopicPartition, Long> offsetTracker = (Map<TopicPartition, Long>) offsetTrackerField.get(offsetManager);
+        assertFalse(offsetTracker.containsKey(topicPartition));
+
+        // Reassign the partition
+        offsetManager.partitionsAssigned(Collections.singleton(topicPartition));
+
+        // Process another record for the reassigned partition
+        when(record.offset()).thenReturn(11L);
+        offsetManager.onCompletedProcessing(record);
+
+        // Verify that the offset is now tracked
+        assertTrue(offsetTracker.containsKey(topicPartition));
+        assertEquals(12L, offsetTracker.get(topicPartition).longValue());
+
+        // Trigger a commit
+        Whitebox.invokeMethod(offsetManager, "commitToKafkaIfNeeded");
+
+        UnitTestUtils.sleep(200);
+
+        verify(consumerDelegate).commit(commitCaptor.capture());
+        Map<TopicPartition, OffsetAndMetadata> committedOffsets = commitCaptor.getValue();
+        assertTrue(committedOffsets.containsKey(topicPartition));
+        assertEquals(12L, committedOffsets.get(topicPartition).getOffset());
     }
 
     @Test

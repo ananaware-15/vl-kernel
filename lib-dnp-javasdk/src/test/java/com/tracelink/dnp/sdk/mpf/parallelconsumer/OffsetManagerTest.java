@@ -31,7 +31,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -97,6 +99,29 @@ public class OffsetManagerTest {
         when(kafkaConsumer.getDelegate()).thenReturn(consumerDelegate);
         when(consumerDelegate.commit(commitCaptor.capture())).thenReturn(Future.succeededFuture());
 
+    }
+
+    @Test
+    public void testOnCompletedProcessingSkipsRevokedPartition() throws Exception {
+        // Arrange
+        KafkaConsumerRecord<String, String> record = mock(KafkaConsumerRecord.class);
+        TopicPartition topicPartition = new TopicPartition("test-topic", 0);
+        when(record.topic()).thenReturn(topicPartition.getTopic());
+        when(record.partition()).thenReturn(topicPartition.getPartition());
+        when(record.offset()).thenReturn(10L);
+
+        // Revoke the partition
+        offsetManager.partitionsRevoked(Collections.singleton(topicPartition));
+
+        // Act
+        offsetManager.onCompletedProcessing(record);
+
+        // Verify that the offset wasn't added to the offsetTracker
+        // We need to use reflection to access the private offsetTracker field
+        Field offsetTrackerField = OffsetManager.class.getDeclaredField("offsetTracker");
+        offsetTrackerField.setAccessible(true);
+        Map<TopicPartition, Long> offsetTracker = (Map<TopicPartition, Long>) offsetTrackerField.get(offsetManager);
+        assertFalse(offsetTracker.containsKey(topicPartition));
     }
 
     @Test

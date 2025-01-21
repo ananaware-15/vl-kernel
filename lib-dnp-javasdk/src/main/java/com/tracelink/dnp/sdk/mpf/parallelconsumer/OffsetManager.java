@@ -121,9 +121,9 @@ public class OffsetManager {
     private Completable commitLatestOffsetsToKafka() {
         Map<TopicPartition, Long> latestOffsets = Map.copyOf(offsetTracker);
         Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
-                .filter(entry ->
-                        committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
-                .peek(entry -> logger.debug(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
+                .filter(entry -> !revokedPartitions.contains(entry.getKey())
+                        && committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
+                .peek(entry -> logger.info(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
                         + entry.getKey() + "to Kafka"))
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> new OffsetAndMetadata().setOffset(entry.getValue())));

@@ -121,7 +121,7 @@ public class OffsetManager {
     private Completable commitLatestOffsetsToKafka() {
         Map<TopicPartition, Long> latestOffsets = Map.copyOf(offsetTracker);
         Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
-                .filter(entry -> !revokedPartitions.contains(entry.getKey())
+                .filter(entry -> !isPartitionRevoked(entry.getKey())
                         && committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
                 .peek(entry -> logger.info(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
                         + entry.getKey() + "to Kafka"))
@@ -137,6 +137,20 @@ public class OffsetManager {
                                     entry -> entry.getValue().getOffset()))));
         }
         return Completable.complete();
+    }
+
+    /**
+     * Check if partition is revoked and remove from offsetTracker if it is revoked.
+     *
+     * @param topicPartition TopicPartition to check
+     * @return true if partition is revoked, else false
+     */
+    private boolean isPartitionRevoked(TopicPartition topicPartition) {
+        boolean isRevoked = revokedPartitions.contains(topicPartition);
+        if (isRevoked) {
+            offsetTracker.remove(topicPartition);
+        }
+        return isRevoked;
     }
 
     /**

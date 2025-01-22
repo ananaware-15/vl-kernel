@@ -40,6 +40,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertNotNull;
+import static junit.framework.TestCase.assertNull;
 import static junit.framework.TestCase.assertTrue;
 import static junit.framework.TestCase.fail;
 import static org.mockito.Matchers.any;
@@ -112,6 +113,14 @@ public class ProcessingManagerTest {
         for (Flowable<KafkaConsumerRecord<String, String>> processor : simpleProcessors) {
             assertNotNull(processor);
         }
+
+        // Ensure processors only created once
+        String testClassification = "TestClass";
+        processingManager.startProcessing(Set.of(new WorkClassification(testClassification, 20)));
+        processorMap = Whitebox
+                .getInternalState(processingManager, "processors", ProcessingManager.class);
+        assertEquals(1, processorMap.size());
+        assertNull(processorMap.get(testClassification));
     }
 
     @Test

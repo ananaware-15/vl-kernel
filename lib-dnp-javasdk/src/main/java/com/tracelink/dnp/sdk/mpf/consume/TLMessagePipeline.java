@@ -253,7 +253,7 @@ public class TLMessagePipeline {
         getLogger().info("Message pipeline is starting parallel consumer");
         ParallelConsumer parallelConsumerConfig = config.getParallelConsumer();
         partitionQueueManager = new PartitionQueueManager(parallelConsumerConfig.getPartitionQueueSize(),
-                getLogger().createChildLogger());
+                parallelConsumerConfig.getPartitionQueueResumePercentage(), getLogger().createChildLogger());
         // TODO: TL-60838 Handle size based work queue manager
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
                 parallelConsumerConfig.getDefaultNumberOfProcessors(),

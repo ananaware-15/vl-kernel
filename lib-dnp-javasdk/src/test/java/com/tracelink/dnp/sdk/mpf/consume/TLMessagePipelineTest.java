@@ -443,13 +443,14 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         int partitionQueueSize = 20;
         ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
                 .withPartitionQueueSize(partitionQueueSize)
+                .withPartitionQueueResumePercentage(50)
                 .withDefaultNumberOfProcessors(25)
                 .withWorkQueuePollingDelayMs(500)
                         .withProcessorPollingDelayMs(500);
         messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
 
         PartitionQueueManager partitionQueueManager = mock(PartitionQueueManager.class);
-        whenNew(PartitionQueueManager.class).withArguments(eq(partitionQueueSize), any(ContextLogger.class))
+        whenNew(PartitionQueueManager.class).withAnyArguments()
                 .thenReturn(partitionQueueManager);
         SimpleWorkQueueManager workQueueManager = mock(SimpleWorkQueueManager.class);
         whenNew(SimpleWorkQueueManager.class)

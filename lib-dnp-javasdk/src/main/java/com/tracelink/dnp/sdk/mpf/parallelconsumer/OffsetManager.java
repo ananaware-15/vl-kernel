@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
@@ -43,6 +44,7 @@ public class OffsetManager {
     private final AtomicInteger kafkaMessageBufferSize = new AtomicInteger(0);
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
     private final AtomicBoolean timerIsSet = new AtomicBoolean(false);
+    private final Set<TopicPartition> revokedPartitions = new ConcurrentHashSet<>();
 
     /**
      * Constructor.
@@ -78,11 +80,17 @@ public class OffsetManager {
     public void onCompletedProcessing(KafkaConsumerRecord<String, String> record) {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         long offsetToCommit = record.offset() + 1;
-        Long currentOffset = offsetTracker.computeIfAbsent(topicPartition, tp -> offsetToCommit);
-        if (offsetToCommit > currentOffset) {
-            offsetTracker.put(topicPartition, offsetToCommit);
+        if (revokedPartitions.contains(topicPartition)) {
+            logger.info("Commit of offset {} for partition {} will be skipped because the partition has been "
+                    + "revoked", offsetToCommit, topicPartition);
+            // TODO TL-60841 commit to redis and release lock for partition
+        } else {
+            Long currentOffset = offsetTracker.computeIfAbsent(topicPartition, tp -> 0L);
+            if (offsetToCommit > currentOffset) {
+                offsetTracker.put(topicPartition, offsetToCommit);
+                incrementKafkaMessageBuffer();
+            }
         }
-        incrementKafkaMessageBuffer();
     }
 
     /**
@@ -113,9 +121,9 @@ public class OffsetManager {
     private Completable commitLatestOffsetsToKafka() {
         Map<TopicPartition, Long> latestOffsets = Map.copyOf(offsetTracker);
         Map<TopicPartition, OffsetAndMetadata> offsetMap = latestOffsets.entrySet().stream()
-                .filter(entry ->
-                        committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
-                .peek(entry -> logger.debug(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
+                .filter(entry -> !isPartitionRevoked(entry.getKey())
+                        && committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
+                .peek(entry -> logger.info(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
                         + entry.getKey() + "to Kafka"))
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
@@ -129,6 +137,20 @@ public class OffsetManager {
                                     entry -> entry.getValue().getOffset()))));
         }
         return Completable.complete();
+    }
+
+    /**
+     * Check if partition is revoked and remove from offsetTracker if it is revoked.
+     *
+     * @param topicPartition TopicPartition to check
+     * @return true if partition is revoked, else false
+     */
+    private boolean isPartitionRevoked(TopicPartition topicPartition) {
+        boolean isRevoked = revokedPartitions.contains(topicPartition);
+        if (isRevoked) {
+            offsetTracker.remove(topicPartition);
+        }
+        return isRevoked;
     }
 
     /**
@@ -151,8 +173,8 @@ public class OffsetManager {
         int bufferSize = kafkaMessageBufferSize.incrementAndGet();
         if (bufferSize >= kafkaCommitIntervalMessages) {
             if (Objects.nonNull(kafkaPollingTimerId)) {
-                timerIsSet.set(false);
                 vertx.cancelTimer(kafkaPollingTimerId);
+                timerIsSet.set(false);
             }
             logger.debug(() -> "Buffer has reached size of " + bufferSize + ". Committing offsets to Kafka");
             commitLatestOffsetsToKafka()
@@ -167,7 +189,18 @@ public class OffsetManager {
      * @param revokedPartitions Set of revoked partitions
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
-        // TODO TL-59796
+        revokedPartitions.forEach(offsetTracker::remove);
+        this.revokedPartitions.addAll(revokedPartitions);
+    }
+
+    /**
+     * Handle Assigned Partitions.
+     *
+     * @param assignedPartitions Set of assigned partitions
+     */
+    public void partitionsAssigned(Set<TopicPartition> assignedPartitions) {
+        // removeAll not supported by ConcurrentHashSet
+        assignedPartitions.forEach(revokedPartitions::remove);
     }
 
     /**

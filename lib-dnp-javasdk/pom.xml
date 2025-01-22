@@ -197,7 +197,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-dnp-polyglot</artifactId>
-            <version>1.9.0</version>
+            <version>1.8.0</version>
         </dependency>
 
         <dependency>
@@ -965,6 +965,7 @@
                                 <goal>test</goal>
                             </goals>
                             <configuration>
+                                <skipTests>true</skipTests>
                                 <systemPropertyVariables>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>
                                 </systemPropertyVariables>

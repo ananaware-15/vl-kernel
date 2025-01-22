@@ -175,7 +175,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
                 .getAttachmentsMap(
                         getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
-                        getContextLogger(), tlCustomizationCache
+                        getContextLogger()
                 );
         JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
         getContextLogger().debug("insertOne: attachmentsListWithId:{},{}",
@@ -211,7 +211,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
                 .getAttachmentsMap(
                         getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
-                        getContextLogger(), tlCustomizationCache
+                        getContextLogger()
                 );
         getContextLogger().debug(" attachmentsListWithId: " + attachmentsListWithId);
         JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
@@ -314,7 +314,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
                 .getAttachmentsMap(
                         getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
-                        getContextLogger(), tlCustomizationCache
+                        getContextLogger()
                 );
         getContextLogger().debug(" saveOne: attachmentsListWithId: " + attachmentsListWithId);
 
@@ -356,7 +356,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
                 .getAttachmentsMap(
                         getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
-                        getContextLogger(), tlCustomizationCache
+                        getContextLogger()
                 );
         getContextLogger().debug(" saveOne:attachmentsListWithId: " + attachmentsListWithId);
         JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
@@ -476,7 +476,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
                     .getAttachmentsMap(
                             getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
-                            getContextLogger(), tlCustomizationCache
+                            getContextLogger()
                     );
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedJsons.add(modifiedJsonAtomic.get());
@@ -503,7 +503,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
                     .getAttachmentsMap(
                             getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
-                            getContextLogger(), tlCustomizationCache
+                            getContextLogger()
                     );
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedJsons.add(modifiedJsonAtomic.get());
@@ -556,7 +556,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
                     .getAttachmentsMap(
                             getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
-                            getContextLogger(),tlCustomizationCache
+                            getContextLogger()
                     );
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedJsons.add(modifiedJsonAtomic.get());
@@ -582,7 +582,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
                     .getAttachmentsMap(
                             getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
-                            getContextLogger(), tlCustomizationCache
+                            getContextLogger()
                     );
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedJsons.add(modifiedJsonAtomic.get());
@@ -666,7 +666,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
                     .getAttachmentsMap(
                             getSolutionId(), createJsonAtomic, tlrotSchemaInfoCache,
-                            getContextLogger(),tlCustomizationCache
+                            getContextLogger()
                     );
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedCreateJsonsList.add(createJsonAtomic.get());
@@ -679,7 +679,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
                     .getAttachmentsMap(
                             getSolutionId(), updateJsonAtomic, tlrotSchemaInfoCache,
-                            getContextLogger(), tlCustomizationCache
+                            getContextLogger()
                     );
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedUpdateJsonsList.add(updateJsonAtomic.get());
@@ -691,7 +691,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
                     .getAttachmentsMap(
                             getSolutionId(), saveJsonAtomic, tlrotSchemaInfoCache,
-                            getContextLogger(), tlCustomizationCache
+                            getContextLogger()
                     );
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedSaveJsonsList.add(saveJsonAtomic.get());
@@ -756,7 +756,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
                     .getAttachmentsMap(
                             getSolutionId(), createJsonAtomic, tlrotSchemaInfoCache,
-                            getContextLogger(),tlCustomizationCache
+                            getContextLogger()
                     );
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedCreateJsonsList.add(createJsonAtomic.get());
@@ -769,7 +769,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
                     .getAttachmentsMap(
                             getSolutionId(), updateJsonAtomic, tlrotSchemaInfoCache,
-                            getContextLogger(), tlCustomizationCache
+                            getContextLogger()
                     );
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedUpdateJsonsList.add(updateJsonAtomic.get());
@@ -781,7 +781,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
                     .getAttachmentsMap(
                             getSolutionId(), saveJsonAtomic, tlrotSchemaInfoCache,
-                            getContextLogger(), tlCustomizationCache
+                            getContextLogger()
                     );
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedSaveJsonsList.add(saveJsonAtomic.get());

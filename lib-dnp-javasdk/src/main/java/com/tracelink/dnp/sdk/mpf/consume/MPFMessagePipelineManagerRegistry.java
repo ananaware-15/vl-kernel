@@ -27,7 +27,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_DISABLE_MPFMESSAGE_THROTTLING;
 
@@ -37,7 +36,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_DISABLE_MPFMESS
  */
 public class MPFMessagePipelineManagerRegistry {
     private final Map<String, TLMessagePipelineManager> tlMessagePipelineManagers = new ConcurrentHashMap<>();
-    private final AtomicBoolean appStartupComplete = new AtomicBoolean(false);
     private final Map<String, Long> messageToMemoryConsumed = new ConcurrentHashMap<>();
     private final Set<String> failedDeployments = new ConcurrentHashSet<>();
     private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
@@ -71,15 +69,6 @@ public class MPFMessagePipelineManagerRegistry {
                     }
                     return Completable.complete();
                 }));
-    }
-
-    /**
-     * Indicate if app startup has completed.
-     *
-     * @return true if app startup is complete, else false
-     */
-    public boolean isAppStartUpComplete() {
-        return appStartupComplete.get();
     }
 
     /**
@@ -234,7 +223,7 @@ public class MPFMessagePipelineManagerRegistry {
      */
     private Completable resumePipelinesAfterDeployment(String appName) {
         return Optional.ofNullable(tlMessagePipelineManagers.get(appName))
-                .map(manager -> manager.resumePipelinesAfterDeployment(appStartupComplete.get()))
+                .map(TLMessagePipelineManager::resumePipelinesAfterDeployment)
                 .orElse(Completable.complete());
     }
 
@@ -244,11 +233,8 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     public Completable startupStarted() {
-        return Completable.defer(() -> {
-            appStartupComplete.set(false);
-            return Observable.fromIterable(tlMessagePipelineManagers.values())
-                    .flatMapCompletable(TLMessagePipelineManager::pausePipelinesForStartup);
-        });
+        return Observable.fromIterable(tlMessagePipelineManagers.values())
+                .flatMapCompletable(TLMessagePipelineManager::pausePipelinesForDeployment);
     }
 
     /**

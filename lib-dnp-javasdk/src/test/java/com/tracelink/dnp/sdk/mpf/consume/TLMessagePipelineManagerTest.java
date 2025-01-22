@@ -57,7 +57,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -364,24 +363,18 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void pauseResumeForStartupTest() {
-        when(pipelineManagerRegistry.isAppStartUpComplete())
-                .thenReturn(false, true, false);
-
         tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
-        tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
+        tlMessagePipelineManager.resumePipelinesAfterDeployment().test().awaitCount(1).assertNoErrors();
         assertFalse(tlMessagePipelineManager.isPausedForStartup());
-        tlMessagePipelineManager.pausePipelinesForStartup().blockingAwait();
-        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+        tlMessagePipelineManager.pausePipelinesForDeployment().test().awaitCount(1).assertNoErrors();
+        assertFalse(tlMessagePipelineManager.isPausedForStartup());
     }
     @Test
     public void pauseResumeForStartupSqsTest() {
-        when(pipelineManagerRegistry.isAppStartUpComplete())
-                .thenReturn(false, true, false);
-
         tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
-        tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
+        tlMessagePipelineManager.resumePipelinesAfterDeployment().test().awaitCount(1).assertNoErrors();
         assertFalse(tlMessagePipelineManager.isPausedForStartup());
         assertTrue(tlMessagePipelineManager.isPausedForSqsProcessing());
         tlMessagePipelineManager.resumeKafkaPollingIfNeeded().blockingAwait();
@@ -390,28 +383,25 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void pauseResumeForStartupSqsNoMessageHandlersTest() {
-        when(pipelineManagerRegistry.isAppStartUpComplete()).thenReturn(false, true);
-
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
         // The main purpose of the test is no null pointer in the following call (resumePipelinesAfterStartUp())
-        tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
+        tlMessagePipelineManager.resumePipelinesAfterDeployment().test().awaitCount(1).assertNoErrors();
         assertFalse(tlMessagePipelineManager.isPausedForStartup());
         assertTrue(tlMessagePipelineManager.isPausedForSqsProcessing());
-        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().blockingAwait();
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().awaitCount(1).assertNoErrors();
         assertFalse(tlMessagePipelineManager.isPausedForSqsProcessing());
     }
 
     @Test
     public void pauseResumeForDeploymentTest() {
-        when(pipelineManagerRegistry.isAppStartUpComplete()).thenReturn(true);
         ActionFetchAppMessageInfoAppMessageInfoTypeDef newAppMsgInfo = getMockAppMessageInfo();
         newAppMsgInfo.getMessagePipelineList().get(0).setMessagePipelineName("new-pipeline");
         when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
                 .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
                 .thenReturn(Maybe.just(newAppMsgInfo));
 
-        tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
-        tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).test().awaitCount(1).assertNoErrors();
+        tlMessagePipelineManager.resumePipelinesAfterDeployment().test().awaitCount(1).assertNoErrors();
         verify(mockPipeline, never()).pauseAllConsumers(any());
         verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
 
@@ -424,11 +414,11 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         tlMessagePipelineManager.pausePipelinesForDeployment()
                 .mergeWith(tlMessagePipelineManager.checkAndConfigChange("app"))
-                .blockingAwait();
+                .test().awaitCount(1).assertNoErrors();
 
         verify(mockPipeline, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
-        verify(mockPipeline2, times(1)).clearPauseType(TLMessagePipeline.PauseType.DEPLOYMENT);
+        verify(mockPipeline2, never()).clearPauseType(TLMessagePipeline.PauseType.DEPLOYMENT);
     }
 
     @Test
@@ -449,10 +439,10 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline, times(1)).shutdown();
 
-        tlMessagePipelineManager.resumePipelinesAfterDeployment(true)
+        tlMessagePipelineManager.resumePipelinesAfterDeployment()
                 .test().assertNoErrors();
 
-        verify(mockPipeline2, times(2)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.DEPLOYMENT));
+        verify(mockPipeline2).resumeAllConsumers(eq(TLMessagePipeline.PauseType.DEPLOYMENT));
     }
 
     @Test
@@ -472,8 +462,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
 
-        tlMessagePipelineManager.resumePipelinesAfterDeployment(false).blockingAwait();
-
         verify(mockPipeline, times(1)).shutdown();
         verify(mockPipeline, never()).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
     }
@@ -481,11 +469,10 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @Test
     public void stopPipelineManagerTest() throws Exception {
         powerMockTlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
-        when(pipelineManagerRegistry.isAppStartUpComplete()).thenReturn(true);
         verifyPrivate(powerMockTlMessagePipelineManager, times(1))
                 .invoke("startAndStoreMessagePipeline", any());
         verifyPrivate(powerMockTlMessagePipelineManager, never())
-                .invoke("startAndStoreMessagePipelineAfterStartup", any(), anyBoolean());
+                .invoke("startAndStoreMessagePipelineAfterStartup", any());
         powerMockTlMessagePipelineManager.stop().test().awaitTerminalEvent(5, TimeUnit.SECONDS);
         verifyPrivate(powerMockTlMessagePipelineManager, times(1))
                 .invoke("shutdownAndDeleteMessagePipeline", any());

@@ -73,6 +73,7 @@ public class RebalanceNotifierTest {
         Set<TopicPartition> partitions = getTopicPartitions();
         rebalanceNotifier.onPartitionsAssigned(partitions);
 
+        verify(offsetManager).partitionsAssigned(eq(partitions));
         verify(partitionQueueManager).partitionsAssigned(eq(partitions));
         verify(workQueueManager).assignPartitions(eq(partitions));
         verify(processingManager).startProcessing(eq(processorClasses));

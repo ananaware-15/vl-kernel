@@ -41,6 +41,7 @@ public class ProcessingManager {
     private final Map<WorkClassification, List<Flowable<Object>>> processors =
             new ConcurrentHashMap<>();
     private final long processorPollingDelayMs;
+    private final AtomicBoolean isStarted = new AtomicBoolean(false);
 
     /**
      * Constructor.
@@ -65,8 +66,10 @@ public class ProcessingManager {
      *
      * @param processorClasses  Processor classes to create processors for
      */
-    public void startProcessing(Set<? extends WorkClassification> processorClasses) {
-        processorClasses.forEach(this::createProcessors);
+    public synchronized void startProcessing(Set<? extends WorkClassification> processorClasses) {
+        if (isStarted.compareAndSet(false, true)) {
+            processorClasses.forEach(this::createProcessors);
+        }
     }
 
     /**
@@ -154,6 +157,6 @@ public class ProcessingManager {
      * @param revokedPartitions Set of revoked partitions
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
-        //TODO TL-59796
+        // TODO TL-60842 Acquire redis lock if revoked partition is active
     }
 }

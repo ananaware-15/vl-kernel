@@ -6,7 +6,7 @@ import java.util.Map;
 
 public interface SchemaRepoObserver {
 
-    Completable update(SchemasRepo repo, String appName, Map<String, String> newItems);
+    Completable update(SchemasRepo repo, String appName, Map<String, String> newItems, ModuleContext moduleContext);
 
     Completable remove(SchemasRepo repo, String appName);
 }

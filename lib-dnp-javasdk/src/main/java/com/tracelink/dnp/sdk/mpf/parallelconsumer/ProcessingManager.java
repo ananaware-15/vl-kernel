@@ -123,7 +123,7 @@ public class ProcessingManager {
                         + activePartitions.size() + " active partitions");
         return controller.processConsumerRecord(record)
                 .andThen(Completable.defer(() -> Completable.fromAction(() -> {
-                    logger.debug(() -> "Completed processingRecord from topicPartition " + topicPartition);
+                    logger.debug(() -> "Completed processing record from topicPartition " + topicPartition);
                     offsetManager.onCompletedProcessing(record);
                     workQueueManager.onCompletedProcessing(record);
                     activePartitions.remove(topicPartition);

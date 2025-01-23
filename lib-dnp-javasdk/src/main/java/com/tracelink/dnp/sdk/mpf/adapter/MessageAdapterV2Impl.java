@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2023. TraceLink Inc.
+ *  Copyright (C) 2025. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -94,7 +94,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private final MPFS3Helper mpfS3Helper;
     private Message incomingMessage;
     private DistributionSummary kafkaMetricThrottle;
-    private Counter invalidPartitionGroupsCounter;
+    private final Counter invalidPartitionGroupsCounter;
     private ContextLogger messageLogger;
     private String consumerClientId;
     private String consumerBatchId;
@@ -286,6 +286,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessage.setRetrialConfiguration(null);
                 outgoingMessage.setS3Details(null);
                 outgoingMessage.setS3MessageFile(null);
+                outgoingMessage.getContext().getHeaders().setStack(null);
+                outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
+                outgoingMessage.setMessageReplayTimes(null);
+                outgoingMessage.setMessageState(null);
+                outgoingMessage.setContextVariables(null);
             } else if (messageSize < kafkaStoragePayloadSize) {
                 messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);

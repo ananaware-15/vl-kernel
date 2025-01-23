@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.22.0-integration-TL-62433-SNAPSHOT</version>
+            <version>1.22.0-CB-PR-35-DRAFT-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -206,7 +206,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
-            <version>2.63.0-integration-TL-62433-SNAPSHOT</version>
+            <version>2.63.0-CB-PR-135-DRAFT-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>ch.qos.logback</groupId>

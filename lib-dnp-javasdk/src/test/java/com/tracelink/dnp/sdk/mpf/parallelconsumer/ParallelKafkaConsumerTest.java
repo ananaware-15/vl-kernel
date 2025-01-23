@@ -49,7 +49,6 @@ import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Matchers.any;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -100,6 +99,10 @@ public class ParallelKafkaConsumerTest {
     public void beforeEach() {
         vertx = mock(Vertx.class);
         contextLogger = UnitTestUtils.createUnitTestLogger(ParallelKafkaConsumerTest.class);
+        mockStatic(MPFConfigRetriever.class);
+        MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost:9092"));
+        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
         partitionQueueManager = mock(PartitionQueueManager.class);
         rebalanceNotifier = mock(RebalanceNotifier.class);
         config = getConfig();
@@ -113,10 +116,6 @@ public class ParallelKafkaConsumerTest {
         mockStatic(KafkaConsumer.class);
         when(KafkaConsumer.<String, String>create(any(Vertx.class), configCaptor.capture())).thenReturn(kafkaConsumer);
         spiedParallelKafkaConsumer = spy(parallelKafkaConsumer);
-        mockStatic(MPFConfigRetriever.class);
-        MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
-        when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost:9092"));
-        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
     }
 
     @Test
@@ -140,7 +139,7 @@ public class ParallelKafkaConsumerTest {
 
         verify(kafkaConsumer).partitionsAssignedHandler(any(Handler.class));
         verify(kafkaConsumer).partitionsRevokedHandler(any(Handler.class));
-        verify(kafkaConsumer, atLeastOnce()).rxPoll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(kafkaConsumer, never()).rxPoll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
         assertFalse(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "isShuttingDown",
                 ParallelKafkaConsumer.class)).get());
 

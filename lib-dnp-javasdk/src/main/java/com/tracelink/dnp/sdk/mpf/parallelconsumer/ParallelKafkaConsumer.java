@@ -99,7 +99,8 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                     return config.getTopicsToPoll().stream()
                             .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                             .collect(Collectors.toSet());
-                }).flatMapCompletable(kafkaConsumer::rxSubscribe)
+                })
+                .flatMapCompletable(topics -> kafkaConsumer.rxSubscribe(topics))
                 .doOnComplete(() -> logger.info("Successfully subscribed parallel kafka consumer"));
     }
 

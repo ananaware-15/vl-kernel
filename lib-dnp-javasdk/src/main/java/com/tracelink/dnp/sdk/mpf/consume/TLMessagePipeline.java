@@ -488,7 +488,7 @@ public class TLMessagePipeline {
      *
      * @return Completable
      */
-    public Completable stopParallelConsumer() {
+    private Completable stopParallelConsumer() {
         return Completable.fromAction(() -> {
             processingManager.shutdown();
             workQueueManager.clearQueues();

@@ -237,7 +237,8 @@ public class OffsetManager {
                                     return offsetTracker.computeIfAbsent(partition, tp -> 0L);
                                 }).doOnSuccess(beginningOffset -> {
                                     long latestOffset;
-                                    if (offsetAndMetadata.getOffset() > offsetTracker.get(partition)) {
+                                    if (offsetAndMetadata.getOffset()
+                                            > offsetTracker.computeIfAbsent(partition, tp -> 0L)) {
                                         logger.info("Committed offset is higher than the highest committed "
                                                         + "offset in memory. Resetting partition {} to offset {}",
                                                 partition, offsetAndMetadata.getOffset());

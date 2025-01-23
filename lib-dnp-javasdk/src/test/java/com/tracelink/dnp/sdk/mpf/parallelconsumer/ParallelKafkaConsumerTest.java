@@ -49,6 +49,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Matchers.any;
@@ -119,6 +120,8 @@ public class ParallelKafkaConsumerTest {
         when(kafkaConsumer.rxClose()).thenReturn(Completable.complete());
         when(kafkaConsumer.rxPause(anySet())).thenReturn(Completable.complete());
         when(kafkaConsumer.rxAssignment()).thenReturn(Single.just(Set.of(new TopicPartition(TOPIC, 0))));
+        when(kafkaConsumer.rxSeek(any(TopicPartition.class), anyLong())).thenReturn(Completable.complete());
+        when(kafkaConsumer.rxResume(anySet())).thenReturn(Completable.complete());
         mockStatic(KafkaConsumer.class);
         when(KafkaConsumer.<String, String>create(any(Vertx.class), configCaptor.capture())).thenReturn(kafkaConsumer);
         initConsumer();
@@ -201,22 +204,7 @@ public class ParallelKafkaConsumerTest {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(kafkaConsumer).rxClose();
         assertTrue(parallelKafkaConsumer.isShuttingDown());
-    }
-
-    @Test
-    public void testStopPollMultipleCalls() {
-        List<Completable> completables = new ArrayList<>();
-        for (int i = 0; i < 5; i++) {
-            completables.add(parallelKafkaConsumer.stopPoll());
-        }
-        Completable.merge(completables)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        verify(kafkaConsumer).rxClose();
     }
 
     @Test
@@ -243,6 +231,84 @@ public class ParallelKafkaConsumerTest {
 
         verify(kafkaConsumer).rxAssignment();
         verify(kafkaConsumer).rxPause(anySet());
+    }
+
+    @Test
+    public void testResumeConsumptionConsumerNull() {
+        Whitebox.setInternalState(parallelKafkaConsumer, "kafkaConsumer", null, ParallelKafkaConsumer.class);
+        parallelKafkaConsumer.resumeMessageConsumption()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        UnitTestUtils.sleep(100);
+
+        verify(kafkaConsumer, times(2)).rxSubscribe(anySet());
+        verify(kafkaConsumer, atLeastOnce()).rxPoll(any(Duration.class));
+    }
+
+    @Test
+    public void testResumeConsumptionConsumerIsPaused() {
+        TopicPartition partition = new TopicPartition(TOPIC, 0);
+        long offset = 100L;
+        Map<TopicPartition, Long> latestOffsets = Map.of(partition, offset);
+        when(rebalanceNotifier.getLatestOffsets()).thenReturn(Single.just(latestOffsets));
+        when(kafkaConsumer.rxPaused()).thenReturn(Single.just(Set.of(partition)));
+        parallelKafkaConsumer.pauseMessageConsumption().test().awaitCount(1).assertNoErrors();
+        assertTrue(((AtomicBoolean) Whitebox.getInternalState(parallelKafkaConsumer, "isConsumerPaused", ParallelKafkaConsumer.class)).get());
+        verify(kafkaConsumer).rxSubscribe(anySet());
+
+        parallelKafkaConsumer.resumeMessageConsumption()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        assertFalse(((AtomicBoolean) Whitebox.getInternalState(parallelKafkaConsumer, "isConsumerPaused", ParallelKafkaConsumer.class)).get());
+        verify(kafkaConsumer).rxSubscribe(anySet()); // Should not have been called again
+        verify(kafkaConsumer).rxSeek(eq(partition), eq(offset));
+        verify(kafkaConsumer).rxPaused();
+        verify(kafkaConsumer).rxResume(eq(Set.of(partition)));
+
+        UnitTestUtils.sleep(100);
+
+        verify(kafkaConsumer, atLeastOnce()).rxPoll(any(Duration.class));
+    }
+
+    @Test
+    public void testResumeConsumptionAlreadyResumed() {
+        parallelKafkaConsumer.resumeMessageConsumption()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(kafkaConsumer).rxSubscribe(anySet()); // Should only be once from initialization
+        verify(rebalanceNotifier, never()).getLatestOffsets();
+        verify(kafkaConsumer, never()).rxSeek(any(), anyLong());
+    }
+
+    @Test
+    public void testResumeConsumptionSeekError() {
+        Map<TopicPartition, Long> latestOffsets = Map.of(new TopicPartition(TOPIC, 0), 100L);
+        when(rebalanceNotifier.getLatestOffsets()).thenReturn(Single.just(latestOffsets));
+        when(kafkaConsumer.rxSeek(any(), anyLong())).thenReturn(Completable.error(new RuntimeException("Seek error")));
+        when(kafkaConsumer.rxPaused()).thenReturn(Single.just(Set.of()));
+        parallelKafkaConsumer.pauseMessageConsumption().test().awaitCount(1).assertNoErrors();
+        parallelKafkaConsumer.resumeMessageConsumption()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(rebalanceNotifier).getLatestOffsets();
+        verify(kafkaConsumer).rxSeek(any(), anyLong());
+        verify(kafkaConsumer).rxPaused();
+        verify(kafkaConsumer).rxResume(anySet());
+    }
+
+    @Test
+    public void testProcessSqsMessages() {
+        parallelKafkaConsumer.processSqsMessages(List.of())
+                .test()
+                .assertError(UnsupportedOperationException.class);
     }
 
     @Test

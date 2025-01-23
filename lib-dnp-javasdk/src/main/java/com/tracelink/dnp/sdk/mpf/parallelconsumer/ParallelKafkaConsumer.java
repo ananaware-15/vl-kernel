@@ -114,10 +114,8 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
 
     @Override
     public Completable stopPoll() {
-        return Single.fromCallable(() -> isShuttingDown.compareAndSet(false, true))
-                .flatMapCompletable(performShutdown -> performShutdown
-                        ? kafkaConsumer.rxClose()
-                        : Completable.complete());
+        // Consumer will be closed in the message pipeline after OffsetManager has committed the latest offsets
+        return Completable.fromAction(() -> isShuttingDown.compareAndSet(false, true));
     }
 
     @Override
@@ -179,7 +177,8 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     @Override
     public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessages(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
-        return null;
+        return Single.error(new UnsupportedOperationException("Processing of SQS messages is managed in the "
+                + "ProcessingManager for the parallel consumer implementation"));
     }
 
     /**

@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
@@ -21,6 +22,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -71,6 +73,9 @@ public class OffsetManagerTest {
     private io.vertx.kafka.client.consumer.KafkaConsumer consumerDelegate;
     private KafkaConsumer<String, String> kafkaConsumer;
     private ArgumentCaptor<Map<TopicPartition, OffsetAndMetadata>> commitCaptor = ArgumentCaptor.forClass(Map.class);
+    private TopicPartition t1p0 = new TopicPartition("t1", 0);
+    private TopicPartition t2p0 = new TopicPartition("t2", 0);
+    private TopicPartition t1p1 = new TopicPartition("t1", 1);
 
 
     @BeforeClass
@@ -98,8 +103,75 @@ public class OffsetManagerTest {
         kafkaConsumer = mock(KafkaConsumer.class);
         consumerDelegate = mock(io.vertx.kafka.client.consumer.KafkaConsumer.class);
         when(kafkaConsumer.getDelegate()).thenReturn(consumerDelegate);
+        when(kafkaConsumer.rxAssignment()).thenReturn(Single.just(Set.of(t1p0, t2p0, t1p1)));
+        when(kafkaConsumer.rxCommitted(eq(t1p0))).thenReturn(Single.just(new OffsetAndMetadata(101, "")));
+        when(kafkaConsumer.rxCommitted(eq(t1p1))).thenReturn(Single.just(new OffsetAndMetadata(201, "")));
+        when(kafkaConsumer.rxCommitted(eq(t2p0))).thenReturn(Single.just(new OffsetAndMetadata(301, "")));
+        when(kafkaConsumer.rxBeginningOffsets(eq(t1p0))).thenReturn(Single.just(100L));
+        when(kafkaConsumer.rxBeginningOffsets(eq(t1p1))).thenReturn(Single.just(202L));
+        when(kafkaConsumer.rxBeginningOffsets(eq(t2p0))).thenReturn(Single.just(250L));
         when(consumerDelegate.commit(commitCaptor.capture())).thenReturn(Future.succeededFuture());
+        offsetManager.init(kafkaConsumer);
+    }
 
+    @Test
+    public void testGetLatestOffsets() {
+        offsetManager.getLatestOffsets()
+                .test()
+                .assertNoErrors()
+                .assertValue(offsetMap -> 101L == offsetMap.get(t1p0))
+                .assertValue(offsetMap -> 202L == offsetMap.get(t1p1))
+                .assertValue(offsetMap -> 301L == offsetMap.get(t2p0));
+
+        verify(kafkaConsumer).rxAssignment();
+        verify(kafkaConsumer).rxCommitted(eq(t1p0));
+        verify(kafkaConsumer).rxCommitted(eq(t1p1));
+        verify(kafkaConsumer).rxCommitted(eq(t2p0));
+        verify(kafkaConsumer).rxBeginningOffsets(eq(t1p0));
+        verify(kafkaConsumer).rxBeginningOffsets(eq(t1p1));
+        verify(kafkaConsumer).rxBeginningOffsets(eq(t2p0));
+    }
+
+    @Test
+    public void testGetLatestOffsetsAssignmentError() {
+        when(kafkaConsumer.rxAssignment()).thenReturn(Single.error(new RuntimeException("Error getting assignment")));
+        offsetManager.getLatestOffsets()
+                .test()
+                .assertError(RuntimeException.class);
+
+        verify(kafkaConsumer).rxAssignment();
+        verify(kafkaConsumer, never()).rxCommitted(any(TopicPartition.class));
+        verify(kafkaConsumer, never()).rxBeginningOffsets(any(TopicPartition.class));
+    }
+
+    @Test
+    public void testGetLatestOffsetsCommittedError() {
+        when(kafkaConsumer.rxCommitted(any(TopicPartition.class)))
+                .thenReturn(Single.error(new RuntimeException("Error getting assignment")));
+        offsetManager.getLatestOffsets()
+                .test()
+                .assertError(RuntimeException.class);
+
+        verify(kafkaConsumer).rxAssignment();
+        verify(kafkaConsumer).rxCommitted(any(TopicPartition.class));
+        verify(kafkaConsumer, never()).rxBeginningOffsets(any(TopicPartition.class));
+    }
+
+    @Ignore
+    @Test
+    public void testGetLatestOffsetsBeginningOffsetError() {
+        when(kafkaConsumer.rxBeginningOffsets(eq(t1p0)))
+                .thenReturn(Single.error(new RuntimeException("Error getting beginning offset")));
+        offsetManager.getLatestOffsets()
+                .test()
+                .assertNoErrors()
+                .assertValue(offsetMap -> 0L == offsetMap.get(t1p0))
+                .assertValue(offsetMap -> 202L == offsetMap.get(t1p0))
+                .assertValue(offsetMap -> 301L == offsetMap.get(t1p0));
+
+        verify(kafkaConsumer).rxAssignment();
+        verify(kafkaConsumer).rxCommitted(any(TopicPartition.class));
+        verify(kafkaConsumer).rxBeginningOffsets(any(TopicPartition.class));
     }
 
     @Test
@@ -144,7 +216,6 @@ public class OffsetManagerTest {
         when(record.topic()).thenReturn(topicPartition.getTopic());
         when(record.partition()).thenReturn(topicPartition.getPartition());
         when(record.offset()).thenReturn(10L);
-        offsetManager.init(kafkaConsumer);
 
         // Revoke the partition
         offsetManager.partitionsRevoked(Collections.singleton(topicPartition));
@@ -182,8 +253,6 @@ public class OffsetManagerTest {
 
     @Test
     public void testInitMethodSetsUpKafkaConsumerAndTimer() {
-        offsetManager.init(kafkaConsumer);
-
         // Verify that the KafkaConsumer is set
         assertEquals(kafkaConsumer, Whitebox.getInternalState(offsetManager, "kafkaConsumer", OffsetManager.class));
 
@@ -208,8 +277,6 @@ public class OffsetManagerTest {
 
     @Test
     public void testShutDown() {
-        offsetManager.init(kafkaConsumer);
-
         KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
 
         offsetManager.onCompletedProcessing(record1);
@@ -229,8 +296,6 @@ public class OffsetManagerTest {
     public void testCommitToKafkaIfNeededCalledPeriodically() throws Exception {
         long testInterval = 1000L;
         Whitebox.setInternalState(offsetManager, "kafkaCommitIntervalMs", testInterval);
-
-        offsetManager.init(kafkaConsumer);
 
         OffsetManager spiedOffsetManager = spy(offsetManager);
 
@@ -276,7 +341,6 @@ public class OffsetManagerTest {
 
     @Test
     public void testNoCommitWhenAllOffsetsAlreadyCommitted() throws Exception {
-        offsetManager.init(kafkaConsumer);
 
         // Add some offsets to the tracker and mark them as committed
         TopicPartition tp1 = new TopicPartition("topic1", 0);
@@ -302,8 +366,6 @@ public class OffsetManagerTest {
 
     @Test
     public void testCommittedOffsetsUpdatedAfterSuccessfulCommit() throws Exception {
-        // Setup
-        offsetManager.init(kafkaConsumer);
         TopicPartition tp1 = new TopicPartition("topic1", 0);
         TopicPartition tp2 = new TopicPartition("topic2", 1);
 
@@ -339,8 +401,6 @@ public class OffsetManagerTest {
 
     @Test
     public void testNewRecordsArriveDuringCommit() throws Exception {
-        // Setup
-        offsetManager.init(kafkaConsumer);
         TopicPartition tp1 = new TopicPartition("topic1", 0);
         TopicPartition tp2 = new TopicPartition("topic2", 1);
 

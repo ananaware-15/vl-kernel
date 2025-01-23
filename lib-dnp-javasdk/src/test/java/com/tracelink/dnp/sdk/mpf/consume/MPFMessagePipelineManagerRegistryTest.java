@@ -330,4 +330,30 @@ public class MPFMessagePipelineManagerRegistryTest {
         verify(pipelineManager3, never()).disable();
         Whitebox.setInternalState(testRegistry, "tlMessagePipelineManagers", oldMap);
     }
+
+    @Test
+    public void testPauseForStartThenResume() throws Exception {
+        String app = "deployed-app";
+        MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
+        ModuleContext moduleContext = mock(ModuleContext.class);
+        when(moduleContext.getApplicationName()).thenReturn(app);
+        TLMessageHandlerRegistry handlerRegistry = new TLMessageHandlerRegistry();
+        TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
+        when(pipelineManager.pausePipelinesForDeployment()).thenReturn(Completable.complete());
+        whenNew(TLMessagePipelineManager.class).withAnyArguments().thenReturn(pipelineManager);
+        registry.addPipelineManagerForApp(moduleContext, contextLogger, mock(Vertx.class), handlerRegistry);
+
+        registry.startupStarted()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(pipelineManager).pausePipelinesForDeployment();
+
+        registry.deploymentFinished(app)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        verify(pipelineManager).resumePipelinesAfterDeployment();
+    }
 }

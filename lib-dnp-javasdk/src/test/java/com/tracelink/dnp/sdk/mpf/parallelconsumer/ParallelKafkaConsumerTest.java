@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
@@ -62,7 +63,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({KafkaConsumer.class, ParallelKafkaConsumer.class})
+@PrepareForTest({KafkaConsumer.class, ParallelKafkaConsumer.class, MPFConfigRetriever.class})
 public class ParallelKafkaConsumerTest {
 
 
@@ -112,6 +113,10 @@ public class ParallelKafkaConsumerTest {
         mockStatic(KafkaConsumer.class);
         when(KafkaConsumer.<String, String>create(any(Vertx.class), configCaptor.capture())).thenReturn(kafkaConsumer);
         spiedParallelKafkaConsumer = spy(parallelKafkaConsumer);
+        mockStatic(MPFConfigRetriever.class);
+        MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost:9092"));
+        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
     }
 
     @Test
@@ -139,10 +144,9 @@ public class ParallelKafkaConsumerTest {
         assertFalse(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "isShuttingDown",
                 ParallelKafkaConsumer.class)).get());
 
-        spiedParallelKafkaConsumer.closeConsumer().test().awaitCount(1).assertNoErrors();
+        spiedParallelKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
         assertTrue(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "isShuttingDown",
                 ParallelKafkaConsumer.class)).get());
-        verify(kafkaConsumer).rxClose();
     }
 
     @Test
@@ -317,7 +321,7 @@ public class ParallelKafkaConsumerTest {
     }
 
     private void initConsumer() {
-        spiedParallelKafkaConsumer.init("localhost:9092")
+        spiedParallelKafkaConsumer.init()
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();

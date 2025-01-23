@@ -267,12 +267,12 @@ public class TLMessagePipeline {
                 processingManager, offsetManager);
         parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager,
                 rebalanceNotifier, getLogger().createChildLogger(), pipelineManager.getVertx());
+        mpfKafkaConsumers.add(parallelKafkaConsumer);
 
-        return MPFConfigRetriever.getInstance().getKafkaBootstrapServerAddress()
-                .flatMap(parallelKafkaConsumer::init)
-                .doOnSuccess(offsetManager::init)
-                .ignoreElement()
-                .doOnComplete(() -> getLogger().info("Successfully started message pipeline with parallel consumer"));
+        return parallelKafkaConsumer.init()
+                .andThen(Completable.fromAction(() -> offsetManager.init(parallelKafkaConsumer.getKafkaConsumer())))
+                .doOnComplete(() ->
+                        getLogger().info("Successfully started message pipeline with parallel consumer"));
     }
 
     /**
@@ -483,14 +483,20 @@ public class TLMessagePipeline {
         });
     }
 
-    private Completable stopParallelConsumer() {
+    /**
+     * Stop the various parallel consumer components.
+     *
+     * @return Completable
+     */
+    public Completable stopParallelConsumer() {
         return Completable.fromAction(() -> {
             processingManager.shutdown();
             workQueueManager.clearQueues();
             partitionQueueManager.clearQueues();
         })
         .andThen(Completable.defer(offsetManager::shutdown))
-        .andThen(Completable.defer(parallelKafkaConsumer::closeConsumer));
+        .andThen(Completable.defer(() -> parallelKafkaConsumer.getKafkaConsumer().rxClose()))
+        .doOnComplete(() -> getLogger().info("Parallel consumer components successfully shutdown"));
     }
 
     /**

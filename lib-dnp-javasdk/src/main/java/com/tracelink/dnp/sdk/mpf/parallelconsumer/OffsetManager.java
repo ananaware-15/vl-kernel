@@ -216,4 +216,45 @@ public class OffsetManager {
         })
         .andThen(commitLatestOffsetsToKafka());
     }
+
+    /**
+     * Get the latest recorded offsets;
+     *
+     * @return Map of TopicPartition to offset
+     */
+    protected Single<Map<TopicPartition, Long>> getLatestOffsets() {
+        Map<TopicPartition, Long> latestOffsets = new ConcurrentHashMap<>();
+        return kafkaConsumer.rxAssignment()
+                .doOnError(err -> logger.error("Failed to determine assignment for kafka consumer when resuming",
+                        err))
+                .flattenAsObservable(partitions -> partitions)
+                .flatMap(partition -> kafkaConsumer.rxCommitted(partition)
+                        .doOnError(err -> logger.error("Failed to find committed offset for partition "
+                                + partition, err))
+                        .flatMap(offsetAndMetadata -> kafkaConsumer.rxBeginningOffsets(partition)
+                                .onErrorReturn(err -> {
+                                    logger.warn("Failed to find beginning offset for partition " + partition, err);
+                                    return offsetTracker.computeIfAbsent(partition, tp -> 0L);
+                                }).doOnSuccess(beginningOffset -> {
+                                    long latestOffset;
+                                    if (offsetAndMetadata.getOffset() > offsetTracker.get(partition)) {
+                                        logger.info("Committed offset is higher than the highest committed "
+                                                        + "offset in memory. Resetting partition {} to offset {}",
+                                                partition, offsetAndMetadata.getOffset());
+                                        latestOffset = offsetAndMetadata.getOffset();
+                                    } else {
+                                        latestOffset = offsetTracker.get(partition);
+                                    }
+
+                                    if (latestOffset < beginningOffset) {
+                                        logger.warn("Offset {} is no longer valid for partition {}. Will resume at "
+                                                        + "the beginning offset {} for the partition.",
+                                                latestOffset, partition, beginningOffset);
+                                        latestOffset = beginningOffset;
+                                    }
+                                    latestOffsets.put(partition, latestOffset);
+                                })).toObservable())
+                .toList()
+                .map(listOfOffsets -> latestOffsets);
+    }
 }

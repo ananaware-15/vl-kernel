@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.21.0</version>
+            <version>1.22.0-integration-TL-62433-SNAPSHOT</version>
         </dependency>
 
         <dependency>

@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
@@ -36,6 +37,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -47,8 +49,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Matchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -62,7 +66,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({KafkaConsumer.class, ParallelKafkaConsumer.class, MPFConfigRetriever.class})
+@PrepareForTest({KafkaConsumer.class, ParallelKafkaConsumer.class, MPFConfigRetriever.class, PropertiesUtils.class})
 public class ParallelKafkaConsumerTest {
 
 
@@ -113,14 +117,17 @@ public class ParallelKafkaConsumerTest {
         KafkaConsumerRecords<String, String> records = getConsumerRecords(50, 10);
         when(kafkaConsumer.rxPoll(any(Duration.class))).thenReturn(Single.just(records));
         when(kafkaConsumer.rxClose()).thenReturn(Completable.complete());
+        when(kafkaConsumer.rxPause(anySet())).thenReturn(Completable.complete());
+        when(kafkaConsumer.rxAssignment()).thenReturn(Single.just(Set.of(new TopicPartition(TOPIC, 0))));
         mockStatic(KafkaConsumer.class);
         when(KafkaConsumer.<String, String>create(any(Vertx.class), configCaptor.capture())).thenReturn(kafkaConsumer);
+        initConsumer();
         spiedParallelKafkaConsumer = spy(parallelKafkaConsumer);
     }
 
     @Test
     public void testInit() {
-        initConsumer();
+        assertFalse(parallelKafkaConsumer.isShuttingDown());
         Map<String, String> configMap = configCaptor.getValue();
         assertEquals("localhost:9092", configMap.get("bootstrap.servers"));
         assertEquals("false", configMap.get("enable.auto.commit"));
@@ -146,11 +153,100 @@ public class ParallelKafkaConsumerTest {
         spiedParallelKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
         assertTrue(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "isShuttingDown",
                 ParallelKafkaConsumer.class)).get());
+        assertTrue(parallelKafkaConsumer.isShuttingDown());
+    }
+
+    @Test
+    public void testStartPoll() {
+        parallelKafkaConsumer.startPoll(true)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        UnitTestUtils.sleep(100);
+
+        verify(kafkaConsumer, atLeastOnce()).rxPoll(any(Duration.class));
+    }
+
+    @Test
+    public void testStartPollNoOpIfAppNotStarted() {
+        parallelKafkaConsumer.startPoll(false)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        UnitTestUtils.sleep(100);
+
+        verify(kafkaConsumer, never()).rxPoll(any(Duration.class));
+    }
+
+    @Test
+    public void testStartPollLocal() {
+        mockStatic(PropertiesUtils.class);
+        when(PropertiesUtils.isLocal()).thenReturn(true);
+        parallelKafkaConsumer.startPoll(false)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        UnitTestUtils.sleep(100);
+
+        verify(kafkaConsumer, atLeastOnce()).rxPoll(any(Duration.class));
+    }
+
+    @Test
+    public void testStopPoll() {
+        parallelKafkaConsumer.stopPoll()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(kafkaConsumer).rxClose();
+        assertTrue(parallelKafkaConsumer.isShuttingDown());
+    }
+
+    @Test
+    public void testStopPollMultipleCalls() {
+        List<Completable> completables = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            completables.add(parallelKafkaConsumer.stopPoll());
+        }
+        Completable.merge(completables)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(kafkaConsumer).rxClose();
+    }
+
+    @Test
+    public void testPauseConsumption() {
+        parallelKafkaConsumer.pauseMessageConsumption()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(kafkaConsumer).rxAssignment();
+        verify(kafkaConsumer).rxPause(eq(Set.of(new TopicPartition(TOPIC, 0))));
+    }
+
+    @Test
+    public void testPauseConsumptionMultipleCalls() {
+        List<Completable> completables = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            completables.add(parallelKafkaConsumer.pauseMessageConsumption());
+        }
+        Completable.merge(completables)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(kafkaConsumer).rxAssignment();
+        verify(kafkaConsumer).rxPause(anySet());
     }
 
     @Test
     public void testPartitionsAssigned() throws Exception {
-        initConsumer();
         Set<TopicPartition> assignedPartitions = new HashSet<>();
         for (int i = 0; i < 10; i++) {
             assignedPartitions.add(new TopicPartition(TOPIC, i));
@@ -162,7 +258,6 @@ public class ParallelKafkaConsumerTest {
 
     @Test
     public void testPartitionsRevoked() throws Exception {
-        initConsumer();
         Set<TopicPartition> revokedPartitions = new HashSet<>();
         for (int i = 0; i < 10; i++) {
             revokedPartitions.add(new TopicPartition(TOPIC, i));
@@ -320,7 +415,7 @@ public class ParallelKafkaConsumerTest {
     }
 
     private void initConsumer() {
-        spiedParallelKafkaConsumer.init()
+        parallelKafkaConsumer.init()
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();

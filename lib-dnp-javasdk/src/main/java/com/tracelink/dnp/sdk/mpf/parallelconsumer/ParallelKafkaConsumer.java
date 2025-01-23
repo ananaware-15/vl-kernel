@@ -114,7 +114,10 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
 
     @Override
     public Completable stopPoll() {
-        return Completable.fromAction(() -> isShuttingDown.set(true));
+        return Single.fromCallable(() -> isShuttingDown.compareAndSet(false, true))
+                .flatMapCompletable(performShutdown -> performShutdown
+                        ? kafkaConsumer.rxClose()
+                        : Completable.complete());
     }
 
     @Override
@@ -124,7 +127,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
 
     @Override
     public Completable pauseMessageConsumption() {
-        return Single.fromCallable(() -> Objects.nonNull(kafkaConsumer) || isConsumerPaused.compareAndSet(false, true))
+        return Single.fromCallable(() -> Objects.nonNull(kafkaConsumer) && isConsumerPaused.compareAndSet(false, true))
                 .flatMapCompletable(doPause -> {
                     if (doPause) {
                         logger.info("Pausing message consumption");

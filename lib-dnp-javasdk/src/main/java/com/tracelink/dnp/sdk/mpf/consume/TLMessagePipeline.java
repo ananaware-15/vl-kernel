@@ -512,6 +512,10 @@ public class TLMessagePipeline {
         getLogger().info("Paused message consumption for app " + getApplicationName()
                 + " due to " + pauseType.name());
 
+        if (Objects.nonNull(workQueueManager)) {
+            workQueueManager.pauseWorkQueues();
+        }
+
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
                 .map(TLKafkaConsumer::pauseMessageConsumption)
                 .collect(Collectors.toList()));
@@ -543,9 +547,13 @@ public class TLMessagePipeline {
             }
         });
 
-        return areConsumersPaused
-                ? Completable.complete()
-                : Completable.mergeDelayError(mpfKafkaConsumers.stream()
+        if (areConsumersPaused) {
+            return Completable.complete();
+        } else if (Objects.nonNull(workQueueManager)) {
+            workQueueManager.resumeWorkQueues();
+        }
+
+        return Completable.mergeDelayError(mpfKafkaConsumers.stream()
                 .map(TLKafkaConsumer::resumeMessageConsumption)
                 .collect(Collectors.toList()));
     }

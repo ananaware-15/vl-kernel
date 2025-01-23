@@ -2,11 +2,14 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
+import com.tracelink.dnp.adminutils.redis.TLRedissonClient;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
 import com.uber.rxdogtag.RxDogTag;
+import io.reactivex.Completable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
@@ -126,5 +129,16 @@ public class TLLauncher extends TLLauncherInternal {
         if (vertxInternal.haManager() != null) {
             ((VertxInternal) vertx).haManager().stop();
         }
+    }
+
+    @Override
+    public void afterStoppingVertx() {
+        LOGGER.info("Executing afterStoppingVertx");
+        RedissonClientRegistry.getProvider().getTLClient()
+                .flatMapCompletable(TLRedissonClient::shutdown)
+                .doOnComplete(() -> LOGGER.info("afterStoppingVertx Redis Client shut down successfully"))
+                .doOnError(ex -> LOGGER.error("afterStoppingVertx Failed to shut down Redis Client: ", ex))
+                .subscribe();
+        super.afterStoppingVertx();
     }
 }

@@ -197,8 +197,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             deciderMessage = new TLRequestMessageV2();
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             return Single.just(deciderMessage);
-        }
-        else {
+        } else {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                     .remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
             return Single.just(deciderMessage);

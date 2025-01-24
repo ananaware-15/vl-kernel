@@ -120,7 +120,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.83.0-integration-TL-14183-broadcast-SNAPSHOT</version>
+            <version>4.83.0</version>
         </dependency>
 
         <dependency>

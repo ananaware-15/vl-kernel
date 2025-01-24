@@ -63,6 +63,15 @@ public abstract class BaseWorkQueueManager {
     public abstract void partitionsRevoked(Set<TopicPartition> revokedPartitions);
 
     /**
+     * Queue the next record from a partition for processing.
+     *
+     * @param record            Next record in partition
+     * @param topicPartition    TopicPartition of the record
+     */
+    protected abstract void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record,
+                                                        TopicPartition topicPartition);
+
+    /**
      * Pause giving work to the processing manager.
      */
     public void pauseWorkQueues() {
@@ -75,15 +84,6 @@ public abstract class BaseWorkQueueManager {
     public void resumeWorkQueues() {
         isPaused.set(false);
     }
-
-    /**
-     * Queue the next record from a partition for processing.
-     *
-     * @param record            Next record in partition
-     * @param topicPartition    TopicPartition of the record
-     */
-    protected abstract void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record,
-                                                        TopicPartition topicPartition);
 
     /**
      * Queue a partition for processing after it has been removed from the partitions not processing set.

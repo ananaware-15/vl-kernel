@@ -61,7 +61,7 @@ public class OffsetManager {
     }
 
     /**
-     * Initiaalize the OffsetManager.
+     * Initialize the OffsetManager.
      *
      * @param kafkaConsumer KafkaConsumer
      */
@@ -225,17 +225,16 @@ public class OffsetManager {
     protected Single<Map<TopicPartition, Long>> getLatestOffsets() {
         Map<TopicPartition, Long> latestOffsets = new ConcurrentHashMap<>();
         return kafkaConsumer.rxAssignment()
-                .doOnError(err -> logger.error("Failed to determine assignment for kafka consumer when resuming",
-                        err))
+                .onErrorReturn(err -> {
+                    logger.error("Failed to determine assignment for kafka consumer when resuming", err);
+                    return Set.of();
+                })
                 .flattenAsObservable(partitions -> partitions)
                 .flatMap(partition -> kafkaConsumer.rxCommitted(partition)
                         .doOnError(err -> logger.error("Failed to find committed offset for partition "
                                 + partition, err))
                         .flatMap(offsetAndMetadata -> kafkaConsumer.rxBeginningOffsets(partition)
-                                .onErrorReturn(err -> {
-                                    logger.warn("Failed to find beginning offset for partition " + partition, err);
-                                    return offsetTracker.computeIfAbsent(partition, tp -> 0L);
-                                }).doOnSuccess(beginningOffset -> {
+                                .doOnSuccess(beginningOffset -> {
                                     long latestOffset;
                                     if (offsetAndMetadata.getOffset()
                                             > offsetTracker.computeIfAbsent(partition, tp -> 0L)) {
@@ -254,8 +253,14 @@ public class OffsetManager {
                                         latestOffset = beginningOffset;
                                     }
                                     latestOffsets.put(partition, latestOffset);
-                                })).toObservable())
+                                })).onErrorReturn(err -> {
+                                    logger.error("Error getting and seeking to latest offset for partition: "
+                                            + partition);
+                                    return 0L;
+                        })
+                        .toObservable())
                 .toList()
-                .map(listOfOffsets -> latestOffsets);
+                .map(listOfOffsets -> latestOffsets)
+                .onErrorReturnItem(latestOffsets);
     }
 }

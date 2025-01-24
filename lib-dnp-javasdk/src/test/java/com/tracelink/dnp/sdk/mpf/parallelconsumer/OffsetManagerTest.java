@@ -22,7 +22,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -38,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -99,7 +99,7 @@ public class OffsetManagerTest {
         contextLogger = UnitTestUtils.createUnitTestLogger(OffsetManagerTest.class);
         offsetManager = new OffsetManager(vertx, new ParallelConsumer()
                 .withKafkaCommitIntervalMessages(50)
-                .withKafkaCommitIntervalMs(5000), contextLogger);
+                .withKafkaCommitIntervalMs(1000), contextLogger);
         kafkaConsumer = mock(KafkaConsumer.class);
         consumerDelegate = mock(io.vertx.kafka.client.consumer.KafkaConsumer.class);
         when(kafkaConsumer.getDelegate()).thenReturn(consumerDelegate);
@@ -137,7 +137,8 @@ public class OffsetManagerTest {
         when(kafkaConsumer.rxAssignment()).thenReturn(Single.error(new RuntimeException("Error getting assignment")));
         offsetManager.getLatestOffsets()
                 .test()
-                .assertError(RuntimeException.class);
+                .assertNoErrors()
+                .assertValue(Map::isEmpty);
 
         verify(kafkaConsumer).rxAssignment();
         verify(kafkaConsumer, never()).rxCommitted(any(TopicPartition.class));
@@ -150,28 +151,29 @@ public class OffsetManagerTest {
                 .thenReturn(Single.error(new RuntimeException("Error getting assignment")));
         offsetManager.getLatestOffsets()
                 .test()
-                .assertError(RuntimeException.class);
+                .assertNoErrors()
+                .assertValue(Map::isEmpty);
 
         verify(kafkaConsumer).rxAssignment();
-        verify(kafkaConsumer).rxCommitted(any(TopicPartition.class));
+        verify(kafkaConsumer, times(3)).rxCommitted(any(TopicPartition.class));
         verify(kafkaConsumer, never()).rxBeginningOffsets(any(TopicPartition.class));
     }
 
-    @Ignore
     @Test
     public void testGetLatestOffsetsBeginningOffsetError() {
         when(kafkaConsumer.rxBeginningOffsets(eq(t1p0)))
-                .thenReturn(Single.error(new RuntimeException("Error getting beginning offset")));
+                .thenThrow(new RuntimeException("Error getting beginning offset"));
+                //.thenReturn(Single.error(new RuntimeException("Error getting beginning offset")));
         offsetManager.getLatestOffsets()
                 .test()
                 .assertNoErrors()
-                .assertValue(offsetMap -> 0L == offsetMap.get(t1p0))
-                .assertValue(offsetMap -> 202L == offsetMap.get(t1p0))
-                .assertValue(offsetMap -> 301L == offsetMap.get(t1p0));
+                .assertValue(offsetMap -> Objects.isNull(offsetMap.get(t1p0)))
+                .assertValue(offsetMap -> 202L == offsetMap.get(t1p1))
+                .assertValue(offsetMap -> 301L == offsetMap.get(t2p0));
 
         verify(kafkaConsumer).rxAssignment();
-        verify(kafkaConsumer).rxCommitted(any(TopicPartition.class));
-        verify(kafkaConsumer).rxBeginningOffsets(any(TopicPartition.class));
+        verify(kafkaConsumer, times(3)).rxCommitted(any(TopicPartition.class));
+        verify(kafkaConsumer, times(3)).rxBeginningOffsets(any(TopicPartition.class));
     }
 
     @Test
@@ -257,7 +259,7 @@ public class OffsetManagerTest {
         assertEquals(kafkaConsumer, Whitebox.getInternalState(offsetManager, "kafkaConsumer", OffsetManager.class));
 
         // Verify that the timer is set up correctly
-        verify(vertx).setTimer(eq(5000L), any());
+        verify(vertx).setTimer(eq(1000L), any());
     }
 
     @Test
@@ -272,7 +274,7 @@ public class OffsetManagerTest {
                 .test().awaitCount(1).assertNoErrors();
 
         verify(spiedOffsetManager, times(5)).init(eq(kafkaConsumer));
-        verify(vertx).setTimer(eq(5000L), any());
+        verify(vertx).setTimer(eq(1000L), any());
     }
 
     @Test
@@ -294,14 +296,14 @@ public class OffsetManagerTest {
 
     @Test
     public void testCommitToKafkaIfNeededCalledPeriodically() throws Exception {
-        long testInterval = 1000L;
-        Whitebox.setInternalState(offsetManager, "kafkaCommitIntervalMs", testInterval);
+//        long testInterval = 5000L;
+        //Whitebox.setInternalState(offsetManager, "kafkaCommitIntervalMs", testInterval);
 
         OffsetManager spiedOffsetManager = spy(offsetManager);
 
         // Capture the timer handler
         ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
-        verify(vertx).setTimer(eq(testInterval), timerHandlerCaptor.capture());
+        verify(vertx).setTimer(eq(1000L), timerHandlerCaptor.capture());
         Handler<Long> timerHandler = timerHandlerCaptor.getValue();
 
         // Simulate timer firing twice
@@ -321,7 +323,7 @@ public class OffsetManagerTest {
         assertEquals(commitMap.get(new TopicPartition("topic", 2)).getOffset(), 1);
 
         // Verify that the timer was set up again after each call
-        verify(vertx, times(3)).setTimer(eq(testInterval), any());
+        verify(vertx, times(3)).setTimer(eq(1000L), any());
     }
 
     @Test
@@ -361,7 +363,7 @@ public class OffsetManagerTest {
         verify(consumerDelegate, never()).commit(any(Map.class));
 
         // Verify that the timer was set again
-        verify(vertx).setTimer(eq(5000L), any());
+        verify(vertx).setTimer(eq(1000L), any());
     }
 
     @Test
@@ -443,7 +445,7 @@ public class OffsetManagerTest {
         assertEquals(200L, updatedCommittedOffsets.get(tp2).longValue());
 
         // Verify that the timer was set again for the next commit
-        verify(vertx, times(2)).setTimer(eq(5000L), any());
+        verify(vertx, times(2)).setTimer(eq(1000L), any());
     }
 
     @Test

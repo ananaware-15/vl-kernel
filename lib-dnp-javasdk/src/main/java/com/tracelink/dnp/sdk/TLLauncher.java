@@ -7,7 +7,6 @@ import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
-import com.tracelink.redisclient.impl.TLRedisClientRedissonImpl;
 import com.uber.rxdogtag.RxDogTag;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
@@ -132,8 +131,8 @@ public class TLLauncher extends TLLauncherInternal {
 
     @Override
     public void afterStoppingVertx() {
-        RedissonClientRegistry.getProvider().getBlockingClient()
-                .flatMapCompletable(client -> ((TLRedisClientRedissonImpl) client).shutdown())
+        RedissonClientRegistry.getProvider().getTLClient()
+                .flatMapCompletable(TLRedissonClient::shutdown)
                 .doOnComplete(() -> LOGGER.info("Redis Client shut down successfully"))
                 .doOnError(ex -> LOGGER.error("Failed to shut down Redis Client: ", ex))
                 .subscribe();

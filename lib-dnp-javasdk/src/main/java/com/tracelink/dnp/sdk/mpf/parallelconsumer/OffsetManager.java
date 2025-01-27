@@ -109,6 +109,7 @@ public class OffsetManager {
         if (Objects.nonNull(err)) {
             logger.error("Error occurred during Kafka commit", err);
             // TODO Handle error appropriately: TL-59793
+            // Will need to handle
         }
         setCommitTimer();
     }
@@ -257,7 +258,7 @@ public class OffsetManager {
                                     logger.error("Error getting and seeking to latest offset for partition: "
                                             + partition);
                                     return 0L;
-                        })
+                                })
                         .toObservable())
                 .toList()
                 .map(listOfOffsets -> latestOffsets)

@@ -266,10 +266,11 @@ public class TLMessagePipeline {
         rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager,
                 processingManager, offsetManager);
         parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager,
-                rebalanceNotifier, getLogger().createChildLogger(), pipelineManager.getVertx());
+                rebalanceNotifier, this, getLogger().createChildLogger(), pipelineManager.getVertx());
         mpfKafkaConsumers.add(parallelKafkaConsumer);
 
-        return parallelKafkaConsumer.init()
+        return startHealthCheckTimer()
+                .andThen(Completable.defer(parallelKafkaConsumer::init))
                 .andThen(Completable.fromAction(() -> offsetManager.init(parallelKafkaConsumer.getKafkaConsumer())))
                 .doOnComplete(() ->
                         getLogger().info("Successfully started message pipeline with parallel consumer"));

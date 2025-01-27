@@ -72,6 +72,17 @@ public abstract class BaseWorkQueueManager {
                                                         TopicPartition topicPartition);
 
     /**
+     * Queue a partition for processing after it has been removed from the partitions not processing set.
+     *
+     * @param record Next record in partition.
+     */
+    private void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record) {
+        TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
+        partitionsNotProcessing.remove(topicPartition);
+        queuePartitionForProcessing(record, topicPartition);
+    }
+
+    /**
      * Pause giving work to the processing manager.
      */
     public void pauseWorkQueues() {
@@ -83,17 +94,6 @@ public abstract class BaseWorkQueueManager {
      */
     public void resumeWorkQueues() {
         isPaused.set(false);
-    }
-
-    /**
-     * Queue a partition for processing after it has been removed from the partitions not processing set.
-     *
-     * @param record Next record in partition.
-     */
-    private void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record) {
-        TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
-        partitionsNotProcessing.remove(topicPartition);
-        queuePartitionForProcessing(record, topicPartition);
     }
 
     /**

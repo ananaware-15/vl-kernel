@@ -9,8 +9,12 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -30,6 +34,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 /**
@@ -49,7 +54,15 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     private static final int DEFAULT_SESSION_TIMEOUT_MS = 45000;
     private final Vertx vertx;
     private final AtomicBoolean isShuttingDown = new AtomicBoolean(false);
-    private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
+    private final AtomicBoolean isConsumerPaused = new AtomicBoolean(true);
+    private final AtomicBoolean isConsumerClosed = new AtomicBoolean(false);
+    private final TLMessagePipeline messagePipeline;
+    private final AtomicLong numConsecutiveHealthCheckFailures = new AtomicLong(0);
+    private final AtomicLong lastPollTimeEpochMs = new AtomicLong(0);
+    private final long healthCheckPollIntervalMs;
+    private final long healthCheckFailureThresholdMs;
+    private static final int HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD = 5;
+    private long healthCheckTimerId;
 
     /**
      * Constructor to initialize the parallel consumer.
@@ -57,11 +70,13 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      * @param config                Config object containing Kafka consumer configuration
      * @param partitionQueueManager Partition Queue Manager
      * @param rebalanceNotifier     Rebalance listener
+     * @param messagePipeline       Owning messagePipeline
      * @param contextLogger         Logger
      * @param vertx                 Vertx instance
      */
     public ParallelKafkaConsumer(ActionFetchAppMessageInfoMessagePipelineTypeDef config,
                                  PartitionQueueManager partitionQueueManager, RebalanceNotifier rebalanceNotifier,
+                                 TLMessagePipeline messagePipeline,
                                  ContextLogger contextLogger, Vertx vertx) {
         this.config = config;
         this.parallelConsumerConfig = config.getParallelConsumer();
@@ -69,6 +84,10 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         this.logger = contextLogger;
         this.vertx = vertx;
         this.rebalanceNotifier = rebalanceNotifier;
+        this.messagePipeline = messagePipeline;
+        this.healthCheckPollIntervalMs = (long) config.getParallelConsumer()
+                .getMaxMessageProcessingTimeInMins() * 60 * 500;
+        this.healthCheckFailureThresholdMs = healthCheckPollIntervalMs * 3;
     }
 
     /**
@@ -101,21 +120,30 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                             .collect(Collectors.toSet());
                 })
                 .flatMapCompletable(topics -> kafkaConsumer.rxSubscribe(topics))
-                .doOnComplete(() -> logger.info("Successfully subscribed parallel kafka consumer"));
+                .doOnComplete(() -> {
+                    logger.info("Successfully subscribed parallel kafka consumer");
+                    isConsumerPaused.set(true);
+                });
     }
 
     @Override
     public Completable startPoll(boolean isAppStarted) {
-        if (!isAppStarted && !PropertiesUtils.isLocal()) {
-            return Completable.complete();
-        }
-        return Completable.fromAction(this::poll);
+        return Completable.fromAction(() -> {
+            if ((isAppStarted || PropertiesUtils.isLocal()) && isConsumerPaused.compareAndSet(true, false)) {
+                logger.info("Beginning parallel consumer polling cycle");
+                healthCheckTimerId = vertx.setPeriodic(healthCheckPollIntervalMs, id -> checkConsumerPollingHealth());
+                poll();
+            }
+        });
     }
 
     @Override
     public Completable stopPoll() {
         // Consumer will be closed in the message pipeline after OffsetManager has committed the latest offsets
-        return Completable.fromAction(() -> isShuttingDown.compareAndSet(false, true));
+        return Completable.fromAction(() -> {
+            isShuttingDown.set(true);
+            logger.info("Parallel consumer polling has stopped");
+        });
     }
 
     @Override
@@ -141,9 +169,9 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         return Single.fromCallable(() -> Objects.isNull(kafkaConsumer))
                 .flatMapCompletable(consumerIsNull -> {
                     if (consumerIsNull) {
-                        return init().doOnComplete(this::poll);
-                    } else if (isConsumerPaused.compareAndSet(true, false)) {
-                        return seekOffsetsAndResume().doOnComplete(this::poll);
+                        return init().andThen(Completable.defer(() -> startPoll(true)));
+                    } else if (isConsumerPaused.get()) {
+                        return seekOffsetsAndResume().andThen(Completable.defer(() -> startPoll(true)));
                     } else {
                         return Completable.complete();
                     }
@@ -204,8 +232,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     /**
      * Poll Kafka records and add them to the partition queue. If the partition queue is full, pause the partition.
      * After the poll cycle, check all paused partitions and resume them if necessary.
-     *
-     * @return Completable to handle the poll cycle
      */
     private void poll() {
         Single.fromCallable(isShuttingDown::get)
@@ -214,6 +240,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                         return Completable.complete();
                     }
                     return kafkaConsumer.rxPoll(Duration.ofMillis(parallelConsumerConfig.getConsumerPollIntervalMs()))
+                            .doOnSuccess(records -> lastPollTimeEpochMs.set(MessageUtils.getTimeNow()))
                             .flatMapCompletable(records -> Observable.range(0, records.size())
                                     .map(records::recordAt)
                                     .filter(Objects::nonNull)
@@ -302,5 +329,89 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
             throw new IllegalArgumentException("Kafka consumer instance has not been initialized");
         }
         return kafkaConsumer;
+    }
+
+    private Completable checkConsumerPollingHealth() {
+        if (isShuttingDown() || isPodShuttingDown()
+                || (messagePipeline.getPipelineManager().isPausedForStartup() && !PropertiesUtils.isLocal())
+                || (messagePipeline.getPipelineManager().isPausedForSqsProcessing() && !PropertiesUtils.isLocal())) {
+            return Completable.complete();
+        }
+        if (kafkaConsumer == null && !messagePipeline.getPipelineManager().isPausedForStartup()
+                && !messagePipeline.getPipelineManager().isPausedForSqsProcessing()) {
+            // TODO TL-59798 increment failed health check counter.
+            logger.warn("Kafka consumer is null. This MPF consumer has failed its"
+                            + " health check {} times in a row. Recreating the kafka consumer.",
+                    numConsecutiveHealthCheckFailures.incrementAndGet());
+            return init().andThen(Completable.defer(() -> startPoll(true)));
+        }
+        long timeSinceLastPollMs = MessageUtils.getTimeNow() - lastPollTimeEpochMs.get();
+        if (timeSinceLastPollMs >= healthCheckFailureThresholdMs) {
+            // TODO TL-59798 increment failed health check counter.
+            logger.warn("Kafka consumer has not polled kafka in {} ms. This MPF consumer has failed its"
+                            + " health check {} times in a row. Restarting the kafka consumer.",
+                    timeSinceLastPollMs, numConsecutiveHealthCheckFailures.incrementAndGet());
+            if (numConsecutiveHealthCheckFailures.get() > HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD) {
+                logger.error("This MPF consumer has failed its health check more than {} times in a row. "
+                                + "Restarting the kafka consumer by setting liveness to false.",
+                        HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD);
+                messagePipeline.getPipelineManager().getVertx().cancelTimer(healthCheckTimerId);
+                LivenessManager.getInstance().setAliveStatusFalse("Message consumer has failed health check "
+                        + numConsecutiveHealthCheckFailures + " times in a row.");
+            } else {
+                return closeKafkaConsumer()
+                        .onErrorComplete()
+                        .andThen(Completable.defer(this::recreateKafkaConsumer))
+                        .onErrorComplete();
+            }
+        } else {
+            numConsecutiveHealthCheckFailures.set(0);
+        }
+        return Completable.complete();
+    }
+
+    /**
+     * Close the kafka consumer if it's not already closed.
+     *
+     * @return Completable
+     */
+    private Completable closeKafkaConsumer() {
+        return Single.fromCallable(() -> {
+            vertx.cancelTimer(healthCheckTimerId);
+            return isConsumerClosed.compareAndSet(false, true);
+        }).flatMapCompletable(doClose -> {
+            if (!doClose) {
+                logger.info("Kafka consumer is already closed.");
+                return Completable.complete();
+            } else {
+                return kafkaConsumer.rxClose()
+                        .doOnComplete(() -> logger.info("Consumer closed successfully"))
+                        .doOnError(err -> {
+                            logger.info("Consumer failed to close", err);
+                            isConsumerClosed.set(false);
+                        });
+            }
+        });
+    }
+
+    /**
+     * Recreates the kafka consumer if the consumer is not shutting down
+     *
+     * @return Completable indicating success of re-creating consumer
+     */
+    private Completable recreateKafkaConsumer() {
+        if (isShuttingDown.get()) {
+            return Completable.complete();
+        }
+        return init().andThen(Completable.defer(() -> startPoll(true)));
+    }
+
+    /**
+     * Determine if the pod is in the process of shutting down.
+     *
+     * @return True if the pod is shutting down. False if it is not shutting down.
+     */
+    private boolean isPodShuttingDown() {
+        return TLLauncher.isShutdownInProgress() || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
     }
 }

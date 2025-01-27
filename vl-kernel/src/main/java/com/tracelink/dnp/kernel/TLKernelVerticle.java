@@ -2,7 +2,6 @@ package com.tracelink.dnp.kernel;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.google.common.collect.Streams;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.tracelink.dnp.adminutils.mpf.MessageClientRegistry;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
@@ -506,7 +505,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 = CollectionUtils.subtract(configurationModuleContexts, currentlyDeployedModules);
         Collection<ModuleContext> modulesToUndeploy
                 = CollectionUtils.subtract(currentlyDeployedModules, configurationModuleContexts);
-        Set<String> affectedApps = Streams.concat(modulesToDeploy.stream())
+        Set<String> affectedApps = modulesToDeploy.stream()
                 .map(ModuleContext::getApplicationName)
                 .collect(Collectors.toSet());
         kernelLogger.info("currentlyDeployedModule: {}", currentlyDeployedModules);

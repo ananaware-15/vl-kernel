@@ -179,29 +179,31 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         String jsonBeforeStatusUpdate = modifiedJson.get();
         return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache, getContextLogger(),
                 tlCustomizationCache).flatMap(attachmentsListWithId -> {
-            getContextLogger().debug(" attachmentsListWithId: " + attachmentsListWithId);
-            JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
-            getContextLogger().debug("insertOne: attachmentsListWithId:{},{}",
-                    attachmentsListWithId.getLeft(),attachmentsListWithId.getRight());
-            try {
-                getContextLogger().debug(" updating tags for : " + jsonObjectBeforeUpdate);
-                return updateTags(jsonObjectBeforeUpdate,
-                        s3ClientRx,attachmentsListWithId.getRight(),getContextLogger())
-                        .flatMap(putTagsResults -> {
-                            getContextLogger().debug(" putTagsResults: " + putTagsResults);
-                            getContextLogger().debug(" going for tldb persistence");
-                            return wrapInMetricsSingle(insertOneInternal(modifiedJson.get(), writeContext,
-                                            bypassWorkflow),
-                                    TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
-                        }).onErrorResumeNext(err -> {
-                            getContextLogger().error("Something went wrong while persisting object to TLDB", err);
-                            return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
-                                    .flatMap(rollbackResponse -> Single.error(err));
-                        });
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        });
+                    getContextLogger().debug(" attachmentsListWithId: " + attachmentsListWithId);
+                    JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
+                    getContextLogger().debug("insertOne: attachmentsListWithId:{},{}",
+                            attachmentsListWithId.getLeft(), attachmentsListWithId.getRight());
+                    try {
+                        getContextLogger().debug(" updating tags for : " + jsonObjectBeforeUpdate);
+                        return updateTags(jsonObjectBeforeUpdate,
+                                s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
+                                .flatMap(putTagsResults -> {
+                                    getContextLogger().debug(" putTagsResults: " + putTagsResults);
+                                    getContextLogger().debug(" going for tldb persistence");
+                                    return wrapInMetricsSingle(insertOneInternal(modifiedJson.get(), writeContext,
+                                                    bypassWorkflow),
+                                            TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
+                                }).onErrorResumeNext(err -> {
+                                    getContextLogger().error("Something went wrong while persisting object to TLDB",
+                                            err);
+                                    return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(),
+                                            getContextLogger())
+                                            .flatMap(rollbackResponse -> Single.error(err));
+                                });
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                });
     }
 
     private Single<WriteResult> insertOneInternal(String modifiedJson, WriteContext writeContext,
@@ -300,11 +302,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                 .flatMap(putTagsResults -> {
                                     getContextLogger().debug(" putTagsResults: " + putTagsResults);
                                     getContextLogger().debug(" going for tldb persistence");
-                                    return  wrapInMetricsSingle(saveOneInternal(modifiedJson.get(), writeContext, bypassWorkflow),
+                                    return  wrapInMetricsSingle(saveOneInternal(modifiedJson.get(),
+                                                    writeContext, bypassWorkflow),
                                             TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
                                 }).onErrorResumeNext(err -> {
-                                    getContextLogger().error("Something went wrong while persisting object to TLDB", err);
-                                    return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
+                                    getContextLogger().error("Something went wrong while persisting object to TLDB",
+                                            err);
+                                    return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(),
+                                            getContextLogger())
                                             .flatMap(rollbackResponse -> Single.error(err));
                                 });
                     } catch (Exception e) {

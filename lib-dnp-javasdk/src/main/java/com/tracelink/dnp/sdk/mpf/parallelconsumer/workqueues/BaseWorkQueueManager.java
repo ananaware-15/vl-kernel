@@ -137,7 +137,7 @@ public abstract class BaseWorkQueueManager {
         partitionsNotProcessingDisposable = Observable.interval(workQueuePollingDelayMs, TimeUnit.MILLISECONDS)
                 .takeWhile(interval -> !partitionsNotProcessing.isEmpty())
                 .doOnEach(interval -> logger.debug(() -> "Polling paused partitions for work. Currently there are "
-                        + partitionsNotProcessing.size() + "partitions not processing"))
+                        + partitionsNotProcessing.size() + " partitions not processing"))
                 .flatMap(tick -> Observable.fromIterable(partitionsNotProcessing))
                 .map(this::peekPartition)
                 .filter(Optional::isPresent)

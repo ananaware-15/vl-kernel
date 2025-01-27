@@ -42,6 +42,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
     private PartitionQueueManager partitionQueueManager;
     private int maxSize = 5;
+    private int queueResumePercent = 50;
     private ContextLogger contextLogger;
     private static final String TOPIC_ONE = "test-app.test-topic-one";
     private static final String TOPIC_TWO = "test-app.test-topic-two";
@@ -66,7 +67,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     public void beforeEach() {
         init();
         contextLogger = UnitTestUtils.createUnitTestLogger(PartitionQueueManagerTest.class);
-        partitionQueueManager = new PartitionQueueManager(maxSize, contextLogger);
+        partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent, contextLogger);
     }
 
     @Test
@@ -113,7 +114,8 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void testAddRecordToQueueAboveMaxSize() {
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, contextLogger);
+        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, queueResumePercent,
+                contextLogger);
 
         KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecords(contextLogger).get(0);
         int partition = record.getDelegate().partition();
@@ -131,7 +133,8 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void testAddRecordToQueueDoesNotExist() {
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, contextLogger);
+        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, queueResumePercent,
+                contextLogger);
 
         KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecords(contextLogger).get(0);
         int partition = record.getDelegate().partition();
@@ -166,7 +169,8 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void testAddRecordToPreviouslyFullQueue() {
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, contextLogger);
+        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(2, queueResumePercent,
+                contextLogger);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
@@ -301,12 +305,12 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     @Test
     public void testCanContinueQueueWhenSizeIsBelowThreshold() {
         int maxSize = 10;
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, contextLogger);
+        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent, contextLogger);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
         // Add records to the queue until it's just below the threshold
-        int recordsToAdd = (int) (maxSize * partitionQueueManager.getQueueResumePercentage()) - 1;
+        int recordsToAdd = partitionQueueManager.getQueueResumeThreshold() - 1;
         for (int i = 0; i < recordsToAdd; i++) {
             KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
             partitionQueueManager.addRecord(record);
@@ -318,12 +322,12 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     @Test
     public void testCanContinueQueueWhenSizeIsSlightlyAboveThreshold() {
         int maxSize = 10;
-        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, contextLogger);
+        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent, contextLogger);
         TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
         // Add records to the queue until it's just above the threshold
-        int recordsToAdd = (int) (maxSize * partitionQueueManager.getQueueResumePercentage()) + 1;
+        int recordsToAdd = partitionQueueManager.getQueueResumeThreshold() + 1;
         for (int i = 0; i < recordsToAdd; i++) {
             KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
             partitionQueueManager.addRecord(record);

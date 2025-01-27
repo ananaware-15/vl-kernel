@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -97,13 +97,14 @@ public class MPFErrorHandlingUtil {
     public static final String INDEX_DLQ_MESSAGE_SCHEMA_V_1 = "mpf-dlq-manager:indexDlqMessageTypeDef:v1";
     private static final String DLQ_FACT = "DLQ-FACT";
     private static final String UNKNOWN_MSG_SERVICE = "unknown";
-    private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
+    private static final String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
     public static final String TRANSACTION_DETAILS = "transactionDetails";
     public static final String PROCESS_STATUS = "processStatus";
     public static final String ERROR_MESSAGE = "errorMessage";
     public static final int DEFAULT_ERROR_CODE = 500;
+    static final int MAX_LEGACY_DLQ_ERROR_MESSAGE_LENGTH = 10000;
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
         return String.format("%s:%s:%s", appName, ERROR_MESSAGE_TYPE_LOGICAL_NAME, ERROR_MESSAGE_TYPE_VERSION);
@@ -966,8 +967,9 @@ public class MPFErrorHandlingUtil {
         EnvironmentManagerMpfErrorPayloadV2 errorPayload = getMPFErrorPayload(
                 isMessageInErrorResponse ? originalRequestMessage : messageInError,
                 messageError, currentRetryCount);
+        // DLQ error response message
         if (Objects.isNull(initiatingPayload)) {
-            errorPayload.getData().setInitiatingPayload(null);
+            trimLegacyDlqMessagePayload(errorPayload, messageError);
         }
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
@@ -1014,7 +1016,7 @@ public class MPFErrorHandlingUtil {
         MessageError messageError = getMessageError(error, moduleContext);
         EnvironmentManagerMpfErrorPayloadV2 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, 0);
-        errorPayload.getData().setInitiatingPayload(null);
+        trimLegacyDlqMessagePayload(errorPayload, messageError);
         return MessageUtils.getMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
                 .map(redisMessageType -> messageInError.clone()
                         .withMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
@@ -1128,6 +1130,30 @@ public class MPFErrorHandlingUtil {
             }
         }
         return messageError;
+    }
+
+    /**
+     * Trim any fields not needed to find or replay legacy DLQ messages.
+     *
+     * @param errorPayload Error payload of legacy DLQ message to trim
+     * @param messageError Message error to trim
+     */
+    private static void trimLegacyDlqMessagePayload(EnvironmentManagerMpfErrorPayloadV2 errorPayload,
+                                                    MessageError messageError) {
+        String errorMessage = errorPayload.getData().getErrorMessage();
+        if (errorMessage.length() > MAX_LEGACY_DLQ_ERROR_MESSAGE_LENGTH) {
+            String trimmedErrorMessage = errorMessage.substring(0, MAX_LEGACY_DLQ_ERROR_MESSAGE_LENGTH) + "...";
+            errorPayload.getData().setErrorMessage(trimmedErrorMessage);
+            messageError.setErrorMessage(trimmedErrorMessage);
+        }
+        messageError.setErrorArgs(null);
+        messageError.setErrorLocalizationKey(null);
+        errorPayload.getData().setErrorArgs(null);
+        errorPayload.getData().setInitiatingPayload(null);
+        errorPayload.getData().setContextVariables(null);
+        errorPayload.getData().setErrorLocalizationKey(null);
+        errorPayload.getData().setProcessNetworkId(null);
+        errorPayload.getData().setInitiatingStepName(null);
     }
 
     /**

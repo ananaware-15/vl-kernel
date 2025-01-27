@@ -177,33 +177,31 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         getContextLogger().debug(" modified json: " + modifiedJson.get());
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         String jsonBeforeStatusUpdate = modifiedJson.get();
-        Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
-                .getAttachmentsMap(
-                        getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
-                        getContextLogger(), tlCustomizationCache
-                );
-        getContextLogger().debug(" attachmentsListWithId: " + attachmentsListWithId);
-        JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
-        getContextLogger().debug("insertOne: attachmentsListWithId:{},{}",
-                attachmentsListWithId.getLeft(),attachmentsListWithId.getRight());
-        try {
-            getContextLogger().debug(" updating tags for : " + jsonObjectBeforeUpdate);
-            return updateTags(jsonObjectBeforeUpdate,
-                    s3ClientRx,attachmentsListWithId.getRight(),getContextLogger())
-                    .flatMap(putTagsResults -> {
-                        getContextLogger().debug(" putTagsResults: " + putTagsResults);
-                        getContextLogger().debug(" going for tldb persistence");
-                        return wrapInMetricsSingle(insertOneInternal(modifiedJson.get(), writeContext,
-                                        bypassWorkflow),
-                                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
-                    }).onErrorResumeNext(err -> {
-                        getContextLogger().error("Something went wrong while persisting object to TLDB", err);
-                        return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
-                                .flatMap(rollbackResponse -> Single.error(err));
-                    });
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache, getContextLogger(),
+                tlCustomizationCache).flatMap(attachmentsListWithId -> {
+            getContextLogger().debug(" attachmentsListWithId: " + attachmentsListWithId);
+            JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
+            getContextLogger().debug("insertOne: attachmentsListWithId:{},{}",
+                    attachmentsListWithId.getLeft(),attachmentsListWithId.getRight());
+            try {
+                getContextLogger().debug(" updating tags for : " + jsonObjectBeforeUpdate);
+                return updateTags(jsonObjectBeforeUpdate,
+                        s3ClientRx,attachmentsListWithId.getRight(),getContextLogger())
+                        .flatMap(putTagsResults -> {
+                            getContextLogger().debug(" putTagsResults: " + putTagsResults);
+                            getContextLogger().debug(" going for tldb persistence");
+                            return wrapInMetricsSingle(insertOneInternal(modifiedJson.get(), writeContext,
+                                            bypassWorkflow),
+                                    TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
+                        }).onErrorResumeNext(err -> {
+                            getContextLogger().error("Something went wrong while persisting object to TLDB", err);
+                            return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
+                                    .flatMap(rollbackResponse -> Single.error(err));
+                        });
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
     }
 
     private Single<WriteResult> insertOneInternal(String modifiedJson, WriteContext writeContext,
@@ -291,30 +289,29 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         String jsonBeforeStatusUpdate = modifiedJson.get();
         getContextLogger().debug(" saveOne:modified json: " + jsonBeforeStatusUpdate);
-        Pair<String,List<Pair<String, RftFileAttachment>>> attachmentsListWithId = SchemaUtils
-                .getAttachmentsMap(
-                        getSolutionId(), modifiedJson, tlrotSchemaInfoCache,
-                        getContextLogger(), tlCustomizationCache
-                );
-        getContextLogger().debug(" saveOne:attachmentsListWithId: " + attachmentsListWithId);
-        JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
-        try {
-            getContextLogger().debug(" saveOne:jsonObjectBeforeUpdate: " + jsonObjectBeforeUpdate);
-            return updateTags(jsonObjectBeforeUpdate,
-                    s3ClientRx,attachmentsListWithId.getRight(),getContextLogger())
-                    .flatMap(putTagsResults -> {
-                        getContextLogger().debug(" putTagsResults: " + putTagsResults);
-                        getContextLogger().debug(" going for tldb persistence");
-                        return  wrapInMetricsSingle(saveOneInternal(modifiedJson.get(), writeContext, bypassWorkflow),
-                                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
-                    }).onErrorResumeNext(err -> {
-                        getContextLogger().error("Something went wrong while persisting object to TLDB", err);
-                        return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
-                                .flatMap(rollbackResponse -> Single.error(err));
-                    });
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJson, tlrotSchemaInfoCache, getContextLogger(),
+                tlCustomizationCache).flatMap(attachmentsListWithId -> {
+                    getContextLogger().debug(" saveOne:attachmentsListWithId: " + attachmentsListWithId);
+                    JsonObject jsonObjectBeforeUpdate = JsonObject.fromJson(jsonBeforeStatusUpdate).get();
+                    try {
+                        getContextLogger().debug(" saveOne:jsonObjectBeforeUpdate: " + jsonObjectBeforeUpdate);
+                        return updateTags(jsonObjectBeforeUpdate,
+                                s3ClientRx,attachmentsListWithId.getRight(),getContextLogger())
+                                .flatMap(putTagsResults -> {
+                                    getContextLogger().debug(" putTagsResults: " + putTagsResults);
+                                    getContextLogger().debug(" going for tldb persistence");
+                                    return  wrapInMetricsSingle(saveOneInternal(modifiedJson.get(), writeContext, bypassWorkflow),
+                                            TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_ONE_REQUEST);
+                                }).onErrorResumeNext(err -> {
+                                    getContextLogger().error("Something went wrong while persisting object to TLDB", err);
+                                    return rollBackTags(s3ClientRx, attachmentsListWithId.getRight(), getContextLogger())
+                                            .flatMap(rollbackResponse -> Single.error(err));
+                                });
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                });
+
     }
 
     private Single<WriteResult> saveOneInternal(String modifiedJson, WriteContext writeContext,
@@ -415,11 +412,12 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         List<String> updatedJsons = new ArrayList<>();
         modifiedJsons.forEach(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
-            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair = SchemaUtils
+            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair =
+                    SchemaUtils
                     .getAttachmentsMap(
                             getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
-                    );
+                    ).blockingGet();
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedJsons.add(modifiedJsonAtomic.get());
         });
@@ -475,7 +473,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     .getAttachmentsMap(
                             getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
-                    );
+                    ).blockingGet();
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedJsons.add(modifiedJsonAtomic.get());
         });
@@ -564,7 +562,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     .getAttachmentsMap(
                             getSolutionId(), createJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(),tlCustomizationCache
-                    );
+                    ).blockingGet();
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedCreateJsonsList.add(createJsonAtomic.get());
 
@@ -577,7 +575,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     .getAttachmentsMap(
                             getSolutionId(), updateJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
-                    );
+                    ).blockingGet();
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedUpdateJsonsList.add(updateJsonAtomic.get());
         });
@@ -589,7 +587,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     .getAttachmentsMap(
                             getSolutionId(), saveJsonAtomic, tlrotSchemaInfoCache,
                             getContextLogger(), tlCustomizationCache
-                    );
+                    ).blockingGet();
             fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
             updatedSaveJsonsList.add(saveJsonAtomic.get());
         });

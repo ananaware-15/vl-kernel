@@ -21,6 +21,7 @@ import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -171,7 +172,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         }
         if (!TransactionProcessStatus.ERROR.equals(processStatus)) {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .put(JsonAttributes.ERROR_MESSAGE, null);
+                    .put(MPFErrorHandlingUtil.ERROR_MESSAGE, "");
         }
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
             context.log().debug("TWF Start the workflow for: {}", message.getMessageProcessingId());

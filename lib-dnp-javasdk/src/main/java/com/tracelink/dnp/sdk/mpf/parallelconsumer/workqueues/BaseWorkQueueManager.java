@@ -86,6 +86,7 @@ public abstract class BaseWorkQueueManager {
      * Pause giving work to the processing manager.
      */
     public void pauseWorkQueues() {
+        logger.debug(() -> "Pausing work queues");
         isPaused.set(true);
     }
 
@@ -93,6 +94,7 @@ public abstract class BaseWorkQueueManager {
      * Resume giving work to the processing manager.
      */
     public void resumeWorkQueues() {
+        logger.debug(() -> "Resuming work queues");
         isPaused.set(false);
     }
 

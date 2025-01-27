@@ -169,10 +169,14 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         return Single.fromCallable(() -> Objects.isNull(kafkaConsumer))
                 .flatMapCompletable(consumerIsNull -> {
                     if (consumerIsNull) {
+                        logger.debug(() -> "Resuming message consumption. Consumer is null and will be recreated");
                         return init().andThen(Completable.defer(() -> startPoll(true)));
                     } else if (isConsumerPaused.get()) {
+                        logger.debug(() -> "Resuming message consumption. Consumer will seek to the latest offset and "
+                                + "resume");
                         return seekOffsetsAndResume().andThen(Completable.defer(() -> startPoll(true)));
                     } else {
+                        logger.debug(() -> "The consumer has already resumed");
                         return Completable.complete();
                     }
                 });
@@ -187,6 +191,8 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         return rebalanceNotifier.getLatestOffsets()
                 .flatMapCompletable(latestOffsets -> Observable.fromIterable(latestOffsets.entrySet())
                         .flatMapCompletable(entry -> kafkaConsumer.rxSeek(entry.getKey(), entry.getValue())
+                                .doOnComplete(() -> logger.debug("Seeking partition " + entry.getKey() + " to offset "
+                                        + entry.getValue()))
                                 .onErrorComplete(err -> {
                                     logger.error("Failed to set kafka offset "
                                             + entry.getValue() + " for partition " + entry.getKey()
@@ -194,7 +200,8 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                                     return true;
                                 })))
                 .andThen(Completable.defer(() -> kafkaConsumer.rxPaused()
-                        .flatMapCompletable(kafkaConsumer::rxResume)));
+                        .flatMapCompletable(kafkaConsumer::rxResume)))
+                .doOnComplete(() -> logger.debug(() -> "Consumer resumed successfully"));
     }
 
     @Override

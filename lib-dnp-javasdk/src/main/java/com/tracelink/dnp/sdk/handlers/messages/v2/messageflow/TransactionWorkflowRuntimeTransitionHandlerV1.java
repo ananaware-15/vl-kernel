@@ -375,10 +375,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             List<CommonConditionV1> conditions, boolean isBeginTransition, String transactionObjectId) {
         context.log().debug("List of condition results: {}", conditions.toString());
         context.log().debug("TRANSACTION WORKFLOW: List of condition results: {}", conditions.toString());
-        return 1 != conditions.size() ? failTransactionWorkflow(context, transaction, transactionObjectId)
+        return 1 != conditions.size() ? failTransactionWorkflow(context, transaction, transactionObjectId, conditions)
                 : WorldviewWorkflowHelper.findPerformedTransition(context, conditions.get(0), workflow, transaction)
-                        .flatMap(result -> performTransition(context, transaction, conditions.get(0), isBeginTransition)
-                                .map(ign -> Pair.of(result.getLeft(), (TLJsonObject) result.getRight())));
+                .flatMap(result -> performTransition(context, transaction, conditions.get(0), isBeginTransition)
+                        .map(ign -> Pair.of(result.getLeft(), (TLJsonObject) result.getRight())));
     }
 
     /**
@@ -389,7 +389,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @return Error to terminate MF
      */
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> failTransactionWorkflow(
-            DnpContextRx context, TLJsonObject transaction, String transactionObjectId) {
+            DnpContextRx context, TLJsonObject transaction, String transactionObjectId,
+            List<CommonConditionV1> conditions) {
         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
         context.log().debug("Writing transaction workflow to " + transactionObjectId
                 + " failing with transaction: " + transaction);
@@ -397,8 +398,24 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                         List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
-                .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException("Zero or More than 1"
-                        + " Conditional Handlers returned True")));
+                .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException(
+                        "Zero or More than 1 Conditional Handlers returned True. "
+                                +
+                                (!conditions.isEmpty()
+                                        ? "The following transitions would be valid: ["
+                                        +
+                                        conditions.stream()
+                                                .map(condition -> "{"
+                                                        + condition.getData().getFromState().getBaseState()
+                                                        + ", "
+                                                        + condition.getData().getToState().getBaseState()
+                                                        + "}")
+                                                .reduce((conditionA, conditionB) -> conditionA + ", "
+                                                        + conditionB)
+                                                .orElse("")
+                                        + "]" : ""
+                                )
+                )));
     }
 
     /**

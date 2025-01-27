@@ -5,11 +5,13 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -232,6 +234,74 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
     @Override
     public Single<TLObject> sendTransition(TLObject data) {
         return sendTransitionRx(data);
+    }
+
+    /**
+     * Broadcast an event to all instances of an application.
+     *
+     * @param eventName - Name of event
+     * @param appName   - Target application name
+     * @param data      - Event data
+     * @param <T>       - Data type of request
+     * @return Completable
+     */
+    @Override
+    public <T extends TLObject> Completable broadcast(String eventName, String appName, T data) {
+        return broadcastRx(eventName, appName, data, Maps.newHashMap());
+    }
+
+    /**
+     * Broadcast an event to all instances of an application.
+     *
+     * @param eventName       - Name of event
+     * @param appName         - Target application name
+     * @param data            - Event data
+     * @param headersOverride - POJO containing fields to be overridden in header
+     * @param <T>             - Data type of request
+     * @return Completable
+     */
+    @Override
+    public <T extends TLObject> Completable broadcast(String eventName,
+                                                      String appName,
+                                                      T data,
+                                                      HeadersOverride headersOverride) {
+        return convertHeadersOverride(headersOverride)
+                .flatMapCompletable(overrides -> broadcastRx(eventName, appName, data, overrides));
+    }
+
+    /**
+     * Broadcast an event to all instances of an application.
+     *
+     * @param eventName         - Name of event
+     * @param appName           - Target application name
+     * @param serializedRequest - Request as serialized JSON
+     * @return Completable
+     */
+    @Override
+    public Completable broadcast(String eventName, String appName, String serializedRequest) {
+        return TLJsonObject.tlFromJson(serializedRequest)
+                .toSingle()
+                .flatMapCompletable(data -> broadcastRx(eventName, appName, data, Maps.newHashMap()));
+    }
+
+    /**
+     * Broadcast an event to all instances of an application.
+     *
+     * @param eventName         - Name of event
+     * @param appName           - Target application name
+     * @param serializedRequest - Request as serialized JSON
+     * @param headersOverride   - POJO containing fields to be overridden in header
+     * @return Completable
+     */
+    @Override
+    public Completable broadcast(String eventName,
+                                 String appName,
+                                 String serializedRequest,
+                                 HeadersOverride headersOverride) {
+        return TLJsonObject.tlFromJson(serializedRequest)
+                .toSingle()
+                .flatMapCompletable(data -> convertHeadersOverride(headersOverride)
+                        .flatMapCompletable(overrides -> broadcastRx(eventName, appName, data, overrides)));
     }
 
     private static Single<Map<String, String>> convertHeadersOverride(HeadersOverride headersOverride) {

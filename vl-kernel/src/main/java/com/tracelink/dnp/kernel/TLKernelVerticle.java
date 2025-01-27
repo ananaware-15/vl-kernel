@@ -506,7 +506,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 = CollectionUtils.subtract(configurationModuleContexts, currentlyDeployedModules);
         Collection<ModuleContext> modulesToUndeploy
                 = CollectionUtils.subtract(currentlyDeployedModules, configurationModuleContexts);
-        Set<String> affectedApps = Streams.concat(modulesToDeploy.stream(), modulesToUndeploy.stream())
+        Set<String> affectedApps = Streams.concat(modulesToDeploy.stream())
                 .map(ModuleContext::getApplicationName)
                 .collect(Collectors.toSet());
         kernelLogger.info("currentlyDeployedModule: {}", currentlyDeployedModules);

@@ -133,6 +133,11 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                 logger.info("Beginning parallel consumer polling cycle");
                 healthCheckTimerId = vertx.setPeriodic(healthCheckPollIntervalMs, id -> checkConsumerPollingHealth());
                 poll();
+            } else {
+                String skipReason =  isAppStarted
+                        ? "but the consumer was not paused"
+                        : "but app startup has not completed";
+                logger.debug(() -> "startPoll called on consumer " + skipReason);
             }
         });
     }

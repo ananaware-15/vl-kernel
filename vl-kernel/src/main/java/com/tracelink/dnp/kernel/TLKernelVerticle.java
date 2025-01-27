@@ -112,6 +112,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             EnvironmentUtils.getValue("DISABLE_KUBERNETES_PROBES", false);
     private static final String METRICS_PREFIX = "kernel.";
     private static final String METRICS_RUNNING_MODULES = METRICS_PREFIX + "running_modules";
+    private static final String METRICS_RUNNING_MANIFESTS = METRICS_PREFIX + "running_manifests";
     private static final String METRICS_RUNNING_APPS = METRICS_PREFIX + "running_applications";
     private static final String METRICS_DEPLOY_PREFIX = METRICS_PREFIX + "deploy.";
     private static final String METRICS_DEPLOY_MODULE_FORMAT =
@@ -579,6 +580,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     metricsRegistry.gauge(METRICS_RUNNING_MODULES,
                             totalDeployedVerticles,
                             AtomicInteger::doubleValue,
+                            tags);
+                    metricsRegistry.gauge(METRICS_RUNNING_MANIFESTS,
+                            mapModuleToDeployIdAndIsoGroup,
+                            map -> map.keySet().stream().map(ModuleContext::getManifestId).distinct().count(),
                             tags);
                     metricsRegistry.gauge(METRICS_RUNNING_APPS,
                             mapModuleToDeployIdAndIsoGroup,

@@ -15,7 +15,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;

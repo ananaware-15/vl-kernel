@@ -1,38 +1,64 @@
 package com.tracelink.dnp.kernel;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
+import com.tracelink.dnp.kernel.deploy.ArtifactDownloader;
+import com.tracelink.dnp.kernel.deploy.VerticleDeployer;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.EnvironmentManagerRuntimeDeploymentDefinitionV2;
+import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.json.JsonObject;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.VertxPrometheusOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.lang.reflect.Field;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.CoreMatchers.either;
+import static org.hamcrest.CoreMatchers.endsWith;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
+import static org.hamcrest.CoreMatchers.nullValue;
+import static org.hamcrest.CoreMatchers.startsWith;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,19 +73,39 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({TLKernelVerticle.class, KernelConfigMonitor.class, DeployConfigUtil.class, MessageRegistries.class,
         TitleBanner.class})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class TLKernelVerticleTest {
 
     private TLKernelVerticle verticle;
     private ContextLogger logger;
     private Semaphore configSemaphore;
 
+    @BeforeClass
+    public static void beforeAll() {
+        // Setup Micrometer metrics
+        VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions().setEnabled(true);
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions()
+                .setPrometheusOptions(vertxPrometheusOptions)
+                .setJvmMetricsEnabled(true)
+                .setEnabled(true)
+                .setFactory(new VertxMetricsFactoryImpl());
+
+        BackendRegistries.setupBackend(options);
+    }
+
     @Before
     public void beforeEach() throws Exception {
         logger = UnitTestUtils.createUnitTestLogger(getClass());
         verticle = setupVerticle();
         configSemaphore = Whitebox.getInternalState(verticle, Semaphore.class);
+    }
+
+    @After
+    public void afterEach() {
+        BackendRegistries.getDefaultNow().clear();
     }
 
     @Test
@@ -107,7 +153,7 @@ public class TLKernelVerticleTest {
         KernelConfigurationSettingsTypeDefinition kernelConfig = DeployConfigUtil.parseConfig(config).getKernelConfig();
 
         // Mock the deployment of modules.
-        doReturn(Single.just(new ArrayList<>())).when(verticle, "deployModules", any());
+        doReturn(Single.just(new ArrayList<>())).when(verticle, "deployModules", any(), any());
 
         // Mock KernelConfigMonitor but remember any values passed to notify(KernelConfigurationSettingsTypeDefinition)
         mockStatic(KernelConfigMonitor.class);
@@ -178,15 +224,110 @@ public class TLKernelVerticleTest {
         assertThat(applications, is(notNullValue()));
     }
 
-    private TLKernelVerticle setupVerticle() throws Exception {
-        TLKernelVerticle kernelVerticle = spy(new TLKernelVerticle());
+    @Test
+    public void testDeployModules() {
+        String critPrioApp = "critical-app";
+        String hiPrioApp = "hi-prio-app";
+        String lowPrioApp = "low-prio-app";
+        final String failedApp = hiPrioApp;
+        List<ModuleContext> modules = Lists.newArrayList(
+                generateModuleContext("low", lowPrioApp, "0"),
+                generateModuleContext("high", hiPrioApp, "fail"),
+                generateModuleContext("low", lowPrioApp, "2"),
+                generateModuleContext("critical", critPrioApp, "3"));
 
+        List<String> appsDeployed = Lists.newArrayList();
+        BiConsumer<String, Throwable> appDeployDone = (appName, err) -> {
+            System.out.printf("** Deployment of %s complete: %s\n", appName, (err == null ? "success" : "failed"));
+            if (appName.equals(failedApp)) {
+                assertThat(err, is(notNullValue()));
+            } else {
+                assertThat(err, is(nullValue()));
+            }
+            appsDeployed.add(appName);
+        };
+        verticle.deployModules(modules, appDeployDone)
+                .map(dds -> {
+                    assertThat(dds.size(), is(modules.size() - 1)); // -1 because hiPrioApp failed
+                    assertThat(dds.get(0).getModuleContext().getModuleName(), is("module-critical-3"));
+                    assertThat(dds.get(1).getModuleContext().getModuleName(), either(is("module-low-0")).or(is("module-low-2")));
+                    assertThat(dds.get(2).getModuleContext().getModuleName(), either(is("module-low-0")).or(is("module-low-2")));
+                    return dds;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        assertThat(appsDeployed.size(), is(3));
+        assertThat(appsDeployed.get(0), is(critPrioApp));
+        assertThat(appsDeployed.get(1), is(hiPrioApp));
+        assertThat(appsDeployed.get(2), is(lowPrioApp));
+
+        AtomicInteger appMetrics = new AtomicInteger();
+        AtomicInteger moduleMetrics = new AtomicInteger();
+        BackendRegistries.getDefaultNow().getMeters().forEach(meter -> {
+            Timer timer = (Timer) meter;
+            assertThat(timer.getId().getTags().size(), is(3));
+            String name = meter.getId().getName();
+            assertThat(name, startsWith("opus.runtime.kernel"));
+            System.out.println("* Metric: " + name + ", count: " + timer.count());
+            if (name.contains(".module")) {
+                moduleMetrics.incrementAndGet();
+            } else {
+                appMetrics.incrementAndGet();
+            }
+
+            assertThat(timer.count(), is(1L));
+            if (name.contains(failedApp)) {
+                assertThat(name, endsWith(".failure"));
+            } else {
+                assertThat(name, endsWith(".success"));
+            }
+        });
+
+        assertThat(appMetrics.get(), is(3));
+        assertThat(moduleMetrics.get(), is(4));
+    }
+
+    private TLKernelVerticle setupVerticle() throws Exception {
+        TLKernelVerticle.ArtifactDownloaderFactory downloaderFactory = (bucket, log, ctx) -> {
+            ArtifactDownloader downloader = Mockito.mock(ArtifactDownloader.class);
+            Mockito.when(downloader.getArtifactName())
+                    .thenReturn(ctx.getArtifactName());
+            Mockito.when(downloader.downloadArtifactFromBucket(any()))
+                    .thenReturn(Single.just(Path.of(ctx.getModuleName())));
+            return downloader;
+        };
+
+        TLKernelVerticle.VerticleDeployerFactory deployerFactory = (vertx, cfg, log, mgr, dd) -> {
+            TLApplicationVerticle applicationVerticle = Mockito.mock(TLApplicationVerticle.class);
+            dd.withDeployedVerticle(applicationVerticle).withDeploymentId(uuid());
+
+            VerticleDeployer deployer = Mockito.mock(VerticleDeployer.class);
+            Mockito.when(deployer.expandArtifactAndCreateVerticleTemplate())
+                    .thenReturn(Single.just(deployer));
+            Mockito.when(deployer.deploy()).thenAnswer(inv ->
+                    dd.getArtifactName().contains("fail")
+                            ? Single.error(new RuntimeException("Expected deployment failed"))
+                            : Single.just(Pair.of(dd, uuid())));
+            Mockito.when(deployer.getLogger()).thenReturn(log);
+            Mockito.when(deployer.getModuleContext()).thenReturn(dd.getModuleContext());
+            return deployer;
+        };
+
+        TLKernelVerticle kernelVerticle = spy(new TLKernelVerticle(downloaderFactory, deployerFactory));
         Try<Void> whitebox = Try.run(() ->
                 Whitebox.invokeMethod(kernelVerticle, "setupConfigChange"));
         assertThat(whitebox.isSuccess(), is(true));
 
         Field field = PowerMockito.field(TLKernelVerticle.class, "kernelLogger");
         field.set(TLKernelVerticle.class, logger);
+
+        DeploymentConfig deploymentConfig = new DeploymentConfig()
+                .withDeploymentName("deployment-name")
+                .withDeploymentTag("deployment-tag");
+        field = PowerMockito.field(TLKernelVerticle.class, "deploymentConfig");
+        field.set(TLKernelVerticle.class, deploymentConfig);
 
         return kernelVerticle;
     }
@@ -210,5 +351,17 @@ public class TLKernelVerticleTest {
         }).when(verticle, "handleConfigChange", any(ConfigChange.class));
 
         return answered;
+    }
+
+    private ModuleContext generateModuleContext(String startupPriority, String appName, String suffix) {
+        return ModuleContext.builder()
+                .withApplicationStartupPriority(startupPriority)
+                .withDeploymentName("test")
+                .withProvider("test")
+                .withAppName(appName)
+                .withModuleName("module-" + startupPriority + "-" + suffix)
+                .withModuleType(ModuleType.JAVA.name())
+                .withJar("file-" + startupPriority + "-" + suffix)
+                .build();
     }
 }

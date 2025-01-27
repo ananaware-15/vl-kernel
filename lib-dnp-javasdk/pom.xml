@@ -108,19 +108,19 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.28.0</version>
+            <version>1.30.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.21.0</version>
+            <version>1.22.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.80.0</version>
+            <version>4.83.0</version>
         </dependency>
 
         <dependency>
@@ -144,16 +144,12 @@
                     <groupId>io.netty</groupId>
                     <artifactId>netty-codec-http</artifactId>
                 </exclusion>
-                <exclusion>
-                    <groupId>org.slf4j</groupId>
-                    <artifactId>slf4j-api</artifactId>
-                </exclusion>
             </exclusions>
         </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
-            <version>1.7.25</version>
+            <version>1.7.32</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
@@ -165,7 +161,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.132.0</version>
+            <version>1.133.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -197,7 +193,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-dnp-polyglot</artifactId>
-            <version>1.9.0</version>
+            <version>1.11.0</version>
         </dependency>
 
         <dependency>
@@ -209,7 +205,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
-            <version>2.62.0</version>
+            <version>2.63.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>ch.qos.logback</groupId>
@@ -281,7 +277,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
-            <version>1.15.0</version>
+            <version>1.17.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -865,7 +861,7 @@
                         <param>schemas/events/application-manager:fetch-message-types-response:v3</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v2</param>
-                        <param>schemas/events/application-manager:fetch-app-message-info-response:v4</param>
+                        <param>schemas/events/application-manager:fetch-app-message-info-response:v6</param>
                         <param>schemas/types/workflow-manager:actionTransitionMessage:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>

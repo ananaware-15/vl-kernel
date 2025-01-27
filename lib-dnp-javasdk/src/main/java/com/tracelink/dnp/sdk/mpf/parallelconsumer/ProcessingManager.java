@@ -1,0 +1,162 @@
+/*
+ * Copyright (C) 2024. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.parallelconsumer;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.mpf.controller.MPFController;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
+import io.reactivex.Completable;
+import io.reactivex.Flowable;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.impl.ConcurrentHashSet;
+import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Class responsible for managing processors for parallel consumer.
+ *
+ * Created by Alex Stucki on 17DEC2024
+ */
+public class ProcessingManager {
+
+    private final BaseWorkQueueManager workQueueManager;
+    private final OffsetManager offsetManager;
+    private final MPFController controller;
+    private final ContextLogger logger;
+    private final AtomicBoolean isShuttingDown = new AtomicBoolean(false);
+    private final Set<TopicPartition> activePartitions = new ConcurrentHashSet<>();
+    private final Map<WorkClassification, List<Flowable<Object>>> processors =
+            new ConcurrentHashMap<>();
+    private final long processorPollingDelayMs;
+    private final AtomicBoolean isStarted = new AtomicBoolean(false);
+
+    /**
+     * Constructor.
+     *
+     * @param controller            MPF Controller
+     * @param workQueueManager      Work Queue Manager
+     * @param offsetManager         Offset Manager
+     * @param processorPollingDelay Delay between polls when no work is available in the work queue
+     * @param logger                Context Logger
+     */
+    public ProcessingManager(MPFController controller, BaseWorkQueueManager workQueueManager,
+                             OffsetManager offsetManager, long processorPollingDelay, ContextLogger logger) {
+        this.controller = controller;
+        this.workQueueManager = workQueueManager;
+        this.offsetManager = offsetManager;
+        this.processorPollingDelayMs = processorPollingDelay;
+        this.logger = logger;
+    }
+
+    /**
+     * Create processors for the given work classification and start processing records as the become available.
+     *
+     * @param processorClasses  Processor classes to create processors for
+     */
+    public synchronized void startProcessing(Set<? extends WorkClassification> processorClasses) {
+        if (isStarted.compareAndSet(false, true)) {
+            processorClasses.forEach(this::createProcessors);
+        }
+    }
+
+    /**
+     * Create a set of processors for a work classification and start processing records as the become available.
+     *
+     * @param workClassification Work classification to create processors for
+     */
+    private void createProcessors(WorkClassification workClassification) {
+        logger.info("Creating {} processors for work classification {}",
+                workClassification.getNumberOfProcessors(), workClassification.getWorkClassification());
+
+        List<Flowable<Object>> processorFlowables = new ArrayList<>();
+
+        for (int i = 0; i < workClassification.getNumberOfProcessors(); i++) {
+            Flowable<Object> processor = Flowable.defer(() ->
+                    Flowable.fromCallable(() -> workQueueManager.takeRecord(workClassification))
+                            .flatMap(recordOptional -> {
+                                if (recordOptional.isPresent()) {
+                                    return processRecord(recordOptional.get())
+                                            .toFlowable()
+                                            .onErrorResumeNext(error -> {
+                                                logger.error("Error in processor for work classification "
+                                                        + workClassification.getWorkClassification(), error);
+                                                return Flowable.empty();
+                                            });
+                                } else {
+                                    return Flowable.timer(processorPollingDelayMs, TimeUnit.MILLISECONDS)
+                                            .flatMap(x -> Flowable.empty());
+                                }
+                            })
+                            .repeatWhen(completed -> completed.delay(1, TimeUnit.MILLISECONDS))
+            );
+
+            processorFlowables.add(processor);
+            processor.subscribeOn(Schedulers.io()).subscribe();
+        }
+
+        processors.put(workClassification, processorFlowables);
+    }
+
+    /**
+     * Process a record after pulling it from the work queue.
+     *
+     * @param record    Rcord to process
+     * @return Completable
+     */
+    private Completable processRecord(KafkaConsumerRecord<String, String> record) {
+        TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
+        activePartitions.add(topicPartition);
+        logger.debug(() -> "Processing record from topicPartition " + topicPartition + "Currently there are "
+                        + activePartitions.size() + " active partitions");
+        return controller.processConsumerRecord(record)
+                .andThen(Completable.defer(() -> Completable.fromAction(() -> {
+                    logger.debug(() -> "Completed processing record from topicPartition " + topicPartition);
+                    offsetManager.onCompletedProcessing(record);
+                    workQueueManager.onCompletedProcessing(record);
+                    activePartitions.remove(topicPartition);
+                })))
+                .doOnError(err -> {
+                    logger.error("Error encountered processing record from topic {} and partition {}",
+                            record.topic(), record.partition(), err);
+                    activePartitions.remove(topicPartition);
+                }).subscribeOn(Schedulers.io());
+    }
+
+    private void handleError(String workClassification, Throwable throwable) {
+        logger.error("Error processing workClassification "
+                + workClassification + ": " + throwable.getMessage(), throwable);
+        // TODO TL-59793
+    }
+
+    /**
+     * Shuts down the processing manager and all its associated processors.
+     */
+    public void shutdown() {
+        isShuttingDown.set(true);
+        processors.values().forEach(processorList -> processorList
+                .forEach(processor -> processor.unsubscribeOn(Schedulers.io())));
+        processors.clear();
+    }
+
+    /**
+     * Handle partitions revoked.
+     *
+     * @param revokedPartitions Set of revoked partitions
+     */
+    public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
+        // TODO TL-60842 Acquire redis lock if revoked partition is active
+    }
+}

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -42,7 +42,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -63,9 +62,7 @@ import org.reactivestreams.Publisher;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import javax.annotation.Nonnull;
-import java.lang.reflect.Field;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -85,7 +82,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOrigina
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.unwrapMessageIfOutbound;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
-import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.split;
 
 public class MPFErrorHandlingUtil {
@@ -101,13 +97,14 @@ public class MPFErrorHandlingUtil {
     public static final String INDEX_DLQ_MESSAGE_SCHEMA_V_1 = "mpf-dlq-manager:indexDlqMessageTypeDef:v1";
     private static final String DLQ_FACT = "DLQ-FACT";
     private static final String UNKNOWN_MSG_SERVICE = "unknown";
-    private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
+    private static final String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
     public static final String TRANSACTION_DETAILS = "transactionDetails";
     public static final String PROCESS_STATUS = "processStatus";
     public static final String ERROR_MESSAGE = "errorMessage";
     public static final int DEFAULT_ERROR_CODE = 500;
+    static final int MAX_LEGACY_DLQ_ERROR_MESSAGE_LENGTH = 10000;
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
         return String.format("%s:%s:%s", appName, ERROR_MESSAGE_TYPE_LOGICAL_NAME, ERROR_MESSAGE_TYPE_VERSION);
@@ -966,10 +963,14 @@ public class MPFErrorHandlingUtil {
                                                                  ModuleContext moduleContext) {
         boolean isMessageInErrorResponse = messageInError.getMessageClass().isResponse
                 || messageInError.getMessageClass() == MPFMessageClass.ERROR_RESPONSE;
-        MessageError messageError = getMessageError(error, isMessageInErrorResponse, moduleContext);
-        EnvironmentManagerMpfErrorPayloadV2 errorPayload =
-                getMPFErrorPayload(messageInError, messageError, currentRetryCount);
-        errorPayload.getData().setInitiatingPayload(initiatingPayload);
+        MessageError messageError = getMessageError(error, moduleContext);
+        EnvironmentManagerMpfErrorPayloadV2 errorPayload = getMPFErrorPayload(
+                isMessageInErrorResponse ? originalRequestMessage : messageInError,
+                messageError, currentRetryCount);
+        // DLQ error response message
+        if (Objects.isNull(initiatingPayload)) {
+            trimLegacyDlqMessagePayload(errorPayload, messageError);
+        }
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
                         .map(redisMessageType -> {
@@ -1012,10 +1013,10 @@ public class MPFErrorHandlingUtil {
     private static Single<Message> createMpfErrorFactMessage(ContextLogger logger, Message messageInError,
                                                              Optional<TranslateClient> translateClient,
                                                              Throwable error, ModuleContext moduleContext) {
-        MessageError messageError = getMessageError(error, false, moduleContext);
+        MessageError messageError = getMessageError(error, moduleContext);
         EnvironmentManagerMpfErrorPayloadV2 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, 0);
-        errorPayload.getData().setInitiatingPayload(null);
+        trimLegacyDlqMessagePayload(errorPayload, messageError);
         return MessageUtils.getMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
                 .map(redisMessageType -> messageInError.clone()
                         .withMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
@@ -1104,17 +1105,16 @@ public class MPFErrorHandlingUtil {
     /**
      * Get MessageError object from Throwable.
      *
-     * @param err        Throwable to build from
-     * @param isResponse True if the throwable was thrown when processing a response message.
-     * @param moduleContext          Module Context to retrieve app config
+     * @param err           Throwable to build from
+     * @param moduleContext Module Context to retrieve app config
      * @return MessageError obj
      */
-    public static MessageError getMessageError(Throwable err, boolean isResponse, ModuleContext moduleContext) {
+    public static MessageError getMessageError(Throwable err, ModuleContext moduleContext) {
         MessageError messageError = new MessageError()
                 .withErrorMessage(StringUtils.isNotEmpty(err.getMessage())
                         ? err.getMessage()
                         : err.getClass().getSimpleName())
-                .withIsRetryableError(!isResponse && !shouldFailImmediately(err, moduleContext))
+                .withIsRetryableError(!shouldFailImmediately(err, moduleContext))
                 .withExceptionClass(err.getClass().getCanonicalName())
                 .withErrorLocalizationKey("")
                 .withErrorCode(Integer.toString(DEFAULT_ERROR_CODE));
@@ -1130,6 +1130,30 @@ public class MPFErrorHandlingUtil {
             }
         }
         return messageError;
+    }
+
+    /**
+     * Trim any fields not needed to find or replay legacy DLQ messages.
+     *
+     * @param errorPayload Error payload of legacy DLQ message to trim
+     * @param messageError Message error to trim
+     */
+    private static void trimLegacyDlqMessagePayload(EnvironmentManagerMpfErrorPayloadV2 errorPayload,
+                                                    MessageError messageError) {
+        String errorMessage = errorPayload.getData().getErrorMessage();
+        if (errorMessage.length() > MAX_LEGACY_DLQ_ERROR_MESSAGE_LENGTH) {
+            String trimmedErrorMessage = errorMessage.substring(0, MAX_LEGACY_DLQ_ERROR_MESSAGE_LENGTH) + "...";
+            errorPayload.getData().setErrorMessage(trimmedErrorMessage);
+            messageError.setErrorMessage(trimmedErrorMessage);
+        }
+        messageError.setErrorArgs(null);
+        messageError.setErrorLocalizationKey(null);
+        errorPayload.getData().setErrorArgs(null);
+        errorPayload.getData().setInitiatingPayload(null);
+        errorPayload.getData().setContextVariables(null);
+        errorPayload.getData().setErrorLocalizationKey(null);
+        errorPayload.getData().setProcessNetworkId(null);
+        errorPayload.getData().setInitiatingStepName(null);
     }
 
     /**

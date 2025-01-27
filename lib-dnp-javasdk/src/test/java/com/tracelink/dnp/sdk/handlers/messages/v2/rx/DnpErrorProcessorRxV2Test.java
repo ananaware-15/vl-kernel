@@ -32,7 +32,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.appregister.HandlerStyle;
@@ -330,7 +330,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
     @After
     public void clean() {
-
+        RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
     @Test
@@ -498,7 +498,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                     EnvironmentManagerMpfErrorPayloadV2 errorPayload = Json.decodeValue(message.getPayload(),
                             EnvironmentManagerMpfErrorPayloadV2.class);
                     assertEquals(MPF_DECIDER_ERROR_MESSAGE_TYPE, message.getMessageType());
-                    assertEquals(MPF_DECIDER_ERROR_MESSAGE_TYPE, errorPayload.getData().getInitiatingMessageType());
+                    assertEquals(parentMessage.getMessageType(), errorPayload.getData().getInitiatingMessageType());
                     assertEquals(1, (int) errorPayload.getData().getCurrentRetryCount());
                 })
                 .test()
@@ -506,7 +506,6 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         verify(errorMessageHandlerRx, times(1)).processMessage(any(), any());
         DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(errorMessageHandlerRx.getClass(),
                 DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET, true, 1, moduleContext);
-        RxJavaPlugins.setIoSchedulerHandler(null);
     }
 
     @Test
@@ -1128,7 +1127,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                     .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
                     .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
                             .getMessageType()))
-                    .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError())
+                    .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
                     .assertValue(val -> {
                         EnvironmentManagerMpfErrorPayloadV2 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
                                 EnvironmentManagerMpfErrorPayloadV2.class);
@@ -1172,7 +1171,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                     .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
                     .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
                             .getMessageType()))
-                    .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError());
+                    .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError());
 
             verify(errorMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                     .processMessage(any(), singleMessageCaptor.capture());

@@ -253,7 +253,7 @@ public class TLEventBusClientTest {
                                 || entry.getKey().startsWith("events/foo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
                 .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger)
-                        .appendSchemasForApp("demo", map))
+                        .appendSchemasForApp("demo", map, moduleContext))
                 .doOnError(ex -> contextLogger.error("Failed to deploy test verticle", ex))
                 .test().awaitDone(10, TimeUnit.SECONDS);
     }
@@ -343,6 +343,8 @@ public class TLEventBusClientTest {
         sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {
         });
 
+        TestUtils.sleep(100);
+
         // Next event should fail
         System.out.println(">>> Sending event while CB is open");
         sendEventFailure(context, topic, req, ServiceTemporaryUnavailableException.class);
@@ -424,6 +426,11 @@ public class TLEventBusClientTest {
                 .awaitCount(1)
                 .assertError(ex -> {
                     assertThat(ex.getMessage(), not(containsString(exceptionClass.getName())));
+                    if (!exceptionClass.isInstance(ex)) {
+                        String msg = String.format("Unexpected exception [%s]; should be [%s]",
+                                ex.getClass().getName(), exceptionClass.getName());
+                        context.log().error(msg, ex);
+                    }
                     return exceptionClass.isInstance(ex);
                 })
                 .assertNoTimeout();

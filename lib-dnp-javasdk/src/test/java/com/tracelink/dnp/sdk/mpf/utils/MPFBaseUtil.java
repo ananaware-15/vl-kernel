@@ -22,10 +22,10 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ThrottlingOptOutTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
@@ -49,6 +49,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Single;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -156,6 +157,10 @@ public class MPFBaseUtil {
     public static final String PUBLISHER = "publisher";
     public static final String EVENT_ID = "eventId";
     public static final String PAYLOAD_URI = "payloadUri";
+    public static final String MESSAGE_PAYLOAD_ID = "messageId";
+    public static final String RESPONSE_PAYLOAD_ID = "responseId";
+    public static final String PARENT_PAYLOAD_ID = "parentId";
+    public static final String PARENT_RESPONSE_PAYLOAD_ID = "parentResponseId";
     public static final long TIMESTAMP = 1000L;
     public static final String EVENT_NAME = "eventName";
     public static final String CORRELATION_ID = "correlationId";
@@ -452,7 +457,8 @@ public class MPFBaseUtil {
                 .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC)
                 .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
                         .withMpfSqsPollIntervalInMs(1000L)
-                        .withMpfSqsResumeAfterEmptyPolls(3));
+                        .withMpfSqsResumeAfterEmptyPolls(3))
+                .withParallelConsumerEnabled(false);
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
@@ -671,7 +677,7 @@ public class MPFBaseUtil {
                                                          boolean shouldRemoveLastStackEntry) {
         int endStackIndex = childMessage.getStack().size() - (shouldRemoveLastStackEntry ? 2 : 1);
         MessageStackEntry parentStackEntry = childMessage.getStack().get(endStackIndex);
-        Message parentMessage = createMockDeciderMessage(logger, new MessagePayload())
+        Message parentMessage = createMockDeciderMessage(logger, new MessagePayload().withId(PARENT_PAYLOAD_ID))
                 .withS3MessageFile(parentStackEntry.getMessageProcessingId())
                 .withStack(new ArrayList<>(childMessage.getStack().subList(0, endStackIndex)))
                 .withMessageProcessingId(parentStackEntry.getMessageProcessingId())
@@ -693,7 +699,7 @@ public class MPFBaseUtil {
 
     public static Message createMockParentDeciderResponseMessage(ContextLogger logger, Message childMessage) {
         MessageStackEntry parentStackEntry = childMessage.getStack().get(childMessage.getStack().size() - 1);
-        Message parentMessage = createMockDeciderResponseMessage(logger, new MessagePayload())
+        Message parentMessage = createMockDeciderResponseMessage(logger, new MessagePayload().withId(PARENT_RESPONSE_PAYLOAD_ID))
                 .withS3MessageFile(parentStackEntry.getMessageProcessingId())
                 .withStack(new ArrayList<>(childMessage.getStack()))
                 .withMessageProcessingId(parentStackEntry.getMessageProcessingId())
@@ -709,7 +715,7 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger) {
-        return createMockDeciderMessage(logger, new MessagePayload());
+        return createMockDeciderMessage(logger, new MessagePayload().withId(MESSAGE_PAYLOAD_ID));
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger, TLObject messagePayload) {
@@ -744,7 +750,8 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger) {
-        return createMockDeciderResponseMessage(logger, new MessagePayload());
+        return createMockDeciderResponseMessage(logger, new MessagePayload()
+                .withId(RESPONSE_PAYLOAD_ID));
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger, TLObject messagePayload) {
@@ -1169,6 +1176,18 @@ public class MPFBaseUtil {
                     headers.add(MESSAGE_ID_HEADER, messageId.getBytes());
                     headers.add(RECEIVE_COUNT_HEADER, receiveCount.getBytes());
                 }).collect(Collectors.toList());
+    }
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition) {
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, 0L, "{}", "{}");
+        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
+        return new KafkaConsumerRecord<>(kc);
+    }
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition, long offset) {
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
+        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
+        return new KafkaConsumerRecord<>(kc);
     }
 
     public static Try<JsonObject> getTransactionWorkflowObject() {

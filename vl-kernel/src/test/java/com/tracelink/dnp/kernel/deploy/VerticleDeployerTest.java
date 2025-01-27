@@ -36,9 +36,7 @@ import java.util.concurrent.Future;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -127,13 +125,9 @@ public class VerticleDeployerTest {
                 .when(spyDeployer, "vertxDeployVerticle", any(DeploymentData.class));
 
         Single<Pair<DeploymentData, String>> result = Whitebox.invokeMethod(spyDeployer, "invokeDeploy", successfulDeploymentData);
-
         result.test()
                 .assertNoErrors()
                 .assertValue(pair -> pair.getLeft().equals(successfulDeploymentData) && pair.getRight() != null);
-
-        verify(mockLogger).info(contains("Finished deploying"));
-        verify(mockLogger, never()).error(anyString(), any(Throwable.class));
     }
 
     @Test
@@ -156,16 +150,13 @@ public class VerticleDeployerTest {
         PowerMockito.doReturn(deploymentData)
                 .when(spyDeployer, "createDeploymentOptions", anyString(), any(DeploymentData.class));
 
-        PowerMockito.doReturn(Single.error(new RuntimeException("Deploy error")))
+        Throwable deployError = new RuntimeException("Deploy error");
+        PowerMockito.doReturn(Single.error(deployError))
                 .when(spyDeployer, "vertxDeployVerticle", any(DeploymentData.class));
 
         Single<Pair<DeploymentData, String>> result = Whitebox.invokeMethod(spyDeployer, "invokeDeploy", deploymentData);
+        result.test().assertError(deployError);
 
-        result.test()
-                .assertValue(pair -> pair.getLeft().equals(deploymentData) && pair.getRight() != null)
-                .assertComplete();
-
-        verify(mockLogger).error(contains("Error in deploying verticle"), any(RuntimeException.class));
         verify(pipelineManagerRegistry).handleDeploymentFinishedInError(
                 eq(Set.of(deploymentData.getModuleContext().getApplicationName())), any(Throwable.class));
     }

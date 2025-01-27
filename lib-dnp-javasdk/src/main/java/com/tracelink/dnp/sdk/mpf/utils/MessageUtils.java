@@ -276,8 +276,10 @@ public class MessageUtils {
         timerPublishedMessageHeader.setContextualOwner(factHolder.getContextualOwner());
         timerPublishedMessageHeader.getContext().setOwnerId(factHolder.getOwnerId());
         timerPublishedMessageHeader.setServiceId(factHolder.getServiceId());
-        Map<String, Object> stackMap = Json.decodeValue(
-                factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
+        Map<String, Object> stackMap = Optional.ofNullable(Json.decodeValue(
+                factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>()))
+                // Making sure that factHolder.getHeaderStack() is not "null" string
+                .orElse(new HashMap<>());
         timerPublishedMessageHeader.setStack(stackMap);
         // Calling app is the last entry, so CallStackUtils.getCallingAppName, which uses the penultimate, can't be used
         String callingAppName = Optional.ofNullable(stackMap.get(String.valueOf(stackMap.size() - 1)))
@@ -504,6 +506,7 @@ public class MessageUtils {
                         .withTransactionObjectId(timerHolder.getTransactionObjectId()))
                         .withSendNoResponse(finalStack.isEmpty())
                         .withParentProcessingId(timerHolder.getParentProcessingId())
+                        .withMessageError(timerHolder.getMessageError())
                 );
     }
 

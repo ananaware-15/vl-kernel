@@ -6,12 +6,12 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
-import com.tracelink.dnp.polyglot.config.GlobalPolyglotOptions;
 import com.tracelink.dnp.polyglot.config.js.JavaScriptOptions;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.cfg.FeatureFlagCache;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
@@ -39,7 +39,7 @@ public class EsClientJsTest extends JsTestBase {
 
     @Before
     public void beforeEach() throws Exception {
-        GlobalPolyglotOptions.setOption(JavaScriptOptions.InteropOptions.USE_FAST_TO_GUEST_OBJECT, "true");
+        FeatureFlagCache.setFlag(JavaScriptOptions.USE_FAST_TO_GUEST_OBJECT.name(), true);
 
         ElasticsearchClientRx esClientRx = Mockito.mock(ElasticsearchClientRx.class);
         Mockito.when(esClientRx.translate(any())).thenAnswer(inv -> {

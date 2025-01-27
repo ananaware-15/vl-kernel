@@ -35,6 +35,8 @@ import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
+import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
+import com.tracelink.dnp.sdk.models.moduledef.ApplicationStartupPriority;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -46,8 +48,7 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
 import com.tracelink.wvcache.WVCacheCompartment;
 import com.tracelink.wvcache.WVCacheCompartmentImpl;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Tag;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
@@ -57,7 +58,7 @@ import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.json.JsonObject;
-import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
@@ -69,6 +70,7 @@ import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -96,6 +98,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -107,6 +110,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private static final int MAX_PARALLEL_DEPLOYS = Runtime.getRuntime().availableProcessors() * 2;
     private static final boolean DISABLE_KUBERNETES_PROBES =
             EnvironmentUtils.getValue("DISABLE_KUBERNETES_PROBES", false);
+    private static final String METRICS_PREFIX = "kernel.";
+    private static final String METRICS_RUNNING_MODULES = METRICS_PREFIX + "running_modules";
+    private static final String METRICS_RUNNING_MANIFESTS = METRICS_PREFIX + "running_manifests";
+    private static final String METRICS_RUNNING_APPS = METRICS_PREFIX + "running_applications";
+    private static final String METRICS_DEPLOY_PREFIX = METRICS_PREFIX + "deploy.";
+    private static final String METRICS_DEPLOY_MODULE_FORMAT =
+            METRICS_DEPLOY_PREFIX + "%s.%s.%s"; // appName.moduleName.[success|failure]
+    private static final String METRICS_DEPLOY_APP_FORMAT =
+            METRICS_DEPLOY_PREFIX + "%s.%s";    // appName.[success|failure]
     private static String bucket_name = "";
     private final Map<ModuleContext, DeploymentIdAndIsoGroup> mapModuleToDeployIdAndIsoGroup = Maps.newConcurrentMap();
     private static DeploymentConfig deploymentConfig;
@@ -117,23 +129,45 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final BlockingDeque<ConfigChange> configChangeQueue = new LinkedBlockingDeque<>();
     private final Map<Integer, TLApplicationVerticle> moduleKeyToVerticle = Maps.newConcurrentMap();
     private final AtomicBoolean isShutdown = new AtomicBoolean();
-    private final MeterRegistry meterRegistry = BackendRegistries.getDefaultNow();
     private final AtomicInteger totalDeployedVerticles = new AtomicInteger(0);
     private final ThreadPoolExecutor deployExecutor;
     private final Scheduler deployScheduler;
     private final AtomicReference<String> runtimeStartupCompleteMsg = new AtomicReference<>(StringUtils.EMPTY);
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
+    private final ArtifactDownloaderFactory artifactDownloaderFactory;
+    private final VerticleDeployerFactory verticleDeployerFactory;
     private Router router;
+
+    @FunctionalInterface
+    interface ArtifactDownloaderFactory {
+        ArtifactDownloader create(String artifactBucket, ContextLogger logger, ModuleContext moduleContext);
+    }
+
+    @FunctionalInterface
+    interface VerticleDeployerFactory {
+        VerticleDeployer create(Vertx vertx,
+                                DeploymentConfig deploymentConfig,
+                                ContextLogger baseLogger,
+                                TLLoaderManager loaderManager,
+                                DeploymentData deploymentData);
+    }
 
     /**
      * Construct TLKernelVerticle.
      */
+    @SuppressWarnings("unused")
     public TLKernelVerticle() {
+        this(ArtifactDownloader::new, VerticleDeployer::new);
+    }
+
+    TLKernelVerticle(ArtifactDownloaderFactory downloaderFactory, VerticleDeployerFactory deployerFactory) {
         ThreadFactory factory = new ThreadFactoryBuilder().setNameFormat("kernel-deploy-%d").build();
         deployExecutor = new ThreadPoolExecutor(0, MAX_PARALLEL_DEPLOYS,
                 1L, TimeUnit.MINUTES,
                 new LinkedBlockingQueue<>(), factory);
         deployScheduler = Schedulers.from(deployExecutor);
+        artifactDownloaderFactory = downloaderFactory;
+        verticleDeployerFactory = deployerFactory;
     }
 
     protected String getVerticleName() {
@@ -493,7 +527,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     LivenessManager.getInstance().setAliveStatusFalse("Undeploy failed");
                 });
 
-        var deployWork = deployModules(modulesToDeploy)
+        var deployWork = deployModules(modulesToDeploy, this::appDeployComplete)
                 .doOnSuccess(deps -> kernelLogger.info("Deployed all verticles from the list: size: {}",
                         deps.size()))
                 .doOnError(err -> kernelLogger.error("Error while deploying verticles:", err))
@@ -538,15 +572,25 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
                 .doOnSuccess(this::notifyAndSetNewConfigChange)
-                .map(this::getModuleContextList)
-                .doOnSuccess(ign -> {
-                    this.meterRegistry.gauge(TLKernelVerticle.class.getName() + ".total_deployed_verticles",
-                            List.of(
-                                    Tag.of("deploymentName", deploymentConfig.getDeploymentName()),
-                                    Tag.of("deploymentTag", deploymentConfig.getDeploymentTag())),
-                            totalDeployedVerticles
-                    );
+                .doOnSuccess(cfg -> {
+                    var metricsRegistry = ContainerMetricRegistry.getInstance();
+                    Map<String, String> tags = Map.of(
+                            "deploymentName", deploymentConfig.getDeploymentName(),
+                            "deploymentTag", deploymentConfig.getDeploymentTag());
+                    metricsRegistry.gauge(METRICS_RUNNING_MODULES,
+                            totalDeployedVerticles,
+                            AtomicInteger::doubleValue,
+                            tags);
+                    metricsRegistry.gauge(METRICS_RUNNING_MANIFESTS,
+                            mapModuleToDeployIdAndIsoGroup,
+                            map -> map.keySet().stream().map(ModuleContext::getManifestId).distinct().count(),
+                            tags);
+                    metricsRegistry.gauge(METRICS_RUNNING_APPS,
+                            mapModuleToDeployIdAndIsoGroup,
+                            map -> map.keySet().stream().map(ModuleContext::getApplicationId).distinct().count(),
+                            tags);
                 })
+                .map(this::getModuleContextList)
                 .map(modules -> {
                     if (modules.isEmpty()) {
                         kernelLogger.error("Kernel running with No manifests to deploy. "
@@ -555,7 +599,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     return modules;
                 })
                 .flatMap(modules -> triggerStartupStarted().andThen(Single.just(modules)))
-                .flatMap(this::deployModules)
+                .flatMap(modules -> deployModules(modules, this::appDeployComplete))
                 .flatMap(dd -> triggerStartupFinished().andThen(Single.just(dd)))
                 .onErrorResumeNext(ex -> triggerStartupFinished().andThen(Single.error(ex)));
     }
@@ -681,7 +725,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         mapModuleToDeployIdAndIsoGroup.put(deploymentData.getModuleContext(), deploymentIdAndIsoGroup);
     }
 
-    private Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules) {
+    Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules,
+                                               BiConsumer<String, Throwable> appDeployCallback) {
         // Set core size to MAX_PARALLEL_DEPLOYS otherwise RX will only use 1 thread
         deployExecutor.setCorePoolSize(MAX_PARALLEL_DEPLOYS);
 
@@ -697,10 +742,48 @@ public class TLKernelVerticle extends TLBaseVerticle {
         ExecutorService extractExecutor = Executors.newSingleThreadExecutor();
         Scheduler extractScheduler = Schedulers.from(extractExecutor);
 
+        Map<ApplicationStartupPriority, List<ModuleContext>> modulesMap = modules.stream()
+                .collect(Collectors.groupingBy(ModuleContext::getApplicationStartupPriority));
+
+        // Loop through each priority level in priority order and deploy the modules for each
+        Single<List<DeploymentData>> results = Single.just(Lists.newArrayList());
+        for (ApplicationStartupPriority priority : ApplicationStartupPriority.values()) {
+            List<ModuleContext> moduleList = modulesMap.get(priority);
+            if (CollectionUtils.isNotEmpty(moduleList)) {
+                results = results
+                        .doOnSuccess(ign -> kernelLogger.debug("Deploying modules for priority {}", priority))
+                        .flatMap(allDeploys -> deployModules(moduleList, appDeployCallback, s3Client, extractScheduler)
+                                .doOnSuccess(allDeploys::addAll)
+                                .map(dd -> allDeploys));
+            }
+        }
+
+        return results
+                .doOnEvent((ign, ex) -> {
+                    // Close S3 client
+                    Try.run(s3Client::close);
+
+                    // Shutdown the download and extract executors
+                    Try.run(extractScheduler::shutdown);
+                    Try.run(extractExecutor::shutdown);
+                    Try.run(downloadExecutor::shutdown);
+
+                    // Set core size to 0 to clean up all deployment threads
+                    deployExecutor.setCorePoolSize(0);
+                });
+    }
+
+    private Single<List<DeploymentData>> deployModules(
+            Collection<ModuleContext> modules,
+            BiConsumer<String, Throwable> appDeployDoneCallback,
+            S3AsyncClient s3Client,
+            Scheduler extractScheduler) {
+
         // Download artifacts
+        long deployStartTime = System.currentTimeMillis();
         Single<Map<String, Path>> artifactDownloads = Flowable.fromIterable(modules)
                 .distinct(ModuleContext::getArtifactName)
-                .map(mod -> new ArtifactDownloader(bucket_name, kernelLogger, mod))
+                .map(mod -> artifactDownloaderFactory.create(bucket_name, kernelLogger, mod))
                 .flatMap(downloader -> downloader.downloadArtifactFromBucket(s3Client)
                         .map(path -> Pair.of(downloader.getArtifactName(), path))
                         .toFlowable())
@@ -722,49 +805,92 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flattenAsFlowable(list -> list)
                 .observeOn(extractScheduler)
                 .flatMap(dd -> {
-                    var vd = new VerticleDeployer(vertx, deploymentConfig, kernelLogger, loaderManager, dd);
+                    var vd = verticleDeployerFactory.create(vertx, deploymentConfig, kernelLogger, loaderManager, dd);
                     return vd.expandArtifactAndCreateVerticleTemplate()
                             .toFlowable();
                 })
                 .toList();
 
+        // Group modules by application name to know when all modules of an application have been deployed
+        Map<String, MutablePair<AtomicInteger, Throwable>> modulesToBeDeployed = Maps.newHashMap();
+        modules.forEach(ctx -> {
+            var counterPair = modulesToBeDeployed.computeIfAbsent(ctx.getApplicationName(),
+                    ign -> MutablePair.of(new AtomicInteger(0), null));
+            counterPair.getLeft().incrementAndGet();
+        });
+
+        Map<String, String> tags = Map.of(
+                "deploymentName", deploymentConfig.getDeploymentName(),
+                "deploymentTag", deploymentConfig.getDeploymentTag());
+
         // Deploy modules
         return deployers.flattenAsFlowable(list -> list)
                 .parallel(MAX_PARALLEL_DEPLOYS)
                 .runOn(deployScheduler)
-                .flatMap(vd -> vd.deploy()
-                        .doOnSuccess(res -> {
-                            storeDeploymentId(res, vd.getLogger());
-                            // Save the verticle so we can notify it for reset-cache calls
-                            DeploymentData deploymentData = res.getLeft();
-                            moduleKeyToVerticle.put(
-                                    deploymentData.getModuleContext().moduleHash(),
-                                    deploymentData.getDeployedVerticle());
-                            totalDeployedVerticles.getAndIncrement();
-                        })
-                        .map(Pair::getLeft)
-                        .toFlowable())
+                .flatMap(vd -> {
+                    Timer.Sample deployTimerSample = Timer.start();
+                    return vd.deploy()
+                            .doOnSuccess(res -> {
+                                storeDeploymentId(res, vd.getLogger());
+                                // Save the verticle so we can notify it for reset-cache calls
+                                DeploymentData deploymentData = res.getLeft();
+                                moduleKeyToVerticle.put(
+                                        deploymentData.getModuleContext().moduleHash(),
+                                        deploymentData.getDeployedVerticle());
+                                totalDeployedVerticles.incrementAndGet();
+                            })
+                            .doOnEvent((res, ex) -> {
+                                ModuleContext ctx = vd.getModuleContext();
+                                String appName = ctx.getApplicationName();
+                                String moduleName = ctx.getModuleName();
+                                String msg = String.format("Deploy module %s:%s:%s:%s : ",
+                                        appName, ctx.getManifestId(), moduleName, ctx.getBuildName());
+                                if (ex != null) {
+                                    kernelLogger.error(msg + "FAIL", ex);
+                                } else {
+                                    kernelLogger.info(msg + "SUCCESS");
+                                }
+
+                                String metricName = String.format(METRICS_DEPLOY_MODULE_FORMAT,
+                                        appName, moduleName, (ex == null ? "success" : "failure"));
+                                var metricRegistry = ContainerMetricRegistry.getInstance();
+                                var timer = metricRegistry.timer(metricName, tags);
+                                deployTimerSample.stop(timer);
+
+                                var appPair = modulesToBeDeployed.get(appName);
+                                if (ex != null) {
+                                    appPair.setRight(ex);
+                                }
+
+                                int modulesRemain = appPair.getLeft().decrementAndGet();
+                                if (modulesRemain == 0) {
+                                    long diff = System.currentTimeMillis() - deployStartTime;
+                                    String appMetricName = String.format(METRICS_DEPLOY_APP_FORMAT,
+                                            appName, (appPair.getRight() == null ? "success" : "failure"));
+                                    metricRegistry.timer(appMetricName, tags).record(diff, TimeUnit.MILLISECONDS);
+                                    appDeployDoneCallback.accept(appName, appPair.getRight());
+                                }
+                            })
+                            .onErrorResumeNext(ex -> Single.just(Pair.of(null, null)))
+                            .filter(pair -> pair.getLeft() != null)
+                            .map(Pair::getLeft)
+                            .toFlowable();
+                })
                 .sequential()
-                .toList()
-                .doOnEvent((ign, ex) -> {
-                    // Close S3 client
-                    Try.run(s3Client::close);
+                .toList();
+    }
 
-                    // Shutdown the download and extract executors
-                    Try.run(extractScheduler::shutdown);
-                    Try.run(extractExecutor::shutdown);
-                    Try.run(downloadExecutor::shutdown);
-
-                    // Set core size to 0 to clean up all deployment threads
-                    deployExecutor.setCorePoolSize(0);
-                });
+    private void appDeployComplete(String appName, Throwable ex) {
+        String msg = String.format("Deploy application %s: %s", appName, ex == null ? "SUCCESS" : "FAIL");
+        TitleBanner.logAlert(kernelLogger, msg);
+        /* Call triggerDeploymentFinished?? If so this method would need to be a BiFunction and return Completable */
     }
 
     private Completable undeployVerticle(String deploymentID) {
         return vertx.rxUndeploy(deploymentID)
                 .doOnComplete(() -> {
                     kernelLogger.info("Undeployed deployment ID [{}]", deploymentID);
-                    totalDeployedVerticles.getAndDecrement();
+                    totalDeployedVerticles.decrementAndGet();
                 });
     }
 

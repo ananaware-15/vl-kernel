@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageFlowStatusTypeDefinition;
@@ -45,6 +46,7 @@ public class TimerPayloadBuilder {
     private String parentProcessingID;
     private String serviceId;
     private TLTimerMessageV2 timerMessage;
+    private MessageError messageError;
 
     public TimerPayloadBuilder withAuthZToken(String authZToken) {
         this.authZToken = authZToken;
@@ -137,6 +139,11 @@ public class TimerPayloadBuilder {
         return this;
     }
 
+    public TimerPayloadBuilder withMessageError(MessageError messageError) {
+        this.messageError = messageError;
+        return this;
+    }
+
     /**
      * Build the MessageServiceManagerTimerMessagePayloadV 4 or 5 based on feature flag.
      *
@@ -168,7 +175,8 @@ public class TimerPayloadBuilder {
                                         .withMessageKey(messageKey)
                                         .withTransactionObjectId(transactionObjectId)
                                         .withParentProcessingID(parentProcessingID)
-                                        .withServiceId(serviceId)).toSingle()
+                                        .withServiceId(serviceId)
+                                        .withMessageError(messageError)).toSingle()
                                 .map(jsonBlob -> new MessageServiceManagerTimerMessagePayloadV5()
                                         .withData(new Data().withTimerName(timerMessage.getTimerName())
                                                 .withMessageType(timerMessage.getMessageType())

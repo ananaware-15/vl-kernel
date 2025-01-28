@@ -348,7 +348,7 @@ public class TLMessagePipelineManager {
                         : Completable.complete()))
                 .doOnComplete(() -> {
                     if (appStartupComplete) {
-                        tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);
+                        tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.DEPLOYMENT);
                     }
                     if (!sqsBackoffInProgress.get()) {
                         tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
@@ -387,7 +387,7 @@ public class TLMessagePipelineManager {
         }).andThen(Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
                         .andThen(isAppStarted
-                                ? pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START)
+                                ? pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
                                 : Completable.complete())).collect(Collectors.toList())));
     }
 
@@ -401,7 +401,7 @@ public class TLMessagePipelineManager {
             contextLogger.debug(() -> "Pausing " + messagePipelines.size() + " pipelines for startup");
         })
         .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
+                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
                 .collect(Collectors.toList())));
     }
 
@@ -415,7 +415,7 @@ public class TLMessagePipelineManager {
             contextLogger.debug(() -> "Resuming " + messagePipelines.size() + " pipelines after startup");
         })
         .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
+                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
                 .collect(Collectors.toList()))).doOnComplete(() ->
                         consecutiveEmptyPollResponses.set(Objects.nonNull(mpfSqsConfig)
                                 ? mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()

@@ -58,3 +58,22 @@ function handleEventForApp(context, event) {
             throw err;
         })
 }
+
+function handleBroadcast(context, event) {
+    console.log('***** Hello from handleBroadcast: ' + event.message);
+
+    var data = {
+        'message': event.message + ':JS',
+        'hello': event.hello
+    };
+
+    return context.transport().events().broadcast('foo:foo-bar:v1', 'myapp', data)
+        .then(function () {
+            console.log('***** Broadcast complete');
+            return {};
+        })
+        .catch(function (err) {
+            console.log('***** Got error: ' + err.name + ' : ' + err.message);
+            throw err;
+        })
+}

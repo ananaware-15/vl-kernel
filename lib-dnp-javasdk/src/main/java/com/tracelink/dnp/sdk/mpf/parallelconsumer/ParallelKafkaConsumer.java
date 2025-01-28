@@ -158,15 +158,8 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
 
     @Override
     public Completable pauseMessageConsumption() {
-        return Single.fromCallable(() -> Objects.nonNull(kafkaConsumer) && isConsumerPaused.compareAndSet(false, true))
-                .flatMapCompletable(doPause -> {
-                    if (doPause) {
-                        logger.info("Pausing message consumption");
-                        return kafkaConsumer.rxAssignment()
-                                .flatMapCompletable(kafkaConsumer::rxPause);
-                    }
-                    return Completable.complete();
-                });
+        // No pause needed as consumer will pause itself when the queues reach the size limit
+        return Completable.complete();
     }
 
     @Override

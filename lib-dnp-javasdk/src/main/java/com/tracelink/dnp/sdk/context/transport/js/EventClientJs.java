@@ -13,6 +13,7 @@ import com.tracelink.dnp.polyglot.js.Promise;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsHeadersOverride;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -160,5 +161,74 @@ public class EventClientJs {
                 .toSingle()
                 .flatMap(override -> delegate.send(eventName, appName, json, override));
         return jsJava.toAsyncObjectFromJson(sendResult);
+    }
+
+    /**
+     * Broadcast an event.
+     *
+     * @param eventName - Name of event
+     * @param appName   - Target application name
+     * @param data      - Event data
+     * @return An empty Promise
+     */
+    @JsFunction(description = "Broadcast an event",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "eventName",
+                            description = "Name of the event to which to send the data"),
+                    @JsParameter(type = String.class,
+                            name = "appName",
+                            description = "Name of the application to which to send the event"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "data",
+                            description = "Data to send")
+            },
+            returnType = @JsReturnType(type = Promise.class,
+                    genericType = Void.class,
+                    description = "Broadcast result"))
+    @HostAccess.Export
+    public Value broadcast(String eventName, String appName, TLJsonObject data) {
+        String json = data.toString();
+        Completable result = delegate.broadcast(eventName, appName, json);
+        return jsJava.toAsyncEmpty(result);
+    }
+
+    /**
+     * Broadcast an event.
+     *
+     * @param eventName         - Name of event
+     * @param appName           - Target application name
+     * @param data              - Event data
+     * @param headersOverride   - Object containing fields that can be overridden in header
+     * @return An empty Promise
+     */
+    @JsFunction(description = "Broadcast an event",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "eventName",
+                            description = "Name of the event to which to send the data"),
+                    @JsParameter(type = String.class,
+                            name = "appName",
+                            description = "Name of the application to which to send the event"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "data",
+                            description = "Data to send"),
+                    @JsParameter(type = JsHeadersOverride.class,
+                            name = "headersOverride",
+                            description = "Object containing fields that can be overridden in header")
+            },
+            returnType = @JsReturnType(type = Promise.class,
+                    genericType = Void.class,
+                    description = "Broadcast result"))
+    @HostAccess.Export
+    public Value broadcast(String eventName,
+                           String appName,
+                           TLJsonObject data,
+                           TLJsonObject headersOverride) {
+        String json = data.toString();
+        Completable result = headersOverride.mapTo(EventClientRx.HeadersOverride.class)
+                .toSingle()
+                .flatMapCompletable(override -> delegate.broadcast(eventName, appName, json, override));
+        return jsJava.toAsyncEmpty(result);
     }
 }

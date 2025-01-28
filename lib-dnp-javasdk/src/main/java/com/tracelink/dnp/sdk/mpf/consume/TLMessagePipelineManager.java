@@ -342,10 +342,10 @@ public class TLMessagePipelineManager {
      */
     private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
         return startAndStoreMessagePipeline(tlMessagePipeline)
-                .andThen(Completable.defer(() -> deploymentInProgress.get()
-                        ? tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
-                        : Completable.complete()))
                 .doOnComplete(() -> {
+                    if (!deploymentInProgress.get()) {
+                        tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.DEPLOYMENT);
+                    }
                     if (!sqsBackoffInProgress.get()) {
                         tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
                     }

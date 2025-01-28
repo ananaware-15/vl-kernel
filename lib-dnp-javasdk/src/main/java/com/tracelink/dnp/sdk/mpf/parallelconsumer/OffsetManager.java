@@ -18,6 +18,7 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.kafka.common.errors.WakeupException;
 
 import java.util.Map;
 import java.util.Objects;
@@ -133,10 +134,17 @@ public class OffsetManager {
             logger.debug(() -> "Sending Kafka commit");
             return ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit(offsetMap)
                             .toCompletionStage())
-                    .doOnError(err -> logger.error("Error occurred during Kafka commit", err))
                     .doOnComplete(() -> committedOffsets.putAll(offsetMap.entrySet().stream()
                             .collect(Collectors.toMap(Map.Entry::getKey,
-                                    entry -> entry.getValue().getOffset()))));
+                                    entry -> entry.getValue().getOffset()))))
+                    .onErrorComplete(err -> {
+                        if (err instanceof WakeupException) {
+                            logger.warn("Error occurred during kafka commit but will be ignored");
+                            return true;
+                        }
+                        logger.error("Error occurred during Kafka commit", err);
+                        return false;
+                    });
         }
         return Completable.complete();
     }

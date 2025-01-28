@@ -500,8 +500,12 @@ public class TLMessagePipeline {
                 .doOnComplete(() -> getLogger().info("Completed offsetManager shutdown"))
         .andThen(Completable.defer(() -> parallelKafkaConsumer.getKafkaConsumer().rxClose()
                 .onErrorComplete(err -> {
+                    if (err instanceof WakeupException) {
+                        getLogger().warn("Ignoring wakeup exception during parallel consumer shutdown", err);
+                        return true;
+                    }
                     getLogger().error("Failed to close parallel Kafka consumer", err);
-                    return err instanceof WakeupException;
+                    return false;
                 })))
         .doOnComplete(() -> getLogger().info("Parallel consumer components successfully shutdown"));
     }

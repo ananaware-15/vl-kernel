@@ -125,7 +125,7 @@ public class OffsetManager {
                 .filter(entry -> !isPartitionRevoked(entry.getKey())
                         && committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
                 .peek(entry -> logger.info(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
-                        + entry.getKey() + "to Kafka"))
+                        + entry.getKey() + " to Kafka"))
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
         if (!offsetMap.isEmpty()) {
@@ -133,6 +133,7 @@ public class OffsetManager {
             logger.debug(() -> "Sending Kafka commit");
             return ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit(offsetMap)
                             .toCompletionStage())
+                    .doOnError(err -> logger.error("Error occurred during Kafka commit", err))
                     .doOnComplete(() -> committedOffsets.putAll(offsetMap.entrySet().stream()
                             .collect(Collectors.toMap(Map.Entry::getKey,
                                     entry -> entry.getValue().getOffset()))));

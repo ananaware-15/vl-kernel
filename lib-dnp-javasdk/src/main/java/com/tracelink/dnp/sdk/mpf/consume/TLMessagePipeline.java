@@ -40,6 +40,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.errors.WakeupException;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 
@@ -496,7 +497,12 @@ public class TLMessagePipeline {
             partitionQueueManager.clearQueues();
         })
         .andThen(Completable.defer(offsetManager::shutdown))
-        .andThen(Completable.defer(() -> parallelKafkaConsumer.getKafkaConsumer().rxClose()))
+                .doOnComplete(() -> getLogger().info("Completed offsetManager shutdown"))
+        .andThen(Completable.defer(() -> parallelKafkaConsumer.getKafkaConsumer().rxClose()
+                .onErrorComplete(err -> {
+                    getLogger().error("Failed to close parallel Kafka consumer", err);
+                    return err instanceof WakeupException;
+                })))
         .doOnComplete(() -> getLogger().info("Parallel consumer components successfully shutdown"));
     }
 

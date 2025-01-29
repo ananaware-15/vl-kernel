@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.transport;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.prefixlookup.exception.PrefixNotFoundException;
+import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -146,23 +147,24 @@ public class EventClientBase {
             String eventName, String appName, T data, Class<V> clazz, Map<String, String> overrideHeadersMap) {
         AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
-
+        AtomicReference<VertxEvent> eventRef = new AtomicReference<>();
         return createEvent(eventName, appName, data, overrideHeadersMap)
                 .map(event -> { // using map() instead of doOnSuccess() to ensure injected trace headers are sent
                     operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    eventRef.set(event);
                     return event;
                 })
                 .flatMap(this::sendMsg)
                 .flatMap(response -> Json.decodeValue(response.getRight(), clazz)
-                        .map(responseClazz -> Pair.of(response.getLeft(), responseClazz))
-                        .toSingle())
+                            .map(responseClazz -> Pair.of(response.getLeft(), responseClazz))
+                            .toSingle())
                 .doOnEvent((decodedResponse, ex) -> {
                     if (operationRef.get() != null) {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                 })
-                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName, eventRef.get().prefix()));
     }
 
     /**
@@ -187,11 +189,13 @@ public class EventClientBase {
                                                                       Map<String, String> overrideHeadersMap) {
         AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+        AtomicReference<VertxEvent> eventRef = new AtomicReference<>();
 
         return createEvent(eventName, appName, data, headerV2, overrideHeadersMap)
                 .map(event -> {
                     operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    eventRef.set(event);
                     return event;
                 })
                 .flatMap(this::sendMsg)
@@ -201,7 +205,7 @@ public class EventClientBase {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                 })
-                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName, eventRef.get().prefix()));
     }
 
     protected Single<String> sendRx(String eventName, String appName, TLObject data) {
@@ -212,11 +216,13 @@ public class EventClientBase {
             String eventName, String appName, TLObject data, Map<String, String> overrideHeadersMap) {
         AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+        AtomicReference<VertxEvent> eventRef = new AtomicReference<>();
 
         return createEvent(eventName, appName, data, overrideHeadersMap)
                 .map(event -> {
                     operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    eventRef.set(event);
                     return event;
                 })
                 .flatMap(this::sendMsg)
@@ -226,7 +232,7 @@ public class EventClientBase {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                 })
-                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName, eventRef.get().prefix()));
     }
 
     protected Single<Pair<HeadersInternalResponseHeaderV2, String>> sendRx(
@@ -238,11 +244,13 @@ public class EventClientBase {
             String eventName, String appName, String data, Map<String, String> overridesHeadersMap) {
         AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+        AtomicReference<VertxEvent> eventRef = new AtomicReference<>();
 
         return createEvent(eventName, appName, data, overridesHeadersMap)
                 .map(event -> {
                     operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    eventRef.set(event);
                     return event;
                 })
                 .flatMap(this::sendMsg)
@@ -251,12 +259,17 @@ public class EventClientBase {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                 })
-                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName, eventRef.get().prefix()));
     }
 
     protected Single<TLObject> sendConditionRx(TLObject data) {
+        AtomicReference<VertxEvent> eventRef = new AtomicReference<>();
         return getAppName(CONDITION_HANDLER_EVENT)
                 .flatMap(appName -> createConditionEvent(appName, data)
+                        .map(event -> {
+                            eventRef.set(event);
+                            return event;
+                        })
                         .flatMap(this::sendMsg)
                         .flatMap(response -> Json.decodeValue(response.getRight(), CommonConditionResponseV1.class)
                                 .toSingle())
@@ -268,15 +281,20 @@ public class EventClientBase {
                                         new com.tracelink.dnp.pojos.common.conditionresponsev1.Data()
                                                 .withIsConditionSuccess(true)));
                             } else {
-                                resp = mapException(ex, CONDITION_HANDLER_EVENT, appName);
+                                resp = mapException(ex, CONDITION_HANDLER_EVENT, appName, eventRef.get().prefix());
                             }
                             return resp;
                         }));
     }
 
     protected Single<TLObject> sendTransitionRx(TLObject data) {
+        AtomicReference<VertxEvent> eventRef = new AtomicReference<>();
         return getAppName(TRANSITION_HANDLER_EVENT)
                 .flatMap(appName -> createTransitionEvent(appName, data)
+                        .map(event -> {
+                            eventRef.set(event);
+                            return event;
+                        })
                         .flatMap(this::sendMsg)
                         .flatMap(response -> Json.decodeValue(response.getRight(), CommonTransitionResponseV1.class)
                                 .toSingle())
@@ -288,7 +306,7 @@ public class EventClientBase {
                                         new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
                                                 .withIsTransitionSuccess(true)));
                             } else {
-                                resp = mapException(ex, TRANSITION_HANDLER_EVENT, appName);
+                                resp = mapException(ex, TRANSITION_HANDLER_EVENT, appName, eventRef.get().prefix());
                             }
                             return resp;
                         }));
@@ -300,10 +318,12 @@ public class EventClientBase {
                                       Map<String, String> overridesHeadersMap) {
         AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
         AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+        AtomicReference<VertxEvent> eventRef = new AtomicReference<>();
         return createEvent(eventName, appName, data, overridesHeadersMap)
                 .map(event -> {
                     operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
                     initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    eventRef.set(event);
                     return event;
                 })
                 .flatMapCompletable(this::broadcastMsg)
@@ -312,7 +332,7 @@ public class EventClientBase {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                 })
-                .onErrorResumeNext(ex -> mapException(ex, eventName, appName).ignoreElement());
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName, eventRef.get().prefix()).ignoreElement());
     }
 
     private SendEventOperationInformation buildSpanOperationInfo(String topic,
@@ -462,8 +482,8 @@ public class EventClientBase {
         AtomicInteger retries = new AtomicInteger(0);
 
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
-            String msg = String.format("Failed to send event [%s] : %s: %s",
-                    event.topic(), ex.getClass().getName(), ex.getMessage());
+            String msg = String.format("[retry: %s] Failed to send event [%s] : %s: %s",
+                    retryCount, event.topic(), ex.getClass().getName(), ex.getMessage());
             logger.error(msg);
             retries.set(retryCount);
             if (retryCount >= EnvironmentUtils.getEventRetries()) {
@@ -545,7 +565,7 @@ public class EventClientBase {
                 .getOrElseGet(Single::error);
     }
 
-    private <T> Single<T> mapException(Throwable ex, String eventName, String appName) {
+    private <T> Single<T> mapException(Throwable ex, String eventName, String appName, String prefix) {
         if (ex instanceof DnpException) {
             return Single.error(ex);
         } else if (ex instanceof ReplyException) {
@@ -553,10 +573,14 @@ public class EventClientBase {
             String replyExMessage = replyException.getMessage();
             switch (replyException.failureType()) {
                 case TIMEOUT: {
+                    var addEntryToRedis = RedissonClientRegistry.getProvider().getClient()
+                            .flatMap(client -> Single.fromCallable(() ->
+                                    client.getScoredSortedSet("ocm_timeout_fqn_set")
+                                            .add(System.currentTimeMillis(), prefix)));
                     var splitMsg = replyExMessage.split("\\. ");
                     var details = splitMsg[1].split(", repliedAddress: ");
                     var msg = String.format("[%s] %s", details[1], splitMsg[0]);
-                    return Single.error(new GatewayTimeoutException(msg));
+                    return addEntryToRedis.flatMap(ign -> Single.error(new GatewayTimeoutException(msg)));
                 }
                 case NO_HANDLERS: {
                     if (Objects.isNull(prefixLookupManager)) {

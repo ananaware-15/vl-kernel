@@ -378,17 +378,14 @@ public class TLMessagePipelineManager {
     /**
      * Resumes all message pipeline message consumption after a deployment.
      *
-     * @param   isAppStarted        Flag to indicate whether the app has finished startup or not
      * @return Completable
      */
-    Completable resumePipelinesAfterDeployment(boolean isAppStarted) {
+    Completable resumePipelinesAfterDeployment() {
         return Completable.fromAction(() -> {
             deploymentInProgress.set(false);
         }).andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
-                        .andThen(isAppStarted
-                                ? pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
-                                : Completable.complete())).collect(Collectors.toList())));
+                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                .collect(Collectors.toList())));
     }
 
     /**

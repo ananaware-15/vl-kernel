@@ -234,7 +234,7 @@ public class MPFMessagePipelineManagerRegistry {
      */
     private Completable resumePipelinesAfterDeployment(String appName) {
         return Optional.ofNullable(tlMessagePipelineManagers.get(appName))
-                .map(manager -> manager.resumePipelinesAfterDeployment(appStartupComplete.get()))
+                .map(TLMessagePipelineManager::resumePipelinesAfterDeployment)
                 .orElse(Completable.complete());
     }
 

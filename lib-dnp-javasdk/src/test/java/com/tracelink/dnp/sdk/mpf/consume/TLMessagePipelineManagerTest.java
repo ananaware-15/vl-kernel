@@ -428,7 +428,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         verify(mockPipeline, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
-        verify(mockPipeline2, times(1)).clearPauseType(TLMessagePipeline.PauseType.DEPLOYMENT);
+        verify(mockPipeline2, never()).clearPauseType(TLMessagePipeline.PauseType.DEPLOYMENT);
     }
 
     @Test
@@ -449,10 +449,10 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline, times(1)).shutdown();
 
-        tlMessagePipelineManager.resumePipelinesAfterDeployment(true)
+        tlMessagePipelineManager.resumePipelinesAfterDeployment()
                 .test().assertNoErrors();
 
-        verify(mockPipeline2, times(2)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.DEPLOYMENT));
+        verify(mockPipeline2, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.DEPLOYMENT));
     }
 
     @Test
@@ -472,7 +472,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
 
-        tlMessagePipelineManager.resumePipelinesAfterDeployment(false).blockingAwait();
+        tlMessagePipelineManager.resumePipelinesAfterDeployment().blockingAwait();
 
         verify(mockPipeline, times(1)).shutdown();
         verify(mockPipeline, never()).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);

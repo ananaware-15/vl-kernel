@@ -624,7 +624,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * @return Completable
      */
     private Completable triggerDeploymentFinished(String appName) {
-        kernelLogger.debug(() -> "Triggering deployment finished for the following app: {}", appName);
+        kernelLogger.debug("Triggering deployment finished for the following app: {}", appName);
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentFinished(appName)
                 .doOnComplete(() -> kernelLogger.debug(() -> "Triggered resume after MPF deployment finished"))
@@ -878,7 +878,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
     }
 
-    private Completable appDeployComplete(String appName, Throwable ex) {
+    private void appDeployComplete(String appName, Throwable ex) {
         String msg = String.format("Deploy application %s: %s", appName, ex == null ? "SUCCESS" : "FAIL");
         TitleBanner.logAlert(kernelLogger, msg);
         Completable chain = (ex == null)

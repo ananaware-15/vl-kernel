@@ -97,7 +97,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BiFunction;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -702,7 +702,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules,
-                                               BiFunction<String, Throwable, Completable> appDeployCallback) {
+                                               BiConsumer<String, Throwable> appDeployCallback) {
         // Set core size to MAX_PARALLEL_DEPLOYS otherwise RX will only use 1 thread
         deployExecutor.setCorePoolSize(MAX_PARALLEL_DEPLOYS);
 
@@ -751,7 +751,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Single<List<DeploymentData>> deployModules(
             Collection<ModuleContext> modules,
-            BiFunction<String, Throwable, Completable> appDeployDoneCallback,
+            BiConsumer<String, Throwable> appDeployDoneCallback,
             S3AsyncClient s3Client,
             Scheduler extractScheduler) {
 
@@ -838,44 +838,23 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                 if (ex != null) {
                                     appPair.setRight(ex);
                                 }
+
+                                int modulesRemain = appPair.getLeft().decrementAndGet();
+                                if (modulesRemain == 0) {
+                                    long diff = System.currentTimeMillis() - deployStartTime;
+                                    String appMetricName = String.format(METRICS_DEPLOY_APP_FORMAT,
+                                            appName, (appPair.getRight() == null ? "success" : "failure"));
+                                    metricRegistry.timer(appMetricName, tags).record(diff, TimeUnit.MILLISECONDS);
+                                    appDeployDoneCallback.accept(appName, appPair.getRight());
+                                }
                             })
-                            .flatMap(res -> doneModuleDeploy(vd, modulesToBeDeployed,
-                                    deployStartTime, tags, appDeployDoneCallback, res))
-                            .onErrorResumeNext(ex -> {
-                                Pair<DeploymentData, String> res = Pair.of(null, null);
-                                return doneModuleDeploy(vd, modulesToBeDeployed,
-                                        deployStartTime, tags, appDeployDoneCallback, res);
-                            })
+                            .onErrorResumeNext(ex -> Single.just(Pair.of(null, null)))
                             .filter(pair -> pair.getLeft() != null)
                             .map(Pair::getLeft)
                             .toFlowable();
                 })
                 .sequential()
                 .toList();
-    }
-
-    private Single<Pair<DeploymentData, String>> doneModuleDeploy(
-            VerticleDeployer vd,
-            Map<String, MutablePair<AtomicInteger, Throwable>> modulesToBeDeployed,
-            long deployStartTime,
-            Map<String, String> tags,
-            BiFunction<String, Throwable, Completable> appDeployDoneCallback,
-            Pair<DeploymentData, String> res) {
-
-        String appName = vd.getModuleContext().getApplicationName();
-        var appPair = modulesToBeDeployed.get(appName);
-        int modulesRemain = appPair.getLeft().decrementAndGet();
-        if (modulesRemain == 0) {
-            long diff = System.currentTimeMillis() - deployStartTime;
-            String appMetricName = String.format(METRICS_DEPLOY_APP_FORMAT,
-                    appName, (appPair.getRight() == null ? "success" : "failure"));
-            var metricRegistry = ContainerMetricRegistry.getInstance();
-            metricRegistry.timer(appMetricName, tags).record(diff, TimeUnit.MILLISECONDS);
-            return appDeployDoneCallback.apply(appName, appPair.getRight())
-                    .toSingleDefault(res);
-        } else {
-            return Single.just(res);
-        }
     }
 
     private void appDeployComplete(String appName, Throwable ex) {
@@ -946,7 +925,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                             return client.publishFactUnsafe(header, messageType.get(), payload);
                         })
                         .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType.get()))
-                        .retryWhen(retry)
+                                .retryWhen(retry)
                 );
     }
 

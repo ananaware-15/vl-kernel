@@ -25,14 +25,22 @@ import java.util.concurrent.ConcurrentLinkedDeque;
  * Created by Alex Stucki on 16DEC2024
  */
 public class PartitionQueueManager {
-    private static final double QUEUE_RESUME_PERCENTAGE = 0.5;
     private final Map<TopicPartition, ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>>> partitionToQueue =
             new ConcurrentHashMap<>();
     private final int maxSize;
+    private final int queueResumeThreshold;
     private final ContextLogger logger;
 
-    public PartitionQueueManager(int maxSize, ContextLogger contextLogger) {
+    /**
+     * Construct a new PartitionQueueManager with the given maximum queue size and resume percentage.
+     *
+     * @param maxSize                           Maximum size of each queue
+     * @param partitionQueueResumePercentage    Percentage of queue size at which to resume processing
+     * @param contextLogger                     Context Logger
+     */
+    public PartitionQueueManager(int maxSize, int partitionQueueResumePercentage, ContextLogger contextLogger) {
         this.maxSize = maxSize;
+        this.queueResumeThreshold = (int) Math.floor(maxSize * partitionQueueResumePercentage / 100.00);
         this.logger = contextLogger.createChildLogger();
     }
 
@@ -136,11 +144,12 @@ public class PartitionQueueManager {
             // TODO TL-59793 Handle null or empty queue
             return false;
         }
-        return partitionToQueue.get(topicPartition).size() < maxSize * QUEUE_RESUME_PERCENTAGE;
+
+        return queue.size() < queueResumeThreshold;
     }
 
-    protected double getQueueResumePercentage() {
-        return QUEUE_RESUME_PERCENTAGE;
+    protected int getQueueResumeThreshold() {
+        return queueResumeThreshold;
     }
 
     /**

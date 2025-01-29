@@ -42,6 +42,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
@@ -293,6 +294,27 @@ public class EventClientBase {
                         }));
     }
 
+    protected Completable broadcastRx(String eventName,
+                                      String appName,
+                                      TLObject data,
+                                      Map<String, String> overridesHeadersMap) {
+        AtomicReference<SendEventOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+        return createEvent(eventName, appName, data, overridesHeadersMap)
+                .map(event -> {
+                    operationInfoRef.set(buildSpanOperationInfo(eventName, event.deliveryOptions().getHeaders()));
+                    initiateSpan(operationInfoRef.get()).onSuccess(operationRef::set);
+                    return event;
+                })
+                .flatMapCompletable(this::broadcastMsg)
+                .doOnEvent(ex -> {
+                    if (operationRef.get() != null) {
+                        endSpan(operationRef.get(), operationInfoRef.get(), ex);
+                    }
+                })
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName).ignoreElement());
+    }
+
     private SendEventOperationInformation buildSpanOperationInfo(String topic,
                                                                  MultiMap vertxHeaders) {
         return new SendEventOperationInformation()
@@ -482,6 +504,21 @@ public class EventClientBase {
                     Timer sendEventTimer = metricRegistry.timer(METRIC_EVENT_SEND_PREFIX + topic, tags);
                     sendEventSample.stop(sendEventTimer);
                 });
+    }
+
+    private Completable broadcastMsg(VertxEvent event) {
+        String address;
+        if (PropertiesUtils.disableRouting()) {
+            address = event.topic();
+        } else if (event.prefix().startsWith(FORWARDING_SERVICE_COMMON_ADDR)) {
+            address = event.prefix();
+        } else {
+            address = event.prefix() + event.topic();
+        }
+
+        JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
+        return Completable.fromAction(() ->
+                vertx.eventBus().publish(address, io.vertx.core.json.Json.encode(payload), event.deliveryOptions()));
     }
 
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> sendEvent(

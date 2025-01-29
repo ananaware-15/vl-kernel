@@ -131,7 +131,7 @@ public class TLMessagePipeline {
         // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
         this.areConsumersPaused = !PropertiesUtils.isLocal();
         if (!PropertiesUtils.isLocal()) {
-            activePauseTypes.add(PauseType.START);
+            activePauseTypes.add(PauseType.DEPLOYMENT);
             activePauseTypes.add(PauseType.SQS_POLL);
         }
         this.throttlingOptOuts = createThrottlingOptOuts(config);
@@ -253,7 +253,7 @@ public class TLMessagePipeline {
         getLogger().info("Message pipeline is starting parallel consumer");
         ParallelConsumer parallelConsumerConfig = config.getParallelConsumer();
         partitionQueueManager = new PartitionQueueManager(parallelConsumerConfig.getPartitionQueueSize(),
-                getLogger().createChildLogger());
+                parallelConsumerConfig.getPartitionQueueResumePercentage(), getLogger().createChildLogger());
         // TODO: TL-60838 Handle size based work queue manager
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
                 parallelConsumerConfig.getDefaultNumberOfProcessors(),
@@ -665,7 +665,7 @@ public class TLMessagePipeline {
      * ONLY FOR USE IN UNIT TESTS.
      */
     void clearDeploymentPause() {
-        activePauseTypes.remove(PauseType.START);
+        activePauseTypes.remove(PauseType.DEPLOYMENT);
         activePauseTypes.remove(PauseType.SQS_POLL);
         areConsumersPaused = !activePauseTypes.isEmpty();
     }
@@ -673,7 +673,6 @@ public class TLMessagePipeline {
     enum PauseType {
         HEALTH_CHECK,
         DEPLOYMENT,
-        START,
         SQS_POLL
     }
 }

@@ -2,7 +2,6 @@ package com.tracelink.dnp.kernel;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.google.common.collect.Streams;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.tracelink.dnp.adminutils.mpf.MessageClientRegistry;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
@@ -112,6 +111,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             EnvironmentUtils.getValue("DISABLE_KUBERNETES_PROBES", false);
     private static final String METRICS_PREFIX = "kernel.";
     private static final String METRICS_RUNNING_MODULES = METRICS_PREFIX + "running_modules";
+    private static final String METRICS_RUNNING_MANIFESTS = METRICS_PREFIX + "running_manifests";
     private static final String METRICS_RUNNING_APPS = METRICS_PREFIX + "running_applications";
     private static final String METRICS_DEPLOY_PREFIX = METRICS_PREFIX + "deploy.";
     private static final String METRICS_DEPLOY_MODULE_FORMAT =
@@ -506,7 +506,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 = CollectionUtils.subtract(configurationModuleContexts, currentlyDeployedModules);
         Collection<ModuleContext> modulesToUndeploy
                 = CollectionUtils.subtract(currentlyDeployedModules, configurationModuleContexts);
-        Set<String> affectedApps = Streams.concat(modulesToDeploy.stream(), modulesToUndeploy.stream())
+        Set<String> affectedApps = modulesToDeploy.stream()
                 .map(ModuleContext::getApplicationName)
                 .collect(Collectors.toSet());
         kernelLogger.info("currentlyDeployedModule: {}", currentlyDeployedModules);
@@ -549,8 +549,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : finished applying config changes"))
-                .flatMap(dd -> triggerDeploymentFinished(affectedApps).toSingleDefault(dd))
-                .onErrorResumeNext(ex -> triggerDeploymentFinishedWithError(affectedApps, ex).andThen(Single.error(ex)))
                 .ignoreElement();
     }
 
@@ -579,6 +577,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     metricsRegistry.gauge(METRICS_RUNNING_MODULES,
                             totalDeployedVerticles,
                             AtomicInteger::doubleValue,
+                            tags);
+                    metricsRegistry.gauge(METRICS_RUNNING_MANIFESTS,
+                            mapModuleToDeployIdAndIsoGroup,
+                            map -> map.keySet().stream().map(ModuleContext::getManifestId).distinct().count(),
                             tags);
                     metricsRegistry.gauge(METRICS_RUNNING_APPS,
                             mapModuleToDeployIdAndIsoGroup,
@@ -621,32 +623,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
     /**
      * Trigger Pipeline Registry that deployment has finished for given apps.
      *
-     * @param affectedApps ModuleContexts of apps which need to be resumed after deployment
+     * @param appName Application which has finished deployment
      * @return Completable
      */
-    private Completable triggerDeploymentFinished(Set<String> affectedApps) {
-        if (affectedApps.isEmpty()) {
-            kernelLogger.debug(() -> "No affected apps to trigger for deployment finished");
-            return Completable.complete();
-        }
-        kernelLogger.debug(() -> "Triggering deployment finished for the following apps: "
-                + StringUtils.join(affectedApps, ","));
+    private Completable triggerDeploymentFinished(String appName) {
+        kernelLogger.debug("Triggering deployment finished for the following app: {}", appName);
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-        return pipelineManagerRegistry.deploymentFinished(affectedApps)
+        return pipelineManagerRegistry.deploymentFinished(appName)
                 .doOnComplete(() -> kernelLogger.debug(() -> "Triggered resume after MPF deployment finished"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF deployment finished", ex));
     }
 
 
-    private Completable triggerDeploymentFinishedWithError(Set<String> affectedApps, Throwable err) {
-        if (affectedApps.isEmpty()) {
-            kernelLogger.debug(() -> "No affected apps to trigger stop for deployment that encountered an error");
-            return Completable.complete();
-        }
-        kernelLogger.debug(() -> "Triggering deployment finished with error for the following apps: "
-                + StringUtils.join(affectedApps, ","));
+    private Completable triggerDeploymentFinishedWithError(String appName, Throwable err) {
+        kernelLogger.warn("Triggering deployment finished with error for the following app: " + appName, err);
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-        return pipelineManagerRegistry.handleDeploymentFinishedInError(affectedApps, err)
+        return pipelineManagerRegistry.handleDeploymentFinishedInError(appName, err)
                 .doOnComplete(() -> kernelLogger.warn(() -> "Triggered stop after MPF deployment encountered an error"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger stop after MPF deployment encountered "
                         + "an error", ex));
@@ -825,6 +817,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(vd -> {
                     Timer.Sample deployTimerSample = Timer.start();
                     return vd.deploy()
+                            .observeOn(deployScheduler)
                             .doOnSuccess(res -> {
                                 storeDeploymentId(res, vd.getLogger());
                                 // Save the verticle so we can notify it for reset-cache calls
@@ -878,7 +871,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private void appDeployComplete(String appName, Throwable ex) {
         String msg = String.format("Deploy application %s: %s", appName, ex == null ? "SUCCESS" : "FAIL");
         TitleBanner.logAlert(kernelLogger, msg);
-        /* Call triggerDeploymentFinished?? If so this method would need to be a BiFunction and return Completable */
+        Completable chain = (ex == null)
+                ? triggerDeploymentFinished(appName)
+                : triggerDeploymentFinishedWithError(appName, ex);
+        chain.subscribeOn(Schedulers.io()).subscribe();
     }
 
     private Completable undeployVerticle(String deploymentID) {

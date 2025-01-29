@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
@@ -53,6 +54,7 @@ import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.emptyOrNullString;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
@@ -108,7 +110,7 @@ public class EventClientRxImplTest {
         vertx = mock(Vertx.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
-        VertxTracer mockedTracer = mock(VertxTracer.class);
+        VertxTracer<?, ?> mockedTracer = mock(VertxTracer.class);
         VertxInternal vertxInternal = mock(VertxInternal.class);
 
         when(vertxInternal.tracer()).thenReturn(mockedTracer);
@@ -728,6 +730,53 @@ public class EventClientRxImplTest {
                         && ex.getMessage().equals(INVALID_EVENT));
     }
 
+    @Test
+    public void testBroadcastSuccess() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+        EventClientRx eventClient = createClient(builder);
+
+        String processNetworkId = "test";
+        var headersOverride = new EventClientRx.HeadersOverride().withProcessNetworkId(processNetworkId);
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        eventClient.broadcast(eventName, "foo", request, headersOverride)
+                .test()
+                .assertNoErrors();
+
+        assertThat(requestHeaders.get(), is(notNullValue()));
+        Map<String, Object> headers = Json.decodeValue(requestHeaders.get(), Map.class);
+        assertThat(headers.get("businessObject"), is(HDR_BUSINESS_OBJECT));
+        assertThat(headers.get("contextualOwner"), is(HDR_CONTEXT_OWNER));
+        assertThat(headers.get("processNetworkId"), is(processNetworkId));
+        assertThat(headers.get("operationType"), is(HDR_OPERATION_TYPE));
+    }
+
+    @Test
+    public void testBroadcastFailure() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForFailure();
+
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+        EventClientRx eventClient = createClient(builder);
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        eventClient.broadcast(eventName, "foo", request)
+                .onErrorResumeNext(ex -> {
+                    ex.printStackTrace();
+                    assertThat(ex, is(instanceOf(InternalServerErrorException.class)));
+
+                    Throwable cause = ex.getCause();
+                    assertThat(cause, is(notNullValue()));
+                    assertThat(cause.getMessage(), is(EVENT_BUS_FAIL_MSG));
+                    return Completable.error(ex);
+                })
+                .test()
+                .assertError(ex -> ex instanceof InternalServerErrorException);
+    }
+
     private DnpContextBuilder fill(HeadersInternalRequestHeaderV2 header, DnpContextBuilder builder) {
         return builder.withConfig(defaultConfig)
                 .withHeader(header)
@@ -762,11 +811,19 @@ public class EventClientRxImplTest {
             requestHeaders.set(headerJson);
             return Single.just(response);
         });
+        PowerMockito.when(eventBus.publish(anyString(), any(), any(DeliveryOptions.class))).thenAnswer(inv -> {
+            DeliveryOptions deliveryOptions = inv.getArgument(2);
+            String headerJson = deliveryOptions.getHeaders().get("headerJson");
+            requestHeaders.set(headerJson);
+            return eventBus;
+        });
     }
 
     private void mockEventBusForFailure() {
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
                 .thenReturn(Single.error(new Exception(EVENT_BUS_FAIL_MSG)));
+        PowerMockito.when(eventBus.publish(anyString(), any(), any(DeliveryOptions.class)))
+                .thenThrow(new RuntimeException(EVENT_BUS_FAIL_MSG));
     }
 
     private HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {

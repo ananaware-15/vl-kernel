@@ -418,7 +418,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                 + (!uniqueTransitions.isEmpty()
                                 ? ". The following transitions would be valid: ["
                                 + uniqueTransitions.stream()
-                                .reduce((s1, s2) -> s1 + ", " + s2) + "]" : ""))));
+                                .reduce((s1, s2) -> s1 + ", " + s2).orElse("") + "]" : ""))));
     }
 
     /**

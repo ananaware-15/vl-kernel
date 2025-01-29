@@ -596,7 +596,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     return modules;
                 })
                 .flatMap(modules -> triggerStartupStarted().andThen(Single.just(modules)))
-                .flatMap(modules -> deployModules(modules, this::appDeployComplete));
+                .flatMap(modules -> deployModules(modules, this::appDeployComplete))
+                .flatMap(dd -> triggerStartupFinished().andThen(Single.just(dd)))
+                .onErrorResumeNext(ex -> triggerStartupFinished().andThen(Single.error(ex)));
     }
 
     /**
@@ -647,6 +649,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return pipelineManagerRegistry.startupStarted()
                 .doOnComplete(() -> kernelLogger.debug(() -> "Triggered pause for MPF startup start"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF startup start", ex));
+    }
+
+    private Completable triggerStartupFinished() {
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
+        return pipelineManagerRegistry.startupFinished()
+                .doOnComplete(() -> kernelLogger.debug(() -> "Triggered resume after MPF startup finished"))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF startup finished", ex));
     }
 
     private void getKernelConfig(JsonObject obj) {

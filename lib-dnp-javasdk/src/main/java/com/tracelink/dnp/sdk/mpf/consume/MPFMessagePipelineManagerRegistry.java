@@ -62,7 +62,7 @@ public class MPFMessagePipelineManagerRegistry {
                 .andThen(Completable.defer(() -> {
                     boolean enableMessageConsumption = Optional.ofNullable(mpfConfig)
                             .map(MpfConfigurationSettingTypeDefinition::getEnableMessageConsumption)
-                            .orElseGet(() -> true);
+                            .orElse(true);
                     if (messageConsumptionEnabled && !enableMessageConsumption) {
                         messageConsumptionEnabled = false;
                         return disableMessageConsumption();
@@ -249,6 +249,15 @@ public class MPFMessagePipelineManagerRegistry {
             return Observable.fromIterable(tlMessagePipelineManagers.values())
                     .flatMapCompletable(TLMessagePipelineManager::pausePipelinesForStartup);
         });
+    }
+
+    /**
+     * Inform the pipeline manager registry that app startup has finished
+     *
+     * @return Completable
+     */
+    public Completable startupFinished() {
+        return Completable.fromAction(() -> appStartupComplete.set(true));
     }
 
     /**

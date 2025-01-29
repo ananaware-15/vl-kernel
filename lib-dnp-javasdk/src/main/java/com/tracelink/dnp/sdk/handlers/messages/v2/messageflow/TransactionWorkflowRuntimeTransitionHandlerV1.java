@@ -406,8 +406,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     ? condition.getData().getToState().getBaseState()
                     : "{" + condition.getData().getToState().getBaseState() + ", "
                     + condition.getData().getToState().getSubState() + "}");
-
-            uniqueTransitions.add(fromState + ", " + toState);
+            uniqueTransitions.add(fromState);
+            uniqueTransitions.add(toState);
         });
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())

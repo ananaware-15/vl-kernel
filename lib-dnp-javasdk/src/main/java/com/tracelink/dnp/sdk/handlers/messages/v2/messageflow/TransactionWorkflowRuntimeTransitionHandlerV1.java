@@ -417,7 +417,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                     return fromState + ", " + toState;
                                 })
                                 .distinct()
-                                .reduce((s1, s2) -> s1 + ", " + s2) + "]" : ""))));
+                                .reduce((s1, s2) -> s1 + ", " + s2)
+                                .blockingGet() + "]" : ""))));
     }
 
     /**

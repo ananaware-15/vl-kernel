@@ -581,7 +581,7 @@ public class EventClientBase {
                                 logger.info("Timeout detected at {} for appName [{}], prefix [{}], eventName: [{}]",
                                         timestamp, appName, prefix, eventName);
                                 return toV2Single(client.getScoredSortedSet("ocm_timeout_fqn_set")
-                                        .add(timestamp, prefix));
+                                        .add(timestamp, prefix + eventName));
                             });
                     logger.info("Timeout detected at {} for appName [{}], prefix [{}], eventName: [{}]",
                             timestamp, appName, prefix, eventName);

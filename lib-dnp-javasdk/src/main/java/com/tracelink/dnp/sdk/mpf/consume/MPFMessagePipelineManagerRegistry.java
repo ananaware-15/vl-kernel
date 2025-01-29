@@ -60,7 +60,7 @@ public class MPFMessagePipelineManagerRegistry {
                 .andThen(Completable.defer(() -> {
                     boolean enableMessageConsumption = Optional.ofNullable(mpfConfig)
                             .map(MpfConfigurationSettingTypeDefinition::getEnableMessageConsumption)
-                            .orElseGet(() -> true);
+                            .orElse(true);
                     if (messageConsumptionEnabled && !enableMessageConsumption) {
                         messageConsumptionEnabled = false;
                         return disableMessageConsumption();

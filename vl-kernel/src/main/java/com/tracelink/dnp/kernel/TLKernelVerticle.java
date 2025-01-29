@@ -624,7 +624,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * @return Completable
      */
     private Completable triggerDeploymentFinished(String appName) {
-        kernelLogger.debug(() -> "Triggering deployment finished for the following app: " + appName);
+        kernelLogger.debug(() -> "Triggering deployment finished for the following app: {}", appName);
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentFinished(appName)
                 .doOnComplete(() -> kernelLogger.debug(() -> "Triggered resume after MPF deployment finished"))
@@ -639,7 +639,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * @return Completable
      */
     private Completable triggerDeploymentFinishedWithError(String appName, Throwable err) {
-        kernelLogger.debug(() -> "Triggering deployment finished with error for the following app: " + appName);
+        kernelLogger.warn("Triggering deployment finished with error for the following app: " + appName, err);
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.handleDeploymentFinishedInError(appName, err)
                 .doOnComplete(() -> kernelLogger.warn(() -> "Triggered stop after MPF deployment encountered an error"))
@@ -806,6 +806,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(vd -> {
                     Timer.Sample deployTimerSample = Timer.start();
                     return vd.deploy()
+                            .observeOn(deployScheduler)
                             .doOnSuccess(res -> {
                                 storeDeploymentId(res, vd.getLogger());
                                 // Save the verticle so we can notify it for reset-cache calls
@@ -880,9 +881,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Completable appDeployComplete(String appName, Throwable ex) {
         String msg = String.format("Deploy application %s: %s", appName, ex == null ? "SUCCESS" : "FAIL");
         TitleBanner.logAlert(kernelLogger, msg);
-        return (ex == null)
+        Completable chain = (ex == null)
                 ? triggerDeploymentFinished(appName)
                 : triggerDeploymentFinishedWithError(appName, ex);
+        chain.subscribeOn(Schedulers.io()).subscribe();
     }
 
     private Completable undeployVerticle(String deploymentID) {

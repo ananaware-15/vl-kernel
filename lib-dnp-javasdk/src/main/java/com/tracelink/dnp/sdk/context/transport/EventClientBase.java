@@ -573,10 +573,13 @@ public class EventClientBase {
             String replyExMessage = replyException.getMessage();
             switch (replyException.failureType()) {
                 case TIMEOUT: {
+                    var timestamp = System.currentTimeMillis();
                     var addEntryToRedis = RedissonClientRegistry.getProvider().getClient()
                             .flatMap(client -> Single.fromCallable(() ->
                                     client.getScoredSortedSet("ocm_timeout_fqn_set")
-                                            .add(System.currentTimeMillis(), prefix)));
+                                            .add(timestamp, prefix)));
+                    logger.info("Timeout detected at {} for appName [{}], prefix [{}], eventName: [{}]",
+                            timestamp, appName, prefix, eventName);
                     var splitMsg = replyExMessage.split("\\. ");
                     var details = splitMsg[1].split(", repliedAddress: ");
                     var msg = String.format("[%s] %s", details[1], splitMsg[0]);

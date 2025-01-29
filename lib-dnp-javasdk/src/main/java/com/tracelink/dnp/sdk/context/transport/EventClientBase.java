@@ -66,6 +66,8 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static hu.akarnokd.rxjava3.bridge.RxJavaBridge.toV2Single;
+
 public class EventClientBase {
 
     private static final String FORWARDING_SERVICE_COMMON_ADDR = "forward-event";
@@ -575,9 +577,12 @@ public class EventClientBase {
                 case TIMEOUT: {
                     var timestamp = System.currentTimeMillis();
                     var addEntryToRedis = RedissonClientRegistry.getProvider().getClient()
-                            .flatMap(client -> Single.fromCallable(() ->
-                                    client.getScoredSortedSet("ocm_timeout_fqn_set")
-                                            .add(timestamp, prefix)));
+                            .flatMap(client -> {
+                                logger.info("Timeout detected at {} for appName [{}], prefix [{}], eventName: [{}]",
+                                        timestamp, appName, prefix, eventName);
+                                return toV2Single(client.getScoredSortedSet("ocm_timeout_fqn_set")
+                                        .add(timestamp, prefix));
+                            });
                     logger.info("Timeout detected at {} for appName [{}], prefix [{}], eventName: [{}]",
                             timestamp, appName, prefix, eventName);
                     var splitMsg = replyExMessage.split("\\. ");

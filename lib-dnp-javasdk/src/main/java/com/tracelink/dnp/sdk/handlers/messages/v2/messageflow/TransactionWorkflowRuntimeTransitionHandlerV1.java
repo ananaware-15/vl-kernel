@@ -399,23 +399,17 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                         List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                 .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException(
-                        "Zero or More than 1 Conditional Handlers returned True. "
-                                +
-                                (!conditions.isEmpty()
-                                        ? "The following transitions would be valid: ["
-                                        +
-                                        conditions.stream()
-                                                .map(condition -> "{"
-                                                        + condition.getData().getFromState().getBaseState()
-                                                        + ", "
-                                                        + condition.getData().getToState().getBaseState()
-                                                        + "}")
+                        "Zero or More than 1 Conditional Handlers returned True."
+                                + (!conditions.isEmpty()
+                                        ? " The following transitions would be valid: ["
+                                        + conditions.stream()
+                                                .map(condition ->
+                                                        ((condition.getData().getFromState().getSubState() == null)
+                                                        ? condition.getData().getFromState().getBaseState()
+                                                        : "{" + condition.getData().getFromState().getBaseState() + ","
+                                                        + condition.getData().getToState().getSubState() + "}"))
                                                 .reduce((conditionA, conditionB) -> conditionA + ", "
-                                                        + conditionB)
-                                                .orElse("")
-                                        + "]" : ""
-                                )
-                )));
+                                                        + conditionB).orElse("") + "]" : ""))));
     }
 
     /**

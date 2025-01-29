@@ -172,7 +172,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         }
         if (!TransactionProcessStatus.ERROR.equals(processStatus)) {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .put(MPFErrorHandlingUtil.ERROR_MESSAGE, "");
+                    .remove(MPFErrorHandlingUtil.ERROR_MESSAGE);
         }
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
             context.log().debug("TWF Start the workflow for: {}", message.getMessageProcessingId());
@@ -377,7 +377,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     }
 
     /**
-     * Takes a lsit of javascript code snippets from a custom transition and executes them one at a time,
+     * Takes a list of javascript code snippets from a custom transition and executes them one at a time,
      * saving the changes to the transaction after each individual snippet.
      *
      * @param message        Incoming message

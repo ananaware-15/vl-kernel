@@ -419,18 +419,18 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
                     getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
-                fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
-                updatedJsons.add(modifiedJsonAtomic.get());
-                return modifiedJsonAtomic.get();
-            });
+                        fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+                        updatedJsons.add(modifiedJsonAtomic.get());
+                        return modifiedJsonAtomic.get();
+                    });
         }).toList().doOnSuccess(strings -> {
             getContextLogger().debug(" insertMany:updatedJsons:" + updatedJsons);
             getContextLogger().debug(" insertMany:fileAttachments:" + fileAttachments);
         }).flatMap(updatedJsonsList -> {
             S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
-        return updateTagsInBatch(modifiedJsons,s3ClientRx, fileAttachments,getContextLogger())
-                .andThen(wrapInMetricsSingle(insertManyInternal(updatedJsons, writeContext, bypassWorkflow),
-                        TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST));
+            return updateTagsInBatch(modifiedJsons,s3ClientRx, fileAttachments,getContextLogger())
+                    .andThen(wrapInMetricsSingle(insertManyInternal(updatedJsons, writeContext, bypassWorkflow),
+                            TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST));
         });
     }
 

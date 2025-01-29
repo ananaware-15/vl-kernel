@@ -407,7 +407,13 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                                         ((condition.getData().getFromState().getSubState() == null)
                                                         ? condition.getData().getFromState().getBaseState()
                                                         : "{" + condition.getData().getFromState().getBaseState() + ","
-                                                        + condition.getData().getToState().getSubState() + "}"))
+                                                        + condition.getData().getFromState().getSubState() + "}") + ", "
+                                                                + ((condition.getData().getToState()
+                                                                .getSubState() == null)
+                                                                ? condition.getData().getToState().getBaseState()
+                                                                : "{" + condition.getData().getToState().getBaseState()
+                                                                + ","
+                                                                + condition.getData().getToState().getSubState() + "}"))
                                                 .reduce((conditionA, conditionB) -> conditionA + ", "
                                                         + conditionB).orElse("") + "]" : ""))));
     }

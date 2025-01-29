@@ -415,23 +415,23 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         getContextLogger().debug(" insertMany:modifiedJsons:" + modifiedJsons);
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> updatedJsons = new ArrayList<>();
-        modifiedJsons.forEach(modifiedJson -> {
+        return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
-            Pair<String,List<Pair<String, RftFileAttachment>>> fileAttachmentsPair =
-                    SchemaUtils
-                    .getAttachmentsMap(
-                            getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
-                            getContextLogger(), tlCustomizationCache
-                    ).blockingGet();
-            fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
-            updatedJsons.add(modifiedJsonAtomic.get());
-        });
-        getContextLogger().debug(" insertMany:updatedJsons:" + updatedJsons);
-        getContextLogger().debug(" insertMany:fileAttachments:" + fileAttachments);
-        S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
+            return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
+                    getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
+                fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
+                updatedJsons.add(modifiedJsonAtomic.get());
+                return modifiedJsonAtomic.get();
+            });
+        }).toList().doOnSuccess(strings -> {
+            getContextLogger().debug(" insertMany:updatedJsons:" + updatedJsons);
+            getContextLogger().debug(" insertMany:fileAttachments:" + fileAttachments);
+        }).flatMap(updatedJsonsList -> {
+            S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
         return updateTagsInBatch(modifiedJsons,s3ClientRx, fileAttachments,getContextLogger())
                 .andThen(wrapInMetricsSingle(insertManyInternal(updatedJsons, writeContext, bypassWorkflow),
                         TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST));
+        });
     }
 
     private Single<WriteResult> insertManyInternal(List<String> modifiedJsons, WriteContext writeContext,

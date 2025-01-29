@@ -228,16 +228,6 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
-     * Inform the pipeline manager registry that app startup has started
-     *
-     * @return Completable
-     */
-    public Completable startupStarted() {
-        return Observable.fromIterable(tlMessagePipelineManagers.values())
-                .flatMapCompletable(TLMessagePipelineManager::pausePipelinesForDeployment);
-    }
-
-    /**
      * Disable message consumption when deployment configuration enableMessageConsumption == false.
      *
      * @return Completable

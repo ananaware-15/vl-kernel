@@ -42,7 +42,6 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -232,24 +231,9 @@ public class ParallelKafkaConsumerTest {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(kafkaConsumer).rxAssignment();
-        verify(kafkaConsumer).rxPause(eq(Set.of(new TopicPartition(TOPIC, 0))));
-    }
-
-    @Test
-    public void testPauseConsumptionMultipleCalls() {
-        parallelKafkaConsumer.startPoll(true).test().awaitCount(1).assertNoErrors();
-        List<Completable> completables = new ArrayList<>();
-        for (int i = 0; i < 5; i++) {
-            completables.add(parallelKafkaConsumer.pauseMessageConsumption());
-        }
-        Completable.merge(completables)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        verify(kafkaConsumer).rxAssignment();
-        verify(kafkaConsumer).rxPause(anySet());
+        // Pause is no-op for PC
+        verify(kafkaConsumer, never()).rxAssignment();
+        verify(kafkaConsumer, never()).rxPause(eq(Set.of(new TopicPartition(TOPIC, 0))));
     }
 
     @Test

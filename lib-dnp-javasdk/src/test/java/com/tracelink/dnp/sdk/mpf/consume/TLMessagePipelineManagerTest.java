@@ -46,6 +46,7 @@ import org.powermock.reflect.Whitebox;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.CONFIG_CHECK_INTERVAL_MS;
@@ -192,6 +193,39 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(tlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class),
                 anyString());
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
+    }
+
+    @Test
+    public void startAndStoreAfterStartupTest() throws Exception {
+        PowerMockito.whenNew(TLMessagePipeline.class).withAnyArguments().thenReturn(mockPipeline);
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).test().assertNoErrors();
+
+        verify(mpfConfigRetriever).getConfigForAppMessageInfo(anyString());
+        verify(tlMessagePipelineManager).start(any(MPFContextReqsCarrier.class),
+                anyString());
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+        assertTrue(((AtomicBoolean) Whitebox.getInternalState(tlMessagePipelineManager, "deploymentInProgress", TLMessagePipelineManager.class)).get());
+
+        tlMessagePipelineManager.resumePipelinesAfterDeployment().test().assertNoErrors();
+        assertFalse(tlMessagePipelineManager.isPausedForStartup());
+
+        ActionFetchAppMessageInfoAppMessageInfoTypeDef emptyAppMsgInfo = getMockAppMessageInfo();
+        emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
+        int updatedNumberOfConsumers = NUMBER_OF_CONSUMERS - 1;
+
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo().withMessagePipelineList(
+                        List.of(MPFBaseUtil.getMockMessagePipeline().withNumberOfConsumers(updatedNumberOfConsumers)))))
+                .thenReturn(Maybe.just(emptyAppMsgInfo));
+
+        assertTrue(tlMessagePipelineManager.hasMessagePipelines());
+        tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+
+        assertTrue(tlMessagePipelineManager.hasMessagePipelines());
+        verify(mockPipeline, times(2)).start();
+        verify(mockPipeline, times(1)).clearPauseType(eq(TLMessagePipeline.PauseType.DEPLOYMENT));
+        assertFalse(((AtomicBoolean) Whitebox.getInternalState(tlMessagePipelineManager, "deploymentInProgress", TLMessagePipelineManager.class)).get());
     }
 
     @Test

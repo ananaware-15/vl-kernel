@@ -647,13 +647,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         + "an error", ex));
     }
 
-    private Completable triggerStartupStarted() {
-        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-        return pipelineManagerRegistry.startupStarted()
-                .doOnComplete(() -> kernelLogger.debug(() -> "Triggered pause for MPF startup start"))
-                .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF startup start", ex));
-    }
-
     private void getKernelConfig(JsonObject obj) {
         bucket_name = Try.ofNullable(obj)
                 .map(config -> config.getString("jarS3BucketName"))

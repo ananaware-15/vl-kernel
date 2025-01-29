@@ -62,7 +62,7 @@ public class TLMessagePipelineManager {
     private String deadletterQueueTopicName = "";
     private final AtomicBoolean started = new AtomicBoolean(false);
     protected static final long CONFIG_CHECK_INTERVAL_MS = 30000;
-    private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
+    private final AtomicBoolean deploymentInProgress = new AtomicBoolean(true);
     private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);
     private final AtomicInteger consecutiveEmptyPollResponses = new AtomicInteger(0);
     private final AtomicBoolean sqsBackoffInProgress = new AtomicBoolean(true);

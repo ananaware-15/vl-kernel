@@ -265,7 +265,7 @@ public class OffsetManager {
                                     latestOffsets.put(partition, latestOffset);
                                 })).onErrorReturn(err -> {
                                     logger.error("Error getting and seeking to latest offset for partition: "
-                                            + partition);
+                                            + partition, err);
                                     return 0L;
                                 })
                         .toObservable())

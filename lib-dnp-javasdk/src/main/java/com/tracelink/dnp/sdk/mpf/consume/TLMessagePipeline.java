@@ -272,6 +272,7 @@ public class TLMessagePipeline {
 
         return startHealthCheckTimer()
                 .andThen(Completable.defer(parallelKafkaConsumer::init))
+                // TODO TL-59793 Need to reset the KafkaConsumer on the offset manager in case of recreating consumer
                 .andThen(Completable.fromAction(() -> offsetManager.init(parallelKafkaConsumer.getKafkaConsumer())))
                 .doOnComplete(() ->
                         getLogger().info("Successfully started message pipeline with parallel consumer"));

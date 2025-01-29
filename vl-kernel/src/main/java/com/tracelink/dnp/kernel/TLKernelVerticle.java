@@ -595,7 +595,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     }
                     return modules;
                 })
-                .flatMap(modules -> triggerStartupStarted().andThen(Single.just(modules)))
                 .flatMap(modules -> deployModules(modules, this::appDeployComplete));
     }
 

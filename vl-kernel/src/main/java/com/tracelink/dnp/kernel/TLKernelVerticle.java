@@ -925,7 +925,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                             return client.publishFactUnsafe(header, messageType.get(), payload);
                         })
                         .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType.get()))
-                                .retryWhen(retry)
+                        .retryWhen(retry)
                 );
     }
 

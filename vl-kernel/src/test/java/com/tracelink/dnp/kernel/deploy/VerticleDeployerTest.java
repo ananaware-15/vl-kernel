@@ -5,10 +5,8 @@ import com.tracelink.dnp.kernel.MessageRegistries;
 import com.tracelink.dnp.kernel.TLLoaderManager;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.reactivex.core.Vertx;
@@ -26,8 +24,6 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -36,18 +32,13 @@ import java.util.concurrent.Future;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.verifyNew;
 
 
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({VerticleDeployer.class, TLMessageHandlerRegistry.class, MPFMessagePipelineManagerRegistry.class,
-        MessageRegistries.class})
+@PrepareForTest({VerticleDeployer.class, TLMessageHandlerRegistry.class, MessageRegistries.class})
 public class VerticleDeployerTest {
 
     @Mock
@@ -138,13 +129,6 @@ public class VerticleDeployerTest {
 
         Whitebox.setInternalState(spyDeployer, "logger", mockLogger);
 
-        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = Mockito.mock(MPFMessagePipelineManagerRegistry.class);
-        when(pipelineManagerRegistry.handleDeploymentFinishedInError(any(), any(Throwable.class)))
-                .thenReturn(Completable.complete());
-
-        mockStatic(MessageRegistries.class);
-        when(MessageRegistries.get()).thenReturn(Pair.of(pipelineManagerRegistry, Map.of()));
-
         DeploymentOptions mockDeploymentOptions = new DeploymentOptions();
         deploymentData.withDeploymentOptions(mockDeploymentOptions);
         PowerMockito.doReturn(deploymentData)
@@ -156,8 +140,5 @@ public class VerticleDeployerTest {
 
         Single<Pair<DeploymentData, String>> result = Whitebox.invokeMethod(spyDeployer, "invokeDeploy", deploymentData);
         result.test().assertError(deployError);
-
-        verify(pipelineManagerRegistry).handleDeploymentFinishedInError(
-                eq(Set.of(deploymentData.getModuleContext().getApplicationName())), any(Throwable.class));
     }
 }

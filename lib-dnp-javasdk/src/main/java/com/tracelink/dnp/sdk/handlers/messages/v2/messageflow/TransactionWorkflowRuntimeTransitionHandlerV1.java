@@ -401,21 +401,23 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException(
                         "Zero or More than 1 Conditional Handlers returned True."
                                 + (!conditions.isEmpty()
-                                        ? " The following transitions would be valid: ["
-                                        + conditions.stream()
-                                                .map(condition ->
-                                                        ((condition.getData().getFromState().getSubState() == null)
-                                                        ? condition.getData().getFromState().getBaseState()
-                                                        : "{" + condition.getData().getFromState().getBaseState() + ","
-                                                        + condition.getData().getFromState().getSubState() + "}") + ", "
-                                                                + ((condition.getData().getToState()
-                                                                .getSubState() == null)
-                                                                ? condition.getData().getToState().getBaseState()
-                                                                : "{" + condition.getData().getToState().getBaseState()
-                                                                + ","
-                                                                + condition.getData().getToState().getSubState() + "}"))
-                                                .reduce((conditionA, conditionB) -> conditionA + ", "
-                                                        + conditionB).orElse("") + "]" : ""))));
+                                ? " The following transitions would be valid: ["
+                                + Observable.fromIterable(conditions)
+                                .map(condition -> {
+                                    String fromState = (condition.getData().getFromState().getSubState() == null)
+                                            ? condition.getData().getFromState().getBaseState()
+                                            : "{" + condition.getData().getFromState().getBaseState() + ", "
+                                            + condition.getData().getFromState().getSubState() + "}";
+
+                                    String toState = (condition.getData().getToState().getSubState() == null)
+                                            ? condition.getData().getToState().getBaseState()
+                                            : "{" + condition.getData().getToState().getBaseState() + ", "
+                                            + condition.getData().getToState().getSubState() + "}";
+
+                                    return fromState + ", " + toState;
+                                })
+                                .distinct()
+                                .reduce((s1, s2) -> s1 + ", " + s2) + "]" : ""))));
     }
 
     /**

@@ -347,7 +347,7 @@ public class TLMessagePipelineManager {
                         ? tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
                         : Completable.complete()))
                 .doOnComplete(() -> {
-                    if (appStartupComplete) {
+                    if (appStartupComplete && !deploymentInProgress.get()) {
                         tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.DEPLOYMENT);
                     }
                     if (!sqsBackoffInProgress.get()) {

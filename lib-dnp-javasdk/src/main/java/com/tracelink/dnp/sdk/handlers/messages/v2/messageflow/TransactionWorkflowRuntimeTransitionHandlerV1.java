@@ -34,6 +34,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -394,31 +395,30 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
         context.log().debug("Writing transaction workflow to " + transactionObjectId
                 + " failing with transaction: " + transaction);
+        HashSet<String> uniqueTransitions = new HashSet<>();
+        conditions.forEach(condition -> {
+            String fromState = ((condition.getData().getFromState().getSubState() == null)
+                    ? condition.getData().getFromState().getBaseState()
+                    : "{" + condition.getData().getFromState().getBaseState() + ", "
+                    + condition.getData().getFromState().getSubState() + "}");
+
+            String toState = ((condition.getData().getToState().getSubState() == null)
+                    ? condition.getData().getToState().getBaseState()
+                    : "{" + condition.getData().getToState().getBaseState() + ", "
+                    + condition.getData().getToState().getSubState() + "}");
+
+            uniqueTransitions.add(fromState + ", " + toState);
+        });
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                         List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
                 .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException(
-                        "Zero or More than 1 Conditional Handlers returned True."
-                                + (!conditions.isEmpty()
-                                ? " The following transitions would be valid: ["
-                                + Observable.fromIterable(conditions)
-                                .map(condition -> {
-                                    String fromState = (condition.getData().getFromState().getSubState() == null)
-                                            ? condition.getData().getFromState().getBaseState()
-                                            : "{" + condition.getData().getFromState().getBaseState() + ", "
-                                            + condition.getData().getFromState().getSubState() + "}";
-
-                                    String toState = (condition.getData().getToState().getSubState() == null)
-                                            ? condition.getData().getToState().getBaseState()
-                                            : "{" + condition.getData().getToState().getBaseState() + ", "
-                                            + condition.getData().getToState().getSubState() + "}";
-
-                                    return fromState + ", " + toState;
-                                })
-                                .distinct()
-                                .reduce((s1, s2) -> s1 + ", " + s2)
-                                .blockingGet() + "]" : ""))));
+                        "Zero or More than 1 Conditional Handlers returned True"
+                                + (!uniqueTransitions.isEmpty()
+                                ? ". The following transitions would be valid: ["
+                                + uniqueTransitions.stream()
+                                .reduce((s1, s2) -> s1 + ", " + s2) + "]" : ""))));
     }
 
     /**

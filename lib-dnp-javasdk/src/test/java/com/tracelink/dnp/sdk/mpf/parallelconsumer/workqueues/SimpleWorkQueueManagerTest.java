@@ -136,4 +136,29 @@ public class SimpleWorkQueueManagerTest {
         workQueueManager.clearQueues();
         assertTrue(workQueue.isEmpty());
     }
+
+    @Test
+    public void testPauseResumeQueue() {
+        TopicPartition t1p0 = new TopicPartition(TOPIC_NAME, 0);
+        TopicPartition t1p1 = new TopicPartition(TOPIC_NAME, 1);
+
+        when(partitionQueueManager.takeRecord(t1p0)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 0)));
+        when(partitionQueueManager.takeRecord(t1p1)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 1)));
+        when(partitionQueueManager.peekRecord(t1p0)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 0)));
+        when(partitionQueueManager.peekRecord(t1p1)).thenReturn(Optional.of(getConsumerRecord(TOPIC_NAME, 1)));
+
+        workQueueManager.assignPartitions(Set.of(t1p0, t1p1));
+
+        UnitTestUtils.sleep(2000);
+
+        assertTrue(workQueueManager.takeRecord(workQueueManager.getSimpleWorkClassification()).isPresent());
+
+        workQueueManager.pauseWorkQueues();
+
+        assertTrue(workQueueManager.takeRecord(workQueueManager.getSimpleWorkClassification()).isEmpty());
+
+        workQueueManager.resumeWorkQueues();
+
+        assertTrue(workQueueManager.takeRecord(workQueueManager.getSimpleWorkClassification()).isPresent());
+    }
 }

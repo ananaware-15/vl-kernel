@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.OffsetManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
@@ -40,7 +41,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.common.errors.WakeupException;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 
@@ -260,20 +260,22 @@ public class TLMessagePipeline {
                 parallelConsumerConfig.getDefaultNumberOfProcessors(),
                 parallelConsumerConfig.getWorkQueuePollingDelayMs(), getLogger().createChildLogger());
         this.workQueueManager = workQueueManager;
-        offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig,
+        MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
+        offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
                 getLogger().createChildLogger());
         processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
                 parallelConsumerConfig.getProcessorPollingDelayMs(), getLogger().createChildLogger());
         rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager,
                 processingManager, offsetManager);
         parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager,
-                rebalanceNotifier, this, getLogger().createChildLogger(), pipelineManager.getVertx());
+                rebalanceNotifier, this, mpfKafkaClient, getLogger().createChildLogger(), pipelineManager.getVertx());
         mpfKafkaConsumers.add(parallelKafkaConsumer);
+        mpfKafkaClient.setPartitionsAssignedHandler(rebalanceNotifier::onPartitionsAssigned);
+        mpfKafkaClient.setPartitionsRevokedHandler(rebalanceNotifier::onPartitionsRevoked);
+        mpfKafkaClient.setLatestOffsetsSupplier(offsetManager::getLatestOffsets);
 
         return startHealthCheckTimer()
                 .andThen(Completable.defer(parallelKafkaConsumer::init))
-                // TODO TL-59793 Need to reset the KafkaConsumer on the offset manager in case of recreating consumer
-                .andThen(Completable.fromAction(() -> offsetManager.init(parallelKafkaConsumer.getKafkaConsumer())))
                 .doOnComplete(() ->
                         getLogger().info("Successfully started message pipeline with parallel consumer"));
     }
@@ -498,16 +500,6 @@ public class TLMessagePipeline {
             partitionQueueManager.clearQueues();
         })
         .andThen(Completable.defer(offsetManager::shutdown))
-                .doOnComplete(() -> getLogger().info("Completed offsetManager shutdown"))
-        .andThen(Completable.defer(() -> parallelKafkaConsumer.getKafkaConsumer().rxClose()
-                .onErrorComplete(err -> {
-                    if (err instanceof WakeupException) {
-                        getLogger().warn("Ignoring wakeup exception during parallel consumer shutdown", err);
-                        return true;
-                    }
-                    getLogger().error("Failed to close parallel Kafka consumer", err);
-                    return false;
-                })))
         .doOnComplete(() -> getLogger().info("Parallel consumer components successfully shutdown"));
     }
 

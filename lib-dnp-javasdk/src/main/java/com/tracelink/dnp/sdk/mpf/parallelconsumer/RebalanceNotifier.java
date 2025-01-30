@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
-import io.reactivex.Single;
 import io.vertx.kafka.client.common.TopicPartition;
 
 import java.util.Map;
@@ -70,7 +69,7 @@ public class RebalanceNotifier {
      *
      * @return Map of TopicPartition to latest offset
      */
-    public Single<Map<TopicPartition, Long>> getLatestOffsets() {
+    public Map<TopicPartition, Long> getLatestOffsets() {
         return offsetManager.getLatestOffsets();
     }
 }

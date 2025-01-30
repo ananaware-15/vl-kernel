@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
-import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -38,7 +37,7 @@ public class OffsetManager {
     private final Map<TopicPartition, Long> committedOffsets = new ConcurrentHashMap<>();
     private final Vertx vertx;
     private final ContextLogger logger;
-    private KafkaConsumer<String, String> kafkaConsumer;
+    private final MPFKafkaClient mpfKafkaClient;
     private final long kafkaCommitIntervalMs;
     private final int kafkaCommitIntervalMessages;
     private Long kafkaPollingTimerId;
@@ -52,13 +51,16 @@ public class OffsetManager {
      *
      * @param vertx             Vertx instance
      * @param consumerConfig    ParallelConsumer configuration
+     * @param mpfKafkaClient    MPF Kafka Client
      * @param contextLogger     Context logger
      */
-    public OffsetManager(Vertx vertx, ParallelConsumer consumerConfig, ContextLogger contextLogger) {
+    public OffsetManager(Vertx vertx, ParallelConsumer consumerConfig, MPFKafkaClient mpfKafkaClient,
+                         ContextLogger contextLogger) {
         this.vertx = vertx;
         this.logger = contextLogger;
         this.kafkaCommitIntervalMs = consumerConfig.getKafkaCommitIntervalMs();
         this.kafkaCommitIntervalMessages = consumerConfig.getKafkaCommitIntervalMessages();
+        this.mpfKafkaClient = mpfKafkaClient;
     }
 
     /**
@@ -68,7 +70,6 @@ public class OffsetManager {
      */
     public synchronized void init(KafkaConsumer<String, String> kafkaConsumer) {
         if (isStarted.compareAndSet(false, true)) {
-            this.kafkaConsumer = kafkaConsumer;
             setCommitTimer();
         }
     }
@@ -132,8 +133,7 @@ public class OffsetManager {
         if (!offsetMap.isEmpty()) {
             kafkaMessageBufferSize.set(0);
             logger.debug(() -> "Sending Kafka commit");
-            return ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit(offsetMap)
-                            .toCompletionStage())
+            return mpfKafkaClient.commitOffsets(offsetMap)
                     .doOnComplete(() -> committedOffsets.putAll(offsetMap.entrySet().stream()
                             .collect(Collectors.toMap(Map.Entry::getKey,
                                     entry -> entry.getValue().getOffset()))))
@@ -209,6 +209,7 @@ public class OffsetManager {
      * @param assignedPartitions Set of assigned partitions
      */
     public void partitionsAssigned(Set<TopicPartition> assignedPartitions) {
+
         // removeAll not supported by ConcurrentHashSet
         assignedPartitions.forEach(revokedPartitions::remove);
     }
@@ -220,11 +221,20 @@ public class OffsetManager {
      */
     public Completable shutdown() {
         return Completable.fromAction(() -> {
-            if (Objects.nonNull(kafkaPollingTimerId)) {
-                vertx.cancelTimer(kafkaPollingTimerId);
-            }
-        })
-        .andThen(commitLatestOffsetsToKafka());
+                if (Objects.nonNull(kafkaPollingTimerId)) {
+                    vertx.cancelTimer(kafkaPollingTimerId);
+                }
+            })
+            .andThen(commitLatestOffsetsToKafka())
+            .andThen(Completable.defer(mpfKafkaClient::closeKafkaConsumer).onErrorComplete(err -> {
+                if (err instanceof WakeupException) {
+                    logger.warn("Ignoring wakeup exception during parallel consumer shutdown", err);
+                    return true;
+                }
+                logger.error("Failed to close parallel Kafka consumer", err);
+                return false;
+            }))
+            .doOnComplete(() -> logger.info("Completed offsetManager shutdown"));
     }
 
     /**
@@ -232,45 +242,7 @@ public class OffsetManager {
      *
      * @return Map of TopicPartition to offset
      */
-    protected Single<Map<TopicPartition, Long>> getLatestOffsets() {
-        Map<TopicPartition, Long> latestOffsets = new ConcurrentHashMap<>();
-        return kafkaConsumer.rxAssignment()
-                .onErrorReturn(err -> {
-                    logger.error("Failed to determine assignment for kafka consumer when resuming", err);
-                    return Set.of();
-                })
-                .flattenAsObservable(partitions -> partitions)
-                .flatMap(partition -> kafkaConsumer.rxCommitted(partition)
-                        .doOnError(err -> logger.error("Failed to find committed offset for partition "
-                                + partition, err))
-                        .flatMap(offsetAndMetadata -> kafkaConsumer.rxBeginningOffsets(partition)
-                                .doOnSuccess(beginningOffset -> {
-                                    long latestOffset;
-                                    if (offsetAndMetadata.getOffset()
-                                            > offsetTracker.computeIfAbsent(partition, tp -> 0L)) {
-                                        logger.info("Committed offset is higher than the highest committed "
-                                                        + "offset in memory. Resetting partition {} to offset {}",
-                                                partition, offsetAndMetadata.getOffset());
-                                        latestOffset = offsetAndMetadata.getOffset();
-                                    } else {
-                                        latestOffset = offsetTracker.get(partition);
-                                    }
-
-                                    if (latestOffset < beginningOffset) {
-                                        logger.warn("Offset {} is no longer valid for partition {}. Will resume at "
-                                                        + "the beginning offset {} for the partition.",
-                                                latestOffset, partition, beginningOffset);
-                                        latestOffset = beginningOffset;
-                                    }
-                                    latestOffsets.put(partition, latestOffset);
-                                })).onErrorReturn(err -> {
-                                    logger.error("Error getting and seeking to latest offset for partition: "
-                                            + partition, err);
-                                    return 0L;
-                                })
-                        .toObservable())
-                .toList()
-                .map(listOfOffsets -> latestOffsets)
-                .onErrorReturnItem(latestOffsets);
+    public Map<TopicPartition, Long> getLatestOffsets() {
+        return Map.copyOf(offsetTracker);
     }
 }

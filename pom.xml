@@ -22,7 +22,6 @@
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
         <buildNumber>local</buildNumber>
         <graalvm.version>21.3.10</graalvm.version>
-        <skipTests>True</skipTests>
     </properties>
 
     <modules>

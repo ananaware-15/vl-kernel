@@ -255,7 +255,7 @@ public class TLDBClientRxNegativeTest {
         PowerMockito.mockStatic(SchemaUtils.class);
         when(dnpContext.worldview()).thenReturn(worldviewClient);
         when(((WorldviewClientRxImpl)dnpContext.worldview()).getRawS3Client()).thenReturn(s3ClientRx);
-        when(SchemaUtils.getAttachmentsMap(anyString(),any(),any(),any(),any())).thenReturn(createMockAttachmentList());
+        when(SchemaUtils.getAttachmentsMap(anyString(),any(),any(),any(),any())).thenReturn(Single.just(createMockAttachmentList()));
         when(SchemaUtils.extractSchemaId(query)).thenReturn(Try.failure(new Throwable()));
 
         setupThreading();

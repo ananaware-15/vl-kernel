@@ -387,8 +387,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getPipelineManager()).thenReturn(spiedPipelineManager);
 
-        when(msgPipelineManagerRegistry.isAppStartUpComplete()).thenReturn(true);
-
         registry = DefaultMetricRegistry.instance(moduleContext);
 
         healthCheckHandler = new AtomicReference<>();
@@ -1387,7 +1385,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void testConsumerRecreateFailureRecovery() {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Completable.complete());
-        when(msgPipelineManagerRegistry.isAppStartUpComplete()).thenReturn(true);
         when(kafkaConsumer.resume())
                 .thenThrow(new TimeoutException())
                 .thenReturn(kafkaConsumer);
@@ -1456,7 +1453,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void testConsumerHealthCheckSuccess() {
         when(kafkaConsumer.toObservable()).thenReturn(Observable.never());
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Completable.complete());
-        when(msgPipelineManagerRegistry.isAppStartUpComplete()).thenReturn(false);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
@@ -1479,31 +1475,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
         assertAndIncrementHealthCheckFailureCounter(0);
-        verify(kafkaConsumer, times(0)).rxClose();
-        spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertResult();
-        verify(kafkaConsumer, times(1)).rxClose();
-    }
-
-    @Test
-    public void testNoRestartUntilStartupComplete() {
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Completable.complete());
-        when(msgPipelineManagerRegistry.isAppStartUpComplete()).thenReturn(false, false, false, false, true);
-        when(spiedPipelineManager.isPausedForSqsProcessing())
-                .thenReturn(false);
-
-        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
-
-        spiedMpfKafkaConsumer.startPoll(false)
-                .test()
-                .assertResult()
-                .awaitCount(1);
-        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-        mockHealthCheckPolls(4);
-        verify(spiedMpfKafkaConsumer, times(0)).startPoll(true);
-        assertAndIncrementHealthCheckFailureCounter(0);
-        mockHealthCheckPolls(1);
-        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
-        assertAndIncrementHealthCheckFailureCounter(1);
         verify(kafkaConsumer, times(0)).rxClose();
         spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertResult();
         verify(kafkaConsumer, times(1)).rxClose();

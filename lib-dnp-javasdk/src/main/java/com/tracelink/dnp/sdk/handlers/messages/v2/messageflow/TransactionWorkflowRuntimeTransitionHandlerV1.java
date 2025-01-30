@@ -34,6 +34,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -375,10 +376,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             List<CommonConditionV1> conditions, boolean isBeginTransition, String transactionObjectId) {
         context.log().debug("List of condition results: {}", conditions.toString());
         context.log().debug("TRANSACTION WORKFLOW: List of condition results: {}", conditions.toString());
-        return 1 != conditions.size() ? failTransactionWorkflow(context, transaction, transactionObjectId)
+        return 1 != conditions.size() ? failTransactionWorkflow(context, transaction, transactionObjectId, conditions)
                 : WorldviewWorkflowHelper.findPerformedTransition(context, conditions.get(0), workflow, transaction)
-                        .flatMap(result -> performTransition(context, transaction, conditions.get(0), isBeginTransition)
-                                .map(ign -> Pair.of(result.getLeft(), (TLJsonObject) result.getRight())));
+                .flatMap(result -> performTransition(context, transaction, conditions.get(0), isBeginTransition)
+                        .map(ign -> Pair.of(result.getLeft(), (TLJsonObject) result.getRight())));
     }
 
     /**
@@ -389,16 +390,35 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @return Error to terminate MF
      */
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> failTransactionWorkflow(
-            DnpContextRx context, TLJsonObject transaction, String transactionObjectId) {
+            DnpContextRx context, TLJsonObject transaction, String transactionObjectId,
+            List<CommonConditionV1> conditions) {
         JsonObject elasticSearchJson = WorldviewWorkflowHelper.getElasticSearchJson(context, transaction);
         context.log().debug("Writing transaction workflow to " + transactionObjectId
                 + " failing with transaction: " + transaction);
+        HashSet<String> uniqueTransitions = new HashSet<>();
+        conditions.forEach(condition -> {
+            String fromState = ((condition.getData().getFromState().getSubState() == null)
+                    ? condition.getData().getFromState().getBaseState()
+                    : "{" + condition.getData().getFromState().getBaseState() + ", "
+                    + condition.getData().getFromState().getSubState() + "}");
+
+            String toState = ((condition.getData().getToState().getSubState() == null)
+                    ? condition.getData().getToState().getBaseState()
+                    : "{" + condition.getData().getToState().getBaseState() + ", "
+                    + condition.getData().getToState().getSubState() + "}");
+            uniqueTransitions.add(fromState);
+            uniqueTransitions.add(toState);
+        });
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction,
                         S3Options.builder().withEnableOptimisticLocking(true).build())
                 .flatMap(ignored -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                         List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2))
-                .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException("Zero or More than 1"
-                        + " Conditional Handlers returned True")));
+                .flatMap(ignored -> Single.error(new InvalidTransitionConditionsException(
+                        "Zero or More than 1 Conditional Handlers returned True"
+                                + (!uniqueTransitions.isEmpty()
+                                ? ". The following transitions would be valid: ["
+                                + uniqueTransitions.stream()
+                                .reduce((s1, s2) -> s1 + ", " + s2).orElse("") + "]" : ""))));
     }
 
     /**

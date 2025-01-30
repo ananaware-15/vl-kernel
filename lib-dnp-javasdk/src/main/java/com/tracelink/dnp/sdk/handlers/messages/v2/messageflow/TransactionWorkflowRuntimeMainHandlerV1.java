@@ -372,7 +372,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     }
 
     /**
-     * Takes a lsit of javascript code snippets from a custom transition and executes them one at a time,
+     * Takes a list of javascript code snippets from a custom transition and executes them one at a time,
      * saving the changes to the transaction after each individual snippet.
      *
      * @param message        Incoming message

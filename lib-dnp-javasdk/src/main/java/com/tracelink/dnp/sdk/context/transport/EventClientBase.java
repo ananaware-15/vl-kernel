@@ -159,8 +159,8 @@ public class EventClientBase {
                 })
                 .flatMap(this::sendMsg)
                 .flatMap(response -> Json.decodeValue(response.getRight(), clazz)
-                            .map(responseClazz -> Pair.of(response.getLeft(), responseClazz))
-                            .toSingle())
+                        .map(responseClazz -> Pair.of(response.getLeft(), responseClazz))
+                        .toSingle())
                 .doOnEvent((decodedResponse, ex) -> {
                     if (operationRef.get() != null) {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
@@ -577,12 +577,8 @@ public class EventClientBase {
                 case TIMEOUT: {
                     var timestamp = System.currentTimeMillis();
                     var addEntryToRedis = RedissonClientRegistry.getProvider().getClient()
-                            .flatMap(client -> {
-                                logger.info("Timeout detected at {} for appName [{}], prefix [{}], eventName: [{}]",
-                                        timestamp, appName, prefix, eventName);
-                                return toV2Single(client.getScoredSortedSet("ocm_timeout_fqn_set")
-                                        .add(timestamp, prefix + eventName));
-                            });
+                            .flatMap(client -> toV2Single(client.getScoredSortedSet("ocm_timeout_fqn_set")
+                                    .add(timestamp, prefix + eventName)));
                     logger.info("Timeout detected at {} for appName [{}], prefix [{}], eventName: [{}]",
                             timestamp, appName, prefix, eventName);
                     var splitMsg = replyExMessage.split("\\. ");

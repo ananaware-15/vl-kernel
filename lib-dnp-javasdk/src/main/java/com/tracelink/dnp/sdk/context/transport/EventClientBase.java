@@ -166,7 +166,10 @@ public class EventClientBase {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                 })
-                .onErrorResumeNext(ex -> mapException(ex, eventName, appName, eventRef.get().prefix()));
+                .onErrorResumeNext(ex -> {
+                    var prefix = getPrefix(eventRef);
+                    return mapException(ex, eventName, appName, prefix);
+                });
     }
 
     /**
@@ -207,7 +210,10 @@ public class EventClientBase {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                 })
-                .onErrorResumeNext(ex -> mapException(ex, eventName, appName, eventRef.get().prefix()));
+                .onErrorResumeNext(ex -> {
+                    var prefix = getPrefix(eventRef);
+                    return mapException(ex, eventName, appName, prefix);
+                });
     }
 
     protected Single<String> sendRx(String eventName, String appName, TLObject data) {
@@ -234,7 +240,10 @@ public class EventClientBase {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                 })
-                .onErrorResumeNext(ex -> mapException(ex, eventName, appName, eventRef.get().prefix()));
+                .onErrorResumeNext(ex -> {
+                    var prefix = getPrefix(eventRef);
+                    return mapException(ex, eventName, appName, prefix);
+                });
     }
 
     protected Single<Pair<HeadersInternalResponseHeaderV2, String>> sendRx(
@@ -261,7 +270,10 @@ public class EventClientBase {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                 })
-                .onErrorResumeNext(ex -> mapException(ex, eventName, appName, eventRef.get().prefix()));
+                .onErrorResumeNext(ex -> {
+                    var prefix = getPrefix(eventRef);
+                    return mapException(ex, eventName, appName, prefix);
+                });
     }
 
     protected Single<TLObject> sendConditionRx(TLObject data) {
@@ -283,10 +295,17 @@ public class EventClientBase {
                                         new com.tracelink.dnp.pojos.common.conditionresponsev1.Data()
                                                 .withIsConditionSuccess(true)));
                             } else {
-                                resp = mapException(ex, CONDITION_HANDLER_EVENT, appName, eventRef.get().prefix());
+                                var prefix = getPrefix(eventRef);
+                                resp = mapException(ex, CONDITION_HANDLER_EVENT, appName, prefix);
                             }
                             return resp;
                         }));
+    }
+
+    private static String getPrefix(AtomicReference<VertxEvent> eventRef) {
+        return Objects.isNull(eventRef.get())
+                ? StringUtils.EMPTY
+                : eventRef.get().prefix();
     }
 
     protected Single<TLObject> sendTransitionRx(TLObject data) {
@@ -308,7 +327,8 @@ public class EventClientBase {
                                         new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
                                                 .withIsTransitionSuccess(true)));
                             } else {
-                                resp = mapException(ex, TRANSITION_HANDLER_EVENT, appName, eventRef.get().prefix());
+                                var prefix = getPrefix(eventRef);
+                                resp = mapException(ex, TRANSITION_HANDLER_EVENT, appName, prefix);
                             }
                             return resp;
                         }));
@@ -334,7 +354,11 @@ public class EventClientBase {
                         endSpan(operationRef.get(), operationInfoRef.get(), ex);
                     }
                 })
-                .onErrorResumeNext(ex -> mapException(ex, eventName, appName, eventRef.get().prefix()).ignoreElement());
+                .onErrorResumeNext(ex -> {
+                    var prefix = getPrefix(eventRef);
+                    return mapException(ex, eventName, appName, prefix)
+                            .ignoreElement();
+                });
     }
 
     private SendEventOperationInformation buildSpanOperationInfo(String topic,

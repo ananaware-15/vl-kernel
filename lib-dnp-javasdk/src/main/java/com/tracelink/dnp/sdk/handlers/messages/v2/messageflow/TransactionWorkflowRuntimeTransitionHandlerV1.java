@@ -397,15 +397,16 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 + " failing with transaction: " + transaction);
         HashSet<String> uniqueTransitions = new HashSet<>();
         conditions.forEach(condition -> {
-            String fromState = ((condition.getData().getFromState().getSubState() == null)
-                    ? condition.getData().getFromState().getBaseState()
-                    : "{" + condition.getData().getFromState().getBaseState() + ", "
-                    + condition.getData().getFromState().getSubState() + "}");
-
-            String toState = ((condition.getData().getToState().getSubState() == null)
-                    ? condition.getData().getToState().getBaseState()
-                    : "{" + condition.getData().getToState().getBaseState() + ", "
-                    + condition.getData().getToState().getSubState() + "}");
+            String fromStateBaseState = condition.getData().getFromState().getBaseState();
+            String fromStateSubState = condition.getData().getFromState().getSubState();
+            String toStateBaseState = condition.getData().getToState().getBaseState();
+            String toStateSubState = condition.getData().getToState().getSubState();
+            String fromState = ((fromStateSubState == null)
+                    ? fromStateBaseState :
+                    "{" + fromStateBaseState + ", " + fromStateSubState + "}");
+            String toState = ((toStateSubState == null)
+                    ? toStateBaseState :
+                    "{" + toStateBaseState + ", " + toStateSubState + "}");
             uniqueTransitions.add(fromState);
             uniqueTransitions.add(toState);
         });

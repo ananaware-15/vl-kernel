@@ -40,6 +40,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.errors.WakeupException;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 
@@ -131,7 +132,7 @@ public class TLMessagePipeline {
         // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
         this.areConsumersPaused = !PropertiesUtils.isLocal();
         if (!PropertiesUtils.isLocal()) {
-            activePauseTypes.add(PauseType.START);
+            activePauseTypes.add(PauseType.DEPLOYMENT);
             activePauseTypes.add(PauseType.SQS_POLL);
         }
         this.throttlingOptOuts = createThrottlingOptOuts(config);
@@ -266,13 +267,15 @@ public class TLMessagePipeline {
         rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager,
                 processingManager, offsetManager);
         parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager,
-                rebalanceNotifier, getLogger().createChildLogger(), pipelineManager.getVertx());
+                rebalanceNotifier, this, getLogger().createChildLogger(), pipelineManager.getVertx());
+        mpfKafkaConsumers.add(parallelKafkaConsumer);
 
-        return MPFConfigRetriever.getInstance().getKafkaBootstrapServerAddress()
-                .flatMap(parallelKafkaConsumer::init)
-                .doOnSuccess(offsetManager::init)
-                .ignoreElement()
-                .doOnComplete(() -> getLogger().info("Successfully started message pipeline with parallel consumer"));
+        return startHealthCheckTimer()
+                .andThen(Completable.defer(parallelKafkaConsumer::init))
+                // TODO TL-59793 Need to reset the KafkaConsumer on the offset manager in case of recreating consumer
+                .andThen(Completable.fromAction(() -> offsetManager.init(parallelKafkaConsumer.getKafkaConsumer())))
+                .doOnComplete(() ->
+                        getLogger().info("Successfully started message pipeline with parallel consumer"));
     }
 
     /**
@@ -483,6 +486,11 @@ public class TLMessagePipeline {
         });
     }
 
+    /**
+     * Stop the various parallel consumer components.
+     *
+     * @return Completable
+     */
     private Completable stopParallelConsumer() {
         return Completable.fromAction(() -> {
             processingManager.shutdown();
@@ -490,7 +498,17 @@ public class TLMessagePipeline {
             partitionQueueManager.clearQueues();
         })
         .andThen(Completable.defer(offsetManager::shutdown))
-        .andThen(Completable.defer(parallelKafkaConsumer::closeConsumer));
+                .doOnComplete(() -> getLogger().info("Completed offsetManager shutdown"))
+        .andThen(Completable.defer(() -> parallelKafkaConsumer.getKafkaConsumer().rxClose()
+                .onErrorComplete(err -> {
+                    if (err instanceof WakeupException) {
+                        getLogger().warn("Ignoring wakeup exception during parallel consumer shutdown", err);
+                        return true;
+                    }
+                    getLogger().error("Failed to close parallel Kafka consumer", err);
+                    return false;
+                })))
+        .doOnComplete(() -> getLogger().info("Parallel consumer components successfully shutdown"));
     }
 
     /**
@@ -505,6 +523,10 @@ public class TLMessagePipeline {
 
         getLogger().info("Paused message consumption for app " + getApplicationName()
                 + " due to " + pauseType.name());
+
+        if (Objects.nonNull(workQueueManager)) {
+            workQueueManager.pauseWorkQueues();
+        }
 
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
                 .map(TLKafkaConsumer::pauseMessageConsumption)
@@ -537,9 +559,13 @@ public class TLMessagePipeline {
             }
         });
 
-        return areConsumersPaused
-                ? Completable.complete()
-                : Completable.mergeDelayError(mpfKafkaConsumers.stream()
+        if (areConsumersPaused) {
+            return Completable.complete();
+        } else if (Objects.nonNull(workQueueManager)) {
+            workQueueManager.resumeWorkQueues();
+        }
+
+        return Completable.mergeDelayError(mpfKafkaConsumers.stream()
                 .map(TLKafkaConsumer::resumeMessageConsumption)
                 .collect(Collectors.toList()));
     }
@@ -665,7 +691,7 @@ public class TLMessagePipeline {
      * ONLY FOR USE IN UNIT TESTS.
      */
     void clearDeploymentPause() {
-        activePauseTypes.remove(PauseType.START);
+        activePauseTypes.remove(PauseType.DEPLOYMENT);
         activePauseTypes.remove(PauseType.SQS_POLL);
         areConsumersPaused = !activePauseTypes.isEmpty();
     }
@@ -673,7 +699,6 @@ public class TLMessagePipeline {
     enum PauseType {
         HEALTH_CHECK,
         DEPLOYMENT,
-        START,
         SQS_POLL
     }
 }

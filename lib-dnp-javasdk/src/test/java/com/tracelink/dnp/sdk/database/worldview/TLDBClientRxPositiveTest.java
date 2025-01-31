@@ -269,7 +269,7 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.worldview()).thenReturn(worldviewClient);
         s3ClientRx = PowerMockito.mock(S3ClientRxImpl.class);
         when(((WorldviewClientRxImpl)dnpContext.worldview()).getRawS3Client()).thenReturn(s3ClientRx);
-        when(SchemaUtils.getAttachmentsMap(anyString(),any(),any(),any(),any())).thenReturn(createMockAttachmentList());
+        when(SchemaUtils.getAttachmentsMap(anyString(),any(),any(),any(),any())).thenReturn(Single.just(createMockAttachmentList()));
 
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)

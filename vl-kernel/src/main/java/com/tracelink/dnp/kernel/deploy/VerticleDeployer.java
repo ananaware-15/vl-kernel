@@ -121,18 +121,7 @@ public class VerticleDeployer {
         return Maybe.just(deploymentData)
                 .map(dd -> createDeploymentOptions(isoGroup, dd))
                 .flatMapSingle(this::vertxDeployVerticle)
-                .map(dd -> Pair.of(dd, isoGroup))
-                .onErrorResumeNext(e -> {
-                    MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-                    return pipelineManagerRegistry.handleDeploymentFinishedInError(
-                            Set.of(deploymentData.getModuleContext().getApplicationName()), e)
-                            .doOnComplete(() -> logger.warn(() -> "Triggered stop after MPF deployment "
-                                    + "encountered an error"))
-                            .doOnError(ex -> logger.error("Failed to trigger stop after MPF deployment encountered "
-                                    + "an error", ex))
-                            .onErrorComplete()
-                            .andThen(Single.defer(() -> Single.error(e)));
-                });
+                .map(dd -> Pair.of(dd, isoGroup));
     }
 
     private Single<DeploymentData> expandJarToTmpDir(DeploymentData dd) {

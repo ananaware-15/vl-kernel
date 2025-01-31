@@ -470,9 +470,11 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .withArguments(eq(partitionQueueManager), eq(workQueueManager),
                 eq(processingManager), eq(offsetManager)).thenReturn(rebalanceNotifier);
         ParallelKafkaConsumer parallelKafkaConsumer = mock(ParallelKafkaConsumer.class);
-        when(parallelKafkaConsumer.closeConsumer()).thenReturn(Completable.complete());
+        when(parallelKafkaConsumer.stopPoll()).thenReturn(Completable.complete());
         KafkaConsumer<String, String> kafkaConsumer = mock(KafkaConsumer.class);
-        when(parallelKafkaConsumer.init(anyString())).thenReturn(Single.just(kafkaConsumer));
+        when(kafkaConsumer.rxClose()).thenReturn(Completable.complete());
+        when(parallelKafkaConsumer.init()).thenReturn(Completable.complete());
+        when(parallelKafkaConsumer.getKafkaConsumer()).thenReturn(kafkaConsumer);
         whenNew(ParallelKafkaConsumer.class)
                 .withAnyArguments()
                 .thenReturn(parallelKafkaConsumer);
@@ -480,13 +482,13 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
          pipeline.start().test().awaitCount(1).assertNoErrors();
 
-        verify(parallelKafkaConsumer).init(anyString());
+        verify(parallelKafkaConsumer).init();
         verify(offsetManager).init(eq(kafkaConsumer));
         verify(processingManager, never()).shutdown();
         verify(workQueueManager, never()).clearQueues();
         verify(partitionQueueManager, never()).clearQueues();
         verify(offsetManager, never()).shutdown();
-        verify(parallelKafkaConsumer, never()).closeConsumer();
+        verify(parallelKafkaConsumer, never()).stopPoll();
 
         pipeline.shutdown()
                 .test()
@@ -496,7 +498,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(workQueueManager).clearQueues();
         verify(partitionQueueManager).clearQueues();
         verify(offsetManager).shutdown();
-        verify(parallelKafkaConsumer).closeConsumer();
+        verify(parallelKafkaConsumer).stopPoll();
+        verify(kafkaConsumer).rxClose();
     }
 
     @Test
@@ -760,7 +763,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
 
-        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START).subscribe();
+        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
         spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL).subscribe();
         spiedMessagePipeline.shutdown().subscribe();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();

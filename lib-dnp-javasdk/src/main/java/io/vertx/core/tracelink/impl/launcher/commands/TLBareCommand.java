@@ -443,7 +443,6 @@ public class TLBareCommand extends TLClasspathHandler {
     OtlpGrpcSpanExporter jaegerOtlpExporter =
             OtlpGrpcSpanExporter.builder()
                     .setEndpoint("http://helm-infra-opentelemetry-collector.dockprivileged.svc:4317")
-                    //.setEndpoint("http://opentelemetry-collector.dockprivileged.svc:4317")
                     .setTimeout(30, TimeUnit.SECONDS)
                     .build();
 

@@ -44,6 +44,10 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
 
     @Override
     public Optional<KafkaConsumerRecord<String, String>> takeRecord(WorkClassification workClassification) {
+        if (isPaused.get()) {
+            logger.debug("Work queue is currently paused. No record will be queued for processing");
+            return Optional.empty();
+        }
         return Optional.ofNullable(workQueue.poll()).flatMap(partitionQueueManager::takeRecord);
     }
 

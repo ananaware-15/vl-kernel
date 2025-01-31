@@ -62,11 +62,12 @@ public class TLMessagePipelineManager {
     private String deadletterQueueTopicName = "";
     private final AtomicBoolean started = new AtomicBoolean(false);
     protected static final long CONFIG_CHECK_INTERVAL_MS = 30000;
-    private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
+    private final AtomicBoolean deploymentInProgress = new AtomicBoolean(true);
     private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);
     private final AtomicInteger consecutiveEmptyPollResponses = new AtomicInteger(0);
     private final AtomicBoolean sqsBackoffInProgress = new AtomicBoolean(true);
     private final AtomicBoolean deploymentErrorShutdown = new AtomicBoolean(false);
+    private final AtomicBoolean isStartupComplete = new AtomicBoolean(false);
     public static final int DEFAULT_SQS_INITIAL_DELAY_IN_SECONDS = 10;
     public static final int DEFAULT_SQS_RETRIES = 3;
     public static final long DEFAULT_SQS_POLL_INTERVAL_IN_MS = 10000L;
@@ -127,7 +128,7 @@ public class TLMessagePipelineManager {
         moduleContextIsStale.set(true);
     }
 
-    public boolean hasMessagePipelines() {
+    protected boolean hasMessagePipelines() {
         return !messagePipelines.isEmpty();
     }
 
@@ -280,7 +281,7 @@ public class TLMessagePipelineManager {
      *
      * @return Completable
      */
-    public Completable disable() {
+    protected Completable disable() {
         return Observable.fromIterable(messagePipelines.values())
                 .doOnSubscribe(disposable -> contextLogger.info("Disabling Message Pipeline"))
                 .doOnComplete(() -> contextLogger.info("Completed Message Pipeline disabling"))
@@ -337,19 +338,15 @@ public class TLMessagePipelineManager {
      * needed.
      *
      * @param tlMessagePipeline     Pipeline to start and store
-     * @param appStartupComplete    Is app startup complete?
      * @return Completable
      */
-    private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline,
-                                                                 boolean appStartupComplete) {
+    private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
         return startAndStoreMessagePipeline(tlMessagePipeline)
                 .andThen(Completable.defer(() -> deploymentInProgress.get()
                         ? tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
-                        : Completable.complete()))
+                        : Completable.fromAction(() ->
+                        tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.DEPLOYMENT))))
                 .doOnComplete(() -> {
-                    if (appStartupComplete) {
-                        tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);
-                    }
                     if (!sqsBackoffInProgress.get()) {
                         tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
                     }
@@ -368,7 +365,7 @@ public class TLMessagePipelineManager {
      *
      * @return Completable
      */
-    Completable pausePipelinesForDeployment() {
+    protected Completable pausePipelinesForDeployment() {
         return Completable.fromAction(() -> deploymentInProgress.set(true))
                 .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
                         .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
@@ -378,52 +375,21 @@ public class TLMessagePipelineManager {
     /**
      * Resumes all message pipeline message consumption after a deployment.
      *
-     * @param   isAppStarted        Flag to indicate whether the app has finished startup or not
      * @return Completable
      */
-    Completable resumePipelinesAfterDeployment(boolean isAppStarted) {
+    protected Completable resumePipelinesAfterDeployment() {
         return Completable.fromAction(() -> {
             deploymentInProgress.set(false);
         }).andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
-                        .andThen(isAppStarted
-                                ? pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START)
-                                : Completable.complete())).collect(Collectors.toList())));
-    }
-
-    /**
-     * Pauses all message pipelines from consuming messages, due to app startup
-     *
-     * @return Completable
-     */
-    Completable pausePipelinesForStartup() {
-        return Completable.fromAction(() -> {
-            contextLogger.debug(() -> "Pausing " + messagePipelines.size() + " pipelines for startup");
-        })
-        .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
-                .collect(Collectors.toList())));
-    }
-
-    /**
-     * Resumes all message pipeline message consumption after app startup completes.
-     *
-     * @return Completable
-     */
-    Completable resumePipelinesAfterStartup() {
-        return Completable.fromAction(() -> {
-            contextLogger.debug(() -> "Resuming " + messagePipelines.size() + " pipelines after startup");
-        })
-        .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
-                .collect(Collectors.toList()))).doOnComplete(() ->
+                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                .collect(Collectors.toList())))
+                .doOnComplete(() -> {
+                    if (isStartupComplete.compareAndSet(false, true)) {
                         consecutiveEmptyPollResponses.set(Objects.nonNull(mpfSqsConfig)
                                 ? mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()
-                                : DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS));
-    }
-
-    void clearDeploymentError() {
-        deploymentErrorShutdown.set(false);
+                                : DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS);
+                    }
+                });
     }
 
     void setDeploymentErrorShutdown() {
@@ -489,8 +455,7 @@ public class TLMessagePipelineManager {
                 .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
         Completable createCompletable = Observable.fromIterable(toBeCreated)
-                .flatMapCompletable(pipeline -> startAndStoreMessagePipelineAfterStartup(pipeline,
-                        MPFMessagePipelineManagerRegistry.getInstance().isAppStartUpComplete()));
+                .flatMapCompletable(this::startAndStoreMessagePipelineAfterStartup);
 
         Completable updateCompletable = Observable.fromIterable(toBeUpdated)
                 .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
@@ -586,7 +551,7 @@ public class TLMessagePipelineManager {
      * @return false if app startup is complete, else true
      */
     public boolean isPausedForStartup() {
-        return !MPFMessagePipelineManagerRegistry.getInstance().isAppStartUpComplete();
+        return !isStartupComplete.get();
     }
 
     /**
@@ -676,7 +641,7 @@ public class TLMessagePipelineManager {
      *
      * @return Completable
      */
-    public Completable pausePipelinesForSqsProcessing() {
+    protected Completable pausePipelinesForSqsProcessing() {
         contextLogger.debug(() -> "Pausing " + messagePipelines.size() + " pipelines for sqs message processing");
         consecutiveEmptyPollResponses.set(0);
         return Completable.mergeDelayError(messagePipelines.values().stream()
@@ -695,7 +660,7 @@ public class TLMessagePipelineManager {
      *
      * @return Completable
      */
-    public Completable resumeKafkaPollingIfNeeded() {
+    protected Completable resumeKafkaPollingIfNeeded() {
         if (!sqsBackoffInProgress.get()) {
             return Completable.complete();
         }

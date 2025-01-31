@@ -20,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Base class for work queue managers.
@@ -34,6 +35,7 @@ public abstract class BaseWorkQueueManager {
     private final Set<WorkClassification> workClassifications;
     private final long workQueuePollingDelayMs;
     private Disposable partitionsNotProcessingDisposable;
+    protected final AtomicBoolean isPaused = new AtomicBoolean(false);
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
                                    Set<WorkClassification> workClassifications,
@@ -78,6 +80,22 @@ public abstract class BaseWorkQueueManager {
         TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
         partitionsNotProcessing.remove(topicPartition);
         queuePartitionForProcessing(record, topicPartition);
+    }
+
+    /**
+     * Pause giving work to the processing manager.
+     */
+    public void pauseWorkQueues() {
+        logger.debug(() -> "Pausing work queues");
+        isPaused.set(true);
+    }
+
+    /**
+     * Resume giving work to the processing manager.
+     */
+    public void resumeWorkQueues() {
+        logger.debug(() -> "Resuming work queues");
+        isPaused.set(false);
     }
 
     /**

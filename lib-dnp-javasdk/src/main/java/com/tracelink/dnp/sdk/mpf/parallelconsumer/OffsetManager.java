@@ -15,7 +15,6 @@ import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.common.errors.WakeupException;
 
@@ -66,9 +65,8 @@ public class OffsetManager {
     /**
      * Initialize the OffsetManager.
      *
-     * @param kafkaConsumer KafkaConsumer
      */
-    public synchronized void init(KafkaConsumer<String, String> kafkaConsumer) {
+    public synchronized void init() {
         if (isStarted.compareAndSet(false, true)) {
             setCommitTimer();
         }
@@ -209,7 +207,6 @@ public class OffsetManager {
      * @param assignedPartitions Set of assigned partitions
      */
     public void partitionsAssigned(Set<TopicPartition> assignedPartitions) {
-
         // removeAll not supported by ConcurrentHashSet
         assignedPartitions.forEach(revokedPartitions::remove);
     }
@@ -221,19 +218,18 @@ public class OffsetManager {
      */
     public Completable shutdown() {
         return Completable.fromAction(() -> {
-                if (Objects.nonNull(kafkaPollingTimerId)) {
-                    vertx.cancelTimer(kafkaPollingTimerId);
-                }
-            })
-            .andThen(commitLatestOffsetsToKafka())
-            .andThen(Completable.defer(mpfKafkaClient::closeKafkaConsumer).onErrorComplete(err -> {
-                if (err instanceof WakeupException) {
-                    logger.warn("Ignoring wakeup exception during parallel consumer shutdown", err);
-                    return true;
-                }
-                logger.error("Failed to close parallel Kafka consumer", err);
-                return false;
-            }))
+            if (Objects.nonNull(kafkaPollingTimerId)) {
+                vertx.cancelTimer(kafkaPollingTimerId);
+            }
+        }).andThen(commitLatestOffsetsToKafka())
+                .andThen(Completable.defer(mpfKafkaClient::closeKafkaConsumer).onErrorComplete(err -> {
+                    if (err instanceof WakeupException) {
+                        logger.warn("Ignoring wakeup exception during parallel consumer shutdown", err);
+                        return true;
+                    }
+                    logger.error("Failed to close parallel Kafka consumer", err);
+                    return false;
+                }))
             .doOnComplete(() -> logger.info("Completed offsetManager shutdown"));
     }
 

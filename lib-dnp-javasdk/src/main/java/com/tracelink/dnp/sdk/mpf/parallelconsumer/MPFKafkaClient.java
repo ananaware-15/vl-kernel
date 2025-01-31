@@ -33,9 +33,9 @@ import java.util.function.Supplier;
  */
 public class MPFKafkaClient {
 
-    public static final String PARTITIONS_ASSIGNED_HANDLER_NOT_SET = "Partitions assigned handler not set";
-    public static final String PARTITIONS_REVOKED_HANDLER_NOT_SET = "Partitions revoked handler not set";
-    public static final String LATEST_OFFSETS_SUPPLIER_NOT_SET = "Latest offsets supplier not set";
+    public static final String PARTITIONS_ASSIGNED_HANDLER_NULL = "Partitions assigned handler cannot be null";
+    public static final String PARTITIONS_REVOKED_HANDLER_NULL = "Partitions revoked handler cannot be null";
+    public static final String LATEST_OFFSETS_SUPPLIER_NULL = "Latest offsets supplier cannot be null";
     private KafkaConsumer<String, String> kafkaConsumer;
     private final ContextLogger logger;
     private final Vertx vertx;
@@ -76,13 +76,13 @@ public class MPFKafkaClient {
      */
     private void validate() {
         if (Objects.isNull(partitionsAssignedHandler)) {
-            throw new IllegalArgumentException(PARTITIONS_ASSIGNED_HANDLER_NOT_SET);
+            throw new IllegalArgumentException(PARTITIONS_ASSIGNED_HANDLER_NULL);
         }
         if (Objects.isNull(partitionsRevokedHandler)) {
-            throw new IllegalArgumentException(PARTITIONS_REVOKED_HANDLER_NOT_SET);
+            throw new IllegalArgumentException(PARTITIONS_REVOKED_HANDLER_NULL);
         }
         if (Objects.isNull(latestOffsetsSupplier)) {
-            throw new IllegalArgumentException(LATEST_OFFSETS_SUPPLIER_NOT_SET);
+            throw new IllegalArgumentException(LATEST_OFFSETS_SUPPLIER_NULL);
         }
     }
 
@@ -92,6 +92,10 @@ public class MPFKafkaClient {
      * @param partitionsAssignedHandler Handler to call when partitions are assigned
      */
     public void setPartitionsAssignedHandler(Handler<Set<TopicPartition>> partitionsAssignedHandler) {
+        if (Objects.isNull(partitionsAssignedHandler)) {
+            this.partitionsAssignedHandler = null;
+            throw new IllegalArgumentException(PARTITIONS_ASSIGNED_HANDLER_NULL);
+        }
         this.partitionsAssignedHandler = partitionsAssigned -> {
             logger.info("Partitions assigned: {}", partitionsAssigned);
             partitionsAssignedHandler.handle(partitionsAssigned);
@@ -104,6 +108,10 @@ public class MPFKafkaClient {
      * @param partitionsRevokedHandler Handler to call when partitions are assigned
      */
     public void setPartitionsRevokedHandler(Handler<Set<TopicPartition>> partitionsRevokedHandler) {
+        if (Objects.isNull(partitionsRevokedHandler)) {
+            this.partitionsRevokedHandler = null;
+            throw new IllegalArgumentException(PARTITIONS_REVOKED_HANDLER_NULL);
+        }
         this.partitionsRevokedHandler = partitionsRevoked -> {
             logger.info("Partitions revoked: {}", partitionsRevoked);
             partitionsRevokedHandler.handle(partitionsRevoked);
@@ -232,10 +240,10 @@ public class MPFKafkaClient {
                                     }
                                     latestOffsets.put(partition, latestOffset);
                                 })).onErrorReturn(err -> {
-                            logger.error("Error getting and seeking to latest offset for partition: "
-                                    + partition, err);
-                            return 0L;
-                        })
+                                    logger.error("Error getting and seeking to latest offset for partition: "
+                                            + partition, err);
+                                    return 0L;
+                                })
                         .toObservable())
                 .toList()
                 .map(listOfOffsets -> latestOffsets)

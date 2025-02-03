@@ -303,7 +303,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         int redisPort = RedisEnvironment.getRedisPort();
         baseLogger.info("Redis Server address: {}, port: {}", redisAddr, redisPort);
 
-        return PrefixLookupRegistry.getProvider().getManager(vertx, baseLogger, moduleContext.getConfigMap());
+        return PrefixLookupRegistry.getProvider().getManager(baseLogger, moduleContext.getConfigMap());
     }
 
 

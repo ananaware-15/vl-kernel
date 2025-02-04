@@ -18,6 +18,7 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.kafka.common.errors.WakeupException;
 
 import java.util.Map;
 import java.util.Objects;
@@ -61,7 +62,7 @@ public class OffsetManager {
     }
 
     /**
-     * Initiaalize the OffsetManager.
+     * Initialize the OffsetManager.
      *
      * @param kafkaConsumer KafkaConsumer
      */
@@ -109,6 +110,7 @@ public class OffsetManager {
         if (Objects.nonNull(err)) {
             logger.error("Error occurred during Kafka commit", err);
             // TODO Handle error appropriately: TL-59793
+            // Will need to handle
         }
         setCommitTimer();
     }
@@ -124,7 +126,7 @@ public class OffsetManager {
                 .filter(entry -> !isPartitionRevoked(entry.getKey())
                         && committedOffsets.computeIfAbsent(entry.getKey(), tp -> 0L) < entry.getValue())
                 .peek(entry -> logger.info(() -> "Committing offset of " + entry.getValue() + " for topicPartition "
-                        + entry.getKey() + "to Kafka"))
+                        + entry.getKey() + " to Kafka"))
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
         if (!offsetMap.isEmpty()) {
@@ -134,7 +136,15 @@ public class OffsetManager {
                             .toCompletionStage())
                     .doOnComplete(() -> committedOffsets.putAll(offsetMap.entrySet().stream()
                             .collect(Collectors.toMap(Map.Entry::getKey,
-                                    entry -> entry.getValue().getOffset()))));
+                                    entry -> entry.getValue().getOffset()))))
+                    .onErrorComplete(err -> {
+                        if (err instanceof WakeupException) {
+                            logger.warn("Error occurred during kafka commit but will be ignored");
+                            return true;
+                        }
+                        logger.error("Error occurred during Kafka commit", err);
+                        return false;
+                    });
         }
         return Completable.complete();
     }
@@ -215,5 +225,52 @@ public class OffsetManager {
             }
         })
         .andThen(commitLatestOffsetsToKafka());
+    }
+
+    /**
+     * Get the latest recorded offsets;
+     *
+     * @return Map of TopicPartition to offset
+     */
+    protected Single<Map<TopicPartition, Long>> getLatestOffsets() {
+        Map<TopicPartition, Long> latestOffsets = new ConcurrentHashMap<>();
+        return kafkaConsumer.rxAssignment()
+                .onErrorReturn(err -> {
+                    logger.error("Failed to determine assignment for kafka consumer when resuming", err);
+                    return Set.of();
+                })
+                .flattenAsObservable(partitions -> partitions)
+                .flatMap(partition -> kafkaConsumer.rxCommitted(partition)
+                        .doOnError(err -> logger.error("Failed to find committed offset for partition "
+                                + partition, err))
+                        .flatMap(offsetAndMetadata -> kafkaConsumer.rxBeginningOffsets(partition)
+                                .doOnSuccess(beginningOffset -> {
+                                    long latestOffset;
+                                    if (offsetAndMetadata.getOffset()
+                                            > offsetTracker.computeIfAbsent(partition, tp -> 0L)) {
+                                        logger.info("Committed offset is higher than the highest committed "
+                                                        + "offset in memory. Resetting partition {} to offset {}",
+                                                partition, offsetAndMetadata.getOffset());
+                                        latestOffset = offsetAndMetadata.getOffset();
+                                    } else {
+                                        latestOffset = offsetTracker.get(partition);
+                                    }
+
+                                    if (latestOffset < beginningOffset) {
+                                        logger.warn("Offset {} is no longer valid for partition {}. Will resume at "
+                                                        + "the beginning offset {} for the partition.",
+                                                latestOffset, partition, beginningOffset);
+                                        latestOffset = beginningOffset;
+                                    }
+                                    latestOffsets.put(partition, latestOffset);
+                                })).onErrorReturn(err -> {
+                                    logger.error("Error getting and seeking to latest offset for partition: "
+                                            + partition, err);
+                                    return 0L;
+                                })
+                        .toObservable())
+                .toList()
+                .map(listOfOffsets -> latestOffsets)
+                .onErrorReturnItem(latestOffsets);
     }
 }

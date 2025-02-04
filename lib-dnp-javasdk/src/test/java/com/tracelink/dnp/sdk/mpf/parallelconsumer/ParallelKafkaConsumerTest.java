@@ -15,6 +15,9 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.controller.MPFController;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -26,6 +29,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
+import org.apache.kafka.common.KafkaException;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -42,14 +46,17 @@ import org.powermock.reflect.Whitebox;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
+import static junit.framework.TestCase.assertNull;
 import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -57,6 +64,9 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Matchers.any;
+import static org.mockito.Matchers.anyInt;
+import static org.mockito.Matchers.anyList;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -66,13 +76,14 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
 import static org.powermock.api.mockito.PowerMockito.when;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({ParallelKafkaConsumer.class, MPFConfigRetriever.class, PropertiesUtils.class,
-        TLLauncher.class, LivenessManager.class})
+        TLLauncher.class, LivenessManager.class, MPFKafkaConsumer.class})
 public class ParallelKafkaConsumerTest {
 
 
@@ -124,6 +135,7 @@ public class ParallelKafkaConsumerTest {
         when(pipelineManager.getVertx()).thenReturn(vertx);
         messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getPipelineManager()).thenReturn(pipelineManager);
+        when(messagePipeline.getMpfKafkaConfig()).thenReturn(new MPFKafkaConfig());
         mpfKafkaClient = mock(MPFKafkaClient.class);
         when(mpfKafkaClient.init(configCaptor.capture(), topicsCaptor.capture())).thenReturn(Completable.complete());
         KafkaConsumerRecords<String, String> records = getConsumerRecords(50, 10);
@@ -207,6 +219,20 @@ public class ParallelKafkaConsumerTest {
     }
 
     @Test
+    public void testPollError() throws Exception {
+        when(mpfKafkaClient.poll(any(Duration.class))).thenReturn(Single.error(new KafkaException("Test error")));
+        spiedParallelKafkaConsumer.startPoll(true)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        UnitTestUtils.sleep(100);
+
+        verify(mpfKafkaClient, atLeastOnce()).poll(any(Duration.class));
+        verifyPrivate(spiedParallelKafkaConsumer).invoke("pollWithDelay");
+    }
+
+    @Test
     public void testStopPoll() {
         parallelKafkaConsumer.stopPoll()
                 .test()
@@ -273,11 +299,34 @@ public class ParallelKafkaConsumerTest {
         verify(mpfKafkaClient).init(any(TLKafkaConsumerConfig.class), anySet()); // Should only be once from initialization
         verify(mpfKafkaClient, never()).seekOffsetsAndResume();
     }
+
     @Test
-    public void testProcessSqsMessages() {
+    public void testProcessSqsMessages() throws Exception {
+        whenNew(MPFController.class).withAnyArguments().thenReturn(mock(MPFController.class));
+        mockStatic(MPFKafkaConsumer.class);
+        MPFKafkaConsumer consumer = mock(MPFKafkaConsumer.class);
+        when(consumer.processSqsMessages(anyList()))
+                .thenAnswer(invocation -> Single.just(invocation.getArgument(0)));
+        when(MPFKafkaConsumer.createConsumer(any(TLMessagePipeline.class), any(MPFKafkaConfig.class), any(MPFController.class), anyInt()))
+                .thenReturn(consumer);
+        KafkaConsumerRecord<String, String> record = mock(KafkaConsumerRecord.class);
+        List<KafkaConsumerRecord<String, String>> records = List.of(record);
+        parallelKafkaConsumer.processSqsMessages(records)
+                .test()
+                .assertValue(val -> record.equals(val.get(0)));
+        verify(consumer).processSqsMessages(eq(records));
+    }
+
+    @Test
+    public void testProcessSqsMessagesEmptyList() {
+        mockStatic(MPFKafkaConsumer.class);
+        MPFKafkaConsumer consumer = mock(MPFKafkaConsumer.class);
+        when(MPFKafkaConsumer.createConsumer(any(TLMessagePipeline.class), any(MPFKafkaConfig.class), any(MPFController.class), anyInt()))
+                .thenReturn(consumer);
         parallelKafkaConsumer.processSqsMessages(List.of())
                 .test()
-                .assertError(UnsupportedOperationException.class);
+                .assertValue(List::isEmpty);
+        verify(consumer, never()).processSqsMessages(anyList());
     }
 
     @Test
@@ -350,6 +399,118 @@ public class ParallelKafkaConsumerTest {
         verifyPrivate(spiedParallelKafkaConsumer, times(2)).invoke("resumePartitionsIfNeeded");
         verifyPrivate(spiedParallelKafkaConsumer, times(2)).invoke("poll");
         verifyPrivate(spiedParallelKafkaConsumer, times(1)).invoke("pollWithDelay");
+    }
+
+    @Test
+    public void testResumesPausedPartitionError() throws Exception {
+        KafkaConsumerRecords<String, String> records = getConsumerRecords(5, 1);
+        KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
+        when(mpfKafkaClient.poll(any(Duration.class)))
+                .thenReturn(Single.just(records))
+                .thenReturn(Single.just(emptyRecords));
+        TopicPartition pausedPartition = new TopicPartition(TOPIC, 0);
+        when(mpfKafkaClient.resumePartition(eq(pausedPartition)))
+                .thenReturn(Completable.error(new KafkaException("Error resuming partition")));
+        when(partitionQueueManager.addRecord(any())).thenReturn(Optional.empty());
+        when(partitionQueueManager.canContinueQueue(any())).thenReturn(true);
+
+        Set<TopicPartition> pausedPartitions = new HashSet<>();
+        pausedPartitions.add(pausedPartition);
+        Whitebox.setInternalState(spiedParallelKafkaConsumer, "pausedPartitions", pausedPartitions);
+
+        Whitebox.invokeMethod(spiedParallelKafkaConsumer, "poll");
+
+        TestUtils.sleep(1000);
+
+        verify(mpfKafkaClient, times(2)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient, times(2)).resumePartition(eq(pausedPartition));
+        Map<TopicPartition, Integer> failedPartitions = Whitebox.getInternalState(spiedParallelKafkaConsumer, "partitionFailureCount", ParallelKafkaConsumer.class);
+        assertEquals(Integer.valueOf(2), failedPartitions.get(pausedPartition));
+    }
+
+    @Test
+    public void testResumesPausedPartitionErrorFailureThresholdMet() throws Exception {
+        KafkaConsumerRecords<String, String> records = getConsumerRecords(5, 1);
+        KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
+        when(mpfKafkaClient.poll(any(Duration.class)))
+                .thenReturn(Single.just(records))
+                .thenReturn(Single.just(emptyRecords));
+        TopicPartition pausedPartition = new TopicPartition(TOPIC, 0);
+        when(mpfKafkaClient.resumePartition(eq(pausedPartition)))
+                .thenReturn(Completable.error(new KafkaException("Error resuming partition")))
+                .thenReturn(Completable.error(new KafkaException("Error resuming partition")))
+                .thenReturn(Completable.complete());
+        when(partitionQueueManager.addRecord(any())).thenReturn(Optional.empty());
+        when(partitionQueueManager.canContinueQueue(any())).thenReturn(true);
+
+        Set<TopicPartition> pausedPartitions = new HashSet<>();
+        pausedPartitions.add(pausedPartition);
+        Whitebox.setInternalState(spiedParallelKafkaConsumer, "pausedPartitions", pausedPartitions);
+        Map<TopicPartition, Integer> failedPartitions = new ConcurrentHashMap<>();
+        failedPartitions.put(pausedPartition, 1);
+        Whitebox.setInternalState(spiedParallelKafkaConsumer, "partitionFailureCount", failedPartitions);
+
+        spiedParallelKafkaConsumer.startPoll(true).test().awaitCount(1).assertNoErrors();
+
+        TestUtils.sleep(1000);
+
+        verify(mpfKafkaClient, atLeastOnce()).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient, atLeastOnce()).resumePartition(eq(pausedPartition));
+        verify(mpfKafkaClient).closeKafkaConsumer();
+        verifyPrivate(spiedParallelKafkaConsumer, atLeast(1)).invoke("closeKafkaConsumer");
+        verifyPrivate(spiedParallelKafkaConsumer, atLeast(1)).invoke("recreateKafkaConsumer");
+        failedPartitions = Whitebox.getInternalState(spiedParallelKafkaConsumer, "partitionFailureCount", ParallelKafkaConsumer.class);
+        assertNull(failedPartitions.get(pausedPartition));
+    }
+
+    @Test
+    public void testPausePartitionError() throws Exception {
+        KafkaConsumerRecords<String, String> records = getConsumerRecords(1, 1);
+        KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
+        when(mpfKafkaClient.poll(any(Duration.class)))
+                .thenReturn(Single.just(records))
+                .thenReturn(Single.just(emptyRecords));
+        TopicPartition pausedPartition = new TopicPartition(TOPIC, 0);
+        when(mpfKafkaClient.pausePartition(eq(pausedPartition)))
+                .thenReturn(Completable.error(new KafkaException("Error pausing partition")));
+        when(partitionQueueManager.addRecord(any())).thenReturn(Optional.of(pausedPartition));
+
+        spiedParallelKafkaConsumer.startPoll(true).test().awaitCount(1).assertNoErrors();
+
+        TestUtils.sleep(1000);
+
+        verify(mpfKafkaClient, atLeastOnce()).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient).pausePartition(eq(pausedPartition));
+        verify(mpfKafkaClient, never()).closeKafkaConsumer();
+        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("closeKafkaConsumer");
+        verifyPrivate(spiedParallelKafkaConsumer, never()).invoke("recreateKafkaConsumer");
+        Map<TopicPartition, Integer> failedPartitions = Whitebox.getInternalState(spiedParallelKafkaConsumer, "partitionFailureCount", ParallelKafkaConsumer.class);
+        assertEquals(Integer.valueOf(1), failedPartitions.get(pausedPartition));
+    }
+
+    @Test
+    public void testPausePartitionErrorFailureThresholdMet() throws Exception {
+        KafkaConsumerRecords<String, String> records = getConsumerRecords(5, 1);
+        KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
+        when(mpfKafkaClient.poll(any(Duration.class)))
+                .thenReturn(Single.just(records))
+                .thenReturn(Single.just(emptyRecords));
+        TopicPartition pausedPartition = new TopicPartition(TOPIC, 0);
+        when(mpfKafkaClient.pausePartition(eq(pausedPartition)))
+                .thenReturn(Completable.error(new KafkaException("Error pausing partition")));
+        when(partitionQueueManager.addRecord(any())).thenReturn(Optional.of(pausedPartition));
+
+        spiedParallelKafkaConsumer.startPoll(true).test().awaitCount(1).assertNoErrors();
+
+        TestUtils.sleep(1000);
+
+        verify(mpfKafkaClient, atLeastOnce()).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient, atLeastOnce()).pausePartition(eq(pausedPartition));
+        verify(mpfKafkaClient).closeKafkaConsumer();
+        verifyPrivate(spiedParallelKafkaConsumer, atLeast(1)).invoke("closeKafkaConsumer");
+        verifyPrivate(spiedParallelKafkaConsumer, atLeast(1)).invoke("recreateKafkaConsumer");
+        Map<TopicPartition, Integer> failedPartitions = Whitebox.getInternalState(spiedParallelKafkaConsumer, "partitionFailureCount", ParallelKafkaConsumer.class);
+        assertNull(failedPartitions.get(pausedPartition));
     }
 
     private static KafkaConsumerRecords<String, String> getEmptyRecords() {
@@ -476,7 +637,7 @@ public class ParallelKafkaConsumerTest {
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeKafkaConsumer"))
                 .test().assertNoErrors();
 
-        verify(vertx).cancelTimer(anyLong());
+        verify(vertx, times(2)).cancelTimer(anyLong());
         assertTrue(((AtomicBoolean) Whitebox.getInternalState(parallelKafkaConsumer, "isConsumerClosed")).get());
         verify(mpfKafkaClient).closeKafkaConsumer();
 
@@ -492,7 +653,7 @@ public class ParallelKafkaConsumerTest {
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeKafkaConsumer"))
                 .test().assertError(RuntimeException.class);
 
-        verify(vertx).cancelTimer(anyLong());
+        verify(vertx, times(2)).cancelTimer(anyLong());
         assertFalse(((AtomicBoolean) Whitebox.getInternalState(parallelKafkaConsumer, "isConsumerClosed")).get());
         verify(mpfKafkaClient).closeKafkaConsumer();
     }

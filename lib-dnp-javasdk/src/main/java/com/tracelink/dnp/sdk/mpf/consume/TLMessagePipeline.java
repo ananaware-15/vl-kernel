@@ -258,13 +258,15 @@ public class TLMessagePipeline {
         // TODO: TL-60838 Handle size based work queue manager
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
                 parallelConsumerConfig.getDefaultNumberOfProcessors(),
-                parallelConsumerConfig.getWorkQueuePollingDelayMs(), getLogger().createChildLogger());
+                parallelConsumerConfig.getWorkQueuePollingDelayMs(), pipelineManager.getVertx(),
+                getLogger().createChildLogger());
         this.workQueueManager = workQueueManager;
         MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
         offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
                 getLogger().createChildLogger());
         processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
-                parallelConsumerConfig.getProcessorPollingDelayMs(), getLogger().createChildLogger());
+                parallelConsumerConfig.getProcessorPollingDelayMs(), getLogger().createChildLogger(),
+                pipelineManager::handleSqsRateLimitError);
         rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager,
                 processingManager, offsetManager);
         parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager,
@@ -658,6 +660,10 @@ public class TLMessagePipeline {
 
     public ActionFetchAppMessageInfoMessagePipelineTypeDef getConfig() {
         return config;
+    }
+
+    public MPFKafkaConfig getMpfKafkaConfig() {
+        return consumerConfig;
     }
 
     /**

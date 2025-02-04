@@ -90,7 +90,8 @@ public class ProcessingManagerTest {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class))).thenReturn(Completable.complete());
         offsetManager = mock(OffsetManager.class);
         workQueueManager = mock(BaseWorkQueueManager.class);
-        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger);
+        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger,
+                records -> Completable.complete());
         spiedProcessingManager = spy(processingManager);
         simpleWorkClassification = new WorkClassification(SimpleWorkQueueManager.SIMPLE_CLASS_NAME,
                 defaultNumOfProcessors);

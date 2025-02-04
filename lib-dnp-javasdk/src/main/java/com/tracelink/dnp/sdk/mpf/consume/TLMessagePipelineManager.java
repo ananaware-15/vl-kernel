@@ -244,10 +244,6 @@ public class TLMessagePipelineManager {
      * @return Completable once next poll will be after a delay.
      */
     protected Completable pollSqsAndResume(TLMessagePipeline pipeline) {
-        if (isParallelConsumerEnabled) {
-            // TODO TL-59795
-            return resumeKafkaPollingIfNeeded();
-        }
         return pipeline.pollSqsOnce().flatMapCompletable(pollSizes -> {
             if (pollSizes.stream().allMatch(pollSize -> pollSize == 0)) {
                 return resumeKafkaPollingIfNeeded();

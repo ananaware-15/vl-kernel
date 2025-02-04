@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 import java.util.Optional;
@@ -33,12 +34,13 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
      * @param partitionQueueManager     PartitionQueueManager
      * @param numberOfProcessors        Number of processors to create
      * @param workQueuePollingDelayMs   Polling delay when queue is empty
+     * @param vertx                     Vertx instance
      * @param logger                    Context logger
      */
     public SimpleWorkQueueManager(PartitionQueueManager partitionQueueManager, int numberOfProcessors,
-                                  long workQueuePollingDelayMs, ContextLogger logger) {
+                                  long workQueuePollingDelayMs, Vertx vertx, ContextLogger logger) {
         super(partitionQueueManager, Set.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
-                workQueuePollingDelayMs, logger);
+                workQueuePollingDelayMs, vertx, logger);
         simpleWorkClassification = new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors);
     }
 

@@ -175,6 +175,12 @@ public class MPFKafkaClient {
         return kafkaConsumer.rxClose();
     }
 
+    /**
+     * Commit the provided offsets to Kafka.
+     *
+     * @param offsetMap Map of offsets to commit
+     * @return Completable
+     */
     public Completable commitOffsets(Map<TopicPartition, OffsetAndMetadata> offsetMap) {
         return ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit(offsetMap)
                 .toCompletionStage());

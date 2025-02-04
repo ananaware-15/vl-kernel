@@ -229,10 +229,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                                     })).andThen(Completable.defer(this::resumePartitionsIfNeeded))
                                     .andThen(Completable.defer(() -> {
                                         if (doesConsumerNeedRestart.get()) {
-                                            return closeKafkaConsumer()
-                                                    .onErrorComplete()
-                                                    .andThen(Completable.defer(this::recreateKafkaConsumer))
-                                                    .onErrorComplete();
+                                            return closeAndRecreateConsumer();
                                         }
                                         if (records.isEmpty()) {
                                             return Completable.fromAction(this::pollWithDelay);
@@ -272,7 +269,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                                             pausedPartitions.add(partition);
                                             int failureCount = incrementPartitionFailureCount(partition);
                                             if (failureCount >= PAUSE_RESUME_FAILURE_THRESHOLD) {
-                                                doesConsumerNeedRestart.set(true);
+                                                markConsumerForRestart();
                                             }
                                             return true;
                                         });
@@ -301,7 +298,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                                 logger.error("Error pausing partition " + topicPartition, err);
                                 int failureCount = incrementPartitionFailureCount(topicPartition);
                                 if (failureCount >= PAUSE_RESUME_FAILURE_THRESHOLD) {
-                                    doesConsumerNeedRestart.set(true);
+                                    markConsumerForRestart();
                                 }
                                 return true;
                             });
@@ -355,15 +352,32 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                         + numConsecutiveHealthCheckFailures + " times in a row.");
             } else {
                 doesConsumerNeedRestart.set(true);
-                return closeKafkaConsumer()
-                        .onErrorComplete()
-                        .andThen(Completable.defer(this::recreateKafkaConsumer))
-                        .onErrorComplete();
+                return closeAndRecreateConsumer();
             }
         } else {
             numConsecutiveHealthCheckFailures.set(0);
         }
         return Completable.complete();
+    }
+
+    /**
+     * Set flag to recreate the consumer.
+     */
+    public void markConsumerForRestart() {
+        logger.info("Marking consumer for restart");
+        doesConsumerNeedRestart.set(true);
+    }
+
+    /**
+     * Close and then recreate the Kafka Consumer.
+     *
+     * @return Completable
+     */
+    private Completable closeAndRecreateConsumer() {
+        return closeKafkaConsumer()
+                .onErrorComplete()
+                .andThen(Completable.defer(this::recreateKafkaConsumer))
+                .onErrorComplete();
     }
 
     /**

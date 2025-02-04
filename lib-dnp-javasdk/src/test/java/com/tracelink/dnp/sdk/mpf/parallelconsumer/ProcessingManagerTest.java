@@ -27,6 +27,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.util.List;
 import java.util.Map;
@@ -197,5 +198,20 @@ public class ProcessingManagerTest {
         verify(controller, times(numOfMessages)).processConsumerRecord(any(KafkaConsumerRecord.class));
         verify(offsetManager, times(numOfMessages)).onCompletedProcessing(any(KafkaConsumerRecord.class));
         verify(workQueueManager, times(numOfMessages)).onCompletedProcessing(any(KafkaConsumerRecord.class));
+    }
+
+    @Test
+    public void testProcessingError() {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class)))
+                .thenReturn(Completable.error(S3Exception.builder().build()));
+        when(workQueueManager.takeRecord(any(WorkClassification.class)))
+                .thenReturn(Optional.of(getConsumerRecord(TEST_TOPIC, 0)));
+        AtomicBoolean invoked = new AtomicBoolean(false);
+        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger,
+                records -> Completable.fromAction(() -> invoked.set(true)));
+        processingManager.startProcessing(Set.of(simpleWorkClassification));
+
+        TestUtils.sleep(1000);
+        assertTrue(invoked.get());
     }
 }

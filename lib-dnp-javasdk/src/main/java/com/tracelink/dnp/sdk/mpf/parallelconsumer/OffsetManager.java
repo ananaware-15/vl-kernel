@@ -43,7 +43,12 @@ public class OffsetManager {
     private final AtomicInteger kafkaMessageBufferSize = new AtomicInteger(0);
     private final AtomicBoolean isStarted = new AtomicBoolean(false);
     private final AtomicBoolean timerIsSet = new AtomicBoolean(false);
+    private final AtomicBoolean isConsumerRestarting = new AtomicBoolean(false);
     private final Set<TopicPartition> revokedPartitions = new ConcurrentHashSet<>();
+    private static final int COMMIT_FAILURE_THRESHOLD = 5;
+    private final AtomicInteger commitFailureCount = new AtomicInteger(0);
+    private Runnable recreateConsumerRunnable;
+    public static final String RECREATE_CONSUMER_RUNNABLE_IS_NULL = "Recreate consumer runnable cannot be null";
 
     /**
      * Constructor.
@@ -65,8 +70,13 @@ public class OffsetManager {
     /**
      * Initialize the OffsetManager.
      *
+     * @param recreateConsumerRunnable Runnable to signal the consumer to be recreated
      */
-    public synchronized void init() {
+    public synchronized void init(Runnable recreateConsumerRunnable) {
+        if (Objects.isNull(recreateConsumerRunnable)) {
+            throw new IllegalArgumentException(RECREATE_CONSUMER_RUNNABLE_IS_NULL);
+        }
+        this.recreateConsumerRunnable = recreateConsumerRunnable;
         if (isStarted.compareAndSet(false, true)) {
             setCommitTimer();
         }
@@ -101,17 +111,8 @@ public class OffsetManager {
         .flatMapCompletable(offsetTrackerIsEmpty -> offsetTrackerIsEmpty
                 ? Completable.complete()
                 : commitLatestOffsetsToKafka())
-        .doOnEvent(this::handleCompletedCommit)
+                .doOnEvent(this::handleCompletedCommit)
         .subscribeOn(Schedulers.io()).subscribe();
-    }
-
-    private void handleCompletedCommit(Throwable err) {
-        if (Objects.nonNull(err)) {
-            logger.error("Error occurred during Kafka commit", err);
-            // TODO Handle error appropriately: TL-59793
-            // Will need to handle
-        }
-        setCommitTimer();
     }
 
     /**
@@ -134,17 +135,46 @@ public class OffsetManager {
             return mpfKafkaClient.commitOffsets(offsetMap)
                     .doOnComplete(() -> committedOffsets.putAll(offsetMap.entrySet().stream()
                             .collect(Collectors.toMap(Map.Entry::getKey,
-                                    entry -> entry.getValue().getOffset()))))
-                    .onErrorComplete(err -> {
-                        if (err instanceof WakeupException) {
-                            logger.warn("Error occurred during kafka commit but will be ignored");
-                            return true;
-                        }
-                        logger.error("Error occurred during Kafka commit", err);
-                        return false;
-                    });
+                                    entry -> entry.getValue().getOffset()))));
         }
         return Completable.complete();
+    }
+
+    /**
+     * Handle completing a commit. If no error, set the timer for the next commit. If an error occurred, and it is not a
+     * WakeupException, increment the commit failure count and log a warning. If the number of consecutive commit
+     * failures reaches the threshold, mark the Kafka consumer for restart.
+     *
+     * @param err Instance of error
+     */
+    private void handleCompletedCommit(Throwable err) {
+        if (Objects.nonNull(err)) {
+            if (err instanceof WakeupException) {
+                logger.warn("Error occurred during kafka commit but will be ignored", err);
+                setCommitTimer();
+            } else {
+                if (commitFailureCount.incrementAndGet() >= COMMIT_FAILURE_THRESHOLD) {
+                    markKafkaConsumerForRestart();
+                } else {
+                    logger.error("Error occurred during Kafka commit.", err);
+                    setCommitTimer();
+                }
+            }
+        } else {
+            commitFailureCount.set(0);
+            setCommitTimer();
+        }
+    }
+
+    /**
+     * Mark the Kafka consumer for restart. Set commit timer with delay to resume committing.
+     */
+    private void markKafkaConsumerForRestart() {
+        logger.warn("Commit failure threshold of {} met. Marking Kafka consumer for restart",
+                COMMIT_FAILURE_THRESHOLD);
+        recreateConsumerRunnable.run();
+        commitFailureCount.set(0);
+        setCommitTimerAfterRecreate();
     }
 
     /**
@@ -162,11 +192,24 @@ public class OffsetManager {
     }
 
     /**
+     * Set commit timer at 3x the commit interval to allow the consumer to restart before attempting to commit again
+     */
+    private void setCommitTimerAfterRecreate() {
+        isConsumerRestarting.set(true);
+        setCommitTimer(kafkaCommitIntervalMs * 3);
+    }
+
+    private void setCommitTimer() {
+        setCommitTimer(kafkaCommitIntervalMs);
+    }
+
+    /**
      * Set timer to commit to Kafka.
      */
-    private synchronized void setCommitTimer() {
+    private synchronized void setCommitTimer(long intervalMs) {
         if (timerIsSet.compareAndSet(false, true)) {
-            vertx.setTimer(kafkaCommitIntervalMs, id -> {
+            vertx.setTimer(intervalMs, id -> {
+                isConsumerRestarting.set(false);
                 kafkaPollingTimerId = id;
                 commitToKafkaIfNeeded();
                 timerIsSet.set(false);
@@ -185,9 +228,11 @@ public class OffsetManager {
                 timerIsSet.set(false);
             }
             logger.debug(() -> "Buffer has reached size of " + bufferSize + ". Committing offsets to Kafka");
-            commitLatestOffsetsToKafka()
-                    .doOnEvent(this::handleCompletedCommit)
-                    .subscribeOn(Schedulers.io()).subscribe();
+            if (!isConsumerRestarting.get()) {
+                commitLatestOffsetsToKafka()
+                        .doOnEvent(this::handleCompletedCommit)
+                        .subscribeOn(Schedulers.io()).subscribe();
+            }
         }
     }
 

@@ -16,6 +16,8 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.errors.WakeupException;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -43,6 +45,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
+import static junit.framework.TestCase.fail;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.anyLong;
@@ -98,7 +101,7 @@ public class OffsetManagerTest {
         offsetManager = new OffsetManager(vertx, new ParallelConsumer()
                 .withKafkaCommitIntervalMessages(50)
                 .withKafkaCommitIntervalMs(1000), mpfKafkaClient, contextLogger);
-        offsetManager.init();
+        offsetManager.init(() -> {});
         verify(vertx).setTimer(eq(1000L), any());
     }
 
@@ -184,13 +187,13 @@ public class OffsetManagerTest {
         List<Completable> completables = new ArrayList<>();
         OffsetManager spiedOffsetManager = spy(offsetManager);
         for (int i = 0; i < 5; i++) {
-            completables.add(Completable.fromAction(() -> spiedOffsetManager.init()));
+            completables.add(Completable.fromAction(() -> spiedOffsetManager.init(() -> {})));
         }
 
         Completable.merge(completables)
                 .test().awaitCount(1).assertNoErrors();
 
-        verify(spiedOffsetManager, times(5)).init();
+        verify(spiedOffsetManager, times(5)).init(any(Runnable.class));
         verify(vertx).setTimer(eq(1000L), any());
     }
 
@@ -213,6 +216,83 @@ public class OffsetManagerTest {
     }
 
     @Test
+    public void testShutDownWakeupException() {
+        when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.error(new WakeupException()));
+        KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
+        offsetManager.onCompletedProcessing(record1);
+
+        Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
+
+        offsetManager.shutdown()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(vertx).cancelTimer(anyLong());
+        verify(mpfKafkaClient).commitOffsets(anyMap());
+        verify(mpfKafkaClient).closeKafkaConsumer();
+    }
+
+    @Test
+    public void testShutDownException() {
+        when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.error(new RuntimeException()));
+        KafkaConsumerRecord<String, String> record1 = getConsumerRecord("topic1", 0, 10);
+        offsetManager.onCompletedProcessing(record1);
+
+        Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
+
+        offsetManager.shutdown()
+                .test()
+                .awaitCount(1)
+                .assertError(RuntimeException.class);
+
+        verify(vertx).cancelTimer(anyLong());
+        verify(mpfKafkaClient).commitOffsets(anyMap());
+        verify(mpfKafkaClient).closeKafkaConsumer();
+    }
+
+    @Test
+    public void testCommitFailureThreshold() throws Exception {
+        when(mpfKafkaClient.commitOffsets(anyMap())).thenReturn(Completable.error(new KafkaException()));
+        offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withKafkaCommitIntervalMessages(1)
+                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, contextLogger);
+        AtomicBoolean invoked = new AtomicBoolean(false);
+        offsetManager.init(() -> invoked.set(true));
+        Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
+        for (int i = 1; i <= 5; i++) {
+            offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, i));
+            TestUtils.sleep(100);
+            AtomicInteger failureCount = Whitebox.getInternalState(offsetManager, "commitFailureCount", OffsetManager.class);
+            if (i < 5) {
+                assertEquals(i, failureCount.get());
+            } else {
+                assertEquals(0, failureCount.get());
+            }
+        }
+        verify(mpfKafkaClient, times(5)).commitOffsets(anyMap());
+        assertTrue(invoked.get());
+        verify(vertx).setTimer(eq(30000L), any(Handler.class));
+    }
+
+    @Test
+    public void testCommitFailureWakeupException() throws Exception {
+        when(mpfKafkaClient.commitOffsets(anyMap())).thenReturn(Completable.error(new WakeupException()));
+        offsetManager = new OffsetManager(vertx, new ParallelConsumer()
+                .withKafkaCommitIntervalMessages(1)
+                .withKafkaCommitIntervalMs(10000), mpfKafkaClient, contextLogger);
+        offsetManager.onCompletedProcessing(getConsumerRecord("topic", 0, 1));
+        offsetManager.init(() -> {});
+        Whitebox.setInternalState(offsetManager, "kafkaPollingTimerId", 1234L, OffsetManager.class);
+
+        TestUtils.sleep(100);
+        AtomicInteger failureCount = Whitebox.getInternalState(offsetManager, "commitFailureCount", OffsetManager.class);
+        assertEquals(0, failureCount.get());
+        verify(mpfKafkaClient).commitOffsets(anyMap());
+        verify(vertx, never()).setTimer(eq(30000L), any(Handler.class));
+    }
+
+    @Test
     public void testCommitToKafkaIfNeededCalledPeriodically() throws Exception {
         OffsetManager spiedOffsetManager = spy(offsetManager);
 
@@ -230,7 +310,7 @@ public class OffsetManagerTest {
 
         timerHandler.handle(2L);
 
-        TestUtils.sleep(1000);
+        TestUtils.sleep(1500);
 
         verify(mpfKafkaClient).commitOffsets(any(Map.class));
         Map<TopicPartition, OffsetAndMetadata> commitMap = commitCaptor.getValue();
@@ -366,7 +446,7 @@ public class OffsetManagerTest {
     @Test
     public void testIncrementKafkaMessageBufferWhenBufferSizeReachesCommitInterval() throws Exception {
         OffsetManager spyOffsetManager = spy(offsetManager);
-        spyOffsetManager.init();
+        spyOffsetManager.init(() -> {});
         Whitebox.setInternalState(spyOffsetManager, "kafkaPollingTimerId", 123L);
         for (int i = 0; i < 50; i++) {
             spyOffsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, i));
@@ -404,5 +484,26 @@ public class OffsetManagerTest {
         assertEquals(202L, offsetTracker.get(t1p1).longValue());
         assertEquals(302L, offsetTracker.get(t2p0).longValue());
         assertFalse(offsetTracker.containsKey(t2p1));
+    }
+
+    @Test
+    public void testGetLatestOffsets() {
+        for (int i = 1; i <= 10; i++) {
+            offsetManager.onCompletedProcessing(getConsumerRecord("topic", i % 2, i));
+        }
+
+        Map<TopicPartition, Long> offsetMap = offsetManager.getLatestOffsets();
+        assertEquals(Long.valueOf(11), offsetMap.get(new TopicPartition("topic", 0)));
+        assertEquals(Long.valueOf(10), offsetMap.get(new TopicPartition("topic", 1)));
+    }
+
+    @Test
+    public void testInitConsumerRunnableNull() {
+        try {
+            offsetManager.init(null);
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertEquals(OffsetManager.RECREATE_CONSUMER_RUNNABLE_IS_NULL, e.getMessage());
+        }
     }
 }

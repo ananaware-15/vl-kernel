@@ -686,6 +686,26 @@ public class ParallelKafkaConsumerTest {
         verify(livenessManager).setAliveStatusFalse(anyString());
     }
 
+    @Test
+    public void testMarkConsumerForRestart() throws Exception {
+        KafkaConsumerRecords<String, String> records = getConsumerRecords(5, 1);
+        when(mpfKafkaClient.poll(any(Duration.class)))
+                .thenReturn(Single.just(records));
+        when(partitionQueueManager.addRecord(any())).thenReturn(Optional.empty());
+
+        parallelKafkaConsumer.startPoll(true).test().awaitCount(1).assertNoErrors();
+
+        TestUtils.sleep(1000);
+
+        parallelKafkaConsumer.markConsumerForRestart();
+
+        TestUtils.sleep(1000);
+
+        verify(mpfKafkaClient, atLeast(2)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient).closeKafkaConsumer();
+        verify(mpfKafkaClient, times(2)).init(any(TLKafkaConsumerConfig.class), anySet());
+    }
+
     private ActionFetchAppMessageInfoMessagePipelineTypeDef getConfig() {
          return new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                  .withParallelConsumer(new ParallelConsumer()

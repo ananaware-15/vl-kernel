@@ -413,8 +413,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
             uniqueTransitions.add(fromState);
             uniqueTransitions.add(toState);
         });
-        String uniqueTransitionStates = (!uniqueTransitions.isEmpty() ? uniqueTransitions.stream()
-                .reduce((s1, s2) -> s1 + ", " + s2).orElse("") : "");
+        String uniqueTransitionStates = StringUtils.join(uniqueTransitions.stream().iterator(), ", ");
         String finalErrorMessage = "Zero or More than 1 Conditional Handlers returned True."
                 + " The following transitions would be valid: [" + uniqueTransitionStates + "]";
         return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, transactionObjectId, transaction,

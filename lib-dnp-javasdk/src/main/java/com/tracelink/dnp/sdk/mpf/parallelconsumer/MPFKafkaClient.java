@@ -202,7 +202,7 @@ public class MPFKafkaClient {
                                             + entry.getValue() + " for partition " + entry.getKey()
                                             + " when resuming message consumption", err);
                                     return true;
-                                })))
+                                }), true))
                 .andThen(Completable.defer(() -> kafkaConsumer.rxPaused()
                         .flatMapCompletable(kafkaConsumer::rxResume)))
                 .doOnComplete(() -> logger.debug(() -> "Consumer resumed successfully"));

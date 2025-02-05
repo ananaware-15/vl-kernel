@@ -284,6 +284,6 @@ public class OffsetManager {
      * @return Map of TopicPartition to offset
      */
     public Map<TopicPartition, Long> getLatestOffsets() {
-        return Map.copyOf(offsetTracker);
+        return new ConcurrentHashMap<>(offsetTracker);
     }
 }

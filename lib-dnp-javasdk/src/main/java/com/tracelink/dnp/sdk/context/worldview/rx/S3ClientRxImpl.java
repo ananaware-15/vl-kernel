@@ -2042,9 +2042,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     if (update) {
                         action = FactGenerator.Action.UPDATE;
                         // throw an exception if the request has a different PARTNER_NODE_ID
-                        String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
+                        //fkPartnerNetworkNodeId can't be modified.
+                        String partnerNodeIdInRequest = jsonObject.getJsonObject(DATA_NODE)
                                 .getString(PARTNER_NETWORK_NODE_ID);
                         String partnerNodeIdInObject = objectFromStore
+                                .getJsonObject(DATA_NODE)
                                 .getString(PARTNER_NETWORK_NODE_ID);
                         if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
                                 && StringUtils.isNotEmpty(partnerNodeIdInObject)
@@ -2054,10 +2056,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     + " and cannot be updated"));
                         }
 
+                        //fkPartnerNetworkNodeIds once set cannot be removed.
                         JsonArray partnerNodeIdsInRequest = (JsonArray) jsonObject
-                                .getJsonObject("data")
+                                .getJsonObject(DATA_NODE)
                                 .getValue(PARTNER_NETWORK_NODE_IDS);
                         JsonArray partnerNodeIdsInObject = (JsonArray) objectFromStore
+                                .getJsonObject(DATA_NODE)
                                 .getValue(PARTNER_NETWORK_NODE_IDS);
                         if (partnerNodeIdsInRequest != null
                                 && partnerNodeIdsInObject != null

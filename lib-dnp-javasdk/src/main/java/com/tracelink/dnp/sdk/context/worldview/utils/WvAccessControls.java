@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -220,6 +221,7 @@ public class WvAccessControls {
                 contextLogger.error("Encountered exception when reading "
                         + PARTNER_NETWORK_NODE_IDS
                         + " from metadata for access control", ex);
+                throw new BadRequestException("Unable to perform access control check on " + PARTNER_NETWORK_NODE_IDS, ex);
             }
         }
         if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {

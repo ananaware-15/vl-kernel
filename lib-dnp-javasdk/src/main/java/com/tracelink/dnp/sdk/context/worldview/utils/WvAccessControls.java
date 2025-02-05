@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -14,10 +15,13 @@ import com.tracelink.wv.utils.security.DataAccessControl;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_IDS;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
@@ -204,6 +208,19 @@ public class WvAccessControls {
         if (accessControlFields.get(PARTNER_NETWORK_NODE_ID) != null) {
             dataAccessControlBuilder.withPartnerNetworkNodeId(accessControlFields.get(PARTNER_NETWORK_NODE_ID)
                     .toString());
+        }
+        if (accessControlFields.get(PARTNER_NETWORK_NODE_IDS) != null) {
+            try {
+                List<String> partnerIdsList = Json.IMPL
+                        .getMapper()
+                        .readValue((String) accessControlFields
+                                        .get(PARTNER_NETWORK_NODE_IDS), new TypeReference<>() {});
+                dataAccessControlBuilder.withPartnerNetworkNodeIds(new HashSet<>(partnerIdsList));
+            } catch (Exception ex) {
+                contextLogger.error("Encountered exception when reading "
+                        + PARTNER_NETWORK_NODE_IDS
+                        + " from metadata for access control", ex);
+            }
         }
         if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {
             dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());

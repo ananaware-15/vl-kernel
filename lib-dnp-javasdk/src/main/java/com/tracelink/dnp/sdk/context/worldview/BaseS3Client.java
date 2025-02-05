@@ -1758,10 +1758,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     protected Map<String, String> removeAccessControlsFieldsFromMetadata(Map<String, String> metadata) {
-        // remove PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID fields from metadata
+        // remove PARTNER_NETWORK_NODE_ID, PARTNER_NETWORK_NODE_IDs and PROCESS_NETWORK_ID fields from metadata
         // do not remove OWNER_ID as it is part of standard metadata fields
         if (metadata.containsKey(PARTNER_NETWORK_NODE_ID)) {
             metadata.remove(PARTNER_NETWORK_NODE_ID);
+        }
+        if (metadata.containsKey(PARTNER_NETWORK_NODE_IDS)) {
+            metadata.remove(PARTNER_NETWORK_NODE_IDS);
         }
         if (metadata.containsKey(PROCESS_NETWORK_ID)) {
             metadata.remove(PROCESS_NETWORK_ID);

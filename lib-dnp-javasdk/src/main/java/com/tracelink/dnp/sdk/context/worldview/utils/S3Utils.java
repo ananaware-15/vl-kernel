@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -27,6 +28,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import software.amazon.awssdk.core.ResponseBytes;
@@ -44,6 +46,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.LAST_U
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.LAST_UPDATED_DATE_TIME;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_IDS;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
@@ -94,9 +97,11 @@ public class S3Utils {
             key = key.startsWith(SCHEMA_PREFIX) ? key.substring(SCHEMA_PREFIX.length()) : key;
             switch (key) {
                 case PARTNER_NETWORK_NODE_ID:
+                case PARTNER_NETWORK_NODE_IDS:
                 case CURRENT_STATE:
                 case PROCESS_NETWORK_ID: {
-                    // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID and CURRENT_STATE
+                    // do not add PARTNER_NETWORK_NODE_ID, PARTNER_NETWORK_NODE_IDs,
+                    // PROCESS_NETWORK_ID and CURRENT_STATE
                     // they are not part of standard metadata
                     break;
                 }
@@ -171,6 +176,18 @@ public class S3Utils {
                     if (!(StringUtils.isEmpty(partnerNodeId)
                             && StringUtils.isBlank(partnerNodeId))) {
                         metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
+                    }
+
+                    JsonArray partnerNetworkNodeIds = dataNode.getJsonArray(PARTNER_NETWORK_NODE_IDS);
+                    if (partnerNetworkNodeIds != null
+                            && !partnerNetworkNodeIds.getList().isEmpty()) {
+                        try {
+                            String fkPartnerNodeIds = Json.IMPL.getMapper()
+                                    .writeValueAsString(partnerNetworkNodeIds.getList());
+                            metadata.put(PARTNER_NETWORK_NODE_IDS, fkPartnerNodeIds);
+                        } catch (JsonProcessingException e) {
+                            throw new RuntimeException(e);
+                        }
                     }
                 }
             } else if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {

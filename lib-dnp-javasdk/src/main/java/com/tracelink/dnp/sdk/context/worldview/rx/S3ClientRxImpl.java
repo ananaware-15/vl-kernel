@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.BaseSchemaManager;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -2051,6 +2052,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
                                     + " is immutable field and the value of this field has been set"
                                     + " and cannot be updated"));
+                        }
+
+                        JsonArray partnerNodeIdsInRequest = (JsonArray) jsonObject
+                                .getJsonObject("data")
+                                .getValue(PARTNER_NETWORK_NODE_IDS);
+                        JsonArray partnerNodeIdsInObject = (JsonArray) objectFromStore
+                                .getValue(PARTNER_NETWORK_NODE_IDS);
+                        if (partnerNodeIdsInRequest != null
+                                && partnerNodeIdsInObject != null
+                                && partnerNodeIdsInRequest
+                                .getList()
+                                .containsAll(partnerNodeIdsInObject.getList())) {
+                            return Single.error(new BadRequestException(
+                                    "Values in the field "
+                                            + PARTNER_NETWORK_NODE_IDS
+                                            + " once set cannot be removed in a subsequent request"));
                         }
                         // throw an exception if the request has a different PROCESS_NETWORK_ID
                         String processNetworkIdInRequest = jsonObject

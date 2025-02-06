@@ -19,10 +19,10 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.elasticsearch.client.RestHighLevelClient;
 
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -495,7 +495,7 @@ public class ElasticsearchCustomizationCache {
                 + "preparing to load elasticsearchmappingcache by querying schema cache", baseSchemaId);
         return Observable.fromIterable(SchemasRepo.getInstance(null, contextLogger)
                         .getESMappingsForApp(appName))
-                .map(this::parseESMapping)
+                .map(esMapping -> this.parseESMapping(esMapping, contextLogger))
                 .filter(pair -> StringUtils.isNotBlank(pair.getLeft())
                         && !esMappingAndMappingFieldsMap.containsKey(pair.getLeft()))
                 .doOnNext(pair -> {
@@ -590,60 +590,17 @@ public class ElasticsearchCustomizationCache {
      * Returns a Pair of schemaName and Set of indexed fields for a given Elasticsearch mapping.
      *
      * @param esMapping Elasticsearch mapping for which to parse and retrieve stored fields
+     * @param contextLogger logger
      * @return Pair of schemaName and Set of stored fields for the given Elasticsearch mapping
      */
-    private Pair<String, ElasticSearchCacheEntry> parseESMapping(String esMapping) {
-        try {
-            ObjectMapper mapper = Json.IMPL.getMapper();
-            JsonNode root = mapper.readTree(esMapping);
-            JsonNode properties = root.get("properties");
-
-            String schemaName = null;
-            Set<Pair<String, Boolean>> mappingFields = new HashSet<>();
-
-            Iterator<String> fieldNames = properties.fieldNames();
-            while (fieldNames.hasNext()) {
-                String fieldName = fieldNames.next();
-                JsonNode fieldProps = properties.get(fieldName);
-                if (fieldProps.has("store")) {
-                    mappingFields.add(Pair.of(fieldName, fieldProps.get("store").asBoolean()));
-                } else if (fieldProps.has("properties")) {
-                    schemaName = fieldName;
-                    processNestedField(fieldName, fieldProps, mappingFields);
-                }
-            }
-            return Pair.of(schemaName, new ElasticSearchCacheEntry(esMapping, mappingFields));
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Error while parsing the ES Mapping", e);
-        }
-    }
-
-    /**
-     * Processes a nested field and adds the nested fields that are stored to the storedFields set.
-     *
-     * @param parentFieldName  The name of the parent field of the nested field being processed
-     * @param parentFieldProps The JSON properties of the parent field of the nested field being processed
-     * @param mappingFields    mappingFields the set to which all the fields from the mapping will be added
-     */
-    private void processNestedField(String parentFieldName, JsonNode parentFieldProps,
-                                    Set<Pair<String, Boolean>> mappingFields) {
-        JsonNode nestedProps = parentFieldProps.get("properties");
-        Iterator<String> nestedFieldNames = nestedProps.fieldNames();
-        while (nestedFieldNames.hasNext()) {
-            String nestedFieldName = nestedFieldNames.next();
-            JsonNode nestedFieldProps = nestedProps.get(nestedFieldName);
-            if (nestedFieldProps.has("store")) {
-                mappingFields.add(Pair.of(parentFieldName + "." + nestedFieldName,
-                        nestedFieldProps.get("store").asBoolean()));
-            } else if (nestedFieldProps.has("type")
-                    && nestedFieldProps.get("type").asText().equals("nested")) {
-                processNestedField(parentFieldName + "." + nestedFieldName,
-                        nestedFieldProps, mappingFields);
-            } else if (nestedFieldProps.has("properties")) {
-                processNestedField(parentFieldName + "." + nestedFieldName,
-                        nestedFieldProps, mappingFields);
-            }
-        }
+    private Pair<String, ElasticSearchCacheEntry> parseESMapping(String esMapping, ContextLogger contextLogger)
+            throws InternalServerErrorException {
+        Triple<String, String, Set<Pair<String, Boolean>>> parsedESMapping = ElasticsearchUtils
+                .parseESMapping(esMapping, contextLogger);
+        contextLogger.info("Schema Name: {}, Modified ES Mapping: {}, Field Mapping: {}", parsedESMapping.getLeft(),
+                parsedESMapping.getMiddle(), parsedESMapping.getRight());
+        return Pair.of(parsedESMapping.getLeft(),
+                new ElasticSearchCacheEntry(parsedESMapping.getMiddle(), parsedESMapping.getRight()));
     }
 
     /**

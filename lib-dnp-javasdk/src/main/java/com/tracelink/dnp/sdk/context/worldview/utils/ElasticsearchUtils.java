@@ -1,6 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.carrotsearch.hppc.procedures.ObjectProcedure;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -18,6 +22,7 @@ import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -25,6 +30,7 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.admin.indices.settings.get.GetSettingsRequest;
 import org.elasticsearch.action.admin.indices.settings.get.GetSettingsResponse;
@@ -59,6 +65,9 @@ import java.util.Map;
 import java.util.HashMap;
 import java.util.EnumSet;
 import java.util.UUID;
+import java.util.Iterator;
+import java.util.HashSet;
+import java.util.Collections;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -860,4 +869,125 @@ public class ElasticsearchUtils {
         }
         return QUERY_ALL_REGEX;
     }
+
+    /**
+     * Parses the given Elasticsearch mapping JSON string and extracts relevant ES Mapping details.
+     * <p>
+     * This method processes the mapping to:
+     * <ul>
+     *     <li>Extract the schema name.</li>
+     *     <li>Identify and store fields with their index/store properties.</li>
+     *     <li>Remove fields that are neither indexed nor stored.</li>
+     *     <li>Return an updated Elasticsearch mapping JSON with non-indexed/non-stored fields removed.</li>
+     * </ul>
+     * </p>
+     *
+     * @param esMapping     The Elasticsearch mapping JSON as a string.
+     * @param contextLogger The logger used to capture processing details.
+     * @return A {@link Triple} containing:
+     *         <ul>
+     *             <li>Schema name.</li>
+     *             <li>Updated Elasticsearch mapping JSON.</li>
+     *             <li>Set of field names with their index/store properties.</li>
+     *         </ul>
+     * @throws InternalServerErrorException If the input is null, empty, invalid, or lacks a "properties" field.
+     */
+    public static Triple<String, String, Set<Pair<String, Boolean>>> parseESMapping(String esMapping,
+                                                                                    ContextLogger contextLogger)
+            throws InternalServerErrorException {
+        try {
+            if (esMapping == null || esMapping.isBlank()) {
+                throw new InternalServerErrorException("ES Mapping input is null or empty");
+            }
+
+            ObjectMapper mapper = Json.IMPL.getMapper();
+            JsonNode root = mapper.readTree(esMapping);
+
+            if (root == null || !root.has("properties") || !(root.get("properties") instanceof ObjectNode)) {
+                throw new InternalServerErrorException("Invalid ES Mapping: Missing 'properties' field");
+            }
+
+            ObjectNode properties = (ObjectNode) root.get("properties");
+
+            String schemaName = null;
+            Set<Pair<String, Boolean>> mappingFields = new HashSet<>();
+            Set<String> removedFields = new HashSet<>();
+
+            Iterator<Map.Entry<String, JsonNode>> fieldIterator = properties.fields();
+
+            while (fieldIterator.hasNext()) {
+                Map.Entry<String, JsonNode> entry = fieldIterator.next();
+                String fieldName = entry.getKey();
+                JsonNode fieldProps = entry.getValue();
+
+                if (fieldProps.has("properties")) {
+                    schemaName = fieldName;
+                    processNestedField(fieldName, fieldProps, mappingFields, fieldIterator, removedFields);
+                } else {
+                    // For Top level fields
+                    boolean isIndexed = !fieldProps.has("index") || fieldProps.get("index").asBoolean();
+                    boolean isStored = fieldProps.has("store") && fieldProps.get("store").asBoolean();
+
+                    if (!isIndexed && !isStored) {
+                        removedFields.add(fieldName);
+                        fieldIterator.remove();
+                    }
+                    mappingFields.add(Pair.of(fieldName, isStored || isIndexed));
+                }
+            }
+
+            // Serialize updated JSON back to string
+            String updatedEsMapping = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(root);
+
+            contextLogger.info("parseESMapping schemaName: {}", schemaName);
+            contextLogger.info("parseESMapping Mapping Fields: {}", mappingFields);
+            contextLogger.info("parseESMapping Mapping Fields total: {}", mappingFields.size());
+            contextLogger.info("parseESMapping Removed Fields: {}", removedFields);
+            contextLogger.info("parseESMapping Removed Fields total: {}", removedFields.size());
+            contextLogger.info("parseESMapping Updated ES Mapping: {}", updatedEsMapping);
+
+            return Triple.of(schemaName, updatedEsMapping, Collections.unmodifiableSet(mappingFields));
+        } catch (JsonProcessingException | InternalServerErrorException e) {
+            throw new InternalServerErrorException("Error while parsing the ES Mapping", e);
+        }
+    }
+
+    private static void processNestedField(String parentFieldName, JsonNode parentFieldProps,
+                                           Set<Pair<String, Boolean>> mappingFields,
+                                           Iterator<Map.Entry<String, JsonNode>> parentIterator,
+                                           Set<String> removedFields) {
+        if (!parentFieldProps.has("properties")
+                || !(parentFieldProps.get("properties") instanceof ObjectNode)) {
+            return;
+        }
+
+        ObjectNode nestedProps = (ObjectNode) parentFieldProps.get("properties");
+        Iterator<Map.Entry<String, JsonNode>> nestedFieldIterator = nestedProps.fields();
+
+        while (nestedFieldIterator.hasNext()) {
+            Map.Entry<String, JsonNode> nestedEntry = nestedFieldIterator.next();
+            String nestedFieldName = nestedEntry.getKey();
+            JsonNode nestedFieldProps = nestedEntry.getValue();
+            String fullFieldName = parentFieldName + "." + nestedFieldName;
+
+            if (nestedFieldProps.has("properties")) {
+                processNestedField(fullFieldName, nestedFieldProps, mappingFields, nestedFieldIterator, removedFields);
+            } else {
+                boolean isIndexed = !nestedFieldProps.has("index") || nestedFieldProps.get("index").asBoolean();
+                boolean isStored = nestedFieldProps.has("store") && nestedFieldProps.get("store").asBoolean();
+
+                if (!isIndexed && !isStored) {
+                    removedFields.add(fullFieldName);
+                    nestedFieldIterator.remove();
+                }
+                mappingFields.add(Pair.of(fullFieldName, isStored || isIndexed));
+            }
+        }
+
+        // Remove the parent field if all nested fields are removed
+        if (nestedProps.isEmpty() && parentIterator != null) {
+            parentIterator.remove();
+        }
+    }
+
 }

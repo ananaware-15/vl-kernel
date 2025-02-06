@@ -221,7 +221,8 @@ public class WvAccessControls {
                 contextLogger.error("Encountered exception when reading "
                         + PARTNER_NETWORK_NODE_IDS
                         + " from metadata for access control", ex);
-                throw new BadRequestException("Unable to perform access control check on " + PARTNER_NETWORK_NODE_IDS, ex);
+                throw new BadRequestException("Unable to perform access control check on "
+                        + PARTNER_NETWORK_NODE_IDS, ex);
             }
         }
         if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {

@@ -1203,6 +1203,27 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
     }
 
     @Test
+    public void testMoreThanOneConditionFailTransactionHavingBaseStateAndSubstateCombination() {
+        WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "subNext", "nextDisplay", "subNextDisplay");
+        WorkflowUtils.WorkflowState nextStateBad = new WorkflowUtils.WorkflowState("NEVER", "asdf");
+        WorkflowUtils.WorkflowState nextStateStillBad = new WorkflowUtils.WorkflowState("AGAIN", "1234");
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(nextStateStillBad, nextState, nextStateBad)));
+        when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(
+                Completable.complete(), Completable.complete(), Completable.error(
+                        new BadRequestException(INVALID_TRANSITION + "from [something] to [something else]")));
+
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(InvalidTransitionConditionsException.class)
+                .assertErrorMessage("Zero or More than 1 Conditional Handlers returned True. The following transitions would be valid: [AGAIN, {next, subNext}, whatever]");
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+    }
+
+    @Test
     public void testNoConditionsFailTransaction() {
         WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
         WorkflowUtils.WorkflowState nextStateBad = new WorkflowUtils.WorkflowState("NEVER", "asdf");
@@ -1216,7 +1237,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         handler.processMessage(context, payload)
                 .test()
                 .assertError(InvalidTransitionConditionsException.class)
-                .assertErrorMessage("Zero or More than 1 Conditional Handlers returned True");
+                .assertErrorMessage("Zero or More than 1 Conditional Handlers returned True. The following transitions would be valid: []");
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
@@ -1274,7 +1295,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         handler.processMessage(context, payload)
                 .test()
                 .assertError(InvalidTransitionConditionsException.class)
-                .assertErrorMessage("Zero or More than 1 Conditional Handlers returned True");
+                .assertErrorMessage("Zero or More than 1 Conditional Handlers returned True. The following transitions would be valid: []");
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(2));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());

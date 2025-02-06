@@ -105,7 +105,7 @@ public class MPFKafkaClient {
     /**
      * Set the partitions revoked handler;
      *
-     * @param partitionsRevokedHandler Handler to call when partitions are assigned
+     * @param partitionsRevokedHandler Handler to call when partitions are revoked
      */
     public void setPartitionsRevokedHandler(Handler<Set<TopicPartition>> partitionsRevokedHandler) {
         if (Objects.isNull(partitionsRevokedHandler)) {

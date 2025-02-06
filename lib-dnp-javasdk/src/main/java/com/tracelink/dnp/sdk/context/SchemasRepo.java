@@ -395,7 +395,9 @@ public class SchemasRepo implements TLCache {
         }
 
         List<Completable> updateTasks = observers.stream()
-                .map(observer -> observer.update(this, appName, newItems, moduleContext)
+                .map(observer -> Completable.complete()
+                .observeOn(Schedulers.io())
+                .andThen(Completable.defer(() -> observer.update(this, appName, newItems, moduleContext)))
                         .doOnComplete(() -> contextLogger.trace("Notification is successful to observer {} for {}",
                                 observer.getClass(), appName))
                         .doOnError(ex -> {
@@ -412,7 +414,7 @@ public class SchemasRepo implements TLCache {
         List<Completable> removeTasks = observers.stream()
                 .map(observer -> observer.remove(this, appName))
                 .collect(Collectors.toList());
-        return Completable.mergeDelayError(removeTasks);
+        return Completable.mergeDelayError(removeTasks).observeOn(Schedulers.io());
     }
 
     /**

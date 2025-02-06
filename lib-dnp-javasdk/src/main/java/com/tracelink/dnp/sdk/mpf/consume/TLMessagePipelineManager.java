@@ -306,8 +306,8 @@ public class TLMessagePipelineManager {
             ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline, String deadletterQueueTopicName) {
         mpfSqsConfig = messagePipeline.getMpfSqsConfiguration() == null
                 ? DEFAULT_MPF_SQS_CONFIGURATION : messagePipeline.getMpfSqsConfiguration();
-        isParallelConsumerEnabled = Objects.nonNull(messagePipeline.getParallelConsumerEnabled())
-                && messagePipeline.getParallelConsumerEnabled();
+        isParallelConsumerEnabled = Objects.nonNull(messagePipeline.getIsParallelConsumerEnabled())
+                && messagePipeline.getIsParallelConsumerEnabled();
         return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName, mpfSqsClient);
     }
 

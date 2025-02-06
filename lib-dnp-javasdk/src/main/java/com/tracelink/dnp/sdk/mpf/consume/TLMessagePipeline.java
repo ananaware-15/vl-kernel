@@ -239,7 +239,7 @@ public class TLMessagePipeline {
         getLogger().debug("Consumer config: {}", consumerConfig);
         MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
 
-        return Objects.nonNull(config.getParallelConsumerEnabled()) && config.getParallelConsumerEnabled()
+        return Objects.nonNull(config.getIsParallelConsumerEnabled()) && config.getIsParallelConsumerEnabled()
                 ? startParallelConsumer(mpfController)
                 : startPipelineLegacy(mpfController);
     }

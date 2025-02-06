@@ -1,7 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.tika;
 
-import org.apache.tika.parser.executable.ExecutableParser;
-
 import java.io.File;
 
 public class Main {

@@ -11,7 +11,9 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -35,6 +37,8 @@ import static junit.framework.TestCase.assertTrue;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
@@ -52,6 +56,8 @@ public class BaseWorkQueueManagerTest {
     private PartitionQueueManager partitionQueueManager;
     private BaseWorkQueueManager spiedWorkQueueManager;
     private ContextLogger logger = UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class);
+    private Vertx vertx;
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -69,8 +75,9 @@ public class BaseWorkQueueManagerTest {
 
     @Before
     public void beforeEach() {
+        vertx = mock(Vertx.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
-        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500, logger);
+        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500, vertx, logger);
         spiedWorkQueueManager = spy(workQueueManager);
     }
 
@@ -88,6 +95,28 @@ public class BaseWorkQueueManagerTest {
         assertTrue(partitionsNotProcessing.containsAll(topicPartitions));
 
         verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
+    }
+
+    @Test
+    public void testPollPartitionsNotProcessingError() throws Exception {
+        when(partitionQueueManager.peekRecord(any(TopicPartition.class)))
+                .thenReturn(Optional.of(mock(KafkaConsumerRecord.class)));
+        Set<TopicPartition> topicPartitions = Set.of(
+                new TopicPartition("topic1", 0),
+                new TopicPartition("topic2", 1)
+        );
+        spiedWorkQueueManager = spy(new PollingPartitionsNotProcessingError(partitionQueueManager,
+                Set.of(new WorkClassification("testWorkClass", 2)), 10, vertx, logger));
+        spiedWorkQueueManager.assignPartitions(topicPartitions);
+
+        UnitTestUtils.sleep(1000);
+
+        Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
+        assertEquals(topicPartitions.size(), partitionsNotProcessing.size());
+        assertTrue(partitionsNotProcessing.containsAll(topicPartitions));
+
+        verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
+        verify(vertx).setTimer(eq(50L), any(Handler.class));
     }
 
     @Test
@@ -201,7 +230,7 @@ public class BaseWorkQueueManagerTest {
         assertTrue(partitionsNotProcessing.containsAll(assignedPartitions));
 
         verifyPrivate(spiedWorkQueueManager).invoke("pollPartitionsNotProcessing");
-        verifyPrivate(spiedWorkQueueManager).invoke("isPartitionPollingPaused");
+        verifyPrivate(spiedWorkQueueManager, times(2)).invoke("isPartitionPollingPaused");
     }
 
     @Test
@@ -223,7 +252,7 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testGetProcessorClassificationsWithSingleClassification() {
-        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, 500, logger);
+        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, 500, vertx, logger);
 
         Set<? extends WorkClassification> result = workQueueManager.getProcessorClassifications();
 
@@ -233,5 +262,36 @@ public class BaseWorkQueueManagerTest {
             assertTrue(classification.getWhiteListedClasses().isEmpty());
             assertEquals(SIMPLE_CLASS_NAME, classification.getWorkClassification());
         });
+    }
+
+    class PollingPartitionsNotProcessingError extends BaseWorkQueueManager {
+
+        protected PollingPartitionsNotProcessingError(PartitionQueueManager partitionQueueManager,
+                                                      Set<WorkClassification> workClassifications,
+                                                      long workQueuePollingDelayMs,
+                                                      Vertx vertx,
+                                                      ContextLogger logger) {
+            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, vertx, logger);
+        }
+
+        @Override
+        public Optional<KafkaConsumerRecord<String, String>> takeRecord(WorkClassification workClassification) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
+
+        }
+
+        @Override
+        protected void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record, TopicPartition topicPartition) {
+            throw new RuntimeException("Error in queuePartitionForProcessing");
+        }
+
+        @Override
+        public void clearQueues() {
+
+        }
     }
 }

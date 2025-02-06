@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.schedulers.Schedulers;
@@ -17,6 +18,7 @@ import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +26,10 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
+import static java.lang.Boolean.TRUE;
 
 /**
  * Class responsible for managing processors for parallel consumer.
@@ -35,6 +41,7 @@ public class ProcessingManager {
     private final BaseWorkQueueManager workQueueManager;
     private final OffsetManager offsetManager;
     private final MPFController controller;
+    private final Function<List<KafkaConsumerRecord<String, String>>, Completable> backoffFunction;
     private final ContextLogger logger;
     private final AtomicBoolean isShuttingDown = new AtomicBoolean(false);
     private final Set<TopicPartition> activePartitions = new ConcurrentHashSet<>();
@@ -50,14 +57,17 @@ public class ProcessingManager {
      * @param workQueueManager      Work Queue Manager
      * @param offsetManager         Offset Manager
      * @param processorPollingDelay Delay between polls when no work is available in the work queue
+     * @param backoffFunction       Function to invoke SQS backoff
      * @param logger                Context Logger
      */
     public ProcessingManager(MPFController controller, BaseWorkQueueManager workQueueManager,
-                             OffsetManager offsetManager, long processorPollingDelay, ContextLogger logger) {
+                             OffsetManager offsetManager, long processorPollingDelay, ContextLogger logger,
+                             Function<List<KafkaConsumerRecord<String, String>>, Completable> backoffFunction) {
         this.controller = controller;
         this.workQueueManager = workQueueManager;
         this.offsetManager = offsetManager;
         this.processorPollingDelayMs = processorPollingDelay;
+        this.backoffFunction = backoffFunction;
         this.logger = logger;
     }
 
@@ -122,6 +132,7 @@ public class ProcessingManager {
         logger.debug(() -> "Processing record from topicPartition " + topicPartition + "Currently there are "
                         + activePartitions.size() + " active partitions");
         return controller.processConsumerRecord(record)
+                .onErrorResumeNext(err -> handleProcessingError(err, record, topicPartition))
                 .andThen(Completable.defer(() -> Completable.fromAction(() -> {
                     logger.debug(() -> "Completed processing record from topicPartition " + topicPartition);
                     offsetManager.onCompletedProcessing(record);
@@ -135,10 +146,24 @@ public class ProcessingManager {
                 }).subscribeOn(Schedulers.io());
     }
 
-    private void handleError(String workClassification, Throwable throwable) {
-        logger.error("Error processing workClassification "
-                + workClassification + ": " + throwable.getMessage(), throwable);
-        // TODO TL-59793
+    /**
+     * Catch any errors that occur as part of message processing and send them to the backoff function.
+     *
+     * @param err               Encountered error
+     * @param record            Record that encountered the error
+     * @param topicPartition    Partition record was consumed from
+     * @return Completable
+     */
+    private Completable handleProcessingError(Throwable err, KafkaConsumerRecord<String, String> record,
+                                              TopicPartition topicPartition) {
+        logger.error("Processor encountered an error while processing a record from partition "
+                + topicPartition, err);
+        if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+            // TODO TL-59798 increment s3ThrottlingExceptionCounter
+        }
+        record.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
+                TRUE.toString().getBytes(StandardCharsets.UTF_8));
+        return backoffFunction.apply(List.of(record));
     }
 
     /**

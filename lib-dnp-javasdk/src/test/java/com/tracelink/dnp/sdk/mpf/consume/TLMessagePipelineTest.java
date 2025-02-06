@@ -439,7 +439,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @Test
     public void testStartPipelineParallelConsumer() throws Exception{
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
-        messagePipelineConfig.setParallelConsumerEnabled(true);
+        messagePipelineConfig.setIsParallelConsumerEnabled(true);
         int partitionQueueSize = 20;
         ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
                 .withPartitionQueueSize(partitionQueueSize)

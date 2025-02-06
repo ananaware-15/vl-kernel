@@ -326,7 +326,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private List<MessageStackEntry> trimMessageStack(List<MessageStackEntry> messageStack) {
         int stackSize = messageStack.size();
         if (stackSize > 2) {
-            return messageStack.subList(stackSize-2, stackSize);
+            return messageStack.subList(stackSize - 2, stackSize);
         }
         return messageStack;
     }

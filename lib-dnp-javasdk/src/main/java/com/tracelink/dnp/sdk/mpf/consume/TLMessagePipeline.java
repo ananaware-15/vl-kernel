@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -7,6 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
@@ -86,6 +88,8 @@ public class TLMessagePipeline {
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
     private final Map<String, Set<String>> throttlingOptOuts;
+    private static final int DEFAULT_MAX_WAIT_CYCLES = 4;
+    // SQS-related constants/fields
     public static final String QUEUE_URL_HEADER = "QUEUE_URL_HEADER";
     public static final String RECEIPT_HANDLE_HEADER = "RECEIPT_HANDLE_HEADER";
     public static final String S3_EXCEPTION_ENCOUNTERED_HEADER = "S3_EXCEPTION_ENCOUNTERED_HEADER";
@@ -237,7 +241,7 @@ public class TLMessagePipeline {
     public Completable start() {
         getLogger().debug("Message pipeline config: {}", config);
         getLogger().debug("Consumer config: {}", consumerConfig);
-        MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
+        MPFController mpfController = new MPFController(this, consumerConfig);
 
         return Objects.nonNull(config.getParallelConsumerEnabled()) && config.getParallelConsumerEnabled()
                 ? startParallelConsumer(mpfController)
@@ -664,6 +668,23 @@ public class TLMessagePipeline {
 
     public ActionFetchAppMessageInfoMessagePipelineTypeDef getConfig() {
         return config;
+    }
+
+    /**
+     * Get the max wait cycles. This will either come from the pipeline configuration if parallel consumer is enabled,
+     * the mpf configuration settings inside the module context, or a default value of 4 will be used.
+     *
+     * @return The max number of cycles to wait when memory throttling for the app.
+     */
+    public int getMaxWaitCycles() {
+        if (config.getParallelConsumerEnabled()) {
+            return config.getParallelConsumer().getMaxWaitCycles();
+        } else {
+            return Optional.ofNullable(pipelineManager.getModuleContext().getKernelConfiguration())
+                    .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)
+                    .map(MpfConfigurationSettingTypeDefinition::getMaxWaitCycles)
+                    .orElse(DEFAULT_MAX_WAIT_CYCLES);
+        }
     }
 
     /**

@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.tika;
 
+import org.apache.tika.parser.executable.ExecutableParser;
+
 import java.io.File;
 
 public class Main {
@@ -25,8 +27,9 @@ public class Main {
 //        File file = new File("/Users/rpastagiya/Downloads/Scenarios for Demo MSR.html");
 //        File file = new File("/Users/rpastagiya/Downloads/Example Rot Schema.json");
 //        File file = new File("/Users/rpastagiya/Downloads/docker-wv-server-5.46.0-SNAPSHOT-fat.jar");
+        File file = new File("/Users/rpastagiya/Downloads/Archive.zip");
 //        File file = new File("/Users/rpastagiya/Downloads/messageProcessingId.csv");
-        File file = new File("/Users/rpastagiya/Downloads/messageProcessingId-wrong.csv");
+//        File file = new File("/Users/rpastagiya/Downloads/messageProcessingId-wrong.csv");
         System.out.println("main:" + Thread.currentThread().getName());
         processor.processFileRx(file)
                 .subscribe(result -> {

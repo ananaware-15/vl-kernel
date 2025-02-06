@@ -142,7 +142,7 @@ public class PartitionQueueManager {
         ConcurrentLinkedDeque queue = partitionToQueue.computeIfAbsent(topicPartition,
                 tp -> new ConcurrentLinkedDeque<>());
 
-        return queue.size() < queueResumeThreshold;
+        return queue.size() <= queueResumeThreshold;
     }
 
     protected int getQueueResumeThreshold() {

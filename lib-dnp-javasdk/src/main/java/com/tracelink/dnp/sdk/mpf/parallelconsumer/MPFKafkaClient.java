@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -103,7 +103,7 @@ public class MPFKafkaClient {
     }
 
     /**
-     * Set the partitions assigned handler;
+     * Set the partitions revoked handler;
      *
      * @param partitionsRevokedHandler Handler to call when partitions are assigned
      */
@@ -130,7 +130,7 @@ public class MPFKafkaClient {
     /**
      * Indicate if the consumer has been initialized or not.
      *
-     * @return True if initialized, else false
+     * @return True if not initialized, else false
      */
     public boolean isConsumerNull() {
         return Objects.isNull(kafkaConsumer);

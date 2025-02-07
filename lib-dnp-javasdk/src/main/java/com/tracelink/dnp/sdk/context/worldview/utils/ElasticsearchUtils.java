@@ -896,6 +896,7 @@ public class ElasticsearchUtils {
      */
     public static Triple<String, String, Set<Pair<String, Boolean>>> parseESMapping(String esMapping,
                                                                                     ContextLogger contextLogger) {
+        Boolean featureFlag = true;
         try {
             if (esMapping == null || esMapping.isBlank()) {
                 throw new ElasticsearchMappingParsingException("ES Mapping input is null or empty");
@@ -929,11 +930,18 @@ public class ElasticsearchUtils {
                     boolean isIndexed = !fieldProps.has("index") || fieldProps.get("index").asBoolean();
                     boolean isStored = fieldProps.has("store") && fieldProps.get("store").asBoolean();
 
-                    if (!isIndexed && !isStored) {
+                    if (featureFlag && (!isIndexed && !isStored)) {
                         removedFields.add(fieldName);
                         fieldIterator.remove();
                     }
-                    mappingFields.add(Pair.of(fieldName, isStored || isIndexed));
+
+                    if (featureFlag) {
+                        if (isIndexed || isStored) {
+                            mappingFields.add(Pair.of(fieldName, true));
+                        }
+                    } else {
+                        mappingFields.add(Pair.of(fieldName, isStored || isIndexed));
+                    }
                 }
             }
 
@@ -957,6 +965,7 @@ public class ElasticsearchUtils {
                                            Set<Pair<String, Boolean>> mappingFields,
                                            Iterator<Map.Entry<String, JsonNode>> parentIterator,
                                            Set<String> removedFields) {
+        Boolean featureFlag = true;
         if (!parentFieldProps.has("properties")
                 || !(parentFieldProps.get("properties") instanceof ObjectNode)) {
             return;
@@ -977,11 +986,18 @@ public class ElasticsearchUtils {
                 boolean isIndexed = !nestedFieldProps.has("index") || nestedFieldProps.get("index").asBoolean();
                 boolean isStored = nestedFieldProps.has("store") && nestedFieldProps.get("store").asBoolean();
 
-                if (!isIndexed && !isStored) {
+                if (featureFlag && (!isIndexed && !isStored)) {
                     removedFields.add(fullFieldName);
                     nestedFieldIterator.remove();
                 }
-                mappingFields.add(Pair.of(fullFieldName, isStored || isIndexed));
+
+                if (featureFlag) {
+                    if (isIndexed || isStored) {
+                        mappingFields.add(Pair.of(fullFieldName, true));
+                    }
+                } else {
+                    mappingFields.add(Pair.of(fullFieldName, isStored || isIndexed));
+                }
             }
         }
 

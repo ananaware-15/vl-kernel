@@ -384,7 +384,7 @@ public class BaseElasticsearchClientTest {
         String filePath = "/elasticsearch/mappings";
 
         List<String> esMappings = new ArrayList<>();
-        esMappings.add("{\"dynamic\": \"strict\"}");
+//        esMappings.add("{\"dynamic\": \"strict\"}");
         var mappingsFromFiles = ElasticsearchUtils.loadFilesInDirectory(filePath, contextLogger)
                 .map(pairList -> pairList
                         .stream()

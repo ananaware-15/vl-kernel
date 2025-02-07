@@ -11,8 +11,8 @@ import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
-import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingParsingException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -556,10 +556,10 @@ public class ElasticsearchUtilsTest {
     public void testParseESMapping_NullInput() {
         try {
             ElasticsearchUtils.parseESMapping(null, contextLogger);
-            fail("Expected InternalServerErrorException was not thrown");
-        } catch (InternalServerErrorException e) {
+            fail("Expected ElasticsearchMappingParsingException was not thrown");
+        } catch (ElasticsearchMappingParsingException e) {
             assertNotNull("Exception cause should not be null", e.getCause());
-            assertTrue("Cause should be InternalServerErrorException", e.getCause() instanceof InternalServerErrorException);
+            assertTrue("Cause should be InternalServerErrorException", e.getCause() instanceof ElasticsearchMappingParsingException);
             assertEquals("Exception message should match", "ES Mapping input is null or empty", e.getCause().getMessage());
         }
     }
@@ -571,10 +571,10 @@ public class ElasticsearchUtilsTest {
     public void testParseESMapping_EmptyInput() {
         try {
             ElasticsearchUtils.parseESMapping("", contextLogger);
-            fail("Expected InternalServerErrorException was not thrown");
-        } catch (InternalServerErrorException e) {
+            fail("Expected ElasticsearchMappingParsingException was not thrown");
+        } catch (ElasticsearchMappingParsingException e) {
             assertNotNull("Exception cause should not be null", e.getCause());
-            assertTrue("Cause should be InternalServerErrorException", e.getCause() instanceof InternalServerErrorException);
+            assertTrue("Cause should be InternalServerErrorException", e.getCause() instanceof ElasticsearchMappingParsingException);
             assertEquals("Exception message should match", "ES Mapping input is null or empty", e.getCause().getMessage());
         }
     }
@@ -587,10 +587,10 @@ public class ElasticsearchUtilsTest {
         try {
             String esMapping = "{ \"mappings\": {} }"; // No "properties" field
             ElasticsearchUtils.parseESMapping(esMapping, contextLogger);
-            fail("Expected InternalServerErrorException was not thrown");
-        } catch (InternalServerErrorException e) {
+            fail("Expected ElasticsearchMappingParsingException was not thrown");
+        } catch (ElasticsearchMappingParsingException e) {
             assertNotNull("Exception cause should not be null", e.getCause());
-            assertTrue("Cause should be InternalServerErrorException", e.getCause() instanceof InternalServerErrorException);
+            assertTrue("Cause should be InternalServerErrorException", e.getCause() instanceof ElasticsearchMappingParsingException);
             assertEquals("Exception message should match", "Invalid ES Mapping: Missing 'properties' field", e.getCause().getMessage());
         }
     }

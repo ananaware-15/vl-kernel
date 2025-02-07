@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingParsingException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -121,8 +122,10 @@ public class ElasticsearchUtils {
                                                                       List<String> newEsMappings) {
         return newEsMappings.stream()
                 .flatMap(mapping -> {
+                    var parsedESMapping = ElasticsearchUtils.parseESMapping(mapping, contextLogger);
                     return Arrays.stream(ESIndexTypeEnum.values()).distinct()
-                            .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger));
+                            .map(type -> makeMappingRequest(type, parsedESMapping.getMiddle(), restHighLevelClient,
+                                    contextLogger));
                 })
                 .collect(Collectors.toList());
     }
@@ -890,21 +893,19 @@ public class ElasticsearchUtils {
      *             <li>Updated Elasticsearch mapping JSON.</li>
      *             <li>Set of field names with their index/store properties.</li>
      *         </ul>
-     * @throws InternalServerErrorException If the input is null, empty, invalid, or lacks a "properties" field.
      */
     public static Triple<String, String, Set<Pair<String, Boolean>>> parseESMapping(String esMapping,
-                                                                                    ContextLogger contextLogger)
-            throws InternalServerErrorException {
+                                                                                    ContextLogger contextLogger) {
         try {
             if (esMapping == null || esMapping.isBlank()) {
-                throw new InternalServerErrorException("ES Mapping input is null or empty");
+                throw new ElasticsearchMappingParsingException("ES Mapping input is null or empty");
             }
 
             ObjectMapper mapper = Json.IMPL.getMapper();
             JsonNode root = mapper.readTree(esMapping);
 
             if (root == null || !root.has("properties") || !(root.get("properties") instanceof ObjectNode)) {
-                throw new InternalServerErrorException("Invalid ES Mapping: Missing 'properties' field");
+                throw new ElasticsearchMappingParsingException("Invalid ES Mapping: Missing 'properties' field");
             }
 
             ObjectNode properties = (ObjectNode) root.get("properties");
@@ -947,8 +948,8 @@ public class ElasticsearchUtils {
             contextLogger.info("parseESMapping Updated ES Mapping: {}", updatedEsMapping);
 
             return Triple.of(schemaName, updatedEsMapping, Collections.unmodifiableSet(mappingFields));
-        } catch (JsonProcessingException | InternalServerErrorException e) {
-            throw new InternalServerErrorException("Error while parsing the ES Mapping", e);
+        } catch (JsonProcessingException | ElasticsearchMappingParsingException e) {
+            throw new ElasticsearchMappingParsingException("Error while parsing the ES Mapping", e);
         }
     }
 

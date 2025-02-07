@@ -593,8 +593,7 @@ public class ElasticsearchCustomizationCache {
      * @param contextLogger logger
      * @return Pair of schemaName and Set of stored fields for the given Elasticsearch mapping
      */
-    private Pair<String, ElasticSearchCacheEntry> parseESMapping(String esMapping, ContextLogger contextLogger)
-            throws InternalServerErrorException {
+    private Pair<String, ElasticSearchCacheEntry> parseESMapping(String esMapping, ContextLogger contextLogger) {
         Triple<String, String, Set<Pair<String, Boolean>>> parsedESMapping = ElasticsearchUtils
                 .parseESMapping(esMapping, contextLogger);
         contextLogger.info("Schema Name: {}, Modified ES Mapping: {}, Field Mapping: {}", parsedESMapping.getLeft(),

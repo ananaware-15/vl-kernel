@@ -320,6 +320,21 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCanContinueQueueThresholdIsZero() {
+        int maxSize = 5;
+        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, 0, contextLogger);
+        TopicPartition topicPartition = new TopicPartition(TOPIC_ONE, 0);
+        partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
+
+        partitionQueueManager.addRecord(getConsumerRecord(TOPIC_ONE, 0));
+        assertFalse(partitionQueueManager.canContinueQueue(topicPartition));
+
+        partitionQueueManager.takeRecord(topicPartition);
+
+        assertTrue(partitionQueueManager.canContinueQueue(topicPartition));
+    }
+
+    @Test
     public void testCanContinueQueueWhenSizeIsSlightlyAboveThreshold() {
         int maxSize = 10;
         PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent, contextLogger);

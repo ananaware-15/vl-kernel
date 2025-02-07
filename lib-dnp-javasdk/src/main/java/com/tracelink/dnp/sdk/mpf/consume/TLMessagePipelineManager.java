@@ -244,10 +244,6 @@ public class TLMessagePipelineManager {
      * @return Completable once next poll will be after a delay.
      */
     protected Completable pollSqsAndResume(TLMessagePipeline pipeline) {
-        if (isParallelConsumerEnabled) {
-            // TODO TL-59795
-            return resumeKafkaPollingIfNeeded();
-        }
         return pipeline.pollSqsOnce().flatMapCompletable(pollSizes -> {
             if (pollSizes.stream().allMatch(pollSize -> pollSize == 0)) {
                 return resumeKafkaPollingIfNeeded();
@@ -310,8 +306,8 @@ public class TLMessagePipelineManager {
             ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline, String deadletterQueueTopicName) {
         mpfSqsConfig = messagePipeline.getMpfSqsConfiguration() == null
                 ? DEFAULT_MPF_SQS_CONFIGURATION : messagePipeline.getMpfSqsConfiguration();
-        isParallelConsumerEnabled = Objects.nonNull(messagePipeline.getParallelConsumerEnabled())
-                && messagePipeline.getParallelConsumerEnabled();
+        isParallelConsumerEnabled = Objects.nonNull(messagePipeline.getIsParallelConsumerEnabled())
+                && messagePipeline.getIsParallelConsumerEnabled();
         return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName, mpfSqsClient);
     }
 

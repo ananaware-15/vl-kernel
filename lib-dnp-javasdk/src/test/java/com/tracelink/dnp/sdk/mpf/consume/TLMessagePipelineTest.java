@@ -69,7 +69,6 @@ import io.reactivex.Single;
 import io.vavr.control.Try;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import org.apache.commons.lang3.tuple.Pair;
@@ -439,7 +438,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @Test
     public void testStartPipelineParallelConsumer() throws Exception{
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
-        messagePipelineConfig.setParallelConsumerEnabled(true);
+        messagePipelineConfig.setIsParallelConsumerEnabled(true);
         int partitionQueueSize = 20;
         ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
                 .withPartitionQueueSize(partitionQueueSize)
@@ -471,10 +470,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 eq(processingManager), eq(offsetManager)).thenReturn(rebalanceNotifier);
         ParallelKafkaConsumer parallelKafkaConsumer = mock(ParallelKafkaConsumer.class);
         when(parallelKafkaConsumer.stopPoll()).thenReturn(Completable.complete());
-        KafkaConsumer<String, String> kafkaConsumer = mock(KafkaConsumer.class);
-        when(kafkaConsumer.rxClose()).thenReturn(Completable.complete());
         when(parallelKafkaConsumer.init()).thenReturn(Completable.complete());
-        when(parallelKafkaConsumer.getKafkaConsumer()).thenReturn(kafkaConsumer);
         whenNew(ParallelKafkaConsumer.class)
                 .withAnyArguments()
                 .thenReturn(parallelKafkaConsumer);
@@ -483,7 +479,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
          pipeline.start().test().awaitCount(1).assertNoErrors();
 
         verify(parallelKafkaConsumer).init();
-        verify(offsetManager).init(eq(kafkaConsumer));
+        verify(offsetManager).init(any(Runnable.class));
         verify(processingManager, never()).shutdown();
         verify(workQueueManager, never()).clearQueues();
         verify(partitionQueueManager, never()).clearQueues();
@@ -499,7 +495,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(partitionQueueManager).clearQueues();
         verify(offsetManager).shutdown();
         verify(parallelKafkaConsumer).stopPoll();
-        verify(kafkaConsumer).rxClose();
     }
 
     @Test

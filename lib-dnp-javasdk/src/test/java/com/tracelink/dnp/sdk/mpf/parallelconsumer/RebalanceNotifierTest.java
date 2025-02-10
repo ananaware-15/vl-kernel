@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
-import io.reactivex.Single;
 import io.vertx.kafka.client.common.TopicPartition;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -22,7 +21,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 
 import static org.mockito.Matchers.eq;
@@ -90,15 +88,6 @@ public class RebalanceNotifierTest {
         verify(workQueueManager).partitionsRevoked(eq(partitions));
         verify(processingManager).partitionsRevoked(eq(partitions));
         verify(offsetManager).partitionsRevoked(eq(partitions));
-    }
-
-    @Test
-    public void getLatestOffsetTest() {
-        when(offsetManager.getLatestOffsets())
-                .thenReturn(Single.just(Map.of(new TopicPartition("test-app.test-topic", 0), 5L)));
-        rebalanceNotifier.getLatestOffsets();
-
-        verify(offsetManager).getLatestOffsets();
     }
 
     private static Set<TopicPartition> getTopicPartitions() {

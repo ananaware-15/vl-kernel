@@ -554,7 +554,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         when(mockPipeline2.getName()).thenReturn("Pipeline-one");
         when(mockPipeline2.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
-                .withMessagePipelineName("Pipeline-one").withParallelConsumerEnabled(false));
+                .withMessagePipelineName("Pipeline-one").withIsParallelConsumerEnabled(false));
 
         when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
                 .thenReturn(Maybe.just(getMockAppMessageInfo()))

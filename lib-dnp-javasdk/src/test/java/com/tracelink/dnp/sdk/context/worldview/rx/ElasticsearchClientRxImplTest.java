@@ -224,7 +224,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/tlqe:dnpUser.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpNoMapping.schema.json"),
-            ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser1.schema.json"));
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser1.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike_withMultiplePartners.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer_withMultiplePartners.schema.json"));
 
     @BeforeClass
     public static void before() throws Exception {
@@ -2793,9 +2795,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         docMap.put(SCHEMA_ID, "someSchemaId");
         docMap.put("someSchemaId", dataSection);
 
-        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
-                null, null, 0, null, false,
-                currentStateExists, null);
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(
+                null, null, null,
+                0, null, Collections.emptySet(),
+                false, currentStateExists, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("BaseState1", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -2813,9 +2816,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         docMap.put(SCHEMA_ID, "someSchemaId");
         docMap.put("someSchemaId", dataSection);
 
-        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
-                null, null, 0, null, false,
-                currentStateExists, null);
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(
+                null, null, null,
+                0, null, Collections.emptySet(),
+                false, currentStateExists, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("SubStateA", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -2834,9 +2838,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         docMap.put(SCHEMA_ID, "someSchemaId");
         docMap.put("someSchemaId", dataSection);
 
-        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
-                null, null, 0, null, false,
-                currentStateExists, null);
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(
+                null, null, null,
+                0, null, Collections.emptySet(),
+                false, currentStateExists, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("NonWorkflowState", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -2854,9 +2859,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         docMap.put(SCHEMA_ID, "someSchemaId");
         docMap.put("someSchemaId", dataSection);
 
-        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
-                null, null, 0, null, false,
-                currentStateExists, null);
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(
+                null, null, null,
+                0, null, Collections.emptySet(),
+                false, currentStateExists, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertNull(((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));

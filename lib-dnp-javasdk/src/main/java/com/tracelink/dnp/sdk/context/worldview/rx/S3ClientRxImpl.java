@@ -2065,7 +2065,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .getValue(PARTNER_NETWORK_NODE_IDS);
                         if (partnerNodeIdsInRequest != null
                                 && partnerNodeIdsInObject != null
-                                && partnerNodeIdsInRequest
+                                && !partnerNodeIdsInRequest
                                 .getList()
                                 .containsAll(partnerNodeIdsInObject.getList())) {
                             return Single.error(new BadRequestException(

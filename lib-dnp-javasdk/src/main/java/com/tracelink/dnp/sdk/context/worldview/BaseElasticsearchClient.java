@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -226,21 +228,31 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         .get(PARTNER_NETWORK_NODE_ID))
                                         .map(Object::toString).orElse(null) : null;
 
+                                List<String> partnerNetworkNodeIds = propertiesNode
+                                        .get(PARTNER_NETWORK_NODE_IDS) != null
+                                        ? (List<String>) Optional.ofNullable(((Map<String, Object>) docMap
+                                                .get(docMap.get(SCHEMA_ID).toString()))
+                                                .get(PARTNER_NETWORK_NODE_IDS))
+                                        .orElse(Collections.emptyList()) : Collections.emptyList();
+
                                 return new ElasticsearchValidationResult(doc,
                                         jsonObject,
                                         docMap.get(SCHEMA_ID).toString(),
                                         (Integer) docMap.get(SCHEMA_VERSION),
                                         partnerNetworkNodeId,
+                                        new HashSet<>(partnerNetworkNodeIds),
                                         propertiesNode.get(PROCESS_NETWORK_ID) != null,
                                         propertiesNode.get(CURRENT_STATE) != null,
                                         docId);
                             } catch (Throwable t) {
-                                return new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
-                                        null, false, false, null);
+                                return new ElasticsearchValidationResult(doc, Try.failure(t), null,
+                                        0, null, Collections.emptySet(),
+                                        false, false, null);
                             }
                         }))
-                .onErrorReturn(t -> new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
-                        null, false, false, null));
+                .onErrorReturn(t -> new ElasticsearchValidationResult(doc, Try.failure(t), null,
+                        0, null, Collections.emptySet(),
+                        false, false, null));
     }
 
     /**
@@ -338,6 +350,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         var dataMap = (HashMap<String, String>) (indexedDoc.get(schemaId));
         if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
             accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
+        }
+        if (dataMap.get(PARTNER_NETWORK_NODE_IDS) != null) {
+            try {
+                Object fkPartnerNodeIds = Json.IMPL.getMapper()
+                        .writeValueAsString(dataMap.get(PARTNER_NETWORK_NODE_IDS));
+                accessControlFields.put(PARTNER_NETWORK_NODE_IDS, fkPartnerNodeIds);
+            } catch (JsonProcessingException e) {
+                throw new RuntimeException("Unable to perform access control check on "
+                        + PARTNER_NETWORK_NODE_IDS, e);
+            }
         }
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
@@ -453,6 +475,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     if (s.processNetworkIdExists()) {
                         accessControlFields.put(PROCESS_NETWORK_ID, dnpHeaderData.getProcessNetworkId());
                     }
+                    if (s.getPartnerNetworkNodeIds() != null
+                            && !s.getPartnerNetworkNodeIds().isEmpty()) {
+                        try {
+                            Object fkPartnerNodeIds = Json.IMPL.getMapper()
+                                    .writeValueAsString(s.getPartnerNetworkNodeIds());
+
+                            accessControlFields.put(PARTNER_NETWORK_NODE_IDS, fkPartnerNodeIds);
+                        } catch (JsonProcessingException e) {
+                            throw new RuntimeException("Unable to perform access control check on "
+                                    + PARTNER_NETWORK_NODE_IDS, e);
+                        }
+
+                    }
                     if (s.getPartnerNetworkNodeId() != null) {
                         accessControlFields.put(PARTNER_NETWORK_NODE_ID, s.getPartnerNetworkNodeId());
                     }
@@ -547,7 +582,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .map(node -> isLinkingEnabled)
                 .orElse(false)) {
             return injectProcessNetworkMembership(schemaId);
-        } else if (propertiesNode.map(node -> node.get(PARTNER_NETWORK_NODE_ID))
+        } else if (propertiesNode.map(node ->
+                        Optional.ofNullable(node.get(PARTNER_NETWORK_NODE_ID))
+                                .orElse(node.get(PARTNER_NETWORK_NODE_IDS)))
                 .map(node -> isLinkingEnabled)
                 .orElse(false)) {
             return injectApplicationMembership(schemaId);

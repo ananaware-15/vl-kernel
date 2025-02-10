@@ -8,9 +8,12 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
@@ -56,7 +59,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
-
+import java.util.Collections;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +70,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SUBTYPE;
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -91,12 +95,15 @@ public class BaseElasticsearchClientTest {
     private static ClientSchemaManager clientSchemaManager;
     private static WvAccessControls ownerWvAccessControlsMock;
     private static SolutionClient solutionClient;
-    private static DnpContextRx dnpContextRx;
+    private static DnpContextRxImpl dnpContextRx;
+    private static TLAuthzTokenClient mockTokenClient;
+    private static EventHeaders eventHeaders;
     private List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
     private List<String> defaultDocIds = List.of("dnpPlayer00001", "dnpPlayer00002", "dnpPlayer00003");
 
+    //This variable apparently isn't used, instead add your schema entries to ElasticsearchClientRxImplTest#schemas
     public static List<String> schemas = List.of(
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/additional_schemas/dnpPlayer.schemaVersion2.schema.json"),
@@ -150,7 +157,10 @@ public class BaseElasticsearchClientTest {
 
         // default setting for ES client, if need to test things like access control with different ownerId
         // or token membership, please create an ES client with different params
-        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        eventHeaders = Mockito.mock(EventHeaders.class);
+        mockTokenClient = Mockito.mock(TLAuthzTokenClient.class);
+        Mockito.when(mockTokenClient.getProcessNetworkMembershipNetworkNodeIds("processNetworkId1"))
+                .thenReturn(Set.of("partnerNodeId1"));
         String appName = "ESClientAppRx-Tester";
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
         String dataspace = "default";
@@ -174,7 +184,9 @@ public class BaseElasticsearchClientTest {
         Mockito.when(solutionClient.id())
                 .thenReturn(defaultSolutionId);
 
-        dnpContextRx = Mockito.mock(DnpContextRx.class);
+        dnpContextRx = Mockito.mock(DnpContextRxImpl.class);
+        Mockito.when(dnpContextRx.getTokenClient()).thenReturn(mockTokenClient);
+
         Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
 
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
@@ -206,6 +218,75 @@ public class BaseElasticsearchClientTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
         ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
+    }
+
+    @Test
+    public void testValidateWithValidDocuments_WithMultiplePartners() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer_withMultiplePartners.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+        Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertNull(results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeId());
+        Assert.assertEquals(Collections.emptySet(), results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeIds());
+        Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).currentStateExists());
+        Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).processNetworkIdExists());
+    }
+
+    @Test
+    public void testValidateWithValidDocumentsWithPNIDAndPNNID_ForMultiplePartners() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2_withMultiplePartners.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+        Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertEquals("partnerNetworkNodeId1", results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeId());
+        Assert.assertEquals(Set.of("partnerNetworkNodeId2", "partnerNetworkNodeId3"),
+                results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeIds());
+        Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).currentStateExists());
+        Assert.assertEquals(true, results.get(Boolean.TRUE).get(0).processNetworkIdExists());
+    }
+
+    @Test
+    public void testValidateDocsAndAccessControlForCreateDocs_ForMultiplePartners() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2_withMultiplePartners.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+        PowerMockito.when(eventHeaders.processNetworkId()).thenReturn("processNetworkId1");
+        Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertEquals("partnerNetworkNodeId1", results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeId());
+        Assert.assertEquals(Set.of("partnerNetworkNodeId2", "partnerNetworkNodeId3"),
+                results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeIds());
+        Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).currentStateExists());
+        Assert.assertEquals(true, results.get(Boolean.TRUE).get(0).processNetworkIdExists());
+
+        defaultElasticsearchClientRx.getCreateAccessControlValidationResult(results.get(Boolean.TRUE), Collections.emptyMap());
+
+
+
+
+
+
+
     }
 
     @Test

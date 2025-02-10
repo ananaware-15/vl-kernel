@@ -382,24 +382,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return Optional.empty();
     }
 
-    private Optional<String> checkImmutabilityPartnerNodeIdsField(Schema schema,
-                                                                  Map<String, Object> indexedDocMap,
-                                                                  Map<String, Object> payloadDocMap) {
-        if (schema.getDataNode().findValue(PARTNER_NETWORK_NODE_IDS) != null) {
-            ArrayList<String> fkPartnerNodeIdsFromRequestPayload = ((ArrayList<String>) ((Map<String, Object>) payloadDocMap
-                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
-            ArrayList<String> fkPartnerNodeIdsFromStoredPayload = ((ArrayList<String>) ((Map<String, Object>) indexedDocMap
-                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
-
-            if (!fkPartnerNodeIdsFromRequestPayload.containsAll(fkPartnerNodeIdsFromStoredPayload)) {
-                return Optional.of("Values in the field "
-                        + PARTNER_NETWORK_NODE_IDS
-                        + " once set cannot be removed in a subsequent request");
-            }
-        }
-        return Optional.empty();
-    }
-
     private Optional<String> checkImmutableStringField(Schema schema,
                                                        String fieldName,
                                                        Map<String, Object> indexedDocMap,
@@ -410,6 +392,27 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             if (!StringUtils.isEmpty(indexedFieldValue) && !indexedFieldValue.equals(payloadFieldValue)) {
                 return Optional.of(String.format("%s is immutable field and the value of this field has been set"
                         + " and cannot be updated", fieldName));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<String> checkImmutabilityPartnerNodeIdsField(Schema schema,
+                                                                  Map<String, Object> indexedDocMap,
+                                                                  Map<String, Object> payloadDocMap) {
+        if (schema.getDataNode().findValue(PARTNER_NETWORK_NODE_IDS) != null) {
+            ArrayList<String> fkPartnerNodeIdsFromRequestPayload =
+                    ((ArrayList<String>) ((Map<String, Object>) payloadDocMap
+                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
+            ArrayList<String> fkPartnerNodeIdsFromStoredPayload =
+                    ((ArrayList<String>) ((Map<String, Object>) indexedDocMap
+                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
+
+            if (!fkPartnerNodeIdsFromRequestPayload
+                    .containsAll(fkPartnerNodeIdsFromStoredPayload)) {
+                return Optional.of("Values in the field "
+                        + PARTNER_NETWORK_NODE_IDS
+                        + " once set cannot be removed in a subsequent request");
             }
         }
         return Optional.empty();

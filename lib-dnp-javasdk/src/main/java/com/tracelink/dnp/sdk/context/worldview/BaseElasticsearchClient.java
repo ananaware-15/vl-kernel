@@ -283,6 +283,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
                         checkImmutableStringField(schema, PARTNER_NETWORK_NODE_ID, indexedDocMap, payloadDocMap)
                                 .ifPresent(errorMessages::add);
+                        checkImmutabilityPartnerNodeIdsField(schema, indexedDocMap, payloadDocMap)
+                                .ifPresent(errorMessages::add);
                         checkImmutableStringField(schema, PROCESS_NETWORK_ID, indexedDocMap,
                                 dnpHeaderData.getProcessNetworkId()).ifPresent(errorMessages::add);
 
@@ -376,6 +378,24 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             String payloadFieldValue = ((Map<String, String>) payloadDocMap.get(payloadDocMap.get(SCHEMA_ID)))
                     .get(fieldName);
             return checkImmutableStringField(schema, fieldName, indexedDocMap, payloadFieldValue);
+        }
+        return Optional.empty();
+    }
+
+    private Optional<String> checkImmutabilityPartnerNodeIdsField(Schema schema,
+                                                                  Map<String, Object> indexedDocMap,
+                                                                  Map<String, Object> payloadDocMap) {
+        if (schema.getDataNode().findValue(PARTNER_NETWORK_NODE_IDS) != null) {
+            ArrayList<String> fkPartnerNodeIdsFromRequestPayload = ((ArrayList<String>) ((Map<String, Object>) payloadDocMap
+                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
+            ArrayList<String> fkPartnerNodeIdsFromStoredPayload = ((ArrayList<String>) ((Map<String, Object>) indexedDocMap
+                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
+
+            if (!fkPartnerNodeIdsFromRequestPayload.containsAll(fkPartnerNodeIdsFromStoredPayload)) {
+                return Optional.of("Values in the field "
+                        + PARTNER_NETWORK_NODE_IDS
+                        + " once set cannot be removed in a subsequent request");
+            }
         }
         return Optional.empty();
     }

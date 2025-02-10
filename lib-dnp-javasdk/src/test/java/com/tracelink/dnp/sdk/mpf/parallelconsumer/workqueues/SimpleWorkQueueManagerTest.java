@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -44,6 +45,7 @@ public class SimpleWorkQueueManagerTest {
     public static final String TOPIC_NAME = "work-queue.topic";
     private SimpleWorkQueueManager workQueueManager;
     private PartitionQueueManager partitionQueueManager;
+    private Vertx vertx;
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -61,9 +63,10 @@ public class SimpleWorkQueueManagerTest {
 
     @Before
     public void beforeEach() {
+        vertx = mock(Vertx.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
         workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500,
-                UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
+                vertx, UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
     }
 
     @Test

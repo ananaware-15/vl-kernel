@@ -139,13 +139,10 @@ public class PartitionQueueManager {
      * @return true if the queue is under the threshold, false otherwise
      */
     public boolean canContinueQueue(TopicPartition topicPartition) {
-        ConcurrentLinkedDeque queue = partitionToQueue.get(topicPartition);
-        if (Objects.isNull(queue)) {
-            // TODO TL-59793 Handle null or empty queue
-            return false;
-        }
+        ConcurrentLinkedDeque queue = partitionToQueue.computeIfAbsent(topicPartition,
+                tp -> new ConcurrentLinkedDeque<>());
 
-        return queue.size() < queueResumeThreshold;
+        return queue.size() <= queueResumeThreshold;
     }
 
     protected int getQueueResumeThreshold() {

@@ -385,8 +385,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<SearchResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(buildSearchSourceBuilder(indexType,
-                        queryObject, fromDate, toDate))
+                .andThen(Single.defer(() -> buildSearchSourceBuilder(indexType,
+                        queryObject, fromDate, toDate)))
                 .map((searchSourceBuilder) -> {
                     contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
                     return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);

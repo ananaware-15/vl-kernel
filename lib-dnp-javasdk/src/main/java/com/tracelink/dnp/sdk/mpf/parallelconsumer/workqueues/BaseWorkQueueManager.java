@@ -14,6 +14,7 @@ import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 import java.util.Objects;
@@ -36,14 +37,17 @@ public abstract class BaseWorkQueueManager {
     private final long workQueuePollingDelayMs;
     private Disposable partitionsNotProcessingDisposable;
     protected final AtomicBoolean isPaused = new AtomicBoolean(false);
+    private final Vertx vertx;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
                                    Set<WorkClassification> workClassifications,
                                    long workQueuePollingDelayMs,
+                                   Vertx vertx,
                                    ContextLogger logger) {
         this.partitionQueueManager = partitionQueueManager;
         this.workClassifications = workClassifications;
         this.workQueuePollingDelayMs = workQueuePollingDelayMs;
+        this.vertx = vertx;
         this.logger = logger;
     }
 
@@ -111,7 +115,9 @@ public abstract class BaseWorkQueueManager {
      */
     public void assignPartitions(Set<TopicPartition> topicPartitions) {
         partitionsNotProcessing.addAll(topicPartitions);
-        pollPartitionsNotProcessing();
+        if (isPartitionPollingPaused()) {
+            pollPartitionsNotProcessing();
+        }
     }
 
     /**
@@ -166,7 +172,12 @@ public abstract class BaseWorkQueueManager {
                 })
                 .subscribeOn(Schedulers.io())
                 .doOnComplete(() -> logger.debug(() -> "Polling of paused partitions completed"))
-                .doOnError(error -> logger.error("Error polling partitions", error))
+                .doOnError(error -> {
+                    long delayMs = workQueuePollingDelayMs * 5;
+                    logger.error("Error polling partitions not processing. "
+                            + "Polling will be attempted after a delay of " + delayMs + " ms", error);
+                    vertx.setTimer(delayMs, timerId -> pollPartitionsNotProcessing());
+                })
                 .subscribe();
     }
 

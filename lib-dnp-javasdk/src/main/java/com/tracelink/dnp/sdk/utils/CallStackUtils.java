@@ -13,6 +13,7 @@ import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,7 @@ public class CallStackUtils {
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private static final String STACK_DELIMITER = "|";
     private static final String STACK_DELIMITER_REGEX = "\\|";
+    static final int MAX_STACK_ENTRIES = 10;
     private final ModuleContext context;
     private final ContextLogger logger;
 
@@ -61,10 +63,8 @@ public class CallStackUtils {
 
         // Event entry:  env|appName|moduleName|event
         String entry = buildEventEntry(headers);
-        int idx = headers.getStack().size();
-        headers.getStack().put(String.valueOf(idx), entry);
-        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
-                idx, entry, Json.encode(headers.getStack())));
+        var stack = pushToCallStack(headers.getStack(), entry);
+        headers.setStack(stack);
         return headers;
     }
 
@@ -96,8 +96,40 @@ public class CallStackUtils {
                 context.getModuleName(),
                 message.getMessageType(),
                 message.getMessageService());
-        int idx = message.getContext().getHeaders().getStack().size();
-        message.getContext().getHeaders().getStack().put(String.valueOf(idx), entry);
+        var stack = pushToCallStack(message.getContext().getHeaders().getStack(), entry);
+        message.getContext().getHeaders().setStack(stack);
+    }
+
+    private Map<String, Object> pushToCallStack(Map<String, Object> callStack, String stackEntry) {
+        Map<String, Object> result;
+        int stackIdx = callStack.size();
+        if (stackIdx >= MAX_STACK_ENTRIES) {
+            // Remove the oldest entry by creating a sorted map
+            TreeMap<String, Object> treeStack = new TreeMap<>((k1, k2) -> {
+                int idx1 = Integer.parseInt(k1);
+                int idx2 = Integer.parseInt(k2);
+                return Integer.compare(idx1, idx2);
+            });
+            treeStack.putAll(callStack);
+            treeStack.remove(treeStack.firstKey());
+
+            // Add the new entry at the end of the stack
+            int lastIdx = Integer.parseInt(treeStack.lastKey());
+            treeStack.put(String.valueOf(lastIdx + 1), stackEntry);
+
+            // Create a new stack map with the existing keys bumped down one
+            result = treeStack.entrySet().stream().map(entry -> {
+                int newIdx = Integer.parseInt(entry.getKey()) - 1;
+                return Pair.of(String.valueOf(newIdx), entry.getValue());
+            }).collect(Collectors.toMap(Pair::getKey, Pair::getValue));
+        } else {
+            callStack.put(String.valueOf(stackIdx), stackEntry);
+            result = callStack;
+        }
+
+        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
+                stackIdx, stackEntry, Json.encode(result)));
+        return result;
     }
 
     /**
@@ -119,7 +151,7 @@ public class CallStackUtils {
      * @param headers - Internal header
      */
     public void popEventFromCallStack(HeadersInternalRequestHeaderV2 headers) {
-        if (Objects.nonNull(headers.getStack()) && (headers.getStack().size() > 0)) {
+        if (MapUtils.isNotEmpty(headers.getStack())) {
             String idx = String.valueOf(headers.getStack().size() - 1);
             String entry = buildEventEntry(headers);
             if (StringUtils.equals((String) headers.getStack().get(idx), entry)) {

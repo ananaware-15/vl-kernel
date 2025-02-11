@@ -15,7 +15,7 @@ import com.tracelink.dnp.api.exceptions.NonRetryableException;
  * created on 06Dec2024
  */
 public class MPFWaitCycleException extends NonRetryableException {
-    public MPFWaitCycleException(String resourceKey, Map<String, String> errorArgs) {
-        super(resourceKey, errorArgs);
+    public MPFWaitCycleException(String message) {
+        super(message);
     }
 }

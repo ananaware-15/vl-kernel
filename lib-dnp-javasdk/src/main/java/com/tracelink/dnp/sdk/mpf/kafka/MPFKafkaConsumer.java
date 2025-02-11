@@ -48,7 +48,6 @@ import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -77,8 +76,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROU
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PROCESS_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POLL_COMPLETION_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
@@ -131,8 +128,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final MPFBatchMetricRegistry mpfMetricRegistry;
     private final DefaultMetricRegistry defaultMetricRegistry;
     protected final ContextLogger contextLogger;
-    private final Counter waitCycleCounter;
-    private final Counter maxWaitCyclesExceededCounter;
     private final Counter healthCheckFailureCounter;
     private final Counter s3ThrottlingExceptionCounter;
     private final Counter consumerRestartCounter;
@@ -218,9 +213,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         pollCompletionTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, POLL_COMPLETION_TIMER,
                 List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
                         Pair.of(MESSAGE_CONSUMER_POSITION_TAG, String.valueOf(consumerPosition))));
-        waitCycleCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_WAIT_CYCLE_COUNTER);
-        maxWaitCyclesExceededCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
-                MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);
         this.healthCheckPollIntervalMs = (long) config.getMaxMessageProcessingTimeInMins() * 60 * 500;
         this.healthCheckFailureThresholdMs = healthCheckPollIntervalMs * 3;
         this.numConsecutiveHealthCheckFailures = 0;
@@ -892,14 +884,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             int maxWaitCycles = messagePipeline.getMaxWaitCycles();
             if (waitCycle == maxWaitCycles) {
                 // Should send error message to caller/DLQ from controller and not reach here.
-                maxWaitCyclesExceededCounter.increment();
                 return Single.error(new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "
                         + "reached for message poll. Unable to commit records. Please consider decreasing your "
                         + "messagePipeline's maxPollRecords or increasing "
-                        + "messageMemoryConsumptionPercentage", maxWaitCycles),
-                        Collections.emptyMap()));
+                        + "messageMemoryConsumptionPercentage", maxWaitCycles)));
             } else {
-                waitCycleCounter.increment();
                 return processRecords(recordMap.get(false).stream().map(Pair::getLeft).collect(Collectors.toList()),
                         waitCycle + 1);
             }

@@ -78,6 +78,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMB
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SKIP_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SUCCESS_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
@@ -101,6 +103,8 @@ public class MPFController {
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
     private Counter messageTooBigForMemoryAllocationCounter;
+    private Counter maxWaitCyclesExceededCounter;
+    private Counter waitCycleCounter;
     private final Map<String, DistributionSummary> distributionSummaryByTopics = new HashMap<>();
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
@@ -144,6 +148,9 @@ public class MPFController {
         }
         messageTooBigForMemoryAllocationCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MESSAGE_OVER_MEMORY_LIMIT_COUNTER);
+        maxWaitCyclesExceededCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
+                MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);
+        waitCycleCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_WAIT_CYCLE_COUNTER);
     }
 
     private TLMessageHandlerRegistry getMessageHandlerRegistry() {
@@ -471,16 +478,16 @@ public class MPFController {
             contextLogger.warn("Not enough memory to consume message with key: {}, currently on wait cycle {} "
                             + "of {} cycles", message.getS3MessageKey(), currentWaitCycle, maxWaitCycles);
             if (currentWaitCycle >= maxWaitCycles) {
+                maxWaitCyclesExceededCounter.increment();
                 throw new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "
                         + "reached for message poll. Error message will be sent and this message will be committed."
                         + " Please consider decreasing your messagePipeline's maxPollRecords or increasing "
-                        + "messageMemoryConsumptionPercentage", maxWaitCycles),
-                        Collections.emptyMap());
+                        + "messageMemoryConsumptionPercentage", maxWaitCycles));
             } else {
+                waitCycleCounter.increment();
                 throw new MPFWaitCycleException(String.format("Not enough memory to consume message with key %s."
                         + "Currently on wait cycle %d of %d, so will retry once the current set of messages "
-                        + "finish processing.", message.getS3MessageKey(), currentWaitCycle, maxWaitCycles),
-                        Collections.emptyMap());
+                        + "finish processing.", message.getS3MessageKey(), currentWaitCycle, maxWaitCycles));
             }
         }
     }

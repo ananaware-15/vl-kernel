@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
@@ -44,7 +45,8 @@ import static junit.framework.TestCase.assertNotNull;
 import static junit.framework.TestCase.assertNull;
 import static junit.framework.TestCase.assertTrue;
 import static junit.framework.TestCase.fail;
-import static org.mockito.Matchers.any;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -67,7 +69,7 @@ public class ProcessingManagerTest {
     private OffsetManager offsetManager;
     private BaseWorkQueueManager workQueueManager;
     private WorkClassification simpleWorkClassification;
-    private int defaultNumOfProcessors = 20;
+    private final int defaultNumOfProcessors = 20;
 
     @BeforeClass
     public static void before() {
@@ -126,7 +128,7 @@ public class ProcessingManagerTest {
     }
 
     @Test
-    public void testCreateProcessorWithEmptyOptional() throws Exception{
+    public void testCreateProcessorWithEmptyOptional() {
         when(workQueueManager.takeRecord(simpleWorkClassification)).thenReturn(Optional.empty());
 
         processingManager.startProcessing(Set.of(simpleWorkClassification));
@@ -177,7 +179,7 @@ public class ProcessingManagerTest {
         AtomicInteger count = new AtomicInteger(0);
         int numOfMessages = 500;
         when(workQueueManager.takeRecord(any(WorkClassification.class))).thenAnswer(invocation -> {
-            assertTrue(20 >= ((Set) Whitebox.getInternalState(processingManager, "activePartitions", ProcessingManager.class)).size());
+            assertTrue(20 >= ((Set<?>) Whitebox.getInternalState(processingManager, "activePartitions", ProcessingManager.class)).size());
             if (count.getAndIncrement() < numOfMessages) {
                 return Optional.of(getConsumerRecord(TEST_TOPIC, count.get() % defaultNumOfProcessors));
             } else {
@@ -213,5 +215,23 @@ public class ProcessingManagerTest {
 
         TestUtils.sleep(1000);
         assertTrue(invoked.get());
+    }
+
+    @Test
+    public void testProcessingWaitCycleError() {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class)))
+                .thenReturn(Completable.error(new MPFWaitCycleException("Not enough memory")));
+        KafkaConsumerRecord<String, String> record = getConsumerRecord(TEST_TOPIC, 0);
+        when(workQueueManager.takeRecord(any(WorkClassification.class)))
+                .thenReturn(Optional.of(record))
+                .thenReturn(Optional.empty());
+        AtomicBoolean invoked = new AtomicBoolean(false);
+        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger,
+                records -> Completable.fromAction(() -> invoked.set(true)));
+        processingManager.startProcessing(Set.of(simpleWorkClassification));
+
+        TestUtils.sleep(1000);
+        assertFalse(invoked.get());
+        verify(workQueueManager).onThrottledProcessing(eq(record));
     }
 }

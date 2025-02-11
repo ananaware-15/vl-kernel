@@ -16,7 +16,7 @@ import java.util.Map;
  * created on 23AUG2023
  */
 public class MPFMaxWaitCyclesExceededException extends NonRetryableException {
-    public MPFMaxWaitCyclesExceededException(String resourceKey, Map<String, String> errorArgs) {
-        super(resourceKey, errorArgs);
+    public MPFMaxWaitCyclesExceededException(String message) {
+        super(message);
     }
 }

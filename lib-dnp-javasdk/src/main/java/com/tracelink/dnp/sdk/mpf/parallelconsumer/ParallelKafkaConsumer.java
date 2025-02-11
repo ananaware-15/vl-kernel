@@ -200,7 +200,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         }
         MPFKafkaConfig kafkaConfig = messagePipeline.getMpfKafkaConfig();
         return MPFKafkaConsumer.createConsumer(messagePipeline, kafkaConfig,
-                new MPFController(messagePipeline.getPipelineManager(), kafkaConfig), 1)
+                new MPFController(messagePipeline, kafkaConfig), 1)
                 .processSqsMessages(mpfSqsMessages);
     }
 

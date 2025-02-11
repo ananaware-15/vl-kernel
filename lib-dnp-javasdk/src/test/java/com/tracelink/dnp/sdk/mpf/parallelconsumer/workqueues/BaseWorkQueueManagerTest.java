@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -21,6 +21,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -34,8 +35,9 @@ import static com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQu
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
-import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -52,10 +54,11 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class BaseWorkQueueManagerTest {
 
     public static final String TOPIC_NAME = "work-queue.topic";
+    private long waitCycleInterval;
     private SimpleWorkQueueManager workQueueManager;
     private PartitionQueueManager partitionQueueManager;
     private BaseWorkQueueManager spiedWorkQueueManager;
-    private ContextLogger logger = UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class);
+    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class);
     private Vertx vertx;
 
     @BeforeClass
@@ -76,8 +79,9 @@ public class BaseWorkQueueManagerTest {
     @Before
     public void beforeEach() {
         vertx = mock(Vertx.class);
+        waitCycleInterval = 5000;
         partitionQueueManager = mock(PartitionQueueManager.class);
-        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500, vertx, logger);
+        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500, waitCycleInterval, vertx, logger);
         spiedWorkQueueManager = spy(workQueueManager);
     }
 
@@ -106,7 +110,7 @@ public class BaseWorkQueueManagerTest {
                 new TopicPartition("topic2", 1)
         );
         spiedWorkQueueManager = spy(new PollingPartitionsNotProcessingError(partitionQueueManager,
-                Set.of(new WorkClassification("testWorkClass", 2)), 10, vertx, logger));
+                Set.of(new WorkClassification("testWorkClass", 2)), 10, 1000, vertx, logger));
         spiedWorkQueueManager.assignPartitions(topicPartitions);
 
         UnitTestUtils.sleep(1000);
@@ -251,8 +255,93 @@ public class BaseWorkQueueManagerTest {
     }
 
     @Test
+    public void testOnThrottledProcessingForAssignedPartition() {
+        long timerId = 12345L;
+        when(vertx.setTimer(anyLong(), any())).thenReturn(timerId);
+        TopicPartition topicPartition0 = new TopicPartition(TOPIC_NAME, 0);
+        Set<TopicPartition> assignedPartitions = Set.of(
+                topicPartition0,
+                new TopicPartition(TOPIC_NAME, 1)
+        );
+        spiedWorkQueueManager.assignPartitions(assignedPartitions);
+
+
+        KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
+        when(mockRecord.topic()).thenReturn(TOPIC_NAME);
+        when(mockRecord.partition()).thenReturn(0);
+        when(partitionQueueManager.reprocessRecord(any(KafkaConsumerRecord.class)))
+                .thenReturn(Optional.of(topicPartition0));
+        when(partitionQueueManager.peekRecord(eq(topicPartition0))).thenReturn(Optional.of(mockRecord));
+        spiedWorkQueueManager.partitionsNotProcessing.clear();
+
+        spiedWorkQueueManager.onThrottledProcessing(mockRecord);
+
+        assertFalse(spiedWorkQueueManager.partitionToWaitCycleTimerId.isEmpty());
+        assertTrue(spiedWorkQueueManager.partitionToWaitCycleTimerId.containsKey(topicPartition0));
+        assertEquals(Long.valueOf(timerId), spiedWorkQueueManager.partitionToWaitCycleTimerId.get(topicPartition0));
+        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
+        verify(vertx).setTimer(eq(waitCycleInterval), timerHandlerCaptor.capture());
+        assertFalse(spiedWorkQueueManager.partitionsNotProcessing.contains(topicPartition0));
+        verify(spiedWorkQueueManager, never()).queuePartitionForProcessing(eq(mockRecord), eq(topicPartition0));
+        // Execute timer
+        timerHandlerCaptor.getValue().handle(timerId);
+        assertTrue(spiedWorkQueueManager.partitionToWaitCycleTimerId.isEmpty());
+        verify(spiedWorkQueueManager).onCompletedProcessing(mockRecord);
+        assertFalse(spiedWorkQueueManager.partitionsNotProcessing.contains(topicPartition0));
+        verify(spiedWorkQueueManager).queuePartitionForProcessing(eq(mockRecord), eq(topicPartition0));
+    }
+
+    @Test
+    public void testOnThrottledProcessingForPreviouslyAssignedPartition() {
+        long timerId = 12345L;
+        when(vertx.setTimer(anyLong(), any())).thenReturn(timerId);
+        TopicPartition topicPartition0 = new TopicPartition(TOPIC_NAME, 0);
+        Set<TopicPartition> assignedPartitions = Set.of(
+                topicPartition0,
+                new TopicPartition(TOPIC_NAME, 1)
+        );
+        spiedWorkQueueManager.assignPartitions(assignedPartitions);
+
+        KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
+        when(mockRecord.topic()).thenReturn(TOPIC_NAME);
+        when(mockRecord.partition()).thenReturn(0);
+        when(partitionQueueManager.reprocessRecord(any(KafkaConsumerRecord.class)))
+                .thenReturn(Optional.of(topicPartition0));
+        assertTrue(spiedWorkQueueManager.partitionToWaitCycleTimerId.isEmpty());
+
+        spiedWorkQueueManager.onThrottledProcessing(mockRecord);
+
+        assertFalse(spiedWorkQueueManager.partitionToWaitCycleTimerId.isEmpty());
+        assertTrue(spiedWorkQueueManager.partitionToWaitCycleTimerId.containsKey(topicPartition0));
+        assertEquals(Long.valueOf(timerId), spiedWorkQueueManager.partitionToWaitCycleTimerId.get(topicPartition0));
+        verify(vertx).setTimer(eq(waitCycleInterval), any());
+
+        spiedWorkQueueManager.partitionsRevoked(Set.of(topicPartition0));
+        verify(vertx).cancelTimer(timerId);
+        assertTrue(spiedWorkQueueManager.partitionToWaitCycleTimerId.isEmpty());
+        verify(spiedWorkQueueManager, never()).onCompletedProcessing(mockRecord);
+    }
+
+    @Test
+    public void testOnThrottledProcessingForUnassignedPartition() {
+        KafkaConsumerRecord<String, String> mockRecord = mock(KafkaConsumerRecord.class);
+        TopicPartition mockTopicPartition = new TopicPartition("unassigned-topic", 0);
+
+        when(mockRecord.topic()).thenReturn("unassigned-topic");
+        when(mockRecord.partition()).thenReturn(0);
+        when(partitionQueueManager.reprocessRecord(mockRecord)).thenReturn(Optional.empty());
+
+        spiedWorkQueueManager.onThrottledProcessing(mockRecord);
+
+        Set<TopicPartition> partitionsNotProcessing = Whitebox.getInternalState(spiedWorkQueueManager, "partitionsNotProcessing");
+        assertFalse(partitionsNotProcessing.contains(mockTopicPartition));
+        assertTrue(spiedWorkQueueManager.partitionToWaitCycleTimerId.isEmpty());
+        verify(vertx, never()).setTimer(anyLong(), any());
+    }
+
+    @Test
     public void testGetProcessorClassificationsWithSingleClassification() {
-        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, 500, vertx, logger);
+        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, 500, 5000, vertx, logger);
 
         Set<? extends WorkClassification> result = workQueueManager.getProcessorClassifications();
 
@@ -269,9 +358,10 @@ public class BaseWorkQueueManagerTest {
         protected PollingPartitionsNotProcessingError(PartitionQueueManager partitionQueueManager,
                                                       Set<WorkClassification> workClassifications,
                                                       long workQueuePollingDelayMs,
+                                                      long waitCycleIntervalMs,
                                                       Vertx vertx,
                                                       ContextLogger logger) {
-            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, vertx, logger);
+            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, waitCycleIntervalMs, vertx, logger);
         }
 
         @Override

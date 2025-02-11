@@ -262,8 +262,8 @@ public class TLMessagePipeline {
         // TODO: TL-60838 Handle size based work queue manager
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
                 parallelConsumerConfig.getDefaultNumberOfProcessors(),
-                parallelConsumerConfig.getWorkQueuePollingDelayMs(), pipelineManager.getVertx(),
-                getLogger().createChildLogger());
+                parallelConsumerConfig.getWorkQueuePollingDelayMs(), parallelConsumerConfig.getWaitCycleInterval(),
+                pipelineManager.getVertx(), getLogger().createChildLogger());
         this.workQueueManager = workQueueManager;
         MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
         offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
@@ -677,7 +677,7 @@ public class TLMessagePipeline {
      * @return The max number of cycles to wait when memory throttling for the app.
      */
     public int getMaxWaitCycles() {
-        if (config.getParallelConsumerEnabled()) {
+        if (config.getIsParallelConsumerEnabled()) {
             return config.getParallelConsumer().getMaxWaitCycles();
         } else {
             return Optional.ofNullable(pipelineManager.getModuleContext().getKernelConfiguration())

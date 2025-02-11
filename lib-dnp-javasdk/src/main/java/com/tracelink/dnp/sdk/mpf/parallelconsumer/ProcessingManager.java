@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
@@ -160,6 +161,9 @@ public class ProcessingManager {
                 + topicPartition, err);
         if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
             // TODO TL-59798 increment s3ThrottlingExceptionCounter
+        }
+        if (err instanceof MPFWaitCycleException) {
+            return Completable.fromAction(() -> workQueueManager.onThrottledProcessing(record));
         }
         record.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
                 TRUE.toString().getBytes(StandardCharsets.UTF_8));

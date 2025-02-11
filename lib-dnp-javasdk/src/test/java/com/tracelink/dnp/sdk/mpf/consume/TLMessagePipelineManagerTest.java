@@ -720,6 +720,83 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void resumeKafkaPollingFailureAfterNonEmptyPollTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
+
+        AtomicInteger emptyPollCount = Whitebox.getInternalState(tlMessagePipelineManager,
+                "consecutiveEmptyPollResponses");
+        AtomicBoolean sqsInProgress = Whitebox.getInternalState(tlMessagePipelineManager,
+                "sqsBackoffInProgress");
+        assertEquals(0, emptyPollCount.get());
+
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(1, emptyPollCount.get());
+        assertTrue(sqsInProgress.get());
+
+        when(mockPipeline.pollSqsOnce())
+                .thenReturn(Single.just(List.of(1)))
+                .thenReturn(Single.just(List.of(0)));
+
+        when(mockPipeline.resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL)))
+                .thenReturn(Completable.error(new MPFException("Error Resuming consumers")))
+                .thenReturn(Completable.complete());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
+        assertTrue(sqsInProgress.get());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(1, emptyPollCount.get());
+        assertTrue(sqsInProgress.get());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(2, emptyPollCount.get());
+        assertTrue(sqsInProgress.get());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(3, emptyPollCount.get());
+        assertTrue(sqsInProgress.get());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, times(2)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
+        assertFalse(sqsInProgress.get());
+    }
+
+    @Test
+    public void resumeKafkaPollingPausedInBetween() {
+        doReturn(Completable.complete()).when(mpfSqsClient).sendMessageBatchToSqs(anyList(), anyBoolean());
+        when(mockPipeline.resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL)))
+                .thenAnswer(invocationOnMock -> tlMessagePipelineManager.handleSqsRateLimitError(List.of()));
+
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
+
+        AtomicInteger emptyPollCount = Whitebox.getInternalState(tlMessagePipelineManager,
+                "consecutiveEmptyPollResponses");
+        AtomicBoolean sqsInProgress = Whitebox.getInternalState(tlMessagePipelineManager,
+                "sqsBackoffInProgress");
+
+        assertEquals(0, emptyPollCount.get());
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).repeat(2).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(2, emptyPollCount.get());
+        assertTrue(sqsInProgress.get());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
+        assertTrue(sqsInProgress.get());
+    }
+
+    @Test
     public void pollImmediatelyAfterMaxPollTest() {
         tlMessagePipelineManager.start(contextReqs, moduleContext.getApplicationName()).blockingAwait();
         when(mockPipeline.pollSqsOnce())

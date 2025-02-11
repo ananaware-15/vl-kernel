@@ -673,14 +673,26 @@ public class TLMessagePipelineManager {
         }).flatMapCompletable(maxEmptyPollsExceeded -> {
             if (maxEmptyPollsExceeded) {
                 contextLogger.info("Max empty SQS poll responses exceeded. Resuming kafka message consumption");
-                return Completable.mergeDelayError(messagePipelines.values().stream()
-                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
-                        .collect(Collectors.toList()))
-                        .doOnComplete(() -> {
+                int emptyPolls = consecutiveEmptyPollResponses.get();
+                return Completable.fromAction(() -> {
                             sqsBackoffInProgress.set(false);
                             consecutiveEmptyPollResponses.set(0);
-                            contextLogger.info("Kafka polling resumed for all consumers");
-                        });
+                        })
+                        .andThen(Completable.defer(() -> Completable.mergeDelayError(messagePipelines.values().stream()
+                                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
+                                .collect(Collectors.toList()))))
+                        .doOnComplete(() -> {
+                            if (!sqsBackoffInProgress.get()) {
+                                contextLogger.info("Kafka polling resumed for all consumers");
+                            } else {
+                                contextLogger.info("Kafka polling was paused while resuming");
+                            }
+                        })
+                        .doOnError(err -> {
+                            sqsBackoffInProgress.set(true);
+                            consecutiveEmptyPollResponses.set(emptyPolls);
+                            contextLogger.error("Failed to resume consumers from SQS poll: ", err);
+                        }).onErrorComplete();
             }
             return Completable.complete();
         });

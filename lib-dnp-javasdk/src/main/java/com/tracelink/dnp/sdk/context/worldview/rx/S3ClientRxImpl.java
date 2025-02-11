@@ -2048,9 +2048,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         String partnerNodeIdInObject = objectFromStore
                                 .getJsonObject(DATA_NODE)
                                 .getString(PARTNER_NETWORK_NODE_ID);
-                        if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
+                        if ((partnerNodeIdInRequest == null
+                                && partnerNodeIdInObject != null)
+                                || (StringUtils.isNotEmpty(partnerNodeIdInRequest)
                                 && StringUtils.isNotEmpty(partnerNodeIdInObject)
-                                && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
+                                && !partnerNodeIdInRequest.equals(partnerNodeIdInObject))) {
                             return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
                                     + " is immutable field and the value of this field has been set"
                                     + " and cannot be updated"));
@@ -2063,11 +2065,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         JsonArray partnerNodeIdsInObject = (JsonArray) objectFromStore
                                 .getJsonObject(DATA_NODE)
                                 .getValue(PARTNER_NETWORK_NODE_IDS);
-                        if (partnerNodeIdsInRequest != null
+                        if ((partnerNodeIdsInRequest == null
+                                && partnerNodeIdsInObject != null)
+                                || (partnerNodeIdsInRequest != null
                                 && partnerNodeIdsInObject != null
                                 && !partnerNodeIdsInRequest
                                 .getList()
-                                .containsAll(partnerNodeIdsInObject.getList())) {
+                                .containsAll(partnerNodeIdsInObject.getList()))) {
                             return Single.error(new BadRequestException(
                                     "Values in the field "
                                             + PARTNER_NETWORK_NODE_IDS

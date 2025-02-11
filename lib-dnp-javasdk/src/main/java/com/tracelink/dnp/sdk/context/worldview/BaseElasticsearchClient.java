@@ -681,18 +681,28 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
 
-    private String injectPartnerAccessControl(String schemaId, Set<String> partnerNetworkNodeId) {
-        StringBuilder sb = new StringBuilder(" AND " + schemaId.replace(":", "\\:") + "."
-                + PARTNER_NETWORK_NODE_ID + ":(\"");
+    private String injectPartnerAccessControl(String schemaId,
+                                              Set<String> partnerNetworkNodeId) {
+        StringBuilder partnerNodeIdsConcatenated = new StringBuilder(":(\"");
         Iterator<String> itr = partnerNetworkNodeId.iterator();
         if (itr.hasNext()) {
-            sb.append(itr.next());
+            partnerNodeIdsConcatenated.append(itr.next());
         }
         while (itr.hasNext()) {
-            sb.append("\" \"").append(itr.next());
+            partnerNodeIdsConcatenated.append("\" \"").append(itr.next());
         }
-        sb.append("\")");
-        return sb.toString();
+        partnerNodeIdsConcatenated.append("\")");
+
+        StringBuilder combinedQuery = new StringBuilder(" AND ");
+        combinedQuery.append(" ( "
+                + schemaId.replace(":", "\\:") + "."
+                + PARTNER_NETWORK_NODE_ID + partnerNodeIdsConcatenated
+                + " OR "
+                + schemaId.replace(":", "\\:") + "."
+                + PARTNER_NETWORK_NODE_IDS + partnerNodeIdsConcatenated
+                + " ) ");
+
+        return combinedQuery.toString();
     }
 
     protected QueryStringQueryBuilder constructQueryStringParams(QueryStringQueryBuilder queryStringQueryBuilder,

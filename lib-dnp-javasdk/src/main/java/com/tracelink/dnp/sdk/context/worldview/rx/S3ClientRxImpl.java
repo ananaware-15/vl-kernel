@@ -2082,9 +2082,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .getString(PROCESS_NETWORK_ID);
                         String processNetworkIdInObject = objectFromStore
                                 .getString(PROCESS_NETWORK_ID);
-                        if (StringUtils.isNotEmpty(processNetworkIdInRequest)
+                        if ((processNetworkIdInRequest == null
+                                && processNetworkIdInObject != null)
+                                || (StringUtils.isNotEmpty(processNetworkIdInRequest)
                                 && StringUtils.isNotEmpty(processNetworkIdInObject)
-                                && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
+                                && !processNetworkIdInRequest.equals(processNetworkIdInObject))) {
                             return Single.error(new BadRequestException(PROCESS_NETWORK_ID
                                     + " is immutable field and the value of this field has been set"
                                     + " and cannot be updated"));

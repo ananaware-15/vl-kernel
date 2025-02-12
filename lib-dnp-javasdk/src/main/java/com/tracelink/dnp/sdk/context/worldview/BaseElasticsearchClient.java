@@ -389,7 +389,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (schema.getDataNode().findValue(fieldName) != null) {
             String indexedFieldValue = ((Map<String, String>) indexedDocMap.get(indexedDocMap.get(SCHEMA_ID)))
                     .get(fieldName);
-            if (!StringUtils.isEmpty(indexedFieldValue) && !indexedFieldValue.equals(payloadFieldValue)) {
+            if ((indexedFieldValue != null && payloadFieldValue == null)
+                    || (!StringUtils.isEmpty(indexedFieldValue)
+                    && !indexedFieldValue.equals(payloadFieldValue))) {
                 return Optional.of(String.format("%s is immutable field and the value of this field has been set"
                         + " and cannot be updated", fieldName));
             }
@@ -408,8 +410,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     ((ArrayList<String>) ((Map<String, Object>) indexedDocMap
                     .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
 
-            if (!fkPartnerNodeIdsFromRequestPayload
-                    .containsAll(fkPartnerNodeIdsFromStoredPayload)) {
+            if ((fkPartnerNodeIdsFromRequestPayload == null
+                    && fkPartnerNodeIdsFromStoredPayload != null)
+                    || (fkPartnerNodeIdsFromRequestPayload != null
+                    && fkPartnerNodeIdsFromStoredPayload != null
+                    && !fkPartnerNodeIdsFromRequestPayload
+                    .containsAll(fkPartnerNodeIdsFromStoredPayload))) {
                 return Optional.of("Values in the field "
                         + PARTNER_NETWORK_NODE_IDS
                         + " once set cannot be removed in a subsequent request");

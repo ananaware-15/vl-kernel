@@ -397,6 +397,9 @@ public class MPFController {
                     }
                 }))
         .onErrorResumeNext(err -> {
+            if (err instanceof MPFWaitCycleException) {
+                return Completable.error(err);
+            }
             messageAdapter.setErrorMessageState();
             offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter);
             messageAdapter.getMessageLogger().error("Error occurred while processing message with key "

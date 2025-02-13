@@ -551,7 +551,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     private void mockAdapterV2() {
-        // todo, how can i inject a message into this??? call decode and create as real methods but still spy. then answer?
         mockAdapter(createMockV2Message(contextLogger).withTotalMessageSize(500L));
     }
 
@@ -1298,6 +1297,36 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void throttleWaitCyclesExceededBatchTest() {
+        KafkaConsumerRecord<String, String> consumerRecord = getMockKafkaConsumerRecord();
+        KafkaConsumerRecord<String, String> consumerRecord2 = getMockKafkaConsumerRecord();
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
+        int waitCycles = 4;
+        when(pipeline.getMaxWaitCycles()).thenReturn(waitCycles);
+        for (int i = 0; i < waitCycles; i++) {
+            spiedController.processConsumerRecordWithBatchProcessing(consumerRecord, offsetTracker).test().awaitCount(1).assertError(MPFWaitCycleException.class);
+            spiedController.processConsumerRecordWithBatchProcessing(consumerRecord2, offsetTracker).test().awaitCount(1).assertError(MPFWaitCycleException.class);
+        }
+        verify(consumerCounter, times(2)).increment();
+        verify(messageSizeSummary, never()).record(anyDouble());
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        spiedController.processConsumerRecordWithBatchProcessing(consumerRecord, offsetTracker).test().awaitCount(1).assertComplete();
+        spiedController.processConsumerRecordWithBatchProcessing(consumerRecord2, offsetTracker).test().awaitCount(1).assertComplete();
+        verify(messageSizeSummary, times(2)).record(anyDouble());
+        verify(consumerCounter, times(2)).increment();
+        verify(waitCycleCounter, times(8)).increment();
+        verify(waitCycleExceededCounter, times(2)).increment();
+        verify(messageOverMemoryLimitCounter, times(0)).increment();
+        verify(msgPipelineManagerRegistry, times(10)).removeMessageFromQueue(anyString());
+        verify(adapterV2, times(2)).updateAndReturnMessageForError(any(MPFMaxWaitCyclesExceededException.class), any(MPFKafkaConfig.class));
+        verify(msgPipelineManagerRegistry, times(10)).checkAndUpdateSize(anyLong(), anyString(),
+                any(ContextLogger.class), any());
+        verify(offsetTracker, times(2)).setHandlers(any(), eq(Map.of()));
+        verify(offsetTracker, times(2)).postMessageProcessing(any(), eq(true));
+    }
+
+    @Test
     public void throttleWaitCyclesExceededWithCallerTest() {
         Message message = createMockDeciderMessage(contextLogger)
                 .withStepName("a".repeat(20000))
@@ -1364,6 +1393,34 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).setMessageStateInRedis();
         verify(adapterV2).setErrorMessageState();
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class));
+        verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(),
+                any(ContextLogger.class), any());
+        verify(consumerCounter, times(1)).increment();
+        verify(waitCycleCounter, times(0)).increment();
+        verify(waitCycleExceededCounter, times(0)).increment();
+        verify(messageOverMemoryLimitCounter, times(1)).increment();
+        verify(msgPipelineManagerRegistry, times(1)).removeMessageFromQueue(anyString());
+    }
+
+    @Test
+    public void throttleMessageTooBigForAllocationWithCallerBatchTest() {
+        Message message = createMockDeciderMessage(contextLogger)
+                .withStepName("a".repeat(20000))
+                .withTotalMessageSize(500L);
+        KafkaConsumerRecord<String, String> consumerRecord = getMockKafkaConsumerRecordV2(message);
+        mockAdapter(consumerRecord);
+
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
+
+        spiedController.processConsumerRecordWithBatchProcessing(consumerRecord, offsetTracker).test().awaitCount(1).assertComplete();
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(adapterV2).setMessageStateInRedis();
+        verify(adapterV2).setErrorMessageState();
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(offsetTracker).setHandlers(any(), eq(Map.of()));
+        verify(offsetTracker).postMessageProcessing(any(), eq(true));
         verify(kafkaProducer).publishKafkaMessages(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class));
         verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(),
                 any(ContextLogger.class), any());

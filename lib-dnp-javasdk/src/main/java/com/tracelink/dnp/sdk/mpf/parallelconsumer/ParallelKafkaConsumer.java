@@ -215,7 +215,10 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                         return Completable.complete();
                     }
                     return mpfKafkaClient.poll(Duration.ofMillis(parallelConsumerConfig.getConsumerPollIntervalMs()))
-                            .doOnSuccess(records -> lastPollTimeEpochMs.set(MessageUtils.getTimeNow()))
+                            .doOnSuccess(records -> {
+                                lastPollTimeEpochMs.set(MessageUtils.getTimeNow());
+                                logger.debug(() -> "Polled " + records.size() + " records from Kafka");
+                            })
                             .flatMapCompletable(records -> Observable.range(0, records.size())
                                     .map(records::recordAt)
                                     .filter(Objects::nonNull)

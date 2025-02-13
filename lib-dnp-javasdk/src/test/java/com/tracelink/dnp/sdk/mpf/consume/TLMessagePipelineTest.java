@@ -17,6 +17,8 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.common.pubsub.VerticleMessenger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
@@ -81,7 +83,6 @@ import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
@@ -103,6 +104,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.BATCH_CONSUMER_MAX_POLL_RECORDS_KEY;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.DEFAULT_MAX_WAIT_CYCLES;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_MAX_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
@@ -249,7 +251,9 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
-        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader)
+                .withKernelConfiguration(new KernelConfigurationSettingsTypeDefinition()
+                        .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition())).build();
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
 
         JsonObject moduleConfig = JsonObject.of(moduleContext.getConfigMap());
@@ -413,6 +417,19 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testGetMaxWaitCycles() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        assertEquals(DEFAULT_MAX_WAIT_CYCLES, pipeline.getMaxWaitCycles());
+        pipelineManager.getModuleContext().getKernelConfiguration().getMpfConfigurationSetting().setMaxWaitCycles(3);
+        assertEquals(3, pipeline.getMaxWaitCycles());
+        pipeline.getConfig().setParallelConsumer(new ParallelConsumer().withMaxWaitCycles(5));
+        assertEquals(3, pipeline.getMaxWaitCycles());
+        pipeline.getConfig().setIsParallelConsumerEnabled(true);
+        assertEquals(5, pipeline.getMaxWaitCycles());
+    }
+
+    @Test
     public void testStartPipeline() {
         mockStatic(MPFKafkaConsumer.class);
         when(MPFKafkaConsumer.createConsumer(any(TLMessagePipeline.class), any(MPFKafkaConfig.class),
@@ -445,7 +462,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .withPartitionQueueResumePercentage(50)
                 .withDefaultNumberOfProcessors(25)
                 .withWorkQueuePollingDelayMs(500)
-                        .withProcessorPollingDelayMs(500);
+                .withProcessorPollingDelayMs(500)
+                .withWaitCycleInterval(5000);
         messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
 
         PartitionQueueManager partitionQueueManager = mock(PartitionQueueManager.class);
@@ -741,7 +759,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
     }
 
-    @Ignore // TODO TL-59794
     @Test
     public void pipelineStartsWithDeploymentPause() {
         spiedMessagePipeline = spy(new TLMessagePipeline(pipelineManager, getMockMessagePipeline(), DEAD_LETTER_QUEUE, mpfSqsClient));
@@ -828,7 +845,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         assertTrue(spiedMessagePipeline.getPartitionGroupOptOutsForTopic("NoExistingTopic").isEmpty());
     }
 
-    @Ignore // TODO TL-59795
     @Test
     public void pollSqsNonSqsConfigTest() {
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline().withMpfSqsConfiguration(null);
@@ -856,7 +872,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
-    @Ignore // TODO TL-59795
     @Test
     public void pollSqsChangeVisibilityTest() {
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline().withMpfSqsConfiguration(null);
@@ -888,7 +903,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
-    @Ignore // TODO TL-59795
     @Test
     public void pollSqsActivePauseTest() {
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline().withMpfSqsConfiguration(null);
@@ -903,7 +917,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
-    @Ignore // TODO TL-59795
     @Test
     public void pollSqsActivePauseStartTest() {
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline().withMpfSqsConfiguration(null);
@@ -919,7 +932,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
-    @Ignore // TODO TL-59795
     @Test
     public void pollSqsEmptyResponseTest() {
         ReceiveMessageResponse.Builder responseBuilder = ReceiveMessageResponse.builder();
@@ -934,7 +946,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
-    @Ignore // TODO TL-59795
     @Test
     public void pollSqsPollOnceTest() {
         ReceiveMessageResponse response = getMockReceiveMessageResponse();
@@ -951,7 +962,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
-    @Ignore // TODO TL-59795
     @Test
     public void pollSqsPollOnceMaxMessagesTest() {
         ReceiveMessageResponse response = getMockReceiveMessageMaxResponse();
@@ -969,7 +979,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
-    @Ignore // TODO TL-59795
     @Test
     public void pollSqsPollOnceMaxMessagesOnceTest() {
         ReceiveMessageResponse response = getMockReceiveMessageMaxResponse();

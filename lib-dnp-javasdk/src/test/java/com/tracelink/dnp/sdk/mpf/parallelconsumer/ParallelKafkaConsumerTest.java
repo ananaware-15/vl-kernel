@@ -123,7 +123,7 @@ public class ParallelKafkaConsumerTest {
         configCaptor = ArgumentCaptor.forClass(TLKafkaConsumerConfig.class);
         topicsCaptor = ArgumentCaptor.forClass(Set.class);
         vertx = mock(Vertx.class);
-        contextLogger = UnitTestUtils.createUnitTestLogger(ParallelKafkaConsumerTest.class);
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(ParallelKafkaConsumerTest.class));
         mockStatic(MPFConfigRetriever.class);
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost:9092"));
@@ -190,6 +190,7 @@ public class ParallelKafkaConsumerTest {
         UnitTestUtils.sleep(100);
 
         verify(mpfKafkaClient, atLeastOnce()).poll(any(Duration.class));
+        verify(contextLogger, atLeastOnce()).debug(eq("Polled 50 records from Kafka"));
     }
 
     @Test

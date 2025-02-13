@@ -41,7 +41,10 @@ public class PartitionQueueManager {
     public PartitionQueueManager(int maxSize, int partitionQueueResumePercentage, ContextLogger contextLogger) {
         this.maxSize = maxSize;
         this.queueResumeThreshold = (int) Math.floor(maxSize * partitionQueueResumePercentage / 100.00);
-        this.logger = contextLogger.createChildLogger();
+        this.logger = contextLogger;
+        this.logger.debug("PartitionQueueManager constructed with maxSize of {} and partitionQueueResumePercentage"
+                + " of {}. Calculated queueResumeThreshold is {} records", maxSize, partitionQueueResumePercentage,
+                queueResumeThreshold);
     }
 
     /**
@@ -79,7 +82,13 @@ public class PartitionQueueManager {
             return Optional.empty();
         }
         queue.add(record);
-        return queue.size() >= maxSize ? Optional.of(topicPartition) : Optional.empty();
+        int queueSize = queue.size();
+        boolean queueIsAtCapacity = queueSize >= maxSize;
+        if (queueIsAtCapacity) {
+            logger.debug(() -> "Queue for partition " + topicPartition + " has reached size of " + queueSize
+                    + " which is greater than or equal to max size of " + maxSize);
+        }
+        return queueIsAtCapacity ? Optional.of(topicPartition) : Optional.empty();
     }
 
     /**
@@ -160,7 +169,13 @@ public class PartitionQueueManager {
         ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue =
                 partitionToQueue.computeIfAbsent(topicPartition, tp -> new ConcurrentLinkedDeque<>());
 
-        return queue.size() <= queueResumeThreshold;
+        int queueSize = queue.size();
+        boolean canContinueQueue = queueSize <= queueResumeThreshold;
+        if (canContinueQueue) {
+            logger.debug(() -> "Queue for partition " + topicPartition + " has been reduced to size of " + queueSize
+                    + " which is equal to or less than the resume threshold of " + queueResumeThreshold);
+        }
+        return canContinueQueue;
     }
 
     protected int getQueueResumeThreshold() {

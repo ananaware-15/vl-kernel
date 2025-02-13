@@ -33,6 +33,12 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRe
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
+import static org.elasticsearch.mock.orig.Mockito.never;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.powermock.api.mockito.PowerMockito.spy;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -65,9 +71,11 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     @Before
     public void beforeEach() {
         init();
-        contextLogger = UnitTestUtils.createUnitTestLogger(PartitionQueueManagerTest.class);
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(PartitionQueueManagerTest.class));
         int maxSize = 5;
         partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent, contextLogger);
+        verify(contextLogger).debug(eq("PartitionQueueManager constructed with maxSize of {} and partitionQueueResumePercentage"
+                + " of {}. Calculated queueResumeThreshold is {} records"), eq(maxSize), eq(queueResumePercent), eq(2));
     }
 
     @Test
@@ -106,10 +114,12 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(topic, partition);
         partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
 
+        reset(contextLogger);
         Optional<TopicPartition> result = partitionQueueManager.addRecord(record);
 
         assertTrue(result.isEmpty());
         assertTrue(partitionQueueManager.peekRecord(topicPartition).isPresent());
+        verify(contextLogger, never()).debug(anyString());
     }
 
     @Test
@@ -129,6 +139,8 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         result = partitionQueueManager.addRecord(record);
         assertTrue(result.isPresent());
         assertEquals(topicPartition, result.get());
+        verify(contextLogger).debug(eq("Queue for partition TopicPartition{topic=topic, partition=0} has reached "
+                + "size of 2 which is greater than or equal to max size of 2"));
     }
 
     @Test
@@ -355,6 +367,8 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         }
 
         assertTrue(partitionQueueManager.canContinueQueue(topicPartition));
+        verify(contextLogger).debug("Queue for partition TopicPartition{topic=test-app.test-topic-one, partition=0}"
+                + " has been reduced to size of 4 which is equal to or less than the resume threshold of 5");
     }
 
     @Test
@@ -385,8 +399,9 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
             KafkaConsumerRecord<String, String> record = getConsumerRecord(TOPIC_ONE, 0);
             partitionQueueManager.addRecord(record);
         }
-
+        reset(contextLogger);
         assertFalse(partitionQueueManager.canContinueQueue(topicPartition));
+        verify(contextLogger, never()).debug(anyString());
     }
 
     /* Utility Methods */

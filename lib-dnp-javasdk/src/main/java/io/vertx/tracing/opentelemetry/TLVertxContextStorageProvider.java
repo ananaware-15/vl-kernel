@@ -24,13 +24,19 @@ public class TLVertxContextStorageProvider implements ContextStorageProvider {
 
         @Override
         public Scope attach(Context toAttach) {
-            LOGGER.info("Attaching OTel context to Vert.x context...");
+            if (LOGGER.isDebugEnabled()) {
+                LOGGER.debug("Attaching OTel context to Vert.x context...");
+            }
             ContextInternal current = ContextInternal.current();
             if (current == null) {
-                LOGGER.info("Current Vert.x context is null, storing new context in local thread...");
+                if (LOGGER.isDebugEnabled()) {
+                    LOGGER.debug("Current Vert.x context is null, storing new context in local thread...");
+                }
                 return ContextStorage.defaultStorage().attach(toAttach);
             }
-            LOGGER.info("Vert.x context exists, attaching OTel context...");
+            if (LOGGER.isDebugEnabled()) {
+                LOGGER.debug("Vert.x context exists, attaching OTel context...");
+            }
             return attach(current, toAttach);
         }
 
@@ -38,30 +44,44 @@ public class TLVertxContextStorageProvider implements ContextStorageProvider {
             Context current = vertxCtx.getLocal(ACTIVE_CONTEXT);
 
             if (current == toAttach) {
-                LOGGER.info("Current OTel context attached to Vert.x context is same as new OTel context.");
+                if (LOGGER.isDebugEnabled()) {
+                    LOGGER.debug("Current OTel context attached to Vert.x context is same as new OTel context.");
+                }
                 return Scope.noop();
             }
 
-            LOGGER.info("Attaching OTel context to Vert.x context...");
+            if (LOGGER.isDebugEnabled()) {
+                LOGGER.debug("Attaching OTel context to Vert.x context...");
+            }
             vertxCtx.putLocal(ACTIVE_CONTEXT, toAttach);
 
             if (current == null) {
-                LOGGER.info("Current OTel context is null, returning removeLocal for closeable.");
+                if (LOGGER.isDebugEnabled()) {
+                    LOGGER.debug("Current OTel context is null, returning removeLocal for closeable.");
+                }
                 return () -> vertxCtx.removeLocal(ACTIVE_CONTEXT);
             }
-            LOGGER.info("Current OTel context is not null, returning putLocal for closeable.");
+            if (LOGGER.isDebugEnabled()) {
+                LOGGER.debug("Current OTel context is not null, returning putLocal for closeable.");
+            }
             return () -> vertxCtx.putLocal(ACTIVE_CONTEXT, current);
         }
 
         @Override
         public Context current() {
-            LOGGER.info("Getting current OTel context...");
+            if (LOGGER.isDebugEnabled()) {
+                LOGGER.debug("Getting current OTel context...");
+            }
             ContextInternal vertxCtx = ContextInternal.current();
             if (vertxCtx == null) {
-                LOGGER.info("Vert.x context is null, getting OTel context from default storage...");
+                if (LOGGER.isDebugEnabled()) {
+                    LOGGER.debug("Vert.x context is null, getting OTel context from default storage...");
+                }
                 return ContextStorage.defaultStorage().current();
             }
-            LOGGER.info("Vert.x context is not null, retrieving OTel context...");
+            if (LOGGER.isDebugEnabled()) {
+                LOGGER.debug("Vert.x context is not null, retrieving OTel context...");
+            }
             return vertxCtx.getLocal(ACTIVE_CONTEXT);
         }
     }

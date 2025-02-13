@@ -7,10 +7,10 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -53,8 +53,7 @@ public class ExternalClientProviderImpl implements ExternalClientProvider {
                         logger = Utils.createLogger(mergedHeader, ExternalClient.class, moduleContext);
                     }
 
-                    return PrefixLookupManagerVertex.build(vertx, logger, moduleContext.getConfigMap())
-                            .initializeRedisClient()
+                    return PrefixLookupRegistry.getProvider().getManager(logger, moduleContext.getConfigMap())
                             .map(prefixLookupManager -> DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                                     .withVertx(vertx)
                                     .withLogger(logger)

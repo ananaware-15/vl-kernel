@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
+import com.tracelink.dnp.routemanager.prefixlookup.impl.PrefixLookupManagerImpl;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
@@ -30,7 +31,6 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -212,7 +212,7 @@ public class TLEventBusClientTest {
 
         MPFConfigRetriever.getInstance().init(vertx);
 
-        prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        prefixLookupManager = PowerMockito.mock(PrefixLookupManagerImpl.class);
         when(prefixLookupManager.hasEventRoute(any(), any())).thenCallRealMethod();
         when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {

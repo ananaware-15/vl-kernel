@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.sqs;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
@@ -73,6 +74,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEA
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
@@ -177,6 +179,7 @@ public class MPFSqsClient {
         }
         return Observable.fromIterable(kafkaConsumerRecords)
                 .map(MPFSqsMessage::new)
+                .flatMapSingle(this::trimMessageForSqs)
                 .map(Json::encode)
                 .flatMapSingle(Try::toSingle)
                 .map(messageBody -> SendMessageBatchRequestEntry.builder()
@@ -207,6 +210,15 @@ public class MPFSqsClient {
                     return Completable.error(convertErrorEntriesToThrowable(failures));
                 })
                 .doOnError(err -> getLogger().error("Failed to publish messages to SQS", err));
+    }
+
+    private Single<MPFSqsMessage> trimMessageForSqs(MPFSqsMessage sqsMessage) {
+        return Json.decodeValueRelaxed(sqsMessage.getValue(), Message.class).toSingle()
+                .map(message ->
+                        trimLicensePlateIfNeeded(message, tlMessagePipelineManager.getModuleContext(), getLogger()))
+                .map(Json::encode)
+                .flatMap(Try::toSingle)
+                .map(sqsMessage::withValue);
     }
 
     /**

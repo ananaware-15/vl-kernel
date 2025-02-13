@@ -89,6 +89,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.HANDLE_MESSAGE_ERROR_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.HANDLE_MESSAGE_SUCCESS_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_MISSING_TAG;
@@ -478,7 +479,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .withPublisher(uuid())
                         .withTimestamp(utcNow()))
                 .withIsMock(false)
-                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)));
+                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)))
+                .doOnSuccess(message -> trimLicensePlateIfNeeded(message.getMessage(),
+                        moduleContext, message.getContextLogger()));
     }
 
     protected Single<MPFIntermediateMessageV2> populateLogger(MPFIntermediateMessageV2 imMessage) {

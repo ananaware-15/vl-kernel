@@ -9,8 +9,10 @@ package com.tracelink.dnp.sdk.mpf.sqs;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -99,6 +101,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecordsWithReceiveCount;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.LICENSE_PLATE_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
@@ -282,6 +285,50 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         assertEquals(TOPIC, sqsMessage.getTopic());
         assertEquals(offset, sqsMessage.getOffset());
         assertEquals(encodedMessage, sqsMessage.getValue());
+    }
+
+    @Test
+    public void testSendMessageToSqsQueueLongLicensePlate() {
+        when(sqsClient.sendMessageBatch(any(SendMessageBatchRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(SendMessageBatchResponse.builder().build()));
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getDefaultMessagePipelineConfig();
+        int initialDelay = 37;
+        mockMessagePipelineConfig(messagePipelineConfig
+                .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                        .withMpfSqsInitialDelayInSeconds(initialDelay)));
+        mpfSqsClient.defineSqsQueues(List.of(messagePipelineConfig))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        long offset = 5;
+        com.tracelink.dnp.adminutils.mpf.message.Message message = createMockDeciderMessage(logger);
+        HeadersInternalRequestHeaderV2 header = message.getContext().getHeaders();
+        for (int i = 0; i < 60; i++) {
+            header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
+        }
+
+        String encodedMessage = Json.encode(message).get();
+        ArgumentCaptor<SendMessageBatchRequest> sendMessageCaptor = ArgumentCaptor.forClass(SendMessageBatchRequest.class);
+        mpfSqsClient.sendMessageBatchToSqs(List.of(MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, offset)), false)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult();
+        verify(sqsClient, atLeastOnce()).sendMessageBatch(sendMessageCaptor.capture());
+        List<SendMessageBatchRequest> filteredCaptor = sendMessageCaptor.getAllValues().stream()
+                .filter(sendMessageRequest -> sendMessageRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        SendMessageBatchRequestEntry actualSendMessage = filteredCaptor.get(0).entries().get(0);
+        assertEquals(1, filteredCaptor.size());
+        assertEquals(1, filteredCaptor.get(0).entries().size());
+        assertEquals(initialDelay, actualSendMessage.delaySeconds().intValue());
+        MPFSqsMessage sqsMessage = Json.decodeValue(actualSendMessage.messageBody(), MPFSqsMessage.class).get();
+        assertEquals(TOPIC, sqsMessage.getTopic());
+        assertEquals(offset, sqsMessage.getOffset());
+        com.tracelink.dnp.adminutils.mpf.message.Message sentMpfMessage = Json.decodeValue(sqsMessage.getValue(),
+                com.tracelink.dnp.adminutils.mpf.message.Message.class).get();
+        String[] segments = sentMpfMessage.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(50, segments.length);
     }
 
     @Test

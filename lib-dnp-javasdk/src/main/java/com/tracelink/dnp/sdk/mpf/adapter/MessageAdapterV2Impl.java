@@ -299,7 +299,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessage.setPayload(null);
                 outgoingMessage.setS3Details(null);
                 outgoingMessage.setStack(trimMessageStack(outgoingMessage.getStack()));
-                outgoingMessage.setRetrialConfiguration(null);
                 outgoingMessage.getContext().getHeaders().setStack(trimStack(messageLogger,
                         outgoingMessage.getContext().getHeaders().getStack()));
                 outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);

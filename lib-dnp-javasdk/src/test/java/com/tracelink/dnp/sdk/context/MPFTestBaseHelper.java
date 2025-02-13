@@ -119,6 +119,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -430,6 +431,12 @@ public class MPFTestBaseHelper {
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageServiceOne()));
+
+        when(mpfConfigRetriever.getConfigForMessageService(TRANSACTION_WORKFLOW_MESSAGE_SERVICE))
+                .thenReturn(Single.just(MPFBaseUtil.getTransactionWorkflowMessageService()));
+
+        when(mpfConfigRetriever.getConfigForMessageService(MOCK_TRANSACTION_SERVICE_FQN))
+                .thenReturn(Single.just(MPFBaseUtil.getMockTransactionWorkflowMessageService()));
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));

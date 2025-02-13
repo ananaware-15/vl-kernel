@@ -47,6 +47,7 @@ import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -798,12 +799,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     protected Single<List<Pair<KafkaConsumerRecord<String, String>, Timer.Sample>>> processRecords(
             List<KafkaConsumerRecord<String, String>> records, int waitCycle) {
         return tryProcessRecords(records, waitCycle)
-                .flatMap(recordMap ->
-                        processRemainingRecords(waitCycle, recordMap)
-                                .flatMapCompletable(processedRecords -> Completable.fromCallable(
-                                        () -> recordMap.get(true).addAll(processedRecords)))
-                                .toSingleDefault(recordMap.get(true))
-                );
+                .flatMap(recordMap -> processRemainingRecords(waitCycle, recordMap)
+                        .map(processedRecords -> {
+                            recordMap.computeIfAbsent(true,
+                                    ign -> new ArrayList<>()).addAll(processedRecords);
+                            return recordMap.get(true);
+                        }));
     }
 
     /**
@@ -838,9 +839,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 }))
                 .toList()
                 .map(pairs -> pairs.stream().collect(Collectors
-                        .groupingBy(pair -> doesConsumerRecordContainHeader(pair.getLeft(), WAIT_CYCLE_HEADER)
+                        .groupingBy(pair -> !(doesConsumerRecordContainHeader(pair.getLeft(), WAIT_CYCLE_HEADER)
                                 && Integer.parseInt(new String(pair.getLeft().getDelegate().record().headers()
-                                .lastHeader(WAIT_CYCLE_HEADER).value())) > currentWaitCycle)));
+                                .lastHeader(WAIT_CYCLE_HEADER).value())) > currentWaitCycle))));
     }
 
     /**
@@ -882,7 +883,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             List<Pair<KafkaConsumerRecord<String, String>, Timer.Sample>>> recordMap) {
         if (CollectionUtils.isNotEmpty(recordMap.get(false))) {
             int maxWaitCycles = messagePipeline.getMaxWaitCycles();
-            if (waitCycle == maxWaitCycles) {
+            if (waitCycle >= maxWaitCycles) {
                 // Should send error message to caller/DLQ from controller and not reach here.
                 return Single.error(new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "
                         + "reached for message poll. Unable to commit records. Please consider decreasing your "

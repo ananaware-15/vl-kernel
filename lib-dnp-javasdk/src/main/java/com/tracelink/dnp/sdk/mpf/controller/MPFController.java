@@ -52,7 +52,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +64,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.WAIT_CYCLE_HEADER;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
@@ -183,21 +183,24 @@ public class MPFController {
 
     /**
      * Increments the consumer counter metric for the given topic, partitionGroupName, and partition number.
+     * Each record is only counted the first time we try to process and not on any wait cycles.
      *
      * @param consumerRecord    Kafka Consumer Record
      * @param message           Decoded Message
      */
     private void incrementConsumerPartitionCounter(KafkaConsumerRecord<String, String> consumerRecord,
                                                    Message message) {
-        String publishedToPartitionGroup = Objects.nonNull(message.getPublishedToPartitionGroup())
-                ? message.getPublishedToPartitionGroup()
-                : "null";
-        defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_CONSUMER_PARTITION_COUNTER, List.of(
-                        Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
-                        Pair.of(MESSAGE_TOPIC_NAME_TAG, consumerRecord.topic()),
-                        Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, publishedToPartitionGroup),
-                        Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(consumerRecord.partition()))))
-                .increment();
+        if (!doesConsumerRecordContainHeader(consumerRecord, WAIT_CYCLE_HEADER)) {
+            String publishedToPartitionGroup = Objects.nonNull(message.getPublishedToPartitionGroup())
+                    ? message.getPublishedToPartitionGroup()
+                    : "null";
+            defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_CONSUMER_PARTITION_COUNTER, List.of(
+                            Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
+                            Pair.of(MESSAGE_TOPIC_NAME_TAG, consumerRecord.topic()),
+                            Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, publishedToPartitionGroup),
+                            Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(consumerRecord.partition()))))
+                    .increment();
+        }
     }
 
     /**
@@ -210,12 +213,12 @@ public class MPFController {
     public Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
         return decodeMessageAndCreateAdapter(consumerRecord)
                 .flatMapCompletable(adapter -> processConsumerRecord(consumerRecord, adapter)
-                        .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter))
-                        .doOnDispose(() -> onFinishProcessing(consumerRecord, adapter)));
+                        .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter, err))
+                        .doOnDispose(() -> onFinishProcessing(consumerRecord, adapter, null)));
     }
 
     /**
-     * Processes the consumer record without batchProcessing. Top method called by MPFKafkaConsumer.
+     * Processes the consumer record without batchProcessing.
      * Decodes the input kafka message to determine the version of the incoming request,
      * captures metrics, skips the message if it needs to be skipped, sends the message
      * to all relevant processors, uploads the message to s3, creates the kafka message
@@ -225,7 +228,7 @@ public class MPFController {
      * @param messageAdapter MessageAdapter for polled message
      * @return Completable
      */
-    public Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
+    private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
                                              MessageAdapter messageAdapter) {
         return Completable.fromAction(() -> {
             messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
@@ -282,6 +285,10 @@ public class MPFController {
                     }
                 }))
         .onErrorResumeNext(err -> {
+            if (err instanceof MPFWaitCycleException) {
+                // bubble up error to retry with wait cycles
+                return Completable.error(err);
+            }
             messageAdapter.setErrorMessageState();
             messageAdapter.getMessageLogger().error("Error occurred while processing message with key "
                     + messageAdapter.getS3ObjectId() + ". Sending message to SQS to retry.", err);
@@ -303,12 +310,12 @@ public class MPFController {
         return decodeMessageAndCreateAdapter(consumerRecord)
                 .flatMapCompletable(adapter ->
                         processConsumerRecordWithBatchProcessing(consumerRecord, adapter, offsetTracker)
-                                .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter))
-                                .doOnDispose(() -> onFinishProcessing(consumerRecord, adapter)));
+                                .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter, err))
+                                .doOnDispose(() -> onFinishProcessing(consumerRecord, adapter, null)));
     }
 
     /**
-     * Processes the consumer record with batchProcessing. Top method called by MPFKafkaConsumer.
+     * Processes the consumer record with batchProcessing.
      * Decodes the input kafka message to determine the version of the incoming request,
      * captures metrics, skips the message if it needs to be skipped, sends the message
      * to all relevant processors, uploads the message to s3, creates the kafka message
@@ -319,7 +326,7 @@ public class MPFController {
      * @param offsetTracker track which messages eligible for commit
      * @return Completable
      */
-    public Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
+    private Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
                                                                 MessageAdapter messageAdapter,
                                                                 OffsetTracker offsetTracker) {
         AtomicReference<Timer.Sample> sample = new AtomicReference<>();
@@ -426,7 +433,8 @@ public class MPFController {
                     return handlePreOrPostMessageProcessingError(messageAdapter, throttlingError)
                             .onErrorResumeNext(err -> updateAndReturnMessageForError(messageAdapter, err, sample))
                             .flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, record,
-                                    true, sample));
+                                    true, sample))
+                            .andThen(Completable.defer(messageAdapter::setMessageStateInRedis));
                 });
     }
 
@@ -473,11 +481,11 @@ public class MPFController {
             }
             currentWaitCycle++;
             record.getDelegate().record().headers().add(WAIT_CYCLE_HEADER,
-                    String.valueOf(currentWaitCycle + 1).getBytes());
+                    String.valueOf(currentWaitCycle).getBytes());
             int maxWaitCycles = pipeline.getMaxWaitCycles();
             contextLogger.warn("Not enough memory to consume message with key: {}, currently on wait cycle {} "
                             + "of {} cycles", message.getS3MessageKey(), currentWaitCycle, maxWaitCycles);
-            if (currentWaitCycle >= maxWaitCycles) {
+            if (currentWaitCycle > maxWaitCycles) {
                 maxWaitCyclesExceededCounter.increment();
                 throw new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "
                         + "reached for message poll. Error message will be sent and this message will be committed."
@@ -540,13 +548,22 @@ public class MPFController {
                 pipelineManager.getModuleContext().getApplicationName());
     }
 
-    private void onFinishProcessing(KafkaConsumerRecord<String, String> record, MessageAdapter messageAdapter) {
+    /**
+     * When a record finishes processing, remove it from the memory map and record its size if it was processed.
+     *
+     * @param record         Kafka consumer record that finished processing
+     * @param messageAdapter Message adapter with decoded message for record
+     * @param err            Throwable if message was not processed.
+     */
+    private void onFinishProcessing(KafkaConsumerRecord<String, String> record, MessageAdapter messageAdapter,
+                                    Throwable err) {
         Message message = ((Message) messageAdapter.getMessage());
         String memoryMapKey = getMemoryMapKey(message);
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry
                 .getInstance();
-
-        recordMessageSize(message, memoryMapKey, record.topic());
+        if (Objects.isNull(err)) {
+            recordMessageSize(message, memoryMapKey, record.topic());
+        }
 
         registry.removeMessageFromQueue(memoryMapKey);
     }

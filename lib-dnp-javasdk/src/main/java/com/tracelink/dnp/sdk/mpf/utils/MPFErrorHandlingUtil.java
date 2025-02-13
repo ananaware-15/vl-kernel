@@ -270,6 +270,7 @@ public class MPFErrorHandlingUtil {
                                                                   ModuleContext moduleContext,
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
+        // TODO: Make sure we don't read current message from S3 if memory throttling error.
         messageV2.getMessage().setMessageState(MPFMessageState.ERROR);
         messageV2.setErrorMessageState();
         if (isS3ThrottlingException(err)) {
@@ -858,7 +859,7 @@ public class MPFErrorHandlingUtil {
                                                         Optional<TranslateClient> translateClient,
                                                         int currentRetryCount, Throwable error,
                                                         ModuleContext moduleContext) {
-        return createMpfErrorResponseMessage(logger, messageService, messageInError.getPayload(), messageInError,
+        return createMpfErrorResponseMessage(logger, messageService, false, messageInError,
                 originalRequestMessage, latestRequestMessage, translateClient, currentRetryCount, error, moduleContext);
     }
 
@@ -914,7 +915,7 @@ public class MPFErrorHandlingUtil {
                         // DLQ message will only be saved to kafka and will null out the initiating payload and s3
                         // details to meet kafka record size limit
                         errorMessage = createMpfErrorResponseMessage(logger, unwrappedMessage.getMessageService(),
-                                null, unwrappedMessage, unwrappedMessage, unwrappedMessage,
+                                true, unwrappedMessage, unwrappedMessage, unwrappedMessage,
                                 Optional.empty(), 0, error, moduleContext)
                                 .map(message -> updateRegionsForDLQErrorResponse(unwrappedMessage, message));
                     }
@@ -945,7 +946,7 @@ public class MPFErrorHandlingUtil {
      *
      * @param logger                 ContextLogger
      * @param messageService         Message Service to send error message to.
-     * @param initiatingPayload      Value to populate the initiatingPayload field of the error payload.
+     * @param isMessageForDlq        True if error response is being sent to (legacy) DLQ. False otherwise.
      * @param messageInError         Message that errored
      * @param originalRequestMessage Original version of request message corresponding to the response message
      * @param latestRequestMessage   Latest version of request message corresponding to the response message
@@ -955,7 +956,7 @@ public class MPFErrorHandlingUtil {
      * @return Single Message
      */
     private static Single<Message> createMpfErrorResponseMessage(ContextLogger logger, String messageService,
-                                                                 String initiatingPayload, Message messageInError,
+                                                                 boolean isMessageForDlq, Message messageInError,
                                                                  Message originalRequestMessage,
                                                                  Message latestRequestMessage,
                                                                  Optional<TranslateClient> translateClient,
@@ -968,7 +969,7 @@ public class MPFErrorHandlingUtil {
                 isMessageInErrorResponse ? originalRequestMessage : messageInError,
                 messageError, currentRetryCount);
         // DLQ error response message
-        if (Objects.isNull(initiatingPayload)) {
+        if (isMessageForDlq) {
             trimLegacyDlqMessagePayload(errorPayload, messageError);
         }
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
@@ -993,10 +994,12 @@ public class MPFErrorHandlingUtil {
                                             originalRequestMessage.getParentProcessingId())
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
-                                    .withMessageError(messageError);
-                            message = message.withS3Details(latestRequestMessage.getS3Details()
-                                            .withRequestDetails(message.getS3Details().getRequestDetails()))
+                                    .withMessageError(messageError)
                                     .withStepName(originalRequestMessage.getStepName());
+                            if (Objects.nonNull(latestRequestMessage.getS3Details())) {
+                                message = message.withS3Details(latestRequestMessage.getS3Details()
+                                        .withRequestDetails(message.getS3Details().getRequestDetails()));
+                            }
                             return message;
                         }));
     }

@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -468,6 +469,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         expectedKafkaMessageStack.add(messageStack.get(4));
         outgoingMessage.getContext().getHeaders().setStack(callStack);
         outgoingMessage.setStack(messageStack);
+        outgoingMessage.setRetrialConfiguration(new MessageRetrialConfiguration()
+                .withParkBackOffInSeconds(60)
+                .withMaxRetryCount(5));
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
                 .test()
@@ -480,8 +484,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> expectedKafkaMessageStack.size() == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack().size())
                 .assertValue(val -> Objects.equals(expectedKafkaMessageStack.get(0).getS3MessageKey(), Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack().get(0).getS3MessageKey()))
                 .assertValue(val -> Objects.equals(expectedKafkaMessageStack.get(1).getS3MessageKey(), Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack().get(1).getS3MessageKey()))
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
-                .assertValue(val -> expectedKafkaCallStack.size() == 5)
+                .assertValue(val -> null != Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
+                .assertValue(val -> 60 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getParkBackOffInSeconds())
+                .assertValue(val -> 5 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getMaxRetryCount())                .assertValue(val -> expectedKafkaCallStack.size() == 5)
                 .assertValue(val -> expectedKafkaCallStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
     }
@@ -491,6 +496,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         outgoingMessage.setStepName("a".repeat(10000));
         Map<String, Object> callStack = Map.of("0", String.join("|", "env", "app", "module-app", "eventName"));
         outgoingMessage.getContext().getHeaders().setStack(callStack);
+        outgoingMessage.setRetrialConfiguration(new MessageRetrialConfiguration()
+                .withParkBackOffInSeconds(60)
+                .withMaxRetryCount(5));
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
                 .test()
@@ -501,7 +509,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getS3Details())
                 // Both stacks are small enough to be fully included.
                 .assertValue(val -> outgoingMessage.getStack().size() == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack().size())
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
+                .assertValue(val -> null != Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
+                .assertValue(val -> 60 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getParkBackOffInSeconds())
+                .assertValue(val -> 5 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getMaxRetryCount())
                 .assertValue(val -> callStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
     }

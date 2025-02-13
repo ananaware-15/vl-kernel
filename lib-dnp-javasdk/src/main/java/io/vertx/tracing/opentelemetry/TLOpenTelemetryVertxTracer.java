@@ -145,7 +145,7 @@ public class TLOpenTelemetryVertxTracer implements VertxTracer<TLOperation, TLOp
             final TagExtractor<R> tagExtractor) {
         if (operation != null) {
             String processingId = end(operation, response, tagExtractor, failure, false);
-            logger.info(formatLog(SEND_RES_METHOD_NAME, "-", "Processing ID: " + processingId));
+            logger.debug(formatLog(SEND_RES_METHOD_NAME, "-", "Processing ID: " + processingId));
             LocalOTelContextMap.remove(processingId);
         }
     }

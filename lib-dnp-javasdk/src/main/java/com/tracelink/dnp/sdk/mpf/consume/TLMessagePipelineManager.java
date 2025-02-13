@@ -244,10 +244,6 @@ public class TLMessagePipelineManager {
      * @return Completable once next poll will be after a delay.
      */
     protected Completable pollSqsAndResume(TLMessagePipeline pipeline) {
-        if (isParallelConsumerEnabled) {
-            // TODO TL-59795
-            return resumeKafkaPollingIfNeeded();
-        }
         return pipeline.pollSqsOnce().flatMapCompletable(pollSizes -> {
             if (pollSizes.stream().allMatch(pollSize -> pollSize == 0)) {
                 return resumeKafkaPollingIfNeeded();
@@ -677,14 +673,25 @@ public class TLMessagePipelineManager {
         }).flatMapCompletable(maxEmptyPollsExceeded -> {
             if (maxEmptyPollsExceeded) {
                 contextLogger.info("Max empty SQS poll responses exceeded. Resuming kafka message consumption");
-                return Completable.mergeDelayError(messagePipelines.values().stream()
-                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
-                        .collect(Collectors.toList()))
+                int emptyPolls = consecutiveEmptyPollResponses.get();
+                return Completable.fromAction(() -> {
+                    sqsBackoffInProgress.set(false);
+                    consecutiveEmptyPollResponses.set(0);
+                }).andThen(Completable.defer(() -> Completable.mergeDelayError(messagePipelines.values().stream()
+                                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
+                                .collect(Collectors.toList()))))
                         .doOnComplete(() -> {
-                            sqsBackoffInProgress.set(false);
-                            consecutiveEmptyPollResponses.set(0);
-                            contextLogger.info("Kafka polling resumed for all consumers");
-                        });
+                            if (!sqsBackoffInProgress.get()) {
+                                contextLogger.info("Kafka polling resumed for all consumers");
+                            } else {
+                                contextLogger.info("Kafka polling was paused while resuming");
+                            }
+                        })
+                        .doOnError(err -> {
+                            sqsBackoffInProgress.set(true);
+                            consecutiveEmptyPollResponses.set(emptyPolls);
+                            contextLogger.error("Failed to resume consumers from SQS poll: ", err);
+                        }).onErrorComplete();
             }
             return Completable.complete();
         });

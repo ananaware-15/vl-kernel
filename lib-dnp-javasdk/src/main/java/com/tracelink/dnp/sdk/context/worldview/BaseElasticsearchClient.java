@@ -228,12 +228,20 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         .get(PARTNER_NETWORK_NODE_ID))
                                         .map(Object::toString).orElse(null) : null;
 
-                                List<String> partnerNetworkNodeIds = propertiesNode
-                                        .get(PARTNER_NETWORK_NODE_IDS) != null
-                                        ? (List<String>) Optional.ofNullable(((Map<String, Object>) docMap
-                                                .get(docMap.get(SCHEMA_ID).toString()))
-                                                .get(PARTNER_NETWORK_NODE_IDS))
-                                        .orElse(Collections.emptyList()) : Collections.emptyList();
+                                List<String> partnerNetworkNodeIds = Collections.emptyList();
+
+                                if (propertiesNode.get(PARTNER_NETWORK_NODE_IDS) != null) {
+                                    Object schemaId = docMap.get(SCHEMA_ID);
+                                    if (schemaId != null) {
+                                        Map<String, Object> schemaMap =
+                                                (Map<String, Object>) docMap.get(schemaId.toString());
+                                        if (schemaMap != null) {
+                                            partnerNetworkNodeIds = (List<String>) Optional
+                                                    .ofNullable(schemaMap.get(PARTNER_NETWORK_NODE_IDS))
+                                                    .orElse(Collections.emptyList());
+                                        }
+                                    }
+                                }
 
                                 return new ElasticsearchValidationResult(doc,
                                         jsonObject,

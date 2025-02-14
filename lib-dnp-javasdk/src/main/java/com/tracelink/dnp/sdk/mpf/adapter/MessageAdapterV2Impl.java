@@ -75,6 +75,7 @@ import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_I
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimMessageStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
@@ -314,20 +315,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             return topic;
                         }))
                 .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic)));
-    }
-
-    /**
-     * Trim message stack to up to two entries.
-     *
-     * @param messageStack Message stack to trim
-     * @return Trimmed message stack
-     */
-    private List<MessageStackEntry> trimMessageStack(List<MessageStackEntry> messageStack) {
-        int stackSize = messageStack.size();
-        if (stackSize > 2) {
-            return messageStack.subList(stackSize - 2, stackSize);
-        }
-        return messageStack;
     }
 
     /**

@@ -146,6 +146,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJso
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimMessageStack;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_FILE_SIZE_SUMMARY;
@@ -1743,8 +1745,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     private static KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordV2(Message message) {
-        String encodedMessage = adapterV2.createKafkaMessage(message.getS3MessageKey(), message, null)
-                .blockingGet().getKafkaMessageJson();
+        message.setPayload(null);
+        message.setS3Details(null);
+        message.setStack(trimMessageStack(message.getStack()));
+        message.getContext().getHeaders().setStack(trimStack(contextLogger,
+                message.getContext().getHeaders().getStack()));
+        message.getContext().getHeaders().getContext().setAuthzToken(null);
+        String encodedMessage = Json.encode(message);
         return getMockKafkaConsumerRecordV2(encodedMessage, 0L);
     }
 

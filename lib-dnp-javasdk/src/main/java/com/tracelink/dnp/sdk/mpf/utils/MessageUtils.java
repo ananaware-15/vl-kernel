@@ -1178,7 +1178,7 @@ public class MessageUtils {
      * @return trimmed stack with last 5 entries from original stack
      */
     public static Map<String, Object> trimStack(ContextLogger contextLogger, Map<String, Object> stack) {
-        int lastEntryNum = stack.size() - 1;
+        int lastEntryNum = Optional.ofNullable(stack).map(stackMap -> stackMap.size() - 1).orElse(0);
         if (lastEntryNum <= 4) {
             return stack;
         }
@@ -1192,5 +1192,19 @@ public class MessageUtils {
         contextLogger.debug(String.format("Cut the stack (%s) to only include last 5 entries: %s",
                 stack, updatedStack));
         return updatedStack;
+    }
+
+    /**
+     * Trim message stack to up to two entries.
+     *
+     * @param messageStack Message stack to trim
+     * @return Trimmed message stack
+     */
+    public static List<MessageStackEntry> trimMessageStack(List<MessageStackEntry> messageStack) {
+        int stackSize = Optional.ofNullable(messageStack).map(List::size).orElse(0);
+        if (stackSize > 2) {
+            return messageStack.subList(stackSize - 2, stackSize);
+        }
+        return messageStack;
     }
 }

@@ -376,7 +376,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> moduleContext.getApplicationName().equals(val.getUpdatedHeader().getContext().getAppName()))
                 .assertValue(val -> stack.get("0").equals(val.getUpdatedHeader().getStack().get("0")));
         verifyStatic(MessageUtils.class);
-        MessageUtils.trimLicensePlateIfNeeded(any(Message.class), any(ModuleContext.class), any(ContextLogger.class));
+        MessageUtils.trimLicensePlateIfNeeded(any(HeadersInternalRequestHeaderV2.class), any(ModuleContext.class), any(ContextLogger.class));
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {

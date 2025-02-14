@@ -1176,7 +1176,7 @@ public class MessageUtils {
     }
 
     /**
-     * Trim the licens plate from a message before uploading/publishing it.
+     * Trim the license plate from a message before uploading/publishing it.
      *
      * @param payloadBase   MPF Payload Base
      * @param moduleContext Module Context
@@ -1186,18 +1186,30 @@ public class MessageUtils {
     public static Message trimLicensePlateIfNeeded(MPFPayloadBase payloadBase, ModuleContext moduleContext,
                                                    ContextLogger contextLogger) {
         Message message = (Message) payloadBase;
+        trimLicensePlateIfNeeded(message.getContext().getHeaders(), moduleContext, contextLogger);
+        return message;
+    }
+
+    /**
+     * Trime the license plate from headers if it has more than the maximum number of segments.
+     *
+     * @param header        Header with license plate
+     * @param moduleContext Module Context
+     * @param contextLogger Context Logger
+     */
+    public static void trimLicensePlateIfNeeded(HeadersInternalRequestHeaderV2 header, ModuleContext moduleContext,
+                                                   ContextLogger contextLogger) {
         int maxLpSegments =  MapUtils.getInteger(moduleContext.getConfigMap(), MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS,
                 MAX_NUM_OF_LP_SEGMENTS_DEFAULT);
-        String[] segments = message.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);
         if (maxLpSegments < segments.length) {
             String trimmedLicensePlate = Arrays.stream(segments)
                     .limit(maxLpSegments)
                     .collect(Collectors.joining(LICENSE_PLATE_DELIMITER));
             contextLogger.warn("License plate has more than {} segments. It has been truncated to {} and will not "
                     + "grow any larger", maxLpSegments, trimmedLicensePlate);
-            message.getContext().getHeaders().setLicensePlate(trimmedLicensePlate);
+            header.setLicensePlate(trimmedLicensePlate);
         }
-        return message;
     }
 
     /**

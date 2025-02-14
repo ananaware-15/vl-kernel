@@ -454,12 +454,14 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected Single<MPFIntermediateMessageV2> updateHeaders(MPFIntermediateMessageV2 imMessage) {
         HeadersInternalRequestHeaderV2 header = imMessage.getMessage().getContext().getHeaders();
+        header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
+        trimLicensePlateIfNeeded(header, moduleContext, defaultLogger);
         HeaderContextV2 context = imMessage.getMessage().getContext().getHeaders().getContext();
 
         return Single.just(imMessage.withUpdatedHeader(new HeadersInternalRequestHeaderV2()
                 .withEventName(String.format("%s:%s", messageService, messageType))
                 .withCorrelationId(StringUtils.EMPTY)
-                .withLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate())
+                .withLicensePlate(header.getLicensePlate())
                 .withLocalizationCode(header.getLocalizationCode())
                 .withDataspace(header.getDataspace())
                 .withFromMethod(StringUtils.EMPTY)
@@ -479,9 +481,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .withPublisher(uuid())
                         .withTimestamp(utcNow()))
                 .withIsMock(false)
-                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)))
-                .doOnSuccess(message -> trimLicensePlateIfNeeded(message.getMessage(),
-                        moduleContext, message.getContextLogger()));
+                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)));
     }
 
     protected Single<MPFIntermediateMessageV2> populateLogger(MPFIntermediateMessageV2 imMessage) {

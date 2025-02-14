@@ -41,6 +41,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import software.amazon.awssdk.services.sqs.model.Message;
@@ -89,6 +90,7 @@ public class TLMessagePipeline {
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
     private final Map<String, Set<String>> throttlingOptOuts;
     public static final int DEFAULT_MAX_WAIT_CYCLES = 4;
+    public static final int DEFAULT_WAIT_CYCLE_INTERVAL_MS = 2000;
     // SQS-related constants/fields
     public static final String QUEUE_URL_HEADER = "QUEUE_URL_HEADER";
     public static final String RECEIPT_HANDLE_HEADER = "RECEIPT_HANDLE_HEADER";
@@ -262,7 +264,9 @@ public class TLMessagePipeline {
         // TODO: TL-60838 Handle size based work queue manager
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
                 parallelConsumerConfig.getDefaultNumberOfProcessors(),
-                parallelConsumerConfig.getWorkQueuePollingDelayMs(), parallelConsumerConfig.getWaitCycleInterval(),
+                parallelConsumerConfig.getWorkQueuePollingDelayMs(),
+                Optional.ofNullable(parallelConsumerConfig.getWaitCycleInterval())
+                        .orElse(DEFAULT_WAIT_CYCLE_INTERVAL_MS),
                 pipelineManager.getVertx(), getLogger().createChildLogger());
         this.workQueueManager = workQueueManager;
         MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
@@ -677,8 +681,9 @@ public class TLMessagePipeline {
      * @return The max number of cycles to wait when memory throttling for the app.
      */
     public int getMaxWaitCycles() {
-        if (config.getIsParallelConsumerEnabled()) {
-            return config.getParallelConsumer().getMaxWaitCycles();
+        if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())) {
+            return Optional.ofNullable(config.getParallelConsumer().getMaxWaitCycles())
+                    .orElse(DEFAULT_MAX_WAIT_CYCLES);
         } else {
             return Optional.ofNullable(pipelineManager.getModuleContext().getKernelConfiguration())
                     .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)

@@ -427,6 +427,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         assertEquals(3, pipeline.getMaxWaitCycles());
         pipeline.getConfig().setIsParallelConsumerEnabled(true);
         assertEquals(5, pipeline.getMaxWaitCycles());
+        pipeline.getConfig().setParallelConsumer(new ParallelConsumer());
+        assertEquals(DEFAULT_MAX_WAIT_CYCLES, pipeline.getMaxWaitCycles());
     }
 
     @Test

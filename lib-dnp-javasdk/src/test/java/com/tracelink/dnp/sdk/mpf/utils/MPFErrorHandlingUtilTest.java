@@ -590,11 +590,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().isEmpty())
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().size() == 5)
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().equals(Map.ofEntries(
-                        Map.entry("0", "headerStackEntry8"),
-                        Map.entry("1", "headerStackEntry9"),
-                        Map.entry("2", "headerStackEntry10"),
-                        Map.entry("3", "headerStackEntry11"),
-                        Map.entry("4", "headerStackEntry12"))));
+                        Map.entry("0", "header|Stack|Entry|8"),
+                        Map.entry("1", "header|Stack|Entry|9"),
+                        Map.entry("2", "header|Stack|Entry|10"),
+                        Map.entry("3", "header|Stack|Entry|11"),
+                        Map.entry("4", "header|Stack|Entry|12"))));
         verify(mpfS3Helper, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
     }
 
@@ -620,11 +620,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().isEmpty())
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().size() == 5)
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().equals(Map.ofEntries(
-                        Map.entry("0", "headerStackEntry8"),
-                        Map.entry("1", "headerStackEntry9"),
-                        Map.entry("2", "headerStackEntry10"),
-                        Map.entry("3", "headerStackEntry11"),
-                        Map.entry("4", "headerStackEntry12"))));
+                        Map.entry("0", "header|Stack|Entry|8"),
+                        Map.entry("1", "header|Stack|Entry|9"),
+                        Map.entry("2", "header|Stack|Entry|10"),
+                        Map.entry("3", "header|Stack|Entry|11"),
+                        Map.entry("4", "header|Stack|Entry|12"))));
         verify(mpfS3Helper, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
     }
 
@@ -665,11 +665,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .equals(parentDeciderMessage.getS3Details().getHistory()))
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().size() == 5)
                 .assertValue(val -> ((Message) val.get(0)).getContext().getHeaders().getStack().equals(Map.ofEntries(
-                        Map.entry("0", "headerStackEntry8"),
-                        Map.entry("1", "headerStackEntry9"),
-                        Map.entry("2", "headerStackEntry10"),
-                        Map.entry("3", "headerStackEntry11"),
-                        Map.entry("4", "headerStackEntry12"))));
+                        Map.entry("0", "header|Stack|Entry|8"),
+                        Map.entry("1", "header|Stack|Entry|9"),
+                        Map.entry("2", "header|Stack|Entry|10"),
+                        Map.entry("3", "header|Stack|Entry|11"),
+                        Map.entry("4", "header|Stack|Entry|12"))));
         verify(mpfS3Helper, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
     }
 

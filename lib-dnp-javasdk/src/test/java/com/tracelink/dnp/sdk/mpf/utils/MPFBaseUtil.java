@@ -982,19 +982,19 @@ public class MPFBaseUtil {
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID)
                 .withServiceId(SERVICE_ID)
-                .withStack(Map.ofEntries(Map.entry("0","headerStackEntry0"),
-                        Map.entry("1", "headerStackEntry1"),
-                        Map.entry("2", "headerStackEntry2"),
-                        Map.entry("3", "headerStackEntry3"),
-                        Map.entry("4", "headerStackEntry4"),
-                        Map.entry("5", "headerStackEntry5"),
-                        Map.entry("6", "headerStackEntry6"),
-                        Map.entry("7", "headerStackEntry7"),
-                        Map.entry("8", "headerStackEntry8"),
-                        Map.entry("9", "headerStackEntry9"),
-                        Map.entry("10", "headerStackEntry10"),
-                        Map.entry("11", "headerStackEntry11"),
-                        Map.entry("12", "headerStackEntry12")));
+                .withStack(Map.ofEntries(Map.entry("0","header|Stack|Entry|0"),
+                        Map.entry("1", "header|Stack|Entry|1"),
+                        Map.entry("2", "header|Stack|Entry|2"),
+                        Map.entry("3", "header|Stack|Entry|3"),
+                        Map.entry("4", "header|Stack|Entry|4"),
+                        Map.entry("5", "header|Stack|Entry|5"),
+                        Map.entry("6", "header|Stack|Entry|6"),
+                        Map.entry("7", "header|Stack|Entry|7"),
+                        Map.entry("8", "header|Stack|Entry|8"),
+                        Map.entry("9", "header|Stack|Entry|9"),
+                        Map.entry("10", "header|Stack|Entry|10"),
+                        Map.entry("11", "header|Stack|Entry|11"),
+                        Map.entry("12", "header|Stack|Entry|12")));
     }
 
     public static MPFIntermediateMessageV2 updateIntermediateMessageHeadersForDecoupled(MPFIntermediateMessageV2 message) {

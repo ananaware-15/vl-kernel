@@ -124,6 +124,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.collectFileAttachmentFields;
+import static com.tracelink.dnp.sdk.context.worldview.utils.S3Utils.filterPartnerNetworkFieldsFromMetadata;
 import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -2023,8 +2024,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     contextLogger.debug("modified json payload {}",modifiedJsonObject);
                     jsonObject.clear().mergeIn(modifiedJsonObject, true);
                     return S3Utils.extractMetadataFromJsonObject(jsonObject);
-                })
-                        .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
+                }).map(metadata -> {
+                    String owningAppName = getOwningAppName(schemaId);
+                    String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, subType, getSolutionId());
+                    String subtypeName = getSubTypeName(owningAppName, subType);
+
+                    Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
+                    return filterPartnerNetworkFieldsFromMetadata(metadata, schema, schemaId,
+                            isLinkingOn, linkingOffObjectTypes);
+                }).map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
                                 processNetworkIdExistsInSchema, currentStateExistsInSchema,
                                 jsonObject, objectFromStore, update, keyRelative,
                                 ownerId, contextualOwner, processNetworkId, getUserId()))

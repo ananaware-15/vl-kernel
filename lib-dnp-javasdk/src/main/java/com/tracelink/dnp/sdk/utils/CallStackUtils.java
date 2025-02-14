@@ -2,18 +2,17 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CallStackEntryImpl;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
@@ -63,8 +62,7 @@ public class CallStackUtils {
 
         // Event entry:  env|appName|moduleName|event
         String entry = buildEventEntry(headers);
-        var stack = pushToCallStack(headers.getStack(), entry);
-        headers.setStack(stack);
+        pushToCallStack(headers.getStack(), entry);
         return headers;
     }
 
@@ -96,40 +94,27 @@ public class CallStackUtils {
                 context.getModuleName(),
                 message.getMessageType(),
                 message.getMessageService());
-        var stack = pushToCallStack(message.getContext().getHeaders().getStack(), entry);
-        message.getContext().getHeaders().setStack(stack);
+        pushToCallStack(message.getContext().getHeaders().getStack(), entry);
     }
 
-    private Map<String, Object> pushToCallStack(Map<String, Object> callStack, String stackEntry) {
-        Map<String, Object> result;
+    private void pushToCallStack(Map<String, Object> callStack, String stackEntry) {
         int stackIdx = callStack.size();
         if (stackIdx >= MAX_STACK_ENTRIES) {
-            // Remove the oldest entry by creating a sorted map
-            TreeMap<String, Object> treeStack = new TreeMap<>((k1, k2) -> {
-                int idx1 = Integer.parseInt(k1);
-                int idx2 = Integer.parseInt(k2);
-                return Integer.compare(idx1, idx2);
-            });
-            treeStack.putAll(callStack);
-            treeStack.remove(treeStack.firstKey());
-
-            // Add the new entry at the end of the stack
-            int lastIdx = Integer.parseInt(treeStack.lastKey());
-            treeStack.put(String.valueOf(lastIdx + 1), stackEntry);
-
-            // Create a new stack map with the existing keys bumped down one
-            result = treeStack.entrySet().stream().map(entry -> {
-                int newIdx = Integer.parseInt(entry.getKey()) - 1;
-                return Pair.of(String.valueOf(newIdx), entry.getValue());
-            }).collect(Collectors.toMap(Pair::getKey, Pair::getValue));
+            // Overwrite each entry with the next available index
+            for (int i = 1; i < MAX_STACK_ENTRIES; i++) {
+                String idx = String.valueOf(i);
+                if (callStack.containsKey(idx)) {
+                    Object value = callStack.get(idx);
+                    callStack.put(String.valueOf(i - 1), value);
+                }
+            }
+            callStack.put(String.valueOf(MAX_STACK_ENTRIES - 1), stackEntry);
         } else {
             callStack.put(String.valueOf(stackIdx), stackEntry);
-            result = callStack;
         }
 
         logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
-                stackIdx, stackEntry, Json.encode(result)));
-        return result;
+                stackIdx, stackEntry, Json.encode(callStack)));
     }
 
     /**
@@ -177,7 +162,7 @@ public class CallStackUtils {
         Map<String, Object> stack = Maps.newHashMap();
         // Event entry:  env|appName|moduleName|event
         String entry = buildStartupEventEntry();
-        int idx = stack.size();
+        int idx = 0;
         stack.put(String.valueOf(idx), entry);
         logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
                 idx, entry, Json.encode(stack)));

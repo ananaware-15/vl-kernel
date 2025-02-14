@@ -212,6 +212,12 @@ public class MPFSqsClient {
                 .doOnError(err -> getLogger().error("Failed to publish messages to SQS", err));
     }
 
+    /**
+     * Trim the message's license plate if needed before sending to SQS.
+     *
+     * @param sqsMessage Message to trim
+     * @return Sing of trimmed message
+     */
     private Single<MPFSqsMessage> trimMessageForSqs(MPFSqsMessage sqsMessage) {
         return Json.decodeValueRelaxed(sqsMessage.getValue(), Message.class).toSingle()
                 .map(message ->

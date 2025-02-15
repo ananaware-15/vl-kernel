@@ -1249,17 +1249,27 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         spiedController.processConsumerRecord(consumerRecord3).test().awaitCount(1).assertError(MPFWaitCycleException.class);
         verify(messageSizeSummary, times(1)).record(anyDouble());
         verify(consumerCounter, times(3)).increment();
+        verify(waitCycleCounter, times(2)).increment();
+        assertEquals("1", getWaitCycleHeaderValue(consumerRecord));
+        assertNull(getWaitCycleHeaderValue(consumerRecord2));
+        assertEquals("1", getWaitCycleHeaderValue(consumerRecord3));
         // second iteration
         spiedController.processConsumerRecord(consumerRecord).test().awaitCount(1).assertComplete();
         spiedController.processConsumerRecord(consumerRecord3).test().awaitCount(1).assertError(MPFWaitCycleException.class);
         verify(messageSizeSummary, times(2)).record(anyDouble());
+        verify(waitCycleCounter, times(3)).increment();
+        assertEquals("1", getWaitCycleHeaderValue(consumerRecord));
+        assertEquals("2", getWaitCycleHeaderValue(consumerRecord3));
         // iterations 3-7
         spiedController.processConsumerRecord(consumerRecord3).test().awaitCount(1).assertError(MPFWaitCycleException.class);
         spiedController.processConsumerRecord(consumerRecord3).test().awaitCount(1).assertError(MPFWaitCycleException.class);
         spiedController.processConsumerRecord(consumerRecord3).test().awaitCount(1).assertError(MPFWaitCycleException.class);
         spiedController.processConsumerRecord(consumerRecord3).test().awaitCount(1).assertError(MPFWaitCycleException.class);
         verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        assertEquals("6", getWaitCycleHeaderValue(consumerRecord3));
+        verify(waitCycleCounter, times(7)).increment();
         spiedController.processConsumerRecord(consumerRecord3).test().awaitCount(1).assertComplete();
+        assertEquals("6", getWaitCycleHeaderValue(consumerRecord3));
         verify(messageSizeSummary, times(3)).record(anyDouble());
         verify(consumerCounter, times(3)).increment();
         verify(waitCycleCounter, times(7)).increment();

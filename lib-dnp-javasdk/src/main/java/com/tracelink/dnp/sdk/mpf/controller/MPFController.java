@@ -483,8 +483,6 @@ public class MPFController {
                         .headers().lastHeader(WAIT_CYCLE_HEADER).value()));
             }
             currentWaitCycle++;
-            record.getDelegate().record().headers().add(WAIT_CYCLE_HEADER,
-                    String.valueOf(currentWaitCycle).getBytes());
             int maxWaitCycles = pipeline.getMaxWaitCycles();
             contextLogger.warn("Not enough memory to consume message with key: {}, currently on wait cycle {} "
                             + "of {} cycles", message.getS3MessageKey(), currentWaitCycle, maxWaitCycles);
@@ -495,6 +493,8 @@ public class MPFController {
                         + " Please consider decreasing your messagePipeline's maxPollRecords or increasing "
                         + "messageMemoryConsumptionPercentage", maxWaitCycles));
             } else {
+                record.getDelegate().record().headers().add(WAIT_CYCLE_HEADER,
+                        String.valueOf(currentWaitCycle).getBytes());
                 waitCycleCounter.increment();
                 throw new MPFWaitCycleException(String.format("Not enough memory to consume message with key %s."
                         + "Currently on wait cycle %d of %d, so will retry once the current set of messages "

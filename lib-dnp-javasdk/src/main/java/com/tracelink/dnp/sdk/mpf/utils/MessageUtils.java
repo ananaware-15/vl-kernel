@@ -31,6 +31,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -947,9 +948,19 @@ public class MessageUtils {
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV2.class)
                         .toSingle().flatMap(errorPayload ->
                         getMessageType(errorPayload.getData().getInitiatingMessageType())
-                                .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
-                                        errorPayload.getData().getInitiatingPayload(),
-                                        messageType.getPayloadSchemaName())))
+                                .flatMap(messageType -> {
+                                    Optional<String> initiatingPayload = Optional.ofNullable(errorPayload.getData())
+                                            .map(Data::getInitiatingPayload);
+                                    if (initiatingPayload.isPresent()) {
+                                        return getNestedPayloadToUpdateForMessage(
+                                                errorPayload.getData().getInitiatingPayload(),
+                                                messageType.getPayloadSchemaName());
+                                    } else {
+                                        return Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
+                                                .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName))
+                                                .toSingle();
+                                    }
+                                }))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of error payload to update for presigned urls.", err)))
                 : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)

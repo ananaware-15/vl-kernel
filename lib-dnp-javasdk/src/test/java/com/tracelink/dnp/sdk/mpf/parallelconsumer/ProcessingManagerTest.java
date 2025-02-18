@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
@@ -28,6 +29,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.sqs.model.SqsException;
 
 import java.util.List;
 import java.util.Map;
@@ -44,8 +46,11 @@ import static junit.framework.TestCase.assertNotNull;
 import static junit.framework.TestCase.assertNull;
 import static junit.framework.TestCase.assertTrue;
 import static junit.framework.TestCase.fail;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -206,12 +211,36 @@ public class ProcessingManagerTest {
                 .thenReturn(Completable.error(S3Exception.builder().build()));
         when(workQueueManager.takeRecord(any(WorkClassification.class)))
                 .thenReturn(Optional.of(getConsumerRecord(TEST_TOPIC, 0)));
-        AtomicBoolean invoked = new AtomicBoolean(false);
+                //.thenReturn(Optional.empty());
+        TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
+        when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.complete());
         processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger,
-                records -> Completable.fromAction(() -> invoked.set(true)));
+                pipelineManager::handleSqsRateLimitError);
         processingManager.startProcessing(Set.of(simpleWorkClassification));
 
-        TestUtils.sleep(1000);
-        assertTrue(invoked.get());
+        TestUtils.sleep(1500);
+        verify(pipelineManager, atLeastOnce()).handleSqsRateLimitError(anyList());
+    }
+
+    @Test
+    public void testProcessingErrorBackoffFunctionError() {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class)))
+                .thenReturn(Completable.error(S3Exception.builder().build()));
+        KafkaConsumerRecord<String, String> record = getConsumerRecord(TEST_TOPIC, 0);
+        when(workQueueManager.takeRecord(any(WorkClassification.class)))
+                .thenReturn(Optional.of(record))
+                .thenReturn(Optional.empty());
+        TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
+        when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.error(SqsException.builder().build()));
+        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger,
+                pipelineManager::handleSqsRateLimitError);
+        processingManager.startProcessing(Set.of(simpleWorkClassification));
+
+        TestUtils.sleep(2000);
+        Set<TopicPartition> activePartitions = Whitebox.getInternalState(processingManager, "activePartitions", ProcessingManager.class);
+        assertFalse(activePartitions.contains(new TopicPartition(TEST_TOPIC, 0)));
+        verify(pipelineManager).handleSqsRateLimitError(anyList());
+        verify(offsetManager).onCompletedProcessing(eq(record));
+        verify(workQueueManager).onCompletedProcessing(eq(record));
     }
 }

@@ -207,29 +207,18 @@ public class S3Utils {
      * or if the schema doesn't contain the above 2 fields respectively.
      * @param metadata metadata to be persisted to s3.
      * @param schema schema fetched from client schema manager.
-     * @param objectType objectType or the schema id.
-     * @param isLinkingOn if linking is enabled or disabled.
-     * @param linkedOffObjectTypes linking is off for certain object types.
      * @return filtered metadata.
      */
     public static Map<String, String> filterPartnerNetworkFieldsFromMetadata(Map<String, String> metadata,
-                                                                             Schema schema,
-                                                                             String objectType,
-                                                                             boolean isLinkingOn,
-                                                                             Set<String> linkedOffObjectTypes) {
-        boolean isLinkingEnabled = AccessControlHelper.isLinkingEnabled(objectType, isLinkingOn, linkedOffObjectTypes);
-        if (!isLinkingEnabled
-                || (schema.getDataNode().get("properties") != null
-                && (schema.getDataNode().get("properties").get(PARTNER_NETWORK_NODE_ID) == null
-                || schema.getDataNode().get("properties").get(PROCESS_NETWORK_ID) == null))) {
+                                                                             Schema schema) {
+        if (schema.getDataNode().get("properties") != null
+                && schema.getDataNode().get("properties").get(PARTNER_NETWORK_NODE_ID) == null) {
             if (metadata.containsKey(PARTNER_NETWORK_NODE_ID)) {
                 metadata.remove(PARTNER_NETWORK_NODE_ID);
             }
         }
-        if (!isLinkingEnabled
-                || (schema.getDataNode().get("properties") != null
-                && (schema.getDataNode().get("properties").get(PARTNER_NETWORK_NODE_IDS) == null
-                || schema.getDataNode().get("properties").get(PROCESS_NETWORK_ID) == null))) {
+        if (schema.getDataNode().get("properties") != null
+                && schema.getDataNode().get("properties").get(PARTNER_NETWORK_NODE_IDS) == null) {
             if (metadata.containsKey(PARTNER_NETWORK_NODE_IDS)) {
                 metadata.remove(PARTNER_NETWORK_NODE_IDS);
             }

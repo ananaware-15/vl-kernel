@@ -2418,6 +2418,43 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCreateErrorMessageForDLQLegacyResponseNoCaller() {
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        Message responseKafkaMessage = responseMessage.clone();
+        responseKafkaMessage.setPayload(null);
+        responseKafkaMessage.setS3Details(null);
+        responseKafkaMessage.getContext().getHeaders().setStack(trimStack(contextLogger,
+                responseKafkaMessage.getContext().getHeaders().getStack()));
+        responseKafkaMessage.getContext().getHeaders().getContext().setAuthzToken(null);
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(context.log(), responseKafkaMessage,
+                        new MPFMessageTooLargeException("Too large"), mpfS3Helper, moduleContext)
+                .test()
+                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> {
+                    Data errorPayloadData = Json.decodeValue(message.getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
+                    return errorPayloadData.getInitiatingMessageType().equals(responseKafkaMessage.getMessageType())
+                            && errorPayloadData.getExceptionClass().equals(MPFMessageTooLargeException.class.getCanonicalName());
+                })
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
+                .assertValue(message -> CollectionUtils.isEmpty(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getErrorArgs()))
+                .assertValue(message -> CollectionUtils.isEmpty(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getContextVariables()))
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getProcessNetworkId()))
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getErrorLocalizationKey()))
+                .assertValue(message -> message.getS3MessageKey().equals(responseKafkaMessage.getS3MessageKey()))
+                .assertValue(message -> message.getMessageProcessingId().equals(responseKafkaMessage.getMessageProcessingId()))
+                .assertValue(message -> message.getMessagePublishedTime() > responseKafkaMessage.getMessagePublishedTime())
+                .assertValue(message -> message.getMessageProcessingStartedTime() == responseKafkaMessage.getMessageProcessingStartedTime());
+    }
+
+    @Test
     public void testNonRetryableErrors() {
         Map<String, Object> configMap = new HashMap<>();
         configMap.put(IS_RETRYABLE_BY_DEFAULT, true);

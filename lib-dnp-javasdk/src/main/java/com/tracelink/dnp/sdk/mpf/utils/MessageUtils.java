@@ -1191,7 +1191,7 @@ public class MessageUtils {
     }
 
     /**
-     * Trime the license plate from headers if it has more than the maximum number of segments.
+     * Trim the license plate from headers if it has more than the maximum number of segments.
      *
      * @param header        Header with license plate
      * @param moduleContext Module Context

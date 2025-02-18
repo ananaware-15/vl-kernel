@@ -2027,11 +2027,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 }).map(metadata -> {
                     String owningAppName = getOwningAppName(schemaId);
                     String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, subType, getSolutionId());
-                    String subtypeName = getSubTypeName(owningAppName, subType);
-
                     Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
-                    return filterPartnerNetworkFieldsFromMetadata(metadata, schema, schemaId,
-                            isLinkingOn, linkingOffObjectTypes);
+                    return filterPartnerNetworkFieldsFromMetadata(metadata, schema);
                 }).map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
                                 processNetworkIdExistsInSchema, currentStateExistsInSchema,
                                 jsonObject, objectFromStore, update, keyRelative,

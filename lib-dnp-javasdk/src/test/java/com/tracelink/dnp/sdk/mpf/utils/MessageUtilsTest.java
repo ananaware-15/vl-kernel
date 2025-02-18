@@ -82,6 +82,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_SECRET_CENS
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.AUTHZ_TOKEN_CENSOR;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.LICENSE_PLATE_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUM_OF_LP_SEGMENTS_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.PAYLOAD_CENSOR;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertArrayEquals;
@@ -870,15 +871,15 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         List<MessageStackEntry> stackEntries = List.of();
         HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
         header.setLicensePlate("pn17La");
-        for (int i = 0; i < 55; i++) {
+        for (int i = 0; i < 105; i++) {
             header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
         }
         String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);
-        assertEquals(56, segments.length);
+        assertEquals(106, segments.length);
         Message message = MessageUtils.createNewMessage(stackEntries, header, contextLogger, Guid.type1());
         MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
         String[] updatedSegments = message.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
-        assertEquals(50, updatedSegments.length);
+        assertEquals(MAX_NUM_OF_LP_SEGMENTS_DEFAULT, updatedSegments.length);
     }
 
     @Test
@@ -886,15 +887,15 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         List<MessageStackEntry> stackEntries = List.of();
         HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
         header.setLicensePlate("pn17La");
-        for (int i = 0; i < 49; i++) {
+        for (int i = 0; i < 99; i++) {
             header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
         }
         String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);
-        assertEquals(50, segments.length);
+        assertEquals(MAX_NUM_OF_LP_SEGMENTS_DEFAULT, segments.length);
         Message message = MessageUtils.createNewMessage(stackEntries, header, contextLogger, Guid.type1());
         MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
         String[] updatedSegments = message.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
-        assertEquals(50, updatedSegments.length);
+        assertEquals(MAX_NUM_OF_LP_SEGMENTS_DEFAULT, updatedSegments.length);
         assertArrayEquals(segments, updatedSegments);
     }
 

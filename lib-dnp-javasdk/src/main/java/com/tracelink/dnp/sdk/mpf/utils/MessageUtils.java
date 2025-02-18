@@ -88,7 +88,7 @@ public class MessageUtils {
     public static final String MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS = "maxNumberOfLicensePlateSegments";
     public static final int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 10240;
     public static final int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT = 1_000_000;
-    public static final int MAX_NUM_OF_LP_SEGMENTS_DEFAULT = 50;
+    public static final int MAX_NUM_OF_LP_SEGMENTS_DEFAULT = 100;
 
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";

@@ -102,6 +102,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecordsWithReceiveCount;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.LICENSE_PLATE_DELIMITER;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUM_OF_LP_SEGMENTS_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
@@ -303,7 +304,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         long offset = 5;
         com.tracelink.dnp.adminutils.mpf.message.Message message = createMockDeciderMessage(logger);
         HeadersInternalRequestHeaderV2 header = message.getContext().getHeaders();
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 110; i++) {
             header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
         }
 
@@ -328,7 +329,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         com.tracelink.dnp.adminutils.mpf.message.Message sentMpfMessage = Json.decodeValue(sqsMessage.getValue(),
                 com.tracelink.dnp.adminutils.mpf.message.Message.class).get();
         String[] segments = sentMpfMessage.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
-        assertEquals(50, segments.length);
+        assertEquals(MAX_NUM_OF_LP_SEGMENTS_DEFAULT, segments.length);
     }
 
     @Test

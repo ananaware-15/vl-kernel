@@ -155,6 +155,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
     private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
     private static ServerSchemaManager serverSchemaManager = GlobalSchemaManager.getInstance();
+    public static final Integer DELETE_MANY_LIMIT = 1000;
 
     // when cache is enabled and memcached client fails with any of these errors, fallback to TLDB for read operations
     private static final List<CacheException.Code> CACHE_FALLBACK_ERRORS = List.of(CacheException.Code.SERVER_BUSY,
@@ -827,6 +828,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<BatchWriteResult> batchWriteWithDbInternal(
             TLDatabaseRx db,
             Triple<WriteBatch, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params) {
+        if (WriteDataWrapper.getNumberOfDeletes(params.getLeft()) > DELETE_MANY_LIMIT) {
+            return toSingleDnpException(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
+                    "invalid batchWrite request as number of "
+                            + "unique pk's to delete exceeds set limit "
+                            + DELETE_MANY_LIMIT));
+        }
         return Single.fromCallable(() -> WriteDataWrapper.createForWriteBatch(BATCH, params.getLeft(), defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> {
@@ -1154,7 +1161,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         WvReadException.Code code = ex.getCode() != null ? ex.getCode() : WvReadException.Code.UNKNOWN;
         switch (code) {
             case VALIDATION_ERROR:
-                dnpException = new ValidationException(code.name(), ex);
+                dnpException = new ValidationException(ex.getMessage(), ex);
                 break;
             case NOT_FOUND_ERROR:
                 try {
@@ -1526,6 +1533,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
         com.tracelink.wv.utils.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
         Triple<List<String>, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Triple.of(keys, primaryKeyContextualOwnerIdMap, writeContext);
+        if (keys.stream().distinct().count() > DELETE_MANY_LIMIT) {
+            return toSingleDnpException(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
+                    "invalid deleteMany request as number of unique "
+                            + "pk's to delete exceeds set limit " + DELETE_MANY_LIMIT));
+        }
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::deleteManyWithDb));
     }
@@ -2509,6 +2521,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return wdw.setBatchForUpdate(writeBatch);
         }
 
+        private static long getNumberOfDeletes(WriteBatch writeBatch) {
+            TLDBWriteBatch tldbWriteBatch = ((WriteBatchImpl) writeBatch).toTLDBWriteBatch();
+            return ((TLDBWriteBatchImpl) tldbWriteBatch).getBatch().values()
+                    .stream().filter(DataWrapper::isDeleted).count();
+        }
 
         /**
          * The WriteResult returned from TLDB following a CU operation.

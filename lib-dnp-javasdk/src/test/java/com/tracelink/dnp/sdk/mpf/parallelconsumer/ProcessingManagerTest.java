@@ -211,7 +211,6 @@ public class ProcessingManagerTest {
                 .thenReturn(Completable.error(S3Exception.builder().build()));
         when(workQueueManager.takeRecord(any(WorkClassification.class)))
                 .thenReturn(Optional.of(getConsumerRecord(TEST_TOPIC, 0)));
-                //.thenReturn(Optional.empty());
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.complete());
         processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger,

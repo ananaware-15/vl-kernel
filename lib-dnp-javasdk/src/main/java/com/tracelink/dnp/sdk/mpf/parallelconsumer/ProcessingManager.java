@@ -134,12 +134,20 @@ public class ProcessingManager {
                         + activePartitions.size() + " active partitions");
         return controller.processConsumerRecord(record)
                 .onErrorResumeNext(err -> handleProcessingError(err, record, topicPartition))
-                .doOnEvent(err -> handleOnCompletedProcessing(record, topicPartition, err))
+                .doOnEvent(err -> handleCompletedProcessing(record, topicPartition, err))
                 .onErrorComplete().subscribeOn(Schedulers.io());
     }
 
-    private void handleOnCompletedProcessing(KafkaConsumerRecord<String, String> record, TopicPartition topicPartition,
-                                             Throwable err) {
+    /**
+     * Handle the successful or error result from processing a record. In either case, update the offset and clear the
+     * record from the work queue and remove partition from active partitions.
+     *
+     * @param record            Record that was processed
+     * @param topicPartition    Partition record was consumed from
+     * @param err               Error encountered during processing
+     */
+    private void handleCompletedProcessing(KafkaConsumerRecord<String, String> record, TopicPartition topicPartition,
+                                           Throwable err) {
         if (Objects.nonNull(err)) {
             logger.error("Error encountered processing record with offset of {} from partition {}. To "
                     + "avoid blocking further processing from this partition, this message will be skipped",

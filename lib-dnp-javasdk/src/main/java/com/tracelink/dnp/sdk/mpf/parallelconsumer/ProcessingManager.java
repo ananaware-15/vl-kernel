@@ -150,6 +150,10 @@ public class ProcessingManager {
     private void handleCompletedProcessing(KafkaConsumerRecord<String, String> record, TopicPartition topicPartition,
                                            Throwable err) {
         if (Objects.nonNull(err)) {
+            if (err instanceof MPFWaitCycleException) {
+                workQueueManager.onThrottledProcessing(record);
+                return;
+            }
             logger.error("Error encountered processing record with offset of {} from partition {}. To "
                     + "avoid blocking further processing from this partition, this message will be skipped",
                     record.offset(), topicPartition, err);
@@ -171,14 +175,13 @@ public class ProcessingManager {
      */
     private Completable handleProcessingError(Throwable err, KafkaConsumerRecord<String, String> record,
                                               TopicPartition topicPartition) {
+        if (err instanceof MPFWaitCycleException) {
+            return Completable.error(err);
+        }
         logger.error("Processor encountered an error while processing a record from partition "
                 + topicPartition, err);
         if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
             // TODO TL-59798 increment s3ThrottlingExceptionCounter
-        }
-        if (err instanceof MPFWaitCycleException) {
-            return Completable.fromAction(() -> workQueueManager.onThrottledProcessing(record))
-                    .andThen(Completable.defer(() -> Completable.error(err)));
         }
         record.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
                 TRUE.toString().getBytes(StandardCharsets.UTF_8));

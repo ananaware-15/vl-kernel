@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.adapter;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
@@ -22,6 +23,8 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
@@ -76,9 +79,9 @@ import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_ST
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimMessageStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
@@ -652,6 +655,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     .map(message -> {
                         incomingMessage.setMessageType(MPFErrorHandlingUtil
                                 .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                        defaultAuthZTokenIfNeeded(message);
                         return message;
                     });
         } else {
@@ -685,6 +689,19 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }
 
         return DEFAULT_MPFDLQ_MANAGER_SUPPORT;
+    }
+
+    /**
+     * Default authZ token for messages that weren't retrieved from S3 and are being sent to DLQ
+     *
+     * @param message Message being sent to DLQ
+     */
+    private void defaultAuthZTokenIfNeeded(Message message) {
+        Optional<HeaderContextV2> contextOptional = Optional.ofNullable(message.getContext())
+                .map(MessageContext::getHeaders).map(HeadersInternalRequestHeaderV2::getContext);
+        if (contextOptional.isPresent() && contextOptional.map(HeaderContextV2::getAuthzToken).isEmpty()) {
+            contextOptional.get().setAuthzToken("Authz");
+        }
     }
 
     @Override

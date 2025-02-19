@@ -86,6 +86,7 @@ import java.util.Objects;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -914,6 +915,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .doOnSuccess(x -> {
                     assertEquals(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()),
                             ((Message) spiedMessageAdapter.getMessage()).getMessageType());
+                    assertEquals(AUTHZ_TOKEN, ((Message) x).getContext().getHeaders().getContext().getAuthzToken());
                 })
                 .doOnError(err -> contextLogger.error("Error", err))
                 .test()
@@ -926,7 +928,35 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(spiedMessageAdapter).setErrorMessageState();
         verify(spiedMessageAdapter, never()).determineCallerProcessingId();
+    }
 
+    @Test
+    public void testUpdateAndReturnMessageForErrorDefaultAuthzToken() {
+        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        message.getContext().getHeaders().getContext().setAuthzToken(null);
+        mockStatic(MPFErrorHandlingUtil.class);
+        when(MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
+                any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE)))
+                .thenReturn(Single.just(message));
+
+        spiedMessageAdapter
+                .updateAndReturnMessageForError(new RetryableException(EXPECTED_ERROR_MESSAGE), new MPFKafkaConfig())
+                .doOnSuccess(x -> {
+                    assertEquals(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()),
+                            ((Message) spiedMessageAdapter.getMessage()).getMessageType());
+                    assertEquals("Authz", ((Message) x).getContext().getHeaders().getContext().getAuthzToken());
+                })
+                .doOnError(err -> contextLogger.error("Error", err))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verifyStatic(MPFErrorHandlingUtil.class);
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
+                any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE));
+
+        verify(spiedMessageAdapter).setErrorMessageState();
+        verify(spiedMessageAdapter, never()).determineCallerProcessingId();
     }
 
     @Test

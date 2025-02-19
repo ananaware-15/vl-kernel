@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -233,5 +233,7 @@ public class ProcessingManagerTest {
         TestUtils.sleep(1000);
         assertFalse(invoked.get());
         verify(workQueueManager).onThrottledProcessing(eq(record));
+        verify(workQueueManager, never()).onCompletedProcessing(eq(record));
+        verify(offsetManager, never()).onCompletedProcessing(eq(record));
     }
 }

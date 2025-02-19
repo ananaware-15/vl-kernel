@@ -282,6 +282,7 @@ public class BaseWorkQueueManagerTest {
         ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
         verify(vertx).setTimer(eq(waitCycleInterval), timerHandlerCaptor.capture());
         assertFalse(spiedWorkQueueManager.partitionsNotProcessing.contains(topicPartition0));
+        verify(spiedWorkQueueManager, never()).onCompletedProcessing(mockRecord);
         verify(spiedWorkQueueManager, never()).queuePartitionForProcessing(eq(mockRecord), eq(topicPartition0));
         // Execute timer
         timerHandlerCaptor.getValue().handle(timerId);

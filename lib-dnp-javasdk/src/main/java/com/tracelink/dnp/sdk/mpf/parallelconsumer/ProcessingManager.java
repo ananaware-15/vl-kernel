@@ -163,7 +163,8 @@ public class ProcessingManager {
             // TODO TL-59798 increment s3ThrottlingExceptionCounter
         }
         if (err instanceof MPFWaitCycleException) {
-            return Completable.fromAction(() -> workQueueManager.onThrottledProcessing(record));
+            return Completable.fromAction(() -> workQueueManager.onThrottledProcessing(record))
+                    .andThen(Completable.defer(() -> Completable.error(err)));
         }
         record.getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
                 TRUE.toString().getBytes(StandardCharsets.UTF_8));

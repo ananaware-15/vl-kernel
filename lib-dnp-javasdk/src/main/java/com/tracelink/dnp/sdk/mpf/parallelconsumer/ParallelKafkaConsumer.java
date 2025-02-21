@@ -52,7 +52,6 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     private final Set<TopicPartition> pausedPartitions = new ConcurrentHashSet<>();
     private final ContextLogger logger;
     private final PartitionQueueManager partitionQueueManager;
-    private final RebalanceNotifier rebalanceNotifier;
     private final ActionFetchAppMessageInfoMessagePipelineTypeDef config;
     private final ParallelConsumer parallelConsumerConfig;
     private static final int DEFAULT_SESSION_TIMEOUT_MS = 45000;
@@ -78,22 +77,19 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      *
      * @param config                Config object containing Kafka consumer configuration
      * @param partitionQueueManager Partition Queue Manager
-     * @param rebalanceNotifier     Rebalance listener
      * @param messagePipeline       Owning messagePipeline
      * @param mpfKafkaClient        MPF Kafka Client
      * @param contextLogger         Logger
      * @param vertx                 Vertx instance
      */
     public ParallelKafkaConsumer(ActionFetchAppMessageInfoMessagePipelineTypeDef config,
-                                 PartitionQueueManager partitionQueueManager, RebalanceNotifier rebalanceNotifier,
-                                 TLMessagePipeline messagePipeline, MPFKafkaClient mpfKafkaClient,
-                                 ContextLogger contextLogger, Vertx vertx) {
+                                 PartitionQueueManager partitionQueueManager, TLMessagePipeline messagePipeline,
+                                 MPFKafkaClient mpfKafkaClient, ContextLogger contextLogger, Vertx vertx) {
         this.config = config;
         this.parallelConsumerConfig = config.getParallelConsumer();
         this.partitionQueueManager = partitionQueueManager;
         this.logger = contextLogger;
         this.vertx = vertx;
-        this.rebalanceNotifier = rebalanceNotifier;
         this.messagePipeline = messagePipeline;
         this.mpfKafkaClient = mpfKafkaClient;
         this.healthCheckPollIntervalMs = (long) config.getParallelConsumer().getConsumerMaxPollIntervalMs() * 2;
@@ -122,6 +118,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                             .withConsumerClientId(config.getMessagePipelineName())
                             .build();
                     partitionFailureCount.clear();
+                    pausedPartitions.clear();
                     Set<String> topicsToPoll = config.getTopicsToPoll().stream()
                             .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                             .collect(Collectors.toSet());
@@ -129,6 +126,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                 }).doOnComplete(() -> {
                     logger.info("Successfully subscribed parallel kafka consumer");
                     isConsumerPaused.set(true);
+                    isConsumerClosed.set(false);
                 });
     }
 
@@ -202,6 +200,15 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         return MPFKafkaConsumer.createConsumer(messagePipeline, kafkaConfig,
                 new MPFController(messagePipeline, kafkaConfig), 1)
                 .processSqsMessages(mpfSqsMessages);
+    }
+
+    /**
+     * Remove revoked partitions from pausedPartitions set.
+     *
+     * @param revokedPartitions Revoked partitions
+     */
+    public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
+        revokedPartitions.forEach(pausedPartitions::remove);
     }
 
     /**

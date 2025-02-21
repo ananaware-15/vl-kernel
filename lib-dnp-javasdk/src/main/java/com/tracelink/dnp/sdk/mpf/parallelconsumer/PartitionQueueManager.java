@@ -163,11 +163,16 @@ public class PartitionQueueManager {
      * Indicates whether the partition queue has been emptied below the threshold to continue the partition.
      *
      * @param topicPartition TopicPartition that owns the queue
-     * @return true if the queue is under the threshold, false otherwise
+     * @return true if the queue exists and is under the threshold, false otherwise
      */
     public boolean canContinueQueue(TopicPartition topicPartition) {
-        ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue =
-                partitionToQueue.computeIfAbsent(topicPartition, tp -> new ConcurrentLinkedDeque<>());
+        ConcurrentLinkedDeque queue = partitionToQueue.get(topicPartition);
+
+        if (Objects.isNull(queue)) {
+            logger.warn("PartitionQueueManager does not have a queue for partition {}. Queue cannot be continued",
+                    topicPartition);
+            return false;
+        }
 
         int queueSize = queue.size();
         boolean canContinueQueue = queueSize <= queueResumeThreshold;

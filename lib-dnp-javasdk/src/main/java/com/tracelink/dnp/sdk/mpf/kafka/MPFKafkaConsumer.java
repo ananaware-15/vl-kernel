@@ -946,13 +946,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                     MESSAGE_IDLE_TIMER,
                                     List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
                                             Pair.of(MESSAGE_TOPIC_NAME_TAG, kafkaRecordSamplePair.getLeft().topic()),
-                                            Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, Json.decodeValue(
-                                                            kafkaRecordSamplePair.getLeft().key(),
-                                                            PartitionGroupConfiguration.class)
-                                                    .map(pgConfig -> Objects.nonNull(pgConfig.getPartitionGroupName())
-                                                            ? pgConfig.getPartitionGroupName()
-                                                            : DEFAULT_PARTITION_GROUP)
-                                                    .orElse(DEFAULT_PARTITION_GROUP)))));
+                                            Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG,
+                                                    MessageUtils.getPartitionGroupNameFromKafkaKey(
+                                                            kafkaRecordSamplePair.getLeft())))));
                             return kafkaRecordSamplePair.getLeft();
                         }).toList());
     }

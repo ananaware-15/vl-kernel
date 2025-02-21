@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonito
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
@@ -253,20 +254,24 @@ public class TLMessagePipeline {
     private Completable startParallelConsumer(MPFController mpfController) {
         getLogger().info("Message pipeline is starting parallel consumer");
         ParallelConsumer parallelConsumerConfig = config.getParallelConsumer();
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         partitionQueueManager = new PartitionQueueManager(parallelConsumerConfig.getPartitionQueueSize(),
-                parallelConsumerConfig.getPartitionQueueResumePercentage(), getLogger().createChildLogger());
+                parallelConsumerConfig.getPartitionQueueResumePercentage(), consumerConfig.getConsumerGroupName(),
+                metricRegistry, consumerConfig.getTopicsToPoll(), pipelineManager.getVertx(),
+                getLogger().createChildLogger());
         // TODO: TL-60838 Handle size based work queue manager
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
                 parallelConsumerConfig.getDefaultNumberOfProcessors(),
                 parallelConsumerConfig.getWorkQueuePollingDelayMs(), pipelineManager.getVertx(),
-                getLogger().createChildLogger());
+                metricRegistry, getLogger().createChildLogger());
         this.workQueueManager = workQueueManager;
         MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
         offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
+                metricRegistry, consumerConfig.getConsumerGroupName(),
                 getLogger().createChildLogger());
         processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
                 parallelConsumerConfig.getProcessorPollingDelayMs(), getLogger().createChildLogger(),
-                pipelineManager::handleSqsRateLimitError);
+                pipelineManager::handleSqsRateLimitError, metricRegistry, consumerConfig.getConsumerGroupName());
         parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager, this, mpfKafkaClient,
                 getLogger().createChildLogger(), pipelineManager.getVertx());
         rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager, processingManager,

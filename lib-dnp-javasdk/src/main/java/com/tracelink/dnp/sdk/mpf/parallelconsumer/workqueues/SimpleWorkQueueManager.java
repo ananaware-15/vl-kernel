@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import io.vertx.kafka.client.common.TopicPartition;
@@ -15,7 +16,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * Simple implementation of a work queue manager that only uses a single class of work.
@@ -26,7 +26,6 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
 
     private final WorkClassification simpleWorkClassification;
     public static final String SIMPLE_CLASS_NAME = "SIMPLE_CLASS";
-    private final ConcurrentLinkedQueue<TopicPartition> workQueue = new ConcurrentLinkedQueue<>();
 
     /**
      * Constructor.
@@ -35,13 +34,16 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
      * @param numberOfProcessors        Number of processors to create
      * @param workQueuePollingDelayMs   Polling delay when queue is empty
      * @param vertx                     Vertx instance
+     * @param metricRegistry            Default metric registry
      * @param logger                    Context logger
      */
     public SimpleWorkQueueManager(PartitionQueueManager partitionQueueManager, int numberOfProcessors,
-                                  long workQueuePollingDelayMs, Vertx vertx, ContextLogger logger) {
+                                  long workQueuePollingDelayMs, Vertx vertx, DefaultMetricRegistry metricRegistry,
+                                  ContextLogger logger) {
         super(partitionQueueManager, Set.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
-                workQueuePollingDelayMs, vertx, logger);
+                workQueuePollingDelayMs, vertx, metricRegistry, logger);
         simpleWorkClassification = new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors);
+        initRecordMetricTimer(vertx, simpleWorkClassification);
     }
 
     @Override

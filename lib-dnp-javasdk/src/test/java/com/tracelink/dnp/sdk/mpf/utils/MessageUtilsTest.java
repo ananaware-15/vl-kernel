@@ -86,7 +86,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUMBER_OF_LICENSE
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUM_OF_LP_SEGMENTS_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.PAYLOAD_CENSOR;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimMessageStack;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -955,30 +954,5 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 baseResponseMessage.getOriginatingTLRegion(), handlerPartitionGroupConfiguration, Optional.empty(),
                 baseResponseMessage.getStack(), messageRequestDetail, baseResponseMessage.getTransactionObjectId(),
                 baseResponseMessage.getRetrialConfiguration(), baseResponseMessage.getParentProcessingId());
-    }
-
-    @Test
-    public void testTrimMessageStack() {
-        assertNull(trimMessageStack(null));
-        List<MessageStackEntry> stack = new ArrayList<>();
-        assertEquals(stack, trimMessageStack(stack));
-        stack.add(new MessageStackEntry().withS3MessageKey("key1"));
-        assertEquals(stack, trimMessageStack(stack));
-        stack.add(new MessageStackEntry().withS3MessageKey("key2"));
-        assertEquals(stack, trimMessageStack(stack));
-        stack.add(new MessageStackEntry().withS3MessageKey("key3"));
-
-        List<MessageStackEntry> trimmedStack = trimMessageStack(stack);
-        assertNotEquals(stack, trimmedStack);
-        assertEquals(2, trimmedStack.size());
-        assertEquals("key2", trimmedStack.get(0).getS3MessageKey());
-        assertEquals("key3", trimmedStack.get(1).getS3MessageKey());
-        stack.add(new MessageStackEntry().withS3MessageKey("key4"));
-
-        trimmedStack = trimMessageStack(stack);
-        assertNotEquals(stack, trimmedStack);
-        assertEquals(2, trimmedStack.size());
-        assertEquals("key3", trimmedStack.get(0).getS3MessageKey());
-        assertEquals("key4", trimmedStack.get(1).getS3MessageKey());
     }
 }

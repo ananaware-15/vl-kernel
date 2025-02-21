@@ -1249,18 +1249,4 @@ public class MessageUtils {
                 stack, updatedStack));
         return updatedStack;
     }
-
-    /**
-     * Trim message stack to up to two entries.
-     *
-     * @param messageStack Message stack to trim
-     * @return Trimmed message stack
-     */
-    public static List<MessageStackEntry> trimMessageStack(List<MessageStackEntry> messageStack) {
-        int stackSize = Optional.ofNullable(messageStack).map(List::size).orElse(0);
-        if (stackSize > 2) {
-            return messageStack.subList(stackSize - 2, stackSize);
-        }
-        return messageStack;
-    }
 }

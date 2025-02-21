@@ -81,7 +81,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
@@ -471,9 +470,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                     .withMessageProcessingId("id" + i)
                     .withS3MessageKey("key" + i));
         }
-        List<MessageStackEntry> expectedKafkaMessageStack = new ArrayList<>();
-        expectedKafkaMessageStack.add(messageStack.get(3));
-        expectedKafkaMessageStack.add(messageStack.get(4));
         outgoingMessage.getContext().getHeaders().setStack(callStack);
         outgoingMessage.setStack(messageStack);
         outgoingMessage.setRetrialConfiguration(new MessageRetrialConfiguration()
@@ -487,10 +483,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> !expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getPayload())
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getS3Details())
-                // Both stacks are small enough to be fully included.
-                .assertValue(val -> expectedKafkaMessageStack.size() == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack().size())
-                .assertValue(val -> Objects.equals(expectedKafkaMessageStack.get(0).getS3MessageKey(), Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack().get(0).getS3MessageKey()))
-                .assertValue(val -> Objects.equals(expectedKafkaMessageStack.get(1).getS3MessageKey(), Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack().get(1).getS3MessageKey()))
+                // header stacks is small enough to be fully included.
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack())
                 .assertValue(val -> null != Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
                 .assertValue(val -> 60 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getParkBackOffInSeconds())
                 .assertValue(val -> 5 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getMaxRetryCount())                .assertValue(val -> expectedKafkaCallStack.size() == 5)
@@ -514,8 +508,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> !expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getPayload())
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getS3Details())
-                // Both stacks are small enough to be fully included.
-                .assertValue(val -> outgoingMessage.getStack().size() == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack().size())
+                // Header stack is small enough to be fully included.
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack())
                 .assertValue(val -> null != Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
                 .assertValue(val -> 60 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getParkBackOffInSeconds())
                 .assertValue(val -> 5 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getMaxRetryCount())

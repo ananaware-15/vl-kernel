@@ -433,8 +433,7 @@ public class MPFController {
                     }
                     Timer.Sample sample = Timer.start();
                     messageAdapter.setSkipMessage(true);
-                    return handlePreOrPostMessageProcessingError(messageAdapter, throttlingError)
-                            .onErrorResumeNext(err -> updateAndReturnMessageForError(messageAdapter, err, sample))
+                    return updateAndReturnMessageForError(messageAdapter, throttlingError, sample)
                             .flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, record,
                                     true, sample))
                             .andThen(Completable.defer(messageAdapter::setMessageStateInRedis));

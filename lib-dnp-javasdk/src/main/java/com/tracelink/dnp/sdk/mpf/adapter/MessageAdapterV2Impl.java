@@ -80,7 +80,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFK
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimMessageStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
@@ -310,7 +309,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             } else {
                 outgoingMessage.setPayload(null);
                 outgoingMessage.setS3Details(null);
-                outgoingMessage.setStack(trimMessageStack(outgoingMessage.getStack()));
+                outgoingMessage.setStack(null);
                 outgoingMessage.getContext().getHeaders().setStack(trimStack(messageLogger,
                         outgoingMessage.getContext().getHeaders().getStack()));
                 outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);

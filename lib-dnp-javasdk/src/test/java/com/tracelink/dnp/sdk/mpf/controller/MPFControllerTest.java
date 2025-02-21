@@ -146,7 +146,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJso
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimMessageStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
@@ -1362,7 +1361,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(waitCycleExceededCounter, times(1)).increment();
         verify(messageOverMemoryLimitCounter, times(0)).increment();
         verify(msgPipelineManagerRegistry, times(5)).removeMessageFromQueue(anyString());
-        verify(adapterV2, times(0)).updateAndReturnMessageForError(any(MPFMaxWaitCyclesExceededException.class), any(MPFKafkaConfig.class));
+        verify(adapterV2, times(1)).updateAndReturnMessageForError(any(MPFMaxWaitCyclesExceededException.class), any(MPFKafkaConfig.class));
         verify(msgPipelineManagerRegistry, times(5)).checkAndUpdateSize(anyLong(), anyString(),
                 any(ContextLogger.class), any());
         verify(adapterV2, times(1)).setMessageStateInRedis();
@@ -1390,6 +1389,31 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void throttleMessageTooBigForAllocationFailToSendToDlqTest() {
+        when(adapterV2.createKafkaMessages(anyMap(), any(MPFKafkaConfig.class)))
+                .thenReturn(Single.error(new CompositeException(new KeyNotFoundException("Topic not found"),
+                        new MPFBadRequestException("Topic not found"))))
+                .thenReturn(Single.just(
+                        List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
+                                0, new PartitionGroupConfiguration(), "anApp", 1023L, "10.0 KB - 50.0 KB"))));
+        KafkaConsumerRecord<String, String> consumerRecord = getMockKafkaConsumerRecord();
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
+
+        spiedController.processConsumerRecord(consumerRecord).test().awaitCount(1).assertComplete();
+        verify(adapterV2).updateAndReturnMessageForError(any(MPFMessageTooLargeException.class), any(MPFKafkaConfig.class));
+        verify(adapterV2, times(2)).uploadMessagesToS3(anyList());
+        verify(adapterV2, times(2)).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(),
+                any(ContextLogger.class), any());
+        verify(consumerCounter, times(1)).increment();
+        verify(waitCycleCounter, times(0)).increment();
+        verify(waitCycleExceededCounter, times(0)).increment();
+        verify(messageOverMemoryLimitCounter, times(1)).increment();
+        verify(msgPipelineManagerRegistry, times(1)).removeMessageFromQueue(anyString());
+    }
+
+    @Test
     public void throttleMessageTooBigForAllocationWithCallerTest() {
         Message message = createMockDeciderMessage(contextLogger)
                 .withStepName("a".repeat(20000))
@@ -1401,7 +1425,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
 
         spiedController.processConsumerRecord(consumerRecord).test().awaitCount(1).assertComplete();
-        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).setMessageStateInRedis();
         verify(adapterV2).setErrorMessageState();
         verify(adapterV2).uploadMessagesToS3(anyList());
@@ -1427,7 +1451,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
 
         spiedController.processConsumerRecordWithBatchProcessing(consumerRecord, offsetTracker).test().awaitCount(1).assertComplete();
-        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
+        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class), any(MPFKafkaConfig.class));
         verify(adapterV2).setMessageStateInRedis();
         verify(adapterV2).setErrorMessageState();
         verify(adapterV2).uploadMessagesToS3(anyList());
@@ -1757,7 +1781,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordV2(Message message) {
         message.setPayload(null);
         message.setS3Details(null);
-        message.setStack(trimMessageStack(message.getStack()));
+        message.setStack(null);
         message.getContext().getHeaders().setStack(trimStack(contextLogger,
                 message.getContext().getHeaders().getStack()));
         message.getContext().getHeaders().getContext().setAuthzToken(null);

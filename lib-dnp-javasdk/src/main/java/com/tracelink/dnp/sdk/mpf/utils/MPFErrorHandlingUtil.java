@@ -289,6 +289,11 @@ public class MPFErrorHandlingUtil {
         if (isS3ThrottlingException(err)) {
             return Single.error(err);
         }
+        if (StringUtils.isEmpty(messageV2.getMessage().getPayload())) {
+            messageV2.getContextLogger().info("Message was not retrieved from S3 before encountering error "
+                    + "so will be unable to retry or notify caller. Will send message to DLQ.");
+            return Single.error(err);
+        }
         return Single.fromCallable(() -> {
             messageV2.getContextLogger().info("Handling error from message with key: {}",
                     messageV2.getMessage().getS3MessageKey(), err);

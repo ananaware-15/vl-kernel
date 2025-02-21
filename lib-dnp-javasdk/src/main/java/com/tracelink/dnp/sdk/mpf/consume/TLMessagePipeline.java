@@ -267,10 +267,10 @@ public class TLMessagePipeline {
         processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
                 parallelConsumerConfig.getProcessorPollingDelayMs(), getLogger().createChildLogger(),
                 pipelineManager::handleSqsRateLimitError);
-        rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager,
-                processingManager, offsetManager);
-        parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager,
-                rebalanceNotifier, this, mpfKafkaClient, getLogger().createChildLogger(), pipelineManager.getVertx());
+        parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager, this, mpfKafkaClient,
+                getLogger().createChildLogger(), pipelineManager.getVertx());
+        rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager, processingManager,
+                offsetManager, parallelKafkaConsumer);
         mpfKafkaConsumers.add(parallelKafkaConsumer);
         mpfKafkaClient.setPartitionsAssignedHandler(rebalanceNotifier::onPartitionsAssigned);
         mpfKafkaClient.setPartitionsRevokedHandler(rebalanceNotifier::onPartitionsRevoked);

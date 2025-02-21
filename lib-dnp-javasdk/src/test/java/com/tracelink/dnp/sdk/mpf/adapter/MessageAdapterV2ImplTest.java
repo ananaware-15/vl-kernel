@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.adapter;
 
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
@@ -302,6 +303,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testUploadToS3Success() {
+        mockStatic(MessageUtils.class);
+        when(MessageUtils.trimLicensePlateIfNeeded(any(MPFPayloadBase.class), any(ModuleContext.class), any(ContextLogger.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
                 .test()
                 .awaitCount(1)
@@ -312,6 +316,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
+        verifyStatic(MessageUtils.class);
+        MessageUtils.trimLicensePlateIfNeeded(any(Message.class), any(ModuleContext.class), any(ContextLogger.class));
     }
 
     @Test
@@ -474,6 +480,20 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
                 .assertValue(val -> callStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
                 .assertValue(val -> authZToken.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken()));
+    }
+
+    @Test
+    public void testCreateKafkaMessageConfiguredLimitGreaterThan1Mb() {
+        Map<String, Object> configmap = Map.of("kafkaStoragePayloadSize", 1500000);
+        ModuleContext mockedModuleContext = mock(ModuleContext.class);
+        when(mockedModuleContext.getConfigMap()).thenReturn(configmap);
+        Whitebox.setInternalState(spiedMessageAdapter, "moduleContext", mockedModuleContext);
+
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
+                .test()
+                .assertNoErrors();
+        verify(contextLogger).warn(eq("Configured kafkaStoragePayloadSize of {} bytes is greater than the 1MB limit "
+                + "in Kafka. Will use 1MB as the size"), eq(1500000));
     }
 
     @Test

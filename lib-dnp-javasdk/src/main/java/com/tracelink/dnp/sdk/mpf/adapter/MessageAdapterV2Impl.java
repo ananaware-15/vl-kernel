@@ -73,8 +73,10 @@ import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_T
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
@@ -223,7 +225,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
-        Message uploadMessage = (Message) message;
+        Message uploadMessage = trimLicensePlateIfNeeded(message, moduleContext, messageLogger);
         return Json.encode(message).toSingle()
                 .map(encodedMsg -> {
                     uploadMessage.increaseTotalMessageSize(encodedMsg.length());
@@ -274,6 +276,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
             int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
                     MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
+            if (kafkaStoragePayloadSize > MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT) {
+                messageLogger.warn("Configured kafkaStoragePayloadSize of {} bytes is greater than the 1MB limit "
+                        + "in Kafka. Will use 1MB as the size", kafkaStoragePayloadSize);
+                kafkaStoragePayloadSize = MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT;
+            }
+
             int messageSize = Json.encode(message).get().length();
             boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
 

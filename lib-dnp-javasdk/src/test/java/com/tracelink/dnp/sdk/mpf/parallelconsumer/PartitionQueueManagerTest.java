@@ -366,6 +366,18 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         verify(contextLogger, never()).debug(anyString());
     }
 
+    @Test
+    public void testCanContinueQueueWhenQueueIsNull() {
+        int maxSize = 10;
+        PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent, contextLogger);
+        partitionQueueManager.partitionsAssigned(Set.of(new TopicPartition(TOPIC_ONE, 0)));
+
+        TopicPartition unassignedPartition = new TopicPartition(TOPIC_TWO, 0);
+        assertFalse(partitionQueueManager.canContinueQueue(unassignedPartition));
+        verify(contextLogger).warn(eq("PartitionQueueManager does not have a queue for partition {}. Queue "
+                + "cannot be continued"), eq(unassignedPartition));
+    }
+
     /* Utility Methods */
 
     private static Set<TopicPartition> getTopicPartitions(String topicName, int startIndex, int endIndex) {

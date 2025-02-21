@@ -2026,7 +2026,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return S3Utils.extractMetadataFromJsonObject(jsonObject);
                 }).map(metadata -> {
                     String owningAppName = getOwningAppName(schemaId);
-                    String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, subType, getSolutionId());
+                    //We've faced an issue here by passing subType where base schema changes werent reflected in schema.
+                    //hence setting the subtype as null as we're interested only in base schema for access control.
+                    String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, null, getSolutionId());
                     Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
                     return filterPartnerNetworkFieldsFromMetadata(metadata, schema);
                 }).map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,

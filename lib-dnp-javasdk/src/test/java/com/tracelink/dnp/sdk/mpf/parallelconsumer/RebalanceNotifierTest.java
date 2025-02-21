@@ -39,6 +39,7 @@ public class RebalanceNotifierTest {
     private BaseWorkQueueManager workQueueManager;
     private ProcessingManager processingManager;
     private OffsetManager offsetManager;
+    private ParallelKafkaConsumer parallelKafkaConsumer;
 
     @BeforeClass
     public static void before() {
@@ -61,8 +62,10 @@ public class RebalanceNotifierTest {
         workQueueManager = mock(BaseWorkQueueManager.class);
         processingManager = mock(ProcessingManager.class);
         offsetManager = mock(OffsetManager.class);
+        parallelKafkaConsumer = mock(ParallelKafkaConsumer.class);
 
-        rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager, processingManager, offsetManager);
+        rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager, processingManager,
+                offsetManager, parallelKafkaConsumer);
     }
 
     @Test
@@ -88,6 +91,7 @@ public class RebalanceNotifierTest {
         verify(workQueueManager).partitionsRevoked(eq(partitions));
         verify(processingManager).partitionsRevoked(eq(partitions));
         verify(offsetManager).partitionsRevoked(eq(partitions));
+        verify(parallelKafkaConsumer).partitionsRevoked(eq(partitions));
     }
 
     private static Set<TopicPartition> getTopicPartitions() {

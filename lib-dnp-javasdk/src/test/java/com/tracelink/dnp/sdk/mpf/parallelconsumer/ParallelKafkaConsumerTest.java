@@ -69,6 +69,7 @@ import static org.mockito.Matchers.anyList;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -91,7 +92,6 @@ public class ParallelKafkaConsumerTest {
     private ContextLogger contextLogger;
     private ParallelKafkaConsumer parallelKafkaConsumer;
     private ParallelKafkaConsumer spiedParallelKafkaConsumer;
-    private RebalanceNotifier rebalanceNotifier;
     private PartitionQueueManager partitionQueueManager;
     private TLMessagePipeline messagePipeline;
     private TLMessagePipelineManager pipelineManager;
@@ -129,7 +129,6 @@ public class ParallelKafkaConsumerTest {
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost:9092"));
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
         partitionQueueManager = mock(PartitionQueueManager.class);
-        rebalanceNotifier = mock(RebalanceNotifier.class);
         config = getConfig();
         pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.getVertx()).thenReturn(vertx);
@@ -144,7 +143,7 @@ public class ParallelKafkaConsumerTest {
         when(mpfKafkaClient.pausePartition(any(TopicPartition.class))).thenReturn(Completable.complete());
         when(mpfKafkaClient.resumePartition(any(TopicPartition.class))).thenReturn(Completable.complete());
         when(mpfKafkaClient.seekOffsetsAndResume()).thenReturn(Completable.complete());
-        parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager, rebalanceNotifier,
+        parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager,
                 messagePipeline, mpfKafkaClient, contextLogger, vertx);
         initConsumer();
         spiedParallelKafkaConsumer = spy(parallelKafkaConsumer);
@@ -403,6 +402,32 @@ public class ParallelKafkaConsumerTest {
     }
 
     @Test
+    public void testResumesPausedPartitionRevoked() throws Exception {
+        KafkaConsumerRecords<String, String> records = getConsumerRecords(5, 1);
+        KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
+        when(mpfKafkaClient.poll(any(Duration.class)))
+                .thenReturn(Single.just(records))
+                .thenReturn(Single.just(emptyRecords));
+        TopicPartition pausedPartition = new TopicPartition(TOPIC, 0);
+        when(mpfKafkaClient.resumePartition(eq(pausedPartition))).thenReturn(Completable.complete());
+        when(partitionQueueManager.addRecord(any())).thenReturn(Optional.empty());
+        when(partitionQueueManager.canContinueQueue(any())).thenReturn(true);
+
+        Set<TopicPartition> pausedPartitions = new HashSet<>();
+        pausedPartitions.add(pausedPartition);
+        Whitebox.setInternalState(spiedParallelKafkaConsumer, "pausedPartitions", pausedPartitions);
+
+        spiedParallelKafkaConsumer.partitionsRevoked(pausedPartitions);
+
+        Whitebox.invokeMethod(spiedParallelKafkaConsumer, "poll");
+
+        TestUtils.sleep(1000);
+
+        verify(mpfKafkaClient, times(2)).poll(eq(Duration.ofMillis(CONSUMER_POLL_INTERVAL_MS)));
+        verify(mpfKafkaClient, never()).resumePartition(eq(pausedPartition));
+    }
+
+    @Test
     public void testResumesPausedPartitionError() throws Exception {
         KafkaConsumerRecords<String, String> records = getConsumerRecords(5, 1);
         KafkaConsumerRecords<String, String> emptyRecords = getEmptyRecords();
@@ -638,7 +663,6 @@ public class ParallelKafkaConsumerTest {
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeKafkaConsumer"))
                 .test().assertNoErrors();
 
-        verify(vertx, times(2)).cancelTimer(anyLong());
         assertTrue(((AtomicBoolean) Whitebox.getInternalState(parallelKafkaConsumer, "isConsumerClosed")).get());
         verify(mpfKafkaClient).closeKafkaConsumer();
 
@@ -646,6 +670,38 @@ public class ParallelKafkaConsumerTest {
                 .test().assertNoErrors();
         //verify consumer only closed once
         verify(mpfKafkaClient).closeKafkaConsumer();
+    }
+
+    @Test
+    public void testCloseRestartCycleKafkaConsumer() throws Exception {
+        reset(mpfKafkaClient);
+        when(mpfKafkaClient.init(any(TLKafkaConsumerConfig.class), anySet())).thenReturn(Completable.complete());
+        KafkaConsumerRecords<String, String> records = getEmptyRecords();
+        when(mpfKafkaClient.poll(any(Duration.class))).thenReturn(Single.just(records));
+        when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
+        Whitebox.setInternalState(spiedParallelKafkaConsumer, "doesConsumerNeedRestart", new AtomicBoolean(true),
+                ParallelKafkaConsumer.class);
+        ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeAndRecreateConsumer"))
+                .test().awaitCount(1).assertNoErrors();
+
+        assertFalse(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "isConsumerClosed")).get());
+        verify(mpfKafkaClient).closeKafkaConsumer();
+        verify(mpfKafkaClient).init(any(TLKafkaConsumerConfig.class), anySet());
+
+        assertFalse(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "doesConsumerNeedRestart",
+                ParallelKafkaConsumer.class)).get());
+
+        // Mark for restart again
+        Whitebox.setInternalState(spiedParallelKafkaConsumer, "doesConsumerNeedRestart", new AtomicBoolean(true),
+                ParallelKafkaConsumer.class);
+
+        ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeAndRecreateConsumer"))
+                .test().awaitCount(1).assertNoErrors();
+
+        TestUtils.sleep(500);
+
+        verify(mpfKafkaClient, times(2)).closeKafkaConsumer();
+        verify(mpfKafkaClient, times(2)).init(any(TLKafkaConsumerConfig.class), anySet());
     }
 
     @Test

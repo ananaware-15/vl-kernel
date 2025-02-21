@@ -464,16 +464,17 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         whenNew(ProcessingManager.class)
                 .withAnyArguments()
                 .thenReturn(processingManager);
-        RebalanceNotifier rebalanceNotifier = mock(RebalanceNotifier.class);
-        whenNew(RebalanceNotifier.class)
-                .withArguments(eq(partitionQueueManager), eq(workQueueManager),
-                eq(processingManager), eq(offsetManager)).thenReturn(rebalanceNotifier);
         ParallelKafkaConsumer parallelKafkaConsumer = mock(ParallelKafkaConsumer.class);
         when(parallelKafkaConsumer.stopPoll()).thenReturn(Completable.complete());
         when(parallelKafkaConsumer.init()).thenReturn(Completable.complete());
         whenNew(ParallelKafkaConsumer.class)
                 .withAnyArguments()
                 .thenReturn(parallelKafkaConsumer);
+        RebalanceNotifier rebalanceNotifier = mock(RebalanceNotifier.class);
+        whenNew(RebalanceNotifier.class)
+                .withArguments(eq(partitionQueueManager), eq(workQueueManager), eq(processingManager), eq(offsetManager),
+                        eq(parallelKafkaConsumer))
+                .thenReturn(rebalanceNotifier);
 
         TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
          pipeline.start().test().awaitCount(1).assertNoErrors();

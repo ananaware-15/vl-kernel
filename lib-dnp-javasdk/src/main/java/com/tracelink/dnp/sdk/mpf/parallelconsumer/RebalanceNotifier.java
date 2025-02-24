@@ -22,6 +22,7 @@ public class RebalanceNotifier {
     private final ProcessingManager processingManager;
     private final OffsetManager offsetManager;
     private final BaseWorkQueueManager workQueueManager;
+    private final ParallelKafkaConsumer parallelKafkaConsumer;
 
     /**
      * Constructor for the rebalance listener.
@@ -30,13 +31,16 @@ public class RebalanceNotifier {
      * @param workQueueManager      Work Queue Manager
      * @param processingManager     Processing Manager
      * @param offsetManager         Offset Manager
+     * @param parallelKafkaConsumer Parallel Kafka Consumer
      */
     public RebalanceNotifier(PartitionQueueManager partitionQueueManager, BaseWorkQueueManager workQueueManager,
-                             ProcessingManager processingManager, OffsetManager offsetManager) {
+                             ProcessingManager processingManager, OffsetManager offsetManager,
+                             ParallelKafkaConsumer parallelKafkaConsumer) {
         this.partitionQueueManager = partitionQueueManager;
         this.workQueueManager = workQueueManager;
         this.processingManager = processingManager;
         this.offsetManager = offsetManager;
+        this.parallelKafkaConsumer = parallelKafkaConsumer;
     }
 
     /**
@@ -58,6 +62,7 @@ public class RebalanceNotifier {
      */
     public void onPartitionsRevoked(Set<TopicPartition> revokedPartitions) {
         offsetManager.partitionsRevoked(revokedPartitions);
+        parallelKafkaConsumer.partitionsRevoked(revokedPartitions);
         partitionQueueManager.partitionsRevoked(revokedPartitions);
         workQueueManager.partitionsRevoked(revokedPartitions);
         processingManager.partitionsRevoked(revokedPartitions);

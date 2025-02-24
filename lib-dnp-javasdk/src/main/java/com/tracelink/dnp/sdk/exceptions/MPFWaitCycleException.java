@@ -6,13 +6,12 @@
 
 package com.tracelink.dnp.sdk.exceptions;
 
-import java.util.Map;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 
 /**
  * Exception thrown when MPF cannot process the polled record and is using a wait cycle.
- *
- * created on 06Dec2024
+ * <p>
+ * created on 06Feb2025
  */
 public class MPFWaitCycleException extends NonRetryableException {
     public MPFWaitCycleException(String message) {

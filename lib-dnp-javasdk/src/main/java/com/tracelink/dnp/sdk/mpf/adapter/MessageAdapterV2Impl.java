@@ -85,6 +85,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SU
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPFDLQ_MANAGER_SUPPORT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
@@ -699,7 +700,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Optional<HeaderContextV2> contextOptional = Optional.ofNullable(message.getContext())
                 .map(MessageContext::getHeaders).map(HeadersInternalRequestHeaderV2::getContext);
         if (contextOptional.isPresent() && contextOptional.map(HeaderContextV2::getAuthzToken).isEmpty()) {
-            contextOptional.get().setAuthzToken("Authz");
+            contextOptional.get().setAuthzToken(DEFAULT_AUTHZ_TOKEN);
         }
     }
 

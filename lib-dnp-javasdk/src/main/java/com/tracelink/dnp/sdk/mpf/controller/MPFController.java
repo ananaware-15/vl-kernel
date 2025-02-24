@@ -396,9 +396,9 @@ public class MPFController {
                                         .postMessageProcessing(consumerRecord), "message.post.process")))));
                     }
                 }))
-        .onErrorResumeNext(err -> {
+        .doOnError(err -> {
             if (err instanceof MPFWaitCycleException) {
-                return Completable.error(err);
+                return;
             }
             messageAdapter.setErrorMessageState();
             offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter);
@@ -409,7 +409,6 @@ public class MPFController {
             long time = sample.get().stop(mpfMetricRegistry.getTimer("message.post.process.failure"));
             mpfMetricRegistry.getFailureTimer("message.post.process", err)
                     .record(time, TimeUnit.NANOSECONDS);
-            return Completable.error(err);
         })
         .observeOn(Schedulers.io());
     }
@@ -420,7 +419,7 @@ public class MPFController {
      *
      * @param record         Kafka consumer record for message to check for memory throttling.
      * @param messageAdapter MessageAdapter with decoded message for record.
-     * @return Error completable if message is to retry with wait cycle or fail to publish error message.
+     * @return Error completable if message is to retry with wait cycle or fail to publish DLQ message.
      *         Successful completable otherwise.
      */
     private Completable checkIfNeedToThrottle(KafkaConsumerRecord<String, String> record,
@@ -441,8 +440,8 @@ public class MPFController {
     }
 
     /**
-     * Check if there is enough space to process the message. If there is enough space, return successful Completable
-     * If there is not enough space, return error completable to trigger either error message or wait cycle.
+     * Check if there is enough space to process the message.
+     * If there is not enough space, throw error to either trigger wait cycle or send message to DLQ.
      *
      * @param messageAdapter                     messageAdapter for message to check
      * @param record                             Kafka consumer record corresponding to message to check

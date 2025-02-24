@@ -106,6 +106,9 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
         if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
             accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
         }
+        if (dataMap.get(PARTNER_NETWORK_NODE_IDS) != null) {
+            accessControlFields.put(PARTNER_NETWORK_NODE_IDS, dataMap.get(PARTNER_NETWORK_NODE_IDS));
+        }
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
         }

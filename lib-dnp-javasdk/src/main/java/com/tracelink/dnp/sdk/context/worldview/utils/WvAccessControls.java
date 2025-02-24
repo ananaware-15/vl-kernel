@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_IDS;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
@@ -205,6 +206,13 @@ public class WvAccessControls {
             dataAccessControlBuilder.withPartnerNetworkNodeId(accessControlFields.get(PARTNER_NETWORK_NODE_ID)
                     .toString());
         }
+
+        if (accessControlFields.get(PARTNER_NETWORK_NODE_IDS) != null) {
+            contextLogger.info("TL-63029 accessControlFields.get(PARTNER_NETWORK_NODE_IDS):{}", accessControlFields.get(PARTNER_NETWORK_NODE_IDS).toString());
+            contextLogger.info("TL-63029 accessControlFields.get(PARTNER_NETWORK_NODE_IDS):{}", accessControlFields.get(PARTNER_NETWORK_NODE_IDS));
+            dataAccessControlBuilder.withPartnerNetworkNodeIds((Set<String>) accessControlFields.get(PARTNER_NETWORK_NODE_IDS));
+        }
+
         if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {
             dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());
         }

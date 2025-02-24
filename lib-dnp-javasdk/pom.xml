@@ -223,7 +223,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>2.63.0-integration-TL-64989-needsWriteThroghCache-SNAPSHOT</version>
+            <version>2.63.0-CB-PR-267-DRAFT-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

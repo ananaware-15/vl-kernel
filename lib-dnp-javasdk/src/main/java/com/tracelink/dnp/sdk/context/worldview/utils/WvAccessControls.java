@@ -14,6 +14,8 @@ import com.tracelink.wv.utils.security.DataAccessControl;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -212,8 +214,12 @@ public class WvAccessControls {
                     accessControlFields.get(PARTNER_NETWORK_NODE_IDS).toString());
             contextLogger.info("TL-63029 accessControlFields.get(PARTNER_NETWORK_NODE_IDS):{}",
                     accessControlFields.get(PARTNER_NETWORK_NODE_IDS));
-            dataAccessControlBuilder.withPartnerNetworkNodeIds((Set<String>) accessControlFields
-                    .get(PARTNER_NETWORK_NODE_IDS));
+            String multiNodesAsString = accessControlFields.get(PARTNER_NETWORK_NODE_IDS).toString();
+            Set<String> resultSet = new HashSet<>(Arrays.asList(
+                    multiNodesAsString.replaceAll("[\\[\\]]", "").split("\\s*,\\s*")
+            ));
+            resultSet.forEach(nodeId -> contextLogger.info("TL-63029 Node id from set: {}", nodeId));
+            dataAccessControlBuilder.withPartnerNetworkNodeIds(resultSet);
         }
 
         if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {

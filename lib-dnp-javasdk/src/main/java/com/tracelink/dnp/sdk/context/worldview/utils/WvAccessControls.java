@@ -208,9 +208,12 @@ public class WvAccessControls {
         }
 
         if (accessControlFields.get(PARTNER_NETWORK_NODE_IDS) != null) {
-            contextLogger.info("TL-63029 accessControlFields.get(PARTNER_NETWORK_NODE_IDS):{}", accessControlFields.get(PARTNER_NETWORK_NODE_IDS).toString());
-            contextLogger.info("TL-63029 accessControlFields.get(PARTNER_NETWORK_NODE_IDS):{}", accessControlFields.get(PARTNER_NETWORK_NODE_IDS));
-            dataAccessControlBuilder.withPartnerNetworkNodeIds((Set<String>) accessControlFields.get(PARTNER_NETWORK_NODE_IDS));
+            contextLogger.info("TL-63029 accessControlFields.get(PARTNER_NETWORK_NODE_IDS):{}",
+                    accessControlFields.get(PARTNER_NETWORK_NODE_IDS).toString());
+            contextLogger.info("TL-63029 accessControlFields.get(PARTNER_NETWORK_NODE_IDS):{}",
+                    accessControlFields.get(PARTNER_NETWORK_NODE_IDS));
+            dataAccessControlBuilder.withPartnerNetworkNodeIds((Set<String>) accessControlFields
+                    .get(PARTNER_NETWORK_NODE_IDS));
         }
 
         if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {

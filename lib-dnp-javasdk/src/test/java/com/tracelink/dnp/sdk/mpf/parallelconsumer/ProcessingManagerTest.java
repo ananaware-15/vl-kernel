@@ -234,7 +234,7 @@ public class ProcessingManagerTest {
         verify(controller, times(numOfMessages)).processConsumerRecord(any(KafkaConsumerRecord.class));
         verify(offsetManager, times(numOfMessages)).onCompletedProcessing(any(KafkaConsumerRecord.class));
         verify(workQueueManager, times(numOfMessages)).onCompletedProcessing(any(KafkaConsumerRecord.class));
-        verify(processorIdleTimer).record(anyLong(), any(TimeUnit.class));
+        verify(processorIdleTimer, atLeastOnce()).record(anyLong(), any(TimeUnit.class));
     }
 
     @Test

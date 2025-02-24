@@ -108,7 +108,7 @@ public class PartitionQueueManager {
                     .map(ActionFetchMessageTopicMessageTopicTypeDef::getPartitionGroups)
                     .flatMapCompletable(partitionGroups -> Completable.fromAction(() -> partitionGroups
                             .forEach(pg -> pg.getRanges()
-                                    .forEach(range -> topicTreeMap.put(range.getStartIndex(), pg.getName())))
+                                    .forEach(range -> topicTreeMap.put(range.getEndIndex(), pg.getName())))
                     )).subscribe();
             topicPartitionGroupNameMap.put(TLMPFKafkaUtils.convertMPFTopicFQNToKafkaTopic(topic), topicTreeMap);
         }
@@ -126,7 +126,7 @@ public class PartitionQueueManager {
             return DEFAULT_PARTITION_GROUP;
         }
 
-        Map.Entry<Integer, String> partitionNameEntry = topicTree.floorEntry(topicPartition.getPartition());
+        Map.Entry<Integer, String> partitionNameEntry = topicTree.ceilingEntry(topicPartition.getPartition());
         return (partitionNameEntry != null) ? partitionNameEntry.getValue() : DEFAULT_PARTITION_GROUP;
     }
 

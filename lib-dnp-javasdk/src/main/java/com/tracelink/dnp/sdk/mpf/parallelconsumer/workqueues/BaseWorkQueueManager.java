@@ -66,7 +66,8 @@ public abstract class BaseWorkQueueManager {
     protected void initRecordMetricTimer(Vertx vertx, WorkClassification workClassification) {
         vertx.setPeriodic(5000, id -> metricRegistry.counter(this.getClass(), PC_WORKER_QUEUE_SIZE,
                 List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
-                        Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString()))));
+                        Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString()))).increment(workQueue.size())
+        );
     }
 
     /**

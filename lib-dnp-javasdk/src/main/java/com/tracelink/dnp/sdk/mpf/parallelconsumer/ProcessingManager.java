@@ -135,7 +135,6 @@ public class ProcessingManager {
                                             });
                                 } else {
                                     processorIdleRef.compareAndSet(null, Timer.start());
-//                                    processorIdleRef.set(Timer.start());
                                     return Flowable.timer(processorPollingDelayMs, TimeUnit.MILLISECONDS)
                                             .flatMap(x -> Flowable.empty());
                                 }

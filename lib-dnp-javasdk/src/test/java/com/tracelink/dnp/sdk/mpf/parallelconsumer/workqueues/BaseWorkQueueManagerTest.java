@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -21,6 +22,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -57,6 +59,7 @@ public class BaseWorkQueueManagerTest {
     private BaseWorkQueueManager spiedWorkQueueManager;
     private ContextLogger logger = UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class);
     private Vertx vertx;
+    private DefaultMetricRegistry metricRegistry;
 
     @BeforeClass
     public static void before() {
@@ -76,8 +79,9 @@ public class BaseWorkQueueManagerTest {
     @Before
     public void beforeEach() {
         vertx = mock(Vertx.class);
+        metricRegistry = Mockito.mock(DefaultMetricRegistry.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
-        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500, vertx, logger);
+        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500, vertx, metricRegistry, logger);
         spiedWorkQueueManager = spy(workQueueManager);
     }
 
@@ -252,7 +256,7 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testGetProcessorClassificationsWithSingleClassification() {
-        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, 500, vertx, logger);
+        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, 500, vertx, metricRegistry, logger);
 
         Set<? extends WorkClassification> result = workQueueManager.getProcessorClassifications();
 
@@ -271,7 +275,7 @@ public class BaseWorkQueueManagerTest {
                                                       long workQueuePollingDelayMs,
                                                       Vertx vertx,
                                                       ContextLogger logger) {
-            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, vertx, logger);
+            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, vertx, metricRegistry, logger);
         }
 
         @Override

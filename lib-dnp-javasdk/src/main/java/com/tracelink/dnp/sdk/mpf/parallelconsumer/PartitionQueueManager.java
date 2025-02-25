@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 /**
  * Class responsible for managing partition queues and signaling backpressure to the consumer to pause or resume
  * processing.
- *
+ * <p>
  * Created by Alex Stucki on 16DEC2024
  */
 public class PartitionQueueManager {
@@ -89,6 +89,24 @@ public class PartitionQueueManager {
                     + " which is greater than or equal to max size of " + maxSize);
         }
         return queueIsAtCapacity ? Optional.of(topicPartition) : Optional.empty();
+    }
+
+    /**
+     * Adds the given record to the front of the partition queue to reprocess it.
+     *
+     * @param record Record to reprocess
+     * @return TopicPartition of the queue the record was added to the front of.
+     *         Empty optional if partition is no longer assigned.
+     */
+    public Optional<TopicPartition> reprocessRecord(KafkaConsumerRecord<String, String> record) {
+        TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
+        ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(topicPartition);
+        if (Objects.isNull(queue)) {
+            logger.warn("Attempted to add record to unassigned partition queue: {}", topicPartition);
+            return Optional.empty();
+        }
+        queue.addFirst(record);
+        return Optional.of(topicPartition);
     }
 
     /**

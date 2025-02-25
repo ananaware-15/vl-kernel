@@ -74,6 +74,7 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.context.MPFTestBaseHelper.MOCK_TRANSACTION_SERVICE_FQN;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
@@ -400,6 +401,18 @@ public class MPFBaseUtil {
     public static ActionFetchMessageServiceMessageServiceTypeDef getDeciderMessageServiceOne() {
         return getMockMessageService()
                 .withMessageServiceFqn(DECIDER_MESSAGE_SERVICE_ONE)
+                .withMessageServiceType("decider");
+    }
+
+    public static ActionFetchMessageServiceMessageServiceTypeDef getTransactionWorkflowMessageService() {
+        return getMockMessageService()
+                .withMessageServiceFqn(TRANSACTION_WORKFLOW_MESSAGE_SERVICE)
+                .withMessageServiceType("decider");
+    }
+
+    public static ActionFetchMessageServiceMessageServiceTypeDef getMockTransactionWorkflowMessageService() {
+        return getMockMessageService()
+                .withMessageServiceFqn(MOCK_TRANSACTION_SERVICE_FQN)
                 .withMessageServiceType("decider");
     }
 
@@ -968,7 +981,20 @@ public class MPFBaseUtil {
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID)
-                .withServiceId(SERVICE_ID);
+                .withServiceId(SERVICE_ID)
+                .withStack(Map.ofEntries(Map.entry("0","header|Stack|Entry|0"),
+                        Map.entry("1", "header|Stack|Entry|1"),
+                        Map.entry("2", "header|Stack|Entry|2"),
+                        Map.entry("3", "header|Stack|Entry|3"),
+                        Map.entry("4", "header|Stack|Entry|4"),
+                        Map.entry("5", "header|Stack|Entry|5"),
+                        Map.entry("6", "header|Stack|Entry|6"),
+                        Map.entry("7", "header|Stack|Entry|7"),
+                        Map.entry("8", "header|Stack|Entry|8"),
+                        Map.entry("9", "header|Stack|Entry|9"),
+                        Map.entry("10", "header|Stack|Entry|10"),
+                        Map.entry("11", "header|Stack|Entry|11"),
+                        Map.entry("12", "header|Stack|Entry|12")));
     }
 
     public static MPFIntermediateMessageV2 updateIntermediateMessageHeadersForDecoupled(MPFIntermediateMessageV2 message) {

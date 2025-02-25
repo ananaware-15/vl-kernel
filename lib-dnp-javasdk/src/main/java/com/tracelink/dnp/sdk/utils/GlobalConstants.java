@@ -27,6 +27,7 @@ public class GlobalConstants {
     public static final String INITIAL_LP = null;
     public static final String DNP_RUNTIME_APP_NAME = "opus";
     public static final String DNP_RUNTIME_MODULE_NAME = "runtime";
+    public static final String DEFAULT_AUTHZ_TOKEN = "Authz";
 
     public static final String ENV_MANAGER_APP_NAME = "environment-manager";
     public static final String MESSAGE_TYPE_CONFIG_TABLE = "MESSAGE_TYPES_TABLE";

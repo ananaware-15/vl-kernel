@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -77,12 +78,14 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_BATCH_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.CONSUMER_CLIENT_ID_KEY;
 import static com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder.MESSAGE_STATE_PREFIX;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -100,6 +103,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPF_MESSAGE_STATE_EXPIRY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
@@ -448,9 +452,30 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testCreateKafkaMessageLarge() {
+    public void testCreateKafkaMessageLargeAndLargeStacks() {
         outgoingMessage.setStepName("a".repeat(10000));
-        outgoingMessage.getContext().getHeaders().setStack(Map.of("0", String.join("|", "env", "app", "module-app", "eventName")));
+        Map<String, Object> callStack = new HashMap<>();
+        for (int i = 0; i < 7; i++) {
+            callStack.put(String.valueOf(i), String.join("|", "env" + i, "app" + i, "module-app" + i, "eventName" + i));
+        }
+        Map<String, Object> expectedKafkaCallStack = new HashMap<>();
+        for (int i = 0; i < 5; i++) {
+            int fromIndex = i+2;
+            expectedKafkaCallStack.put(String.valueOf(i), String.join("|", "env" + fromIndex, "app" + fromIndex, "module-app" + fromIndex, "eventName" + fromIndex));
+        }
+        List<MessageStackEntry> messageStack = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            messageStack.add(new MessageStackEntry()
+                    .withMessageType("type" + i)
+                    .withMessageService("service" + i)
+                    .withMessageProcessingId("id" + i)
+                    .withS3MessageKey("key" + i));
+        }
+        outgoingMessage.getContext().getHeaders().setStack(callStack);
+        outgoingMessage.setStack(messageStack);
+        outgoingMessage.setRetrialConfiguration(new MessageRetrialConfiguration()
+                .withParkBackOffInSeconds(60)
+                .withMaxRetryCount(5));
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
                 .test()
@@ -459,9 +484,37 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> !expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getPayload())
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getS3Details())
+                // header stacks is small enough to be fully included.
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack())
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack())
+                .assertValue(val -> null != Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
+                .assertValue(val -> 60 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getParkBackOffInSeconds())
+                .assertValue(val -> 5 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getMaxRetryCount())                .assertValue(val -> expectedKafkaCallStack.size() == 5)
+                .assertValue(val -> expectedKafkaCallStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
+    }
+
+    @Test
+    public void testCreateKafkaMessageLarge() {
+        outgoingMessage.setStepName("a".repeat(10000));
+        Map<String, Object> callStack = Map.of("0", String.join("|", "env", "app", "module-app", "eventName"));
+        outgoingMessage.getContext().getHeaders().setStack(callStack);
+        outgoingMessage.setRetrialConfiguration(new MessageRetrialConfiguration()
+                .withParkBackOffInSeconds(60)
+                .withMaxRetryCount(5));
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(val -> !expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getPayload())
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getS3Details())
+                // Header stack is small enough to be fully included.
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack())
+                .assertValue(val -> null != Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
+                .assertValue(val -> 60 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getParkBackOffInSeconds())
+                .assertValue(val -> 5 == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration().getMaxRetryCount())
+                .assertValue(val -> callStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
     }
 
@@ -857,6 +910,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .doOnSuccess(x -> {
                     assertEquals(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()),
                             ((Message) spiedMessageAdapter.getMessage()).getMessageType());
+                    assertEquals(AUTHZ_TOKEN, ((Message) x).getContext().getHeaders().getContext().getAuthzToken());
                 })
                 .doOnError(err -> contextLogger.error("Error", err))
                 .test()
@@ -869,7 +923,35 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(spiedMessageAdapter).setErrorMessageState();
         verify(spiedMessageAdapter, never()).determineCallerProcessingId();
+    }
 
+    @Test
+    public void testUpdateAndReturnMessageForErrorDefaultAuthzToken() {
+        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        message.getContext().getHeaders().getContext().setAuthzToken(null);
+        mockStatic(MPFErrorHandlingUtil.class);
+        when(MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
+                any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE)))
+                .thenReturn(Single.just(message));
+
+        spiedMessageAdapter
+                .updateAndReturnMessageForError(new RetryableException(EXPECTED_ERROR_MESSAGE), new MPFKafkaConfig())
+                .doOnSuccess(x -> {
+                    assertEquals(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getApplicationName()),
+                            ((Message) spiedMessageAdapter.getMessage()).getMessageType());
+                    assertEquals(DEFAULT_AUTHZ_TOKEN, ((Message) x).getContext().getHeaders().getContext().getAuthzToken());
+                })
+                .doOnError(err -> contextLogger.error("Error", err))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verifyStatic(MPFErrorHandlingUtil.class);
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
+                any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE));
+
+        verify(spiedMessageAdapter).setErrorMessageState();
+        verify(spiedMessageAdapter, never()).determineCallerProcessingId();
     }
 
     @Test

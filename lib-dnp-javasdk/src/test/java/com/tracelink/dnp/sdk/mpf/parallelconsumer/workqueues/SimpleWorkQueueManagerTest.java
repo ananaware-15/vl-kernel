@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -18,11 +18,13 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -31,7 +33,9 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -46,6 +50,7 @@ public class SimpleWorkQueueManagerTest {
     private SimpleWorkQueueManager workQueueManager;
     private PartitionQueueManager partitionQueueManager;
     private Vertx vertx;
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -66,7 +71,7 @@ public class SimpleWorkQueueManagerTest {
         vertx = mock(Vertx.class);
         partitionQueueManager = mock(PartitionQueueManager.class);
         workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500,
-                vertx, UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
+                5000, vertx, UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
     }
 
     @Test
@@ -118,6 +123,10 @@ public class SimpleWorkQueueManagerTest {
         TopicPartition partition2 = new TopicPartition(TOPIC_NAME, 1);
         TopicPartition partition3 = new TopicPartition(TOPIC_NAME, 2);
         TopicPartition partition4 = new TopicPartition(TOPIC_NAME, 3);
+        workQueueManager.partitionToWaitCycleTimerId.put(partition1, 1L);
+        workQueueManager.partitionToWaitCycleTimerId.put(partition2, 2L);
+        workQueueManager.partitionToWaitCycleTimerId.put(partition3, 3L);
+        workQueueManager.partitionToWaitCycleTimerId.put(partition4, 4L);
 
         workQueueManager.assignPartitions(Set.of(partition1, partition2, partition3));
         workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 0), partition1);
@@ -136,8 +145,18 @@ public class SimpleWorkQueueManagerTest {
         assertFalse(workQueue.contains(partition3));
         assertFalse(workQueue.contains(partition4));
 
+        assertEquals(1, workQueueManager.partitionToWaitCycleTimerId.size());
+        assertTrue(workQueueManager.partitionToWaitCycleTimerId.containsKey(partition2));
+        ArgumentCaptor<Long> timerIdCaptor = ArgumentCaptor.forClass(Long.class);
+        verify(vertx, times(3)).cancelTimer(timerIdCaptor.capture());
+        List<Long> canceledTimerIds = timerIdCaptor.getAllValues();
+        assertEquals(3, canceledTimerIds.size());
+        assertTrue(canceledTimerIds.containsAll(List.of(1L, 3L, 4L)));
+
         workQueueManager.clearQueues();
         assertTrue(workQueue.isEmpty());
+        verify(vertx).cancelTimer(eq(2L));
+        assertTrue(workQueueManager.partitionToWaitCycleTimerId.isEmpty());
     }
 
     @Test

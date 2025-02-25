@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -17,9 +17,11 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -32,21 +34,25 @@ public abstract class BaseWorkQueueManager {
 
     protected final PartitionQueueManager partitionQueueManager;
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
+    protected final Map<TopicPartition, Long> partitionToWaitCycleTimerId = new ConcurrentHashMap<>();
     protected final ContextLogger logger;
     private final Set<WorkClassification> workClassifications;
     private final long workQueuePollingDelayMs;
+    private final long waitCycleIntervalMs;
     private Disposable partitionsNotProcessingDisposable;
     protected final AtomicBoolean isPaused = new AtomicBoolean(false);
-    private final Vertx vertx;
+    protected final Vertx vertx;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
                                    Set<WorkClassification> workClassifications,
                                    long workQueuePollingDelayMs,
+                                   long waitCycleIntervalMs,
                                    Vertx vertx,
                                    ContextLogger logger) {
         this.partitionQueueManager = partitionQueueManager;
         this.workClassifications = workClassifications;
         this.workQueuePollingDelayMs = workQueuePollingDelayMs;
+        this.waitCycleIntervalMs = waitCycleIntervalMs;
         this.vertx = vertx;
         this.logger = logger;
     }
@@ -142,6 +148,30 @@ public abstract class BaseWorkQueueManager {
                     pollPartitionsNotProcessing();
                 }
             }
+        }
+    }
+
+    /**
+     * Report that processing was memory throttled for a record. Queue the record back at the front of its partition
+     * queue. Delay polling the partition for more work based on the pipeline's waitCycleIntervalMs.
+     *
+     * @param record Record that was memory throttled.
+     */
+    public void onThrottledProcessing(KafkaConsumerRecord<String, String> record) {
+        Optional<TopicPartition> partitionOptional = partitionQueueManager.reprocessRecord(record);
+        if (partitionOptional.isPresent()) {
+            logger.info("Topic {} partition {} encountered wait cycle for offset {}. Will re-poll the record after "
+                    + "{} ms", record.topic(), record.partition(), record.offset(), waitCycleIntervalMs);
+            TopicPartition partition = partitionOptional.get();
+            partitionToWaitCycleTimerId.put(partition,
+                    vertx.setTimer(waitCycleIntervalMs, ign -> {
+                        partitionToWaitCycleTimerId.remove(partition);
+                        onCompletedProcessing(record);
+                    }));
+        } else {
+            logger.info("Topic {} partition {} encountered wait cycle for offset {}. Partition is no longer assigned "
+                    + "and so record will be re-processed by another consumer",
+                    record.topic(), record.partition(), record.offset(), waitCycleIntervalMs);
         }
     }
 

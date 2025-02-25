@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.adapter;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
@@ -22,6 +23,8 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
@@ -77,10 +80,12 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFK
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPFDLQ_MANAGER_SUPPORT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
@@ -306,8 +311,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessage.setPayload(null);
                 outgoingMessage.setS3Details(null);
                 outgoingMessage.setStack(null);
-                outgoingMessage.setRetrialConfiguration(null);
-                outgoingMessage.getContext().getHeaders().setStack(null);
+                outgoingMessage.getContext().getHeaders().setStack(trimStack(messageLogger,
+                        outgoingMessage.getContext().getHeaders().getStack()));
                 outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
                 messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
@@ -650,6 +655,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     .map(message -> {
                         incomingMessage.setMessageType(MPFErrorHandlingUtil
                                 .getErrorMessageTypeFQN(moduleContext.getApplicationName()));
+                        defaultAuthZTokenIfNeeded(message);
                         return message;
                     });
         } else {
@@ -683,6 +689,19 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }
 
         return DEFAULT_MPFDLQ_MANAGER_SUPPORT;
+    }
+
+    /**
+     * Default authZ token for messages that weren't retrieved from S3 and are being sent to DLQ
+     *
+     * @param message Message being sent to DLQ
+     */
+    private void defaultAuthZTokenIfNeeded(Message message) {
+        Optional<HeaderContextV2> contextOptional = Optional.ofNullable(message.getContext())
+                .map(MessageContext::getHeaders).map(HeadersInternalRequestHeaderV2::getContext);
+        if (contextOptional.isPresent() && contextOptional.map(HeaderContextV2::getAuthzToken).isEmpty()) {
+            contextOptional.get().setAuthzToken(DEFAULT_AUTHZ_TOKEN);
+        }
     }
 
     @Override

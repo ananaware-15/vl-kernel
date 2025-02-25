@@ -35,6 +35,9 @@ import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.MpfDlqMana
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
+import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -196,6 +199,17 @@ public class MPFErrorHandlingUtil {
         return exception instanceof S3Exception && ((S3Exception) exception).isThrottlingException();
     }
 
+    /**
+     * Returns true if the throwable is an exception thrown by MPF indicating the message was memory throttled.
+     *
+     * @param exception Exception to check if it is for memory throttling
+     * @return True if the exception is a memory throttling exception thrown by MPF. False, otherwise.
+     */
+    public static boolean isMemoryThrottlingException(Throwable exception) {
+        return exception instanceof MPFMessageTooLargeException
+                || exception instanceof MPFMaxWaitCyclesExceededException || exception instanceof MPFWaitCycleException;
+    }
+
     public static boolean isErrorMessageType(String messageType, String appName) {
         return messageType != null && messageType.equals(getErrorMessageTypeFQN(appName));
     }
@@ -273,6 +287,11 @@ public class MPFErrorHandlingUtil {
         messageV2.getMessage().setMessageState(MPFMessageState.ERROR);
         messageV2.setErrorMessageState();
         if (isS3ThrottlingException(err)) {
+            return Single.error(err);
+        }
+        if (StringUtils.isEmpty(messageV2.getMessage().getPayload())) {
+            messageV2.getContextLogger().info("Message was not retrieved from S3 before encountering error "
+                    + "so will be unable to retry or notify caller. Will send message to DLQ.");
             return Single.error(err);
         }
         return Single.fromCallable(() -> {
@@ -549,18 +568,24 @@ public class MPFErrorHandlingUtil {
                             messageService,
                             currentRetryCount,
                             err);
-                    return mpfS3Helper.getAndDecodeS3File(MessageKeyUtils.determineS3MessageKey(messageInError),
-                                    messageV2.getContextLogger())
-                            .onErrorReturn(readErr -> {
-                                messageV2.getContextLogger().warn("Failed to read latest s3Details for message"
-                                        + " with key " + MessageKeyUtils.determineS3MessageKey(messageInError)
-                                        + ", using s3Details from the version that failed.", readErr);
-                                return messageInError;
-                            }).flatMap(latestMessage ->
-                                    MPFErrorHandlingUtil.createMpfErrorMessage(messageV2.getContextLogger(),
-                                            messageService, messageInError, messageInError, latestMessage,
-                                            MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
-                                            currentRetryCount, err, moduleContext));
+                    Single<Message> latestMessageSingle;
+                    if (isMemoryThrottlingException(err)) {
+                        latestMessageSingle = Single.just(messageInError);
+                    } else {
+                        latestMessageSingle = mpfS3Helper.getAndDecodeS3File(
+                                MessageKeyUtils.determineS3MessageKey(messageInError), messageV2.getContextLogger())
+                                .onErrorReturn(readErr -> {
+                                    messageV2.getContextLogger().warn("Failed to read latest s3Details for message"
+                                            + " with key " + MessageKeyUtils.determineS3MessageKey(messageInError)
+                                            + ", using s3Details from the version that failed.", readErr);
+                                    return messageInError;
+                                });
+                    }
+                    return latestMessageSingle.flatMap(latestMessage ->
+                            MPFErrorHandlingUtil.createMpfErrorMessage(messageV2.getContextLogger(),
+                                    messageService, messageInError, messageInError, latestMessage,
+                                    MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
+                                    currentRetryCount, err, moduleContext));
                 });
     }
 
@@ -858,7 +883,7 @@ public class MPFErrorHandlingUtil {
                                                         Optional<TranslateClient> translateClient,
                                                         int currentRetryCount, Throwable error,
                                                         ModuleContext moduleContext) {
-        return createMpfErrorResponseMessage(logger, messageService, messageInError.getPayload(), messageInError,
+        return createMpfErrorResponseMessage(logger, messageService, false, messageInError,
                 originalRequestMessage, latestRequestMessage, translateClient, currentRetryCount, error, moduleContext);
     }
 
@@ -914,7 +939,7 @@ public class MPFErrorHandlingUtil {
                         // DLQ message will only be saved to kafka and will null out the initiating payload and s3
                         // details to meet kafka record size limit
                         errorMessage = createMpfErrorResponseMessage(logger, unwrappedMessage.getMessageService(),
-                                null, unwrappedMessage, unwrappedMessage, unwrappedMessage,
+                                true, unwrappedMessage, unwrappedMessage, unwrappedMessage,
                                 Optional.empty(), 0, error, moduleContext)
                                 .map(message -> updateRegionsForDLQErrorResponse(unwrappedMessage, message));
                     }
@@ -945,7 +970,7 @@ public class MPFErrorHandlingUtil {
      *
      * @param logger                 ContextLogger
      * @param messageService         Message Service to send error message to.
-     * @param initiatingPayload      Value to populate the initiatingPayload field of the error payload.
+     * @param isMessageForDlq        True if error response is being sent to (legacy) DLQ. False otherwise.
      * @param messageInError         Message that errored
      * @param originalRequestMessage Original version of request message corresponding to the response message
      * @param latestRequestMessage   Latest version of request message corresponding to the response message
@@ -955,7 +980,7 @@ public class MPFErrorHandlingUtil {
      * @return Single Message
      */
     private static Single<Message> createMpfErrorResponseMessage(ContextLogger logger, String messageService,
-                                                                 String initiatingPayload, Message messageInError,
+                                                                 boolean isMessageForDlq, Message messageInError,
                                                                  Message originalRequestMessage,
                                                                  Message latestRequestMessage,
                                                                  Optional<TranslateClient> translateClient,
@@ -968,7 +993,7 @@ public class MPFErrorHandlingUtil {
                 isMessageInErrorResponse ? originalRequestMessage : messageInError,
                 messageError, currentRetryCount);
         // DLQ error response message
-        if (Objects.isNull(initiatingPayload)) {
+        if (isMessageForDlq) {
             trimLegacyDlqMessagePayload(errorPayload, messageError);
         }
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
@@ -993,10 +1018,12 @@ public class MPFErrorHandlingUtil {
                                             originalRequestMessage.getParentProcessingId())
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
-                                    .withMessageError(messageError);
-                            message = message.withS3Details(latestRequestMessage.getS3Details()
-                                            .withRequestDetails(message.getS3Details().getRequestDetails()))
+                                    .withMessageError(messageError)
                                     .withStepName(originalRequestMessage.getStepName());
+                            if (Objects.nonNull(latestRequestMessage.getS3Details())) {
+                                message = message.withS3Details(latestRequestMessage.getS3Details()
+                                        .withRequestDetails(message.getS3Details().getRequestDetails()));
+                            }
                             return message;
                         }));
     }

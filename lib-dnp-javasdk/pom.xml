@@ -161,7 +161,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.136.0-integration-TL-59797-pc-memory-throttling-SNAPSHOT</version>
+            <version>1.136.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

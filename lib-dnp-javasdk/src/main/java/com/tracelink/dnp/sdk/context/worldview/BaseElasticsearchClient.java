@@ -411,11 +411,11 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                                   Map<String, Object> indexedDocMap,
                                                                   Map<String, Object> payloadDocMap) {
         if (schema.getDataNode().findValue(PARTNER_NETWORK_NODE_IDS) != null) {
-            ArrayList<String> fkPartnerNodeIdsFromRequestPayload =
-                    ((ArrayList<String>) ((Map<String, Object>) payloadDocMap
+            List<String> fkPartnerNodeIdsFromRequestPayload =
+                    ((List<String>) ((Map<String, Object>) payloadDocMap
                     .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
-            ArrayList<String> fkPartnerNodeIdsFromStoredPayload =
-                    ((ArrayList<String>) ((Map<String, Object>) indexedDocMap
+            List<String> fkPartnerNodeIdsFromStoredPayload =
+                    ((List<String>) ((Map<String, Object>) indexedDocMap
                     .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
 
             if ((fkPartnerNodeIdsFromRequestPayload == null

@@ -682,7 +682,7 @@ public class TLMessagePipeline {
      */
     public int getMaxWaitCycles() {
         if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())) {
-            return Optional.ofNullable(config.getParallelConsumer().getMaxWaitCycles())
+            return Optional.ofNullable(config.getParallelConsumer()).map(ParallelConsumer::getMaxWaitCycles)
                     .orElse(DEFAULT_MAX_WAIT_CYCLES);
         } else {
             return Optional.ofNullable(pipelineManager.getModuleContext().getKernelConfiguration())

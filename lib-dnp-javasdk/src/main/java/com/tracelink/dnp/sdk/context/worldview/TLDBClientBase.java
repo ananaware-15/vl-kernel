@@ -55,13 +55,12 @@ import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getMaxPayloadSizeKb;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getWarnPayloadSizeKb;
 import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
+import static com.tracelink.wv.utils.common.schema.Gen2SchemaParser.RDM_ACTIVE_ITEM_LIST;
 
 /**
  * Base for shared functionalities for tldb client delegators.
  */
 public abstract class TLDBClientBase {
-
-    private static final String RDM_ACTIVE_ITEM_LIST = "RDM_ACTIVE_ITEM_LIST";
 
     protected abstract ContextLogger getContextLogger();
 
@@ -729,8 +728,8 @@ public abstract class TLDBClientBase {
                 });
     }
 
-    private String getTLIDForStandardPickList(TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo,
-                                              String contextualOwnerId) {
+    protected String getTLIDForStandardPickList(TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo,
+                                                String contextualOwnerId) {
 
         Map<String, JsonNode> tlFieldTypeMap = rotSchemaInfo.getFieldType();
         for (Map.Entry<String, JsonNode> tlFieldType : tlFieldTypeMap.entrySet()) {
@@ -743,12 +742,10 @@ public abstract class TLDBClientBase {
                 } else {
                     String standardPickListName = null;
                     String standardPickListScope = null;
-                    if (ftProperties.findValue("ftProperties").get("standardPickListName") != null) {
-                        standardPickListName = ftProperties.findValue("ftProperties").get("standardPickListName")
-                                .asText();
-                        if (ftProperties.findValue("ftProperties").get("standardPickListScope") != null) {
-                            standardPickListScope = ftProperties.findValue("ftProperties").get("standardPickListScope")
-                                    .asText();
+                    if (ftProperties.get("standardPickListName") != null) {
+                        standardPickListName = ftProperties.get("standardPickListName").asText();
+                        if (ftProperties.get("standardPickListScope") != null) {
+                            standardPickListScope = ftProperties.get("standardPickListScope").asText();
                         }
                     }
                     getContextLogger().debug("Calling getDataFromRedis with table_name= " + RDM_ACTIVE_ITEM_LIST

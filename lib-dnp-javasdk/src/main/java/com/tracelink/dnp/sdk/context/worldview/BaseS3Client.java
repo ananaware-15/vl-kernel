@@ -2040,7 +2040,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         jsonObject.put("wv-internal-contextual-ownerId", dnpHeaderData.getContextualOwner());
         return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
                 isPrimaryObject,
-                solutionId, subtypeName, null, isUpdate);
+                solutionId, subtypeName, dnpHeaderData.getContextualOwner(), null, isUpdate);
     }
 
     /*

@@ -411,17 +411,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                                   Map<String, Object> indexedDocMap,
                                                                   Map<String, Object> payloadDocMap) {
         if (schema.getDataNode().findValue(PARTNER_NETWORK_NODE_IDS) != null) {
-            JsonArray fkPartnerNodeIdsFromRequestPayload = (JsonArray)((Map<String, Object>) payloadDocMap
-                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS);
-            JsonArray fkPartnerNodeIdsFromStoredPayload = (JsonArray)((Map<String, Object>) payloadDocMap
-                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS);
+            List<String> fkPartnerNodeIdsFromRequestPayload =
+                    ((List<String>) ((Map<String, Object>) payloadDocMap
+                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
+            List<String> fkPartnerNodeIdsFromStoredPayload =
+                    ((List<String>) ((Map<String, Object>) indexedDocMap
+                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
 
             if ((fkPartnerNodeIdsFromRequestPayload == null
                     && fkPartnerNodeIdsFromStoredPayload != null)
                     || (fkPartnerNodeIdsFromRequestPayload != null
                     && fkPartnerNodeIdsFromStoredPayload != null
-                    && !fkPartnerNodeIdsFromRequestPayload.getList()
-                    .containsAll(fkPartnerNodeIdsFromStoredPayload.getList()))) {
+                    && !fkPartnerNodeIdsFromRequestPayload
+                    .containsAll(fkPartnerNodeIdsFromStoredPayload))) {
                 return Optional.of("Values in the field "
                         + PARTNER_NETWORK_NODE_IDS
                         + " once set cannot be removed in a subsequent request");

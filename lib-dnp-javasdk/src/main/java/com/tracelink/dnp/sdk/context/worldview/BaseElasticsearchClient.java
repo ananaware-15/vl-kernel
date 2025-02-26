@@ -415,8 +415,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (schema.getDataNode().findValue(PARTNER_NETWORK_NODE_IDS) != null) {
             JsonArray fkPartnerNodeIdsFromRequestPayload = (JsonArray)((Map<String, Object>) payloadDocMap
                     .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS);
-            JsonArray fkPartnerNodeIdsFromStoredPayload = (JsonArray)((Map<String, Object>) indexedDocMap
-                    .get(indexedDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS);
+            List<String> fkPartnerNodeIdsFromStoredPayload =
+                    ((List<String>) ((Map<String, Object>) indexedDocMap
+                            .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
             contextLogger.debug("Access Control: fkPartnerNodeIdsFromRequestPayload: {}",
                     fkPartnerNodeIdsFromRequestPayload);
             contextLogger.debug("Access Control: fkPartnerNodeIdsFromStoredPayload: {}",
@@ -427,7 +428,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     || (fkPartnerNodeIdsFromRequestPayload != null
                     && fkPartnerNodeIdsFromStoredPayload != null
                     && !fkPartnerNodeIdsFromRequestPayload.getList()
-                    .containsAll(fkPartnerNodeIdsFromStoredPayload.getList()))) {
+                    .containsAll(fkPartnerNodeIdsFromStoredPayload))) {
                 return Optional.of("Values in the field "
                         + PARTNER_NETWORK_NODE_IDS
                         + " once set cannot be removed in a subsequent request");

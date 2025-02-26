@@ -147,7 +147,7 @@ public class ElasticsearchUtilsTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
                 .willReturn(testMapping);
         List<AcknowledgedResponse> response =
-                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
         assertTrue(response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
@@ -185,7 +185,7 @@ public class ElasticsearchUtilsTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
                 .willReturn(testMapping);
         List<AcknowledgedResponse> response =
-                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
         assertTrue(response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
@@ -225,7 +225,7 @@ public class ElasticsearchUtilsTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(any(), anyString(), any())).willReturn(mappings);
 
         try {
-            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, mappings);
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, mappings, false);
         } catch (ElasticsearchInitializationException exception) {
             assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;
@@ -258,7 +258,7 @@ public class ElasticsearchUtilsTest {
                 .thenThrow(new ElasticsearchStatusException("Unable to parse response body",
                         RestStatus.fromCode(403), new Exception("The security token included in the request is expired")));
         try {
-            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient1, contextLogger, mappings);
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient1, contextLogger, mappings, false);
         } catch (ElasticsearchStatusException exception) {
             assert(exception.getMessage().contains("The security token included in the request is expired"));
             throw exception;
@@ -542,7 +542,7 @@ public class ElasticsearchUtilsTest {
         String esMapping = "{ \"properties\": { \"title\": { \"type\": \"text\", \"index\": true }, " +
                 "\"description\": { \"type\": \"text\", \"index\": false, \"store\": false } } }";
 
-        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger);
+        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
 
         assertNull("Schema name should be null", result.getLeft());
         assertTrue("Mapping fields should contain 'title'", result.getRight().contains(Pair.of("title", true)));
@@ -555,7 +555,7 @@ public class ElasticsearchUtilsTest {
     @Test
     public void testParseESMapping_NullInput() {
         try {
-            ElasticsearchUtils.parseESMapping(null, contextLogger);
+            ElasticsearchUtils.parseESMapping(null, contextLogger, false);
             fail("Expected ElasticsearchMappingParsingException was not thrown");
         } catch (ElasticsearchMappingParsingException e) {
             assertNotNull("Exception cause should not be null", e.getCause());
@@ -570,7 +570,7 @@ public class ElasticsearchUtilsTest {
     @Test
     public void testParseESMapping_EmptyInput() {
         try {
-            ElasticsearchUtils.parseESMapping("", contextLogger);
+            ElasticsearchUtils.parseESMapping("", contextLogger, false);
             fail("Expected ElasticsearchMappingParsingException was not thrown");
         } catch (ElasticsearchMappingParsingException e) {
             assertNotNull("Exception cause should not be null", e.getCause());
@@ -586,7 +586,7 @@ public class ElasticsearchUtilsTest {
     public void testParseESMapping_MissingPropertiesField() {
         try {
             String esMapping = "{ \"mappings\": {} }"; // No "properties" field
-            ElasticsearchUtils.parseESMapping(esMapping, contextLogger);
+            ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
             fail("Expected ElasticsearchMappingParsingException was not thrown");
         } catch (ElasticsearchMappingParsingException e) {
             assertNotNull("Exception cause should not be null", e.getCause());
@@ -602,7 +602,7 @@ public class ElasticsearchUtilsTest {
     public void testParseESMapping_NestedFields_Positive() throws InternalServerErrorException {
         String esMapping = "{ \"properties\": { \"parent\": { \"properties\": { \"child\": { \"type\": \"keyword\", \"store\": true } } } } }";
 
-        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger);
+        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
 
         assertTrue("Mapping fields should contain 'parent.child'", result.getRight().contains(Pair.of("parent.child", true)));
     }
@@ -614,7 +614,7 @@ public class ElasticsearchUtilsTest {
     public void testParseESMapping_NestedFields_Negative() throws InternalServerErrorException {
         String esMapping = "{ \"properties\": { \"parent\": { \"properties\": { \"child\": { \"type\": \"keyword\", \"index\": false, \"store\": false } } } } }";
 
-        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger);
+        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
 
         assertTrue("Mapping fields should contain 'parent.child'", result.getRight().contains(Pair.of("parent.child", false)));
     }

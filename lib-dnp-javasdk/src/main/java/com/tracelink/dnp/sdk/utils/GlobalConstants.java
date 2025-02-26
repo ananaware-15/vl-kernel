@@ -62,6 +62,7 @@ public class GlobalConstants {
     public static final String POLYGLOT_CODE_SOURCE_NAME = "TL_POLY_SOURCE_CODE";
     public static final String SEPARATE_CONSUMERS_PER_TOPIC = "separateConsumerPerTopic";
     public static final boolean SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT = false;
+    public static final String TL_23634_STRIP_OFF_NON_INDEXED_FIELDS = "TL_23634_strip_off_non_indexed_fields";
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),

@@ -45,7 +45,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
@@ -2124,6 +2123,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
         writeContext.setSubTypeMap(contextPack.getSubTypeMap());
         writeContext.setSolutionId(contextPack.getSolutionId());
+        writeContext.setTlId(contextPack.getTlId());
         return writeContext;
     }
 
@@ -2243,6 +2243,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         private WriteContext writeContext;
         private String solutionId;
+        private String tlId;
         private Map<Pair<String, String>, Triple<String, Integer, Long>> subTypeMap = new HashMap<>();
 
         public WriteContext getWriteContext() {
@@ -2268,6 +2269,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         public WriteContextPack setSolutionId(String solutionId) {
             this.solutionId = solutionId;
+            return this;
+        }
+
+        public String getTlId() {
+            return tlId;
+        }
+
+        public WriteContextPack setTlId(String tlId) {
+            this.tlId = tlId;
             return this;
         }
 

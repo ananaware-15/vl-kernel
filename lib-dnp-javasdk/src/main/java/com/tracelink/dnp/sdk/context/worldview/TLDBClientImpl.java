@@ -18,6 +18,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyresponsev1.NetworkAdministrationGetTracelinkIdByCompanyResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyv1.NetworkAdministrationGetTracelinkIdByCompanyV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
@@ -460,5 +462,13 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                         })
                         .toList()
                         .map(list -> contextPack));
+    }
+
+    protected NetworkAdministrationGetTracelinkIdByCompanyResponseV1 getTLID(
+            NetworkAdministrationGetTracelinkIdByCompanyV1 request) {
+        return dnpContext.transport().events().send("network-administration:get-tracelink-id-by-company:v1",
+                "network-administration",
+                request,
+                NetworkAdministrationGetTracelinkIdByCompanyResponseV1.class).orElseThrow(RuntimeException::new);
     }
 }

@@ -2036,7 +2036,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
                 isPrimaryObject,
-                solutionId, subtypeName, isUpdate);
+                solutionId, subtypeName, null, isUpdate);
     }
 
     /*

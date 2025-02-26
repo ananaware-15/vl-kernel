@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
@@ -377,5 +378,17 @@ public class DefaultMetricRegistry implements MetricClient {
     public void removeAll() {
         Search search = Search.in(registry).tags(MANIFEST_ID_TAG_NAME, manifestId, MODULE_NAME_TAG_NAME, moduleName);
         search.meters().forEach(meter -> registry.remove(meter.getId()));
+    }
+
+    /**
+     * Remove metric based on class, metric name, tags and metric type
+     *
+     * @param owningClass   class that owns the metric
+     * @param name          name of the metric
+     * @param tags          list of tags
+     * @param type          metric type
+     */
+    public void removeByMeterId(Class<?> owningClass, String name, List<Pair<String, String>> tags, Meter.Type type) {
+        registry.remove(new Meter.Id(name(owningClass, name), tags(tags), null, null, type));
     }
 }

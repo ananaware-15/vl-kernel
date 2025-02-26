@@ -11,8 +11,8 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.A
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Timer;
-import io.reactivex.Completable;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PARTITION_PAUSE_TIMER;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PARTITION_QUEUE_SIZE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PARTITION_QUEUE_SIZE_GAUGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 
 /**
@@ -77,23 +77,6 @@ public class PartitionQueueManager {
                 + " of {}. Calculated queueResumeThreshold is {} records", maxSize, partitionQueueResumePercentage,
                 queueResumeThreshold);
         initializePartitionGroupNameMap(topicsToPoll);
-        initRecordMetricTimer(vertx);
-    }
-
-    /**
-     * Sets a 5-second timer to record partition queue size
-     *
-     * @param vertx vertx to create a timer
-     */
-    private void initRecordMetricTimer(Vertx vertx) {
-        vertx.setPeriodic(5000, id -> {
-            for (TopicPartition tp : partitionToQueue.keySet()) {
-                metricRegistry.counter(this.getClass(), PC_PARTITION_QUEUE_SIZE, List.of(
-                        Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName),
-                        Pair.of(PARTITION_GROUP_NAME_TAG, getPartitionGroupNameFromTopicPartition(tp))
-                )).increment(partitionToQueue.get(tp).size());
-            }
-        });
     }
 
     /**
@@ -102,15 +85,16 @@ public class PartitionQueueManager {
      * @param topicsToPoll  topics polled by the consumer
      */
     private void initializePartitionGroupNameMap(Set<String> topicsToPoll) {
-        for (String topic : topicsToPoll) {
+        for (String kafkaTopic : topicsToPoll) {
             TreeMap<Integer, String> topicTreeMap = new TreeMap<>();
-            MPFConfigRetriever.getInstance().getConfigForMessageTopic(topic)
+            String mpfTopic = TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(kafkaTopic);
+            MPFConfigRetriever.getInstance().getConfigForMessageTopic(mpfTopic)
                     .map(ActionFetchMessageTopicMessageTopicTypeDef::getPartitionGroups)
-                    .flatMapCompletable(partitionGroups -> Completable.fromAction(() -> partitionGroups
-                            .forEach(pg -> pg.getRanges()
-                                    .forEach(range -> topicTreeMap.put(range.getEndIndex(), pg.getName())))
-                    )).subscribe();
-            topicPartitionGroupNameMap.put(TLMPFKafkaUtils.convertMPFTopicFQNToKafkaTopic(topic), topicTreeMap);
+                    .doOnSuccess(partitionGroups -> {
+                        partitionGroups.forEach(pg -> pg.getRanges()
+                                .forEach(range -> topicTreeMap.put(range.getEndIndex(), pg.getName())));
+                        topicPartitionGroupNameMap.put(kafkaTopic, topicTreeMap);
+                    }).subscribe();
         }
     }
 
@@ -120,7 +104,7 @@ public class PartitionQueueManager {
      * @param topicPartition topic partition info
      * @return partition group name based on topic partition info
      */
-    private String getPartitionGroupNameFromTopicPartition(TopicPartition topicPartition) {
+    protected String getPartitionGroupNameFromTopicPartition(TopicPartition topicPartition) {
         TreeMap<Integer, String> topicTree = topicPartitionGroupNameMap.get(topicPartition.getTopic());
         if (Objects.isNull(topicTree)) {
             return DEFAULT_PARTITION_GROUP;
@@ -132,12 +116,20 @@ public class PartitionQueueManager {
 
     /**
      * Add queues for the given topic partitions.
+     * And register a gauge for the given topic partitions
      *
      * @param topicPartitions   Set of TopicPartition to add queues for
      */
     public void partitionsAssigned(Set<TopicPartition> topicPartitions) {
         for (TopicPartition topicPartition: topicPartitions) {
-            partitionToQueue.computeIfAbsent(topicPartition, tp -> new ConcurrentLinkedDeque<>());
+            partitionToQueue.computeIfAbsent(topicPartition, tp -> {
+                // Only create a gauge one is not registered
+                metricRegistry.gauge(this.getClass(), PC_PARTITION_QUEUE_SIZE_GAUGE, partitionToQueue,
+                        queue -> queue.get(tp).size(),
+                        List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName),
+                                Pair.of(PARTITION_GROUP_NAME_TAG, getPartitionGroupNameFromTopicPartition(tp))));
+                return new ConcurrentLinkedDeque<>();
+            });
         }
     }
 
@@ -147,7 +139,14 @@ public class PartitionQueueManager {
      * @param revokedPartitions Partitions to remove queues for
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
-        revokedPartitions.forEach(partitionToQueue::remove);
+        revokedPartitions.forEach(tp -> {
+            partitionToQueue.remove(tp);
+            // Unregister gauge based on metric name and tags
+            metricRegistry.removeByMeterId(this.getClass(), PC_PARTITION_QUEUE_SIZE_GAUGE, List.of(
+                    Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName),
+                    Pair.of(PARTITION_GROUP_NAME_TAG, getPartitionGroupNameFromTopicPartition(tp))),
+                    Meter.Type.GAUGE);
+        });
     }
 
     /**

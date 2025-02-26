@@ -10,8 +10,6 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import io.micrometer.core.instrument.Counter;
-import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -21,8 +19,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
@@ -33,16 +29,14 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE_GAUGE;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
-import static org.elasticsearch.mock.orig.Mockito.never;
-import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -81,6 +75,7 @@ public class SimpleWorkQueueManagerTest {
         partitionQueueManager = mock(PartitionQueueManager.class);
         workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500,
                 vertx, metricRegistry, UnitTestUtils.createUnitTestLogger(SimpleWorkQueueManagerTest.class));
+        verify(metricRegistry).gauge(eq(SimpleWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE_GAUGE), any(), any(), anyList());
     }
 
     @Test
@@ -177,32 +172,5 @@ public class SimpleWorkQueueManagerTest {
         workQueueManager.resumeWorkQueues();
 
         assertTrue(workQueueManager.takeRecord(workQueueManager.getSimpleWorkClassification()).isPresent());
-    }
-
-    @Test
-    public void testRecordMetricTimer() {
-        TopicPartition partition1 = new TopicPartition(TOPIC_NAME, 0);
-        TopicPartition partition2 = new TopicPartition(TOPIC_NAME, 1);
-        TopicPartition partition3 = new TopicPartition(TOPIC_NAME, 2);
-        TopicPartition partition4 = new TopicPartition(TOPIC_NAME, 3);
-
-        workQueueManager.assignPartitions(Set.of(partition1, partition2, partition3));
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 0), partition1);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 1), partition2);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 2), partition3);
-        workQueueManager.queuePartitionForProcessing(getConsumerRecord(TOPIC_NAME, 3), partition4);
-
-        Counter mockCounter = mock(Counter.class);
-        Mockito.doNothing().when(mockCounter).increment(anyDouble());
-        when(metricRegistry.counter(eq(SimpleWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList())).thenReturn(mockCounter);
-
-        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
-        verify(vertx).setPeriodic(eq(5000L), timerHandlerCaptor.capture());
-
-        verify(metricRegistry, never()).counter(eq(SimpleWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList());
-
-        timerHandlerCaptor.getValue().handle(1234L);
-        verify(metricRegistry, times(1)).counter(eq(SimpleWorkQueueManager.class), eq(PC_WORKER_QUEUE_SIZE), anyList());
-        verify(mockCounter, times(1)).increment(eq(4.0));
     }
 }

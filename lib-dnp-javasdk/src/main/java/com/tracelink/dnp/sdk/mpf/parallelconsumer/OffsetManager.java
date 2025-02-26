@@ -31,6 +31,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE_GAUGE;
 
 /*
  * Class responsible for managing offsets for the parallel consumer.
@@ -77,6 +78,8 @@ public class OffsetManager {
         this.mpfKafkaClient = mpfKafkaClient;
         this.metricRegistry = metricRegistry;
         this.consumerGroupName = consumerGroupName;
+        metricRegistry.gauge(this.getClass(), PC_KAFKA_COMMIT_SIZE_GAUGE, kafkaMessageBufferSize, AtomicInteger::get,
+                List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName)));
     }
 
     /**
@@ -142,7 +145,7 @@ public class OffsetManager {
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
         if (!offsetMap.isEmpty()) {
-            kafkaMessageBufferSize.set(0);
+            int commitSize = kafkaMessageBufferSize.getAndSet(0);
             logger.debug(() -> "Sending Kafka commit");
             return mpfKafkaClient.commitOffsets(offsetMap)
                     .doOnComplete(() -> {
@@ -151,7 +154,7 @@ public class OffsetManager {
                                         entry -> entry.getValue().getOffset())));
                         metricRegistry.counter(this.getClass(), PC_KAFKA_COMMIT_SIZE,
                                 List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName)))
-                                .increment(offsetMap.size());
+                                .increment(commitSize);
                     });
         }
         return Completable.complete();

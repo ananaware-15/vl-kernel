@@ -7,13 +7,18 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import io.micrometer.core.instrument.Counter;
+import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
-import io.vertx.core.Handler;
+import io.reactivex.Single;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -23,8 +28,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -41,17 +44,19 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PARTITION_PAUSE_TIMER;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PARTITION_QUEUE_SIZE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PARTITION_QUEUE_SIZE_GAUGE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
+import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertMPFTopicFQNToKafkaTopic;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
-import static org.elasticsearch.mock.orig.Mockito.never;
-import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Matchers.any;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -70,12 +75,13 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     private final int queueResumePercent = 50;
     private ContextLogger contextLogger;
     private DefaultMetricRegistry metricRegistry;
-    private Counter partitionQueueSizeCounter;
     private static final String TOPIC_ONE = "test-app.test-topic-one";
     private static final String TOPIC_TWO = "test-app.test-topic-two";
     private static final String TOPIC_THREE = "test-app.test-topic-three";
     private final String consumerGroupName = "dummyConsumerGroup";
-    private final Set<String> topicToPoll = Set.of(MPF_TEST_TOPIC, MPF_TEST_TOPIC2);
+    private final Set<String> topicToPoll = Set.of(
+            TLMPFKafkaUtils.convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC),
+            TLMPFKafkaUtils.convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC2));
 
     @BeforeClass
     public static void before() {
@@ -97,10 +103,10 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         init();
         vertx = PowerMockito.mock(Vertx.class);
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(PartitionQueueManagerTest.class));
-        partitionQueueSizeCounter = mock(Counter.class);
         metricRegistry = mock(DefaultMetricRegistry.class);
-        when(metricRegistry.counter(any(Class.class), eq(PC_PARTITION_QUEUE_SIZE), any(List.class)))
-                .thenReturn(partitionQueueSizeCounter);
+        when(metricRegistry.gauge(any(Class.class), eq(PC_PARTITION_QUEUE_SIZE_GAUGE), any(), any(), any(List.class)))
+                .thenReturn(mock(Gauge.class));
+        doNothing().when(metricRegistry).removeByMeterId(eq(PartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE_GAUGE), anyList(), eq(Meter.Type.GAUGE));
         partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent, consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
         verify(contextLogger).debug(eq("PartitionQueueManager constructed with maxSize of {} and partitionQueueResumePercentage"
                 + " of {}. Calculated queueResumeThreshold is {} records"), eq(maxSize), eq(queueResumePercent), eq(2));
@@ -110,6 +116,8 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     public void testAddRemoveQueues() {
         partitionQueueManager.partitionsAssigned(getTopicPartitions(TOPIC_ONE, 0, 14));
         partitionQueueManager.partitionsAssigned(getTopicPartitions(TOPIC_TWO, 0, 19));
+        verify(metricRegistry, times(35)).gauge(eq(PartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE_GAUGE),
+                any(), any(), anyList());
 
         Set<TopicPartition> topicPartitions = partitionQueueManager.getAssignedPartitions();
         assertEquals(35, topicPartitions.size());
@@ -120,10 +128,12 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         revokedPartitions.addAll(getTopicPartitions(TOPIC_TWO, 0, 19));
         partitionQueueManager.partitionsRevoked(revokedPartitions);
         topicPartitions = partitionQueueManager.getAssignedPartitions();
+        verify(metricRegistry, times(30)).removeByMeterId(eq(PartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE_GAUGE), anyList(), eq(Meter.Type.GAUGE));
         assertEquals(5, topicPartitions.size());
         verifyPartitions(TOPIC_ONE, 0, 4, topicPartitions);
-
         partitionQueueManager.partitionsAssigned(getTopicPartitions(TOPIC_THREE, 50, 99));
+        verify(metricRegistry, times(85)).gauge(eq(PartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE_GAUGE),
+                any(), any(), anyList());
         topicPartitions = partitionQueueManager.getAssignedPartitions();
         assertEquals(55, topicPartitions.size());
         verifyPartitions(TOPIC_ONE, 0, 4, topicPartitions);
@@ -411,32 +421,6 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testRecordMetricTimer() {
-        TopicPartition topicPartition = new TopicPartition(MPF_TEST_TOPIC, 0);
-        TopicPartition topicPartition1 = new TopicPartition(MPF_TEST_TOPIC, 1);
-        partitionQueueManager.partitionsAssigned(Set.of(topicPartition, topicPartition1));
-
-        partitionQueueManager.addRecord(getConsumerRecord(MPF_TEST_TOPIC, 0));
-        partitionQueueManager.addRecord(getConsumerRecord(MPF_TEST_TOPIC, 1));
-        partitionQueueManager.addRecord(getConsumerRecord(MPF_TEST_TOPIC, 0));
-
-        Counter mockCounter = mock(Counter.class);
-        Mockito.doNothing().when(mockCounter).increment(anyDouble());
-        when(metricRegistry.counter(eq(PartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE), anyList()))
-                .thenReturn(mockCounter);
-
-        ArgumentCaptor<Handler<Long>> timerHandlerCaptor = ArgumentCaptor.forClass(Handler.class);
-        verify(vertx).setPeriodic(eq(5000L), timerHandlerCaptor.capture());
-
-        verify(metricRegistry, never()).counter(eq(PartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE), anyList());
-
-        timerHandlerCaptor.getValue().handle(1234L);
-        verify(metricRegistry, times(2)).counter(eq(PartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE), anyList());
-        verify(mockCounter).increment(2.0);
-        verify(mockCounter).increment(1.0);
-    }
-
-    @Test
     public void testResumePartitionTimerMetric() {
         PartitionQueueManager partitionQueueManager = new PartitionQueueManager(maxSize, 90,
                 consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
@@ -460,6 +444,60 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
                 .thenReturn(mock(Timer.class));
         assertTrue(partitionQueueManager.canContinueQueue(topicPartition));
         verify(metricRegistry).timer(eq(PartitionQueueManager.class), eq(PC_PARTITION_PAUSE_TIMER), anyList());
+    }
+
+    @Test
+    public void testPartitionGroupNameRetriever() {
+        when(mpfConfigRetriever.getConfigForMessageTopic(eq(MPF_TEST_TOPIC)))
+                .thenReturn(Single.just(new ActionFetchMessageTopicMessageTopicTypeDef()
+                        .withNumberPartitions(10)
+                        .withPartitionGroups(List.of(
+                                new PartitionGroup()
+                                        .withName("group1")
+                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
+                                                .withStartIndex(0)
+                                                .withEndIndex(3))),
+                                new PartitionGroup()
+                                        .withName("group2")
+                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
+                                                .withStartIndex(5)
+                                                .withEndIndex(5))),
+                                new PartitionGroup()
+                                        .withName(DEFAULT_PARTITION_GROUP)
+                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
+                                                        .withStartIndex(4)
+                                                        .withEndIndex(4),
+                                                new PartitionGroupRangeTypeDefinition()
+                                                        .withStartIndex(6)
+                                                        .withEndIndex(9)))
+                                ))));
+
+        PartitionQueueManager pgMan = new PartitionQueueManager(maxSize, queueResumePercent, consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
+        TopicPartition tp0 = new TopicPartition();
+        tp0.setPartition(0);
+        tp0.setTopic(convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC));
+        TopicPartition tp1 = new TopicPartition();
+        tp1.setPartition(3);
+        tp1.setTopic(convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC));
+        TopicPartition tp2 = new TopicPartition();
+        tp2.setPartition(5);
+        tp2.setTopic(convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC));
+        TopicPartition tp3 = new TopicPartition();
+        tp3.setPartition(4);
+        tp3.setTopic(convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC));
+        TopicPartition tp4 = new TopicPartition();
+        tp4.setPartition(9);
+        tp4.setTopic(convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC));
+        TopicPartition tp5 = new TopicPartition();
+        tp5.setPartition(6);
+        tp5.setTopic(convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC));
+
+        assertEquals("group1", pgMan.getPartitionGroupNameFromTopicPartition(tp0));
+        assertEquals("group1", pgMan.getPartitionGroupNameFromTopicPartition(tp1));
+        assertEquals("group2", pgMan.getPartitionGroupNameFromTopicPartition(tp2));
+        assertEquals(DEFAULT_PARTITION_GROUP, pgMan.getPartitionGroupNameFromTopicPartition(tp3));
+        assertEquals(DEFAULT_PARTITION_GROUP, pgMan.getPartitionGroupNameFromTopicPartition(tp4));
+        assertEquals(DEFAULT_PARTITION_GROUP, pgMan.getPartitionGroupNameFromTopicPartition(tp5));
     }
 
     /* Utility Methods */

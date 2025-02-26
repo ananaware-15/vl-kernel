@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE_GAUGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORK_CLASSIFICATION_TAG;
 
 /*
@@ -63,11 +63,10 @@ public abstract class BaseWorkQueueManager {
         this.logger = logger;
     }
 
-    protected void initRecordMetricTimer(Vertx vertx, WorkClassification workClassification) {
-        vertx.setPeriodic(5000, id -> metricRegistry.counter(this.getClass(), PC_WORKER_QUEUE_SIZE,
+    protected void initWorkerQueueSizeGauge(WorkClassification workClassification) {
+        metricRegistry.gauge(this.getClass(), PC_WORKER_QUEUE_SIZE_GAUGE, workQueue, ConcurrentLinkedQueue::size,
                 List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
-                        Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString()))).increment(workQueue.size())
-        );
+                        Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString())));
     }
 
     /**

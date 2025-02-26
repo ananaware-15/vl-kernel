@@ -45,6 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getConsumerRecord;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE_GAUGE;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
@@ -107,6 +108,7 @@ public class OffsetManagerTest {
         offsetManager = new OffsetManager(vertx, new ParallelConsumer()
                 .withKafkaCommitIntervalMessages(50)
                 .withKafkaCommitIntervalMs(1000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
+        verify(metricRegistry).gauge(eq(OffsetManager.class), eq(PC_KAFKA_COMMIT_SIZE_GAUGE), any(), any(), anyList());
         offsetManager.init(() -> {});
         verify(vertx).setTimer(eq(1000L), any());
         when(metricRegistry.counter(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE),anyList()))
@@ -392,6 +394,8 @@ public class OffsetManagerTest {
         // Simulate empty committed offsets
         Map<TopicPartition, Long> committedOffsetsMock = new ConcurrentHashMap<>();
         Whitebox.setInternalState(offsetManager, "committedOffsets", committedOffsetsMock);
+        int commitSize = 34;
+        Whitebox.setInternalState(offsetManager, "kafkaMessageBufferSize", new AtomicInteger(commitSize));
 
         // Call the method under test
         Whitebox.invokeMethod(offsetManager, "commitToKafkaIfNeeded");
@@ -404,7 +408,7 @@ public class OffsetManagerTest {
         verify(metricRegistry).counter(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
         Map<TopicPartition, OffsetAndMetadata> commitMap = commitCaptor.getValue();
         assertEquals(2, commitMap.size());
-        verify(mockCounter).increment(eq(Double.valueOf(commitMap.size())));
+        verify(mockCounter).increment(eq(Double.valueOf(commitSize)));
         assertEquals(100L, commitMap.get(tp1).getOffset());
         assertEquals(200L, commitMap.get(tp2).getOffset());
 

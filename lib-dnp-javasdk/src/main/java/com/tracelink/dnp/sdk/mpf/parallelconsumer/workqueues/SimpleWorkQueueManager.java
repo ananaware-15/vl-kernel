@@ -43,7 +43,7 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
         super(partitionQueueManager, Set.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
                 workQueuePollingDelayMs, vertx, metricRegistry, logger);
         simpleWorkClassification = new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors);
-        initRecordMetricTimer(vertx, simpleWorkClassification);
+        initWorkerQueueSizeGauge(simpleWorkClassification);
     }
 
     @Override

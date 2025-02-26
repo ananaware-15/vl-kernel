@@ -30,6 +30,11 @@ public class MetricUtils {
     public static final String KAFKA_REQUEST_SIZE_BYTES_SUMMARY = "kafka.request.size.bytes";
     public static final String MESSAGE_FILE_SIZE_SUMMARY = "message.file.size.bytes";
 
+    // Gauges
+    public static final String PC_PARTITION_QUEUE_SIZE_GAUGE = "mpf.parallel.consumer.partition.queue.size";
+    public static final String PC_WORKER_QUEUE_SIZE_GAUGE = "mpf.parallel.consumer.worker.queue.size";
+    public static final String PC_KAFKA_COMMIT_SIZE_GAUGE = "mpf.parallel.consumer.kafka.commit.size.gauge";
+
     // Counters
     public static final String PARTITION_GROUP_INVALID_COUNTER = "partition.group.invalid.group";
     public static final String MESSAGE_PRODUCER_BYTES_COUNTER = "message.producer.bytes";
@@ -49,8 +54,6 @@ public class MetricUtils {
     public static final String CONSUMER_RESTART_COUNTER = "consumer.restart";
     public static final String CONSUMER_DEPLOYMENT_ERROR_SHUTDOWN_COUNTER = "consumer.deployment.error.shutdown";
     // PC
-    public static final String PC_PARTITION_QUEUE_SIZE = "mpf.parallel.consumer.partition.queue.size";
-    public static final String PC_WORKER_QUEUE_SIZE = "mpf.parallel.consumer.worker.queue.size";
     public static final String PC_KAFKA_COMMIT_SIZE = "mpf.parallel.consumer.kafka.commit.size";
 
     // Timers

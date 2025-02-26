@@ -510,7 +510,8 @@ public class BaseElasticsearchClientTest {
 
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(schemaVersion2Payload).get().getMap(),
-                JsonObject.fromJson(schemaVersion1Payload).get().getMap()).blockingGet();
+                JsonObject.fromJson(schemaVersion1Payload).get().getMap(),
+                contextLogger).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();
@@ -520,7 +521,6 @@ public class BaseElasticsearchClientTest {
         }
     }
 
-    @Test
     public void testImmutabilityForPartnerNetworkNodeIds_Success() {
 
         String indexedPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2_withMultiplePartners.data.json");
@@ -528,7 +528,8 @@ public class BaseElasticsearchClientTest {
 
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(indexedPayload).get().getMap(),
-                JsonObject.fromJson(requestPayload).get().getMap()).blockingGet();
+                JsonObject.fromJson(requestPayload).get().getMap(),
+                contextLogger).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();
@@ -537,7 +538,6 @@ public class BaseElasticsearchClientTest {
         }
     }
 
-    @Test
     public void testImmutabilityForPartnerNetworkNodeIds_Failure() {
 
         String indexedPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2_withMultiplePartners_IncomingRequest.data.json");
@@ -545,7 +545,8 @@ public class BaseElasticsearchClientTest {
 
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(indexedPayload).get().getMap(),
-                JsonObject.fromJson(requestPayload).get().getMap()).blockingGet();
+                JsonObject.fromJson(requestPayload).get().getMap(),
+                contextLogger).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();

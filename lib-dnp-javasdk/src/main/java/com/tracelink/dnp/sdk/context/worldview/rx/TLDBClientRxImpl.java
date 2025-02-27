@@ -412,12 +412,12 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        getContextLogger().debug(" insertMany:modifiedJsons:" + modifiedJsons);
+        getContextLogger().info(" insertMany:modifiedJsons:Before" + modifiedJsons);
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
         List<String> updatedJsons = new ArrayList<>();
         return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
-            getContextLogger().debug(" insertMany:modifiedJsons:" + modifiedJsonAtomic.get());
+            getContextLogger().info(" insertMany:modifiedJsons:After" + modifiedJsonAtomic.get());
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
                     getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());

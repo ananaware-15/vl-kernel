@@ -35,7 +35,6 @@ import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;

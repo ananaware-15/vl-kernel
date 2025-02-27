@@ -2037,7 +2037,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             throw schemaNotFoundException(keyToGetSchema, schemaVersion);
         }
 
-        jsonObject.put("wv-internal-contextual-ownerId", dnpHeaderData.getContextualOwner());
         return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
                 isPrimaryObject,
                 solutionId, subtypeName, dnpHeaderData.getContextualOwner(), null, isUpdate);

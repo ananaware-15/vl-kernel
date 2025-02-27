@@ -35,7 +35,6 @@ public class CallStackUtilsTest {
 
     private static final String APP_NAME = "my-app";
     private static final String MODULE_NAME = "my-module";
-    private ModuleContext context;
     private CallStackUtils callStackUtils;
 
     @BeforeClass
@@ -58,14 +57,13 @@ public class CallStackUtilsTest {
         PowerMockito.mockStatic(EnvironmentUtils.class);
         PowerMockito.when(EnvironmentUtils.getNamespace()).thenReturn("local");
 
-        context = buildContext();
+        ModuleContext context = buildContext();
         var logger = UnitTestUtils.createUnitTestLogger(this.getClass());
         callStackUtils = new CallStackUtils(context, logger);
     }
 
     @Test
     public void testPushEventToCallStack() {
-
         AtomicReference<HeadersInternalRequestHeaderV2> headerRef = new AtomicReference<>();
 
         // Add a bunch of events
@@ -77,14 +75,14 @@ public class CallStackUtilsTest {
 
         // Build call stack
         List<CallStackEntry> callStack = callStackUtils.buildStack(headerRef.get());
-        assertThat(callStack.size(), is(size - 1));
+        assertThat(callStack.size(), is(CallStackUtils.MAX_STACK_ENTRIES - 1));
 
         // Stack should be in reverse order and missing the most recent
         for (int i = 0; i < callStack.size(); i++) {
             CallStackEntry entry = callStack.get(i);
             assertThat(entry.type(), is(CallStackEntry.CallStackEntryType.EVENT));
             assertThat(entry.appName(), is(APP_NAME));
-            assertThat(entry.eventTopic(), is(topics.get(callStack.size() - 1 - i)));
+            assertThat(entry.eventTopic(), is(topics.get(size - 2 - i)));
             assertThat(entry.messageType(), is(emptyString()));
             assertThat(entry.messageService(), is(emptyString()));
         }
@@ -92,7 +90,6 @@ public class CallStackUtilsTest {
 
     @Test
     public void testPopEventFromCallStack() {
-
         AtomicReference<HeadersInternalRequestHeaderV2> headerRef = new AtomicReference<>();
 
         // Add a bunch of events
@@ -107,14 +104,14 @@ public class CallStackUtilsTest {
 
         // Build call stack
         List<CallStackEntry> callStack = callStackUtils.buildStack(headerRef.get());
-        assertThat(callStack.size(), is(size - 2));
+        assertThat(callStack.size(), is(CallStackUtils.MAX_STACK_ENTRIES - 2));
 
         // Stack should be in reverse order and missing the 2 most recent
         for (int i = 0; i < callStack.size(); i++) {
             CallStackEntry entry = callStack.get(i);
             assertThat(entry.type(), is(CallStackEntry.CallStackEntryType.EVENT));
             assertThat(entry.appName(), is(APP_NAME));
-            assertThat(entry.eventTopic(), is(topics.get(callStack.size() - 1 - i)));
+            assertThat(entry.eventTopic(), is(topics.get(size - 3 - i)));
             assertThat(entry.messageType(), is(emptyString()));
             assertThat(entry.messageService(), is(emptyString()));
         }

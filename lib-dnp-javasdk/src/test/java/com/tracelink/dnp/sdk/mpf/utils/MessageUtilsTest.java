@@ -32,6 +32,7 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefi
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -58,6 +59,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,8 +81,13 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRe
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_KEY_CENSOR;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_SECRET_CENSOR;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.AUTHZ_TOKEN_CENSOR;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.LICENSE_PLATE_DELIMITER;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUM_OF_LP_SEGMENTS_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.PAYLOAD_CENSOR;
 import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -638,11 +645,24 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         int numNestedErrorPayloads = 0;
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
-        MessageUtils.getNestedPayloadToUpdateForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
                 .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
+    }
+
+    @Test
+    public void testGetPayloadToUpdateForIncomingErrorMessageNullInitiatingPayload() {
+        int numNestedErrorPayloads = 0;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, null,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(ERROR_MESSAGE_PAYLOAD_SCHEMA))
+                .assertValue(value -> ((Map<String, Object>) value.getLeft().get("data"))
+                        .get("initiatingMessageType").equals(DECIDER_MESSAGE_TYPE_PRESIGNED_URL));
     }
 
     @Test
@@ -652,7 +672,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MessageUtils.updateNestedPayloadForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
+        MessageUtils.updateNestedPayloadForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA,
                         updatedPayload)
                 .test()
                 .assertNoErrors()
@@ -747,7 +767,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         int numNestedErrorPayloads = 2;
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
-        MessageUtils.getNestedPayloadToUpdateForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
@@ -761,7 +781,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MessageUtils.updateNestedPayloadForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
+        MessageUtils.updateNestedPayloadForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA,
                         updatedPayload)
                 .test()
                 .assertNoErrors()
@@ -859,6 +879,59 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         responseMessage = createResponseMessage(null, null);
         assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+    }
+
+    @Test
+    public void testTrimLicensePlate() {
+        List<MessageStackEntry> stackEntries = List.of();
+        HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
+        header.setLicensePlate("pn17La");
+        for (int i = 0; i < 105; i++) {
+            header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
+        }
+        String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(106, segments.length);
+        Message message = MessageUtils.createNewMessage(stackEntries, header, contextLogger, Guid.type1());
+        MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
+        String[] updatedSegments = message.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(MAX_NUM_OF_LP_SEGMENTS_DEFAULT, updatedSegments.length);
+    }
+
+    @Test
+    public void testTrimLicensePlateLength50() {
+        List<MessageStackEntry> stackEntries = List.of();
+        HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
+        header.setLicensePlate("pn17La");
+        for (int i = 0; i < 99; i++) {
+            header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
+        }
+        String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(MAX_NUM_OF_LP_SEGMENTS_DEFAULT, segments.length);
+        Message message = MessageUtils.createNewMessage(stackEntries, header, contextLogger, Guid.type1());
+        MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
+        String[] updatedSegments = message.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(MAX_NUM_OF_LP_SEGMENTS_DEFAULT, updatedSegments.length);
+        assertArrayEquals(segments, updatedSegments);
+    }
+
+    @Test
+    public void testTrimLicensePlateDifferentConfig() {
+        List<MessageStackEntry> stackEntries = List.of();
+        HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
+        header.setLicensePlate("pn17La");
+        for (int i = 0; i < 65; i++) {
+            header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
+        }
+        String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(66, segments.length);
+        Message message = MessageUtils.createNewMessage(stackEntries, header, contextLogger, Guid.type1());
+
+        Map<String, Object> configmap = Map.of(MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS, 40);
+        when(moduleContext.getConfigMap()).thenReturn(configmap);
+
+        MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
+        String[] updatedSegments = message.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(40, updatedSegments.length);
     }
 
     /**

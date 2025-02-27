@@ -744,27 +744,24 @@ public abstract class TLDBClientBase {
                 if (ftProperties == null || ftProperties.isEmpty()) {
                     getContextLogger().debug(" ftProperties not found for field for field " + fieldName);
                 } else {
-                    String standardPickListName = null;
                     String standardPickListScope = null;
                     if (ftProperties.get("standardPickListName") != null) {
-                        standardPickListName = ftProperties.get("standardPickListName").asText();
                         if (ftProperties.get("standardPickListScope") != null) {
                             standardPickListScope = ftProperties.get("standardPickListScope").asText();
                         }
                     }
-                    getContextLogger().debug("Calling getDataFromRedis with table_name= " + RDM_ACTIVE_ITEM_LIST
-                            + ":" + standardPickListScope + " and table key = " + standardPickListName);
+                    getContextLogger().debug("getTLIDForStandardPickList standardPickListScope: {} ",
+                            standardPickListScope);
 
-                    StringBuilder redisTableName = new StringBuilder(RDM_ACTIVE_ITEM_LIST);
                     if ("COMPANY".equals(standardPickListScope)) {
-                        getContextLogger().info("COMPANY Scope, contextualOwnerId: {}", contextualOwnerId);
+                        getContextLogger().debug("COMPANY Scope, contextualOwnerId: {}", contextualOwnerId);
                         NetworkAdministrationGetTracelinkIdByCompanyV1 request =
                                 new NetworkAdministrationGetTracelinkIdByCompanyV1();
                         request.setNetworkNodeId(contextualOwnerId);
                         try {
                             String tlId = getTLID(request).getTracelinkId();
-                            getContextLogger().info("COMPANY Scope, contextualOwnerId: {}, tlId: {}, "
-                                    + "redisTableName: {}", contextualOwnerId, tlId, redisTableName);
+                            getContextLogger().debug("COMPANY Scope, contextualOwnerId: {}, tlId: {}"
+                                    , contextualOwnerId, tlId);
                             return tlId.contains(":") ? tlId.split(":")[0] : tlId;
 
                         } catch (Exception ex) {

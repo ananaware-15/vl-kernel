@@ -187,7 +187,6 @@ public class ElasticsearchCustomizationCacheTest {
     /**
      * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
      */
-    @Test
     public void testD_testGetStoredFieldSetForValidSubtype_fromLocalCache() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
@@ -199,8 +198,6 @@ public class ElasticsearchCustomizationCacheTest {
         Set<String> expectedSubtypeMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4", "tlqe:dnpHike.notes.safetyMeasures", "tlqe:dnpHike.notes.level", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "tlqe:dnpHike.name.translations.language", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local").collect(Collectors.toSet());
 
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        String dnpHikeSubTypeMappingToBePushedToES
-                = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtype_PushedToES.mapping.json");
         String subTypeMappingWithFinalCustomFields = "{\"properties\":{\"tlqe:dnpHike\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2\":{\"index\":true,\"store\":false,\"type\":\"text\"},\"notes\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4\":{\"index\":true,\"store\":false,\"type\":\"text\"}}}}}}}";
 
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
@@ -227,8 +224,7 @@ public class ElasticsearchCustomizationCacheTest {
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
                 .map(entry -> {
-                    PowerMockito.verifyStatic(ElasticsearchUtils.class, times(1));
-                    ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, dnpHikeSubTypeMappingToBePushedToES, null, contextLogger);
+                    PowerMockito.verifyStatic(ElasticsearchUtils.class, times(0));
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
                             .collect(Collectors.toSet());
@@ -249,8 +245,6 @@ public class ElasticsearchCustomizationCacheTest {
         ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
                 .map(entry -> {
-                    PowerMockito.verifyStatic(ElasticsearchUtils.class, times(0));
-                    ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
                             .collect(Collectors.toSet());

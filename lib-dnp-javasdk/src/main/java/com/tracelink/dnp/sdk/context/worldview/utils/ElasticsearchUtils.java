@@ -927,6 +927,7 @@ public class ElasticsearchUtils {
             JsonNode root = mapper.readTree(esMapping);
 
             if (root == null || !root.has("properties") || !(root.get("properties") instanceof ObjectNode)) {
+                System.out.println(root);
                 throw new ElasticsearchMappingParsingException("Invalid ES Mapping: Missing 'properties' field");
             }
 

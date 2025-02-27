@@ -731,6 +731,10 @@ public abstract class TLDBClientBase {
     protected String getTLIDForStandardPickList(TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo,
                                                 String contextualOwnerId) {
 
+        if (rotSchemaInfo == null) {
+            return null;
+        }
+
         Map<String, JsonNode> tlFieldTypeMap = rotSchemaInfo.getFieldType();
         for (Map.Entry<String, JsonNode> tlFieldType : tlFieldTypeMap.entrySet()) {
             var fieldName = tlFieldType.getKey();

@@ -417,12 +417,12 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         List<String> updatedJsons = new ArrayList<>();
         return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
-            getContextLogger().info(" insertMany:modifiedJsons:After" + modifiedJsonAtomic.get());
+            getContextLogger().info(" insertMany:modifiedJsons:After:1" + modifiedJsonAtomic.get());
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
                     getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                         updatedJsons.add(modifiedJsonAtomic.get());
-                        getContextLogger().debug(" insertMany:modifiedJsons:" + modifiedJsonAtomic.get());
+                        getContextLogger().debug(" insertMany:modifiedJsons:After:2" + modifiedJsonAtomic.get());
                         return modifiedJsonAtomic.get();
                     });
         }).toList().doOnSuccess(strings -> {

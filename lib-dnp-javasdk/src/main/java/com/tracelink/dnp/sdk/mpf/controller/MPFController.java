@@ -466,8 +466,7 @@ public class MPFController {
                 .getMaxConfiguredMemory()) {
             messageTooBigForMemoryAllocationCounter.increment();
             String errMsg = String.format("Message with totalMessageSize %s and key %s is too large for current "
-                            + "memory allocation %s (%s%%). Error message will be sent and this message will be "
-                            + "committed",
+                            + "memory allocation %s (%s%%). Message will be sent to the DLQ and committed",
                     message.getTotalMessageSize(),
                     message.getS3MessageKey(),
                     MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory(),
@@ -487,7 +486,7 @@ public class MPFController {
             if (currentWaitCycle > maxWaitCycles) {
                 maxWaitCyclesExceededCounter.increment();
                 throw new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "
-                        + "reached for message poll. Error message will be sent and this message will be committed."
+                        + "reached for message poll. Message will be sent to the DLQ and committed."
                         + " Please consider decreasing your messagePipeline's maxPollRecords or increasing "
                         + "messageMemoryConsumptionPercentage", maxWaitCycles));
             } else {

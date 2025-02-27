@@ -210,15 +210,12 @@ public class WvAccessControls {
         }
 
         if (accessControlFields.get(PARTNER_NETWORK_NODE_IDS) != null) {
-            contextLogger.info("TL-63029 accessControlFields.get(PARTNER_NETWORK_NODE_IDS):{}",
-                    accessControlFields.get(PARTNER_NETWORK_NODE_IDS).toString());
-            contextLogger.info("TL-63029 accessControlFields.get(PARTNER_NETWORK_NODE_IDS):{}",
+            contextLogger.debug("WvAccessControls: accessControlFields.get(PARTNER_NETWORK_NODE_IDS):{}",
                     accessControlFields.get(PARTNER_NETWORK_NODE_IDS));
             String multiNodesAsString = accessControlFields.get(PARTNER_NETWORK_NODE_IDS).toString();
             Set<String> resultSet = new HashSet<>(Arrays.asList(
                     multiNodesAsString.replaceAll("[\\[\\]]", "").split("\\s*,\\s*")
             ));
-            resultSet.forEach(nodeId -> contextLogger.info("TL-63029 Node id from set: {}", nodeId));
             dataAccessControlBuilder.withPartnerNetworkNodeIds(resultSet);
         }
 

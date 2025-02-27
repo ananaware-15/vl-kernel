@@ -187,25 +187,25 @@ public class ElasticsearchCustomizationCacheTest {
     /**
      * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
      */
+    @Test
     public void testD_testGetStoredFieldSetForValidSubtype_fromLocalCache() throws Exception {
-        String schemaId = "tlqe:dnpHike";
+        String schemaId = "tlqe:dnpYear";
         String appName = "tlqe";
-        String subTypeName = "ext_dnpHikeSubtype";
+        String subTypeName = "ext_dnpYearSubtypeCustom";
         String solutionId = "testSolutionId";
-        Integer schemaVersion = 1;
+        Integer schemaVersion3 = 3;
+        Integer schemaVersion4 = 4;
 
-        Set<String> expectedSubtypeStoredFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3", "tlqe:dnpHike.notes.safetyMeasures", "tlqe:dnpHike.notes.level", "tlqe:dnpHike.notes.height.value", "tlqe:dnpHike.name.translations.language", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2").collect(Collectors.toSet());
-        Set<String> expectedSubtypeMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4", "tlqe:dnpHike.notes.safetyMeasures", "tlqe:dnpHike.notes.level", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "tlqe:dnpHike.name.translations.language", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local").collect(Collectors.toSet());
-
-        String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        String subTypeMappingWithFinalCustomFields = "{\"properties\":{\"tlqe:dnpHike\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2\":{\"index\":true,\"store\":false,\"type\":\"text\"},\"notes\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4\":{\"index\":true,\"store\":false,\"type\":\"text\"}}}}}}}";
+        String dnpYearMapping3 = ResourceUtils.loadResource("/elasticsearch/versioned_mappings/dnpYear_version3.mapping.json");
+        String dnpYearMapping4 = ResourceUtils.loadResource("/elasticsearch/versioned_mappings/dnpYear_version4.mapping.json");
 
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
+
         ObjectMapper objectMapper = new ObjectMapper();
         String redisResponse = ResourceUtils.loadResource("/redis/"
-                + "SMDM_CUSTOMIZATION_TABLE-dnpHikeSubtype-response.json");
+                + "SMDM_CUSTOMIZATION_TABLE-dnpYearSubtypeCustom.json");
         ActionBatchGetSchemaDetailsSubTypesTypeDef actionBatchGetSchemaDetailsSubTypesTypeDef
                 = objectMapper.readValue(redisResponse, ActionBatchGetSchemaDetailsSubTypesTypeDef.class);
         PowerMockito.doReturn(Maybe.just(actionBatchGetSchemaDetailsSubTypesTypeDef))
@@ -216,15 +216,16 @@ public class ElasticsearchCustomizationCacheTest {
                 .when(ElasticsearchUtils.class, "makeMappingRequest",
                         any(), anyString(), any(), any());
 
-
         when(SchemasRepo.getInstance(null, contextLogger))
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsWithSchemaInfo(appName))
-                .thenReturn(Collections.singletonList(Triple.of(schemaId, schemaVersion, dnpHikeMapping)));
-        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, solutionId,
+                .thenReturn(List.of(
+                        Triple.of(schemaId, schemaVersion3, dnpYearMapping3),
+                        Triple.of(schemaId, schemaVersion4, dnpYearMapping4)));
+
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion3, null, null,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
                 .map(entry -> {
-                    PowerMockito.verifyStatic(ElasticsearchUtils.class, times(0));
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
                             .collect(Collectors.toSet());
@@ -233,16 +234,14 @@ public class ElasticsearchCustomizationCacheTest {
                                     storeAndNonStoreFields.getRight() == true)
                             .map(storedFields -> storedFields.getLeft())
                             .collect(Collectors.toSet());
-                    assertEquals(expectedSubtypeMappingFieldSet.size(), mappingFieldSet.size());
-                    assertEquals(expectedSubtypeMappingFieldSet, mappingFieldSet);
-
-                    assertEquals(expectedSubtypeStoredFieldSet.size(), storedFieldSet.size());
-                    assertEquals(expectedSubtypeStoredFieldSet, storedFieldSet);
+                    assertTrue(!mappingFieldSet.stream().filter(element ->
+                            element.endsWith("language")).collect(Collectors.toList()).isEmpty());
+                    assertTrue(!storedFieldSet.stream().filter(element ->
+                            element.endsWith("language")).collect(Collectors.toList()).isEmpty());
                     return entry;
                 }).blockingGet();
 
-        // To ensure that subType is not getting pushed to OS again.
-        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion, subTypeName, solutionId,
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion4, null, null,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
                 .map(entry -> {
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
@@ -253,11 +252,24 @@ public class ElasticsearchCustomizationCacheTest {
                                     storeAndNonStoreFields.getRight() == true)
                             .map(storedFields -> storedFields.getLeft())
                             .collect(Collectors.toSet());
-                    assertEquals(expectedSubtypeMappingFieldSet.size(), mappingFieldSet.size());
-                    assertEquals(expectedSubtypeMappingFieldSet, mappingFieldSet);
+                    assertTrue(!mappingFieldSet.stream().filter(element ->
+                            element.endsWith("language")).collect(Collectors.toList()).isEmpty());
+                    assertTrue(storedFieldSet.stream().filter(element ->
+                            element.endsWith("language")).collect(Collectors.toList()).isEmpty());
+                    return entry;
+                }).blockingGet();
 
-                    assertEquals(expectedSubtypeStoredFieldSet.size(), storedFieldSet.size());
-                    assertEquals(expectedSubtypeStoredFieldSet, storedFieldSet);
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion4,
+                        subTypeName, solutionId, contextLogger,
+                        null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                .map(entry -> {
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertTrue(!mappingFieldSet.stream()
+                            .filter(element ->
+                                    element.endsWith("baselanguage_attributeNewInRedis"))
+                            .collect(Collectors.toList()).isEmpty());
                     return entry;
                 }).blockingGet();
     }
@@ -571,7 +583,7 @@ public class ElasticsearchCustomizationCacheTest {
     }
 
     @Test
-    public void testX_testSubTypeWithoutCustomFieldsForValidSubtype() throws Exception {
+    public void testJ_testSubTypeWithoutCustomFieldsForValidSubtype() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
         String subTypeName = "ext_dnpHikeSubtype";
@@ -623,7 +635,7 @@ public class ElasticsearchCustomizationCacheTest {
     }
 
     @Test
-    public void testG_testSubTypeWithoutCustomFieldsForValidSubtypeWithFFON() throws Exception {
+    public void testK_testSubTypeWithoutCustomFieldsForValidSubtypeWithFFON() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
         String subTypeName = "ext_dnpHikeSubtype";
@@ -676,4 +688,149 @@ public class ElasticsearchCustomizationCacheTest {
                     return entry;
                 }).blockingGet();
     }
+
+    @Test
+    public void testL_testMappingFieldSetForAddedFieldInSameBaseTypeDifferentVersions() throws Exception {
+        String schemaId = "tlqe:dnpYear";
+        String appName = "tlqe";
+        Integer schemaVersion1 = 1;
+        Integer schemaVersion2 = 2;
+
+        String dnpYearMapping1 = ResourceUtils.loadResource("/elasticsearch/versioned_mappings/dnpYear_version1.mapping.json");
+        String dnpYearMapping2 = ResourceUtils.loadResource("/elasticsearch/versioned_mappings/dnpYear_version2.mapping.json");
+
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
+        PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
+        when(SchemasRepo.getInstance(null, contextLogger))
+                .thenReturn(schemasRepo);
+        when(schemasRepo.getESMappingsWithSchemaInfo(appName))
+                .thenReturn(List.of(
+                        Triple.of(schemaId, schemaVersion1, dnpYearMapping1),
+                        Triple.of(schemaId, schemaVersion2, dnpYearMapping2)));
+
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion1, null, null,
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                .map(entry -> {
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertTrue(mappingFieldSet.stream().filter(element ->
+                            element.contains("safetyMeasures_Version2")).collect(Collectors.toList()).isEmpty());
+                    return entry;
+                }).blockingGet();
+
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion2, null, null,
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                .map(entry -> {
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertTrue(!mappingFieldSet.stream().filter(element ->
+                            element.contains("safetyMeasures_Version2")).collect(Collectors.toList()).isEmpty());
+                    return entry;
+                }).blockingGet();
+    }
+
+    @Test
+    public void testM_testMappingFieldSetForRemovedFieldSameBaseTypeDifferentVersions() {
+        String schemaId = "tlqe:dnpYear";
+        String appName = "tlqe";
+        Integer schemaVersion2 = 2;
+        Integer schemaVersion3 = 3;
+
+        String dnpYearMapping2 = ResourceUtils.loadResource("/elasticsearch/versioned_mappings/dnpYear_version2.mapping.json");
+        String dnpYearMapping3 = ResourceUtils.loadResource("/elasticsearch/versioned_mappings/dnpYear_version3.mapping.json");
+
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
+        PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
+        when(SchemasRepo.getInstance(null, contextLogger))
+                .thenReturn(schemasRepo);
+        when(schemasRepo.getESMappingsWithSchemaInfo(appName))
+                .thenReturn(List.of(
+                        Triple.of(schemaId, schemaVersion2, dnpYearMapping2),
+                        Triple.of(schemaId, schemaVersion3, dnpYearMapping3)));
+
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion2, null, null,
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                .map(entry -> {
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertTrue(!mappingFieldSet.stream().filter(element ->
+                            element.contains("conversion")).collect(Collectors.toList()).isEmpty());
+                    return entry;
+                }).blockingGet();
+
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion3, null, null,
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                .map(entry -> {
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertTrue(mappingFieldSet.stream().filter(element ->
+                            element.contains("conversion")).collect(Collectors.toList()).isEmpty());
+                    return entry;
+                }).blockingGet();
+    }
+
+    @Test
+    public void testN_testMappingFieldSetForConflictingFieldSameBaseTypeDifferentVersions() {
+        String schemaId = "tlqe:dnpYear";
+        String appName = "tlqe";
+        Integer schemaVersion3 = 3;
+        Integer schemaVersion4 = 4;
+
+        String dnpYearMapping3 = ResourceUtils.loadResource("/elasticsearch/versioned_mappings/dnpYear_version3.mapping.json");
+        String dnpYearMapping4 = ResourceUtils.loadResource("/elasticsearch/versioned_mappings/dnpYear_version4.mapping.json");
+
+
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
+        PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
+        when(SchemasRepo.getInstance(null, contextLogger))
+                .thenReturn(schemasRepo);
+        when(schemasRepo.getESMappingsWithSchemaInfo(appName))
+                .thenReturn(List.of(
+                        Triple.of(schemaId, schemaVersion3, dnpYearMapping3),
+                        Triple.of(schemaId, schemaVersion4, dnpYearMapping4)));
+
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion3, null, null,
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                .map(entry -> {
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    Set<String> storedFieldSet = entry.getMappingFieldsSet().stream()
+                            .filter(storeAndNonStoreFields ->
+                                    storeAndNonStoreFields.getRight() == true)
+                            .map(storedFields -> storedFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertTrue(!mappingFieldSet.stream().filter(element ->
+                            element.endsWith("language")).collect(Collectors.toList()).isEmpty());
+                    assertTrue(!storedFieldSet.stream().filter(element ->
+                            element.endsWith("language")).collect(Collectors.toList()).isEmpty());
+                    return entry;
+                }).blockingGet();
+
+        ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, schemaId, schemaVersion4, null, null,
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null, dnpContextRx)
+                .map(entry -> {
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    Set<String> storedFieldSet = entry.getMappingFieldsSet().stream()
+                            .filter(storeAndNonStoreFields ->
+                                    storeAndNonStoreFields.getRight() == true)
+                            .map(storedFields -> storedFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertTrue(!mappingFieldSet.stream().filter(element ->
+                            element.endsWith("language")).collect(Collectors.toList()).isEmpty());
+                    assertTrue(storedFieldSet.stream().filter(element ->
+                            element.endsWith("language")).collect(Collectors.toList()).isEmpty());
+                    return entry;
+                }).blockingGet();
+    }
+
 }

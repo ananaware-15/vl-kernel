@@ -1758,10 +1758,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     protected Map<String, String> removeAccessControlsFieldsFromMetadata(Map<String, String> metadata) {
-        // remove PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID fields from metadata
+        // remove PARTNER_NETWORK_NODE_ID, PARTNER_NETWORK_NODE_IDs and PROCESS_NETWORK_ID fields from metadata
         // do not remove OWNER_ID as it is part of standard metadata fields
         if (metadata.containsKey(PARTNER_NETWORK_NODE_ID)) {
             metadata.remove(PARTNER_NETWORK_NODE_ID);
+        }
+        if (metadata.containsKey(PARTNER_NETWORK_NODE_IDS)) {
+            metadata.remove(PARTNER_NETWORK_NODE_IDS);
         }
         if (metadata.containsKey(PROCESS_NETWORK_ID)) {
             metadata.remove(PROCESS_NETWORK_ID);
@@ -2013,30 +2016,51 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                               String solutionId,
                                               String subType,
                                               Boolean isUpdate) throws Exception {
-
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
         int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-        clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
-        String owningAppName = schemaId.split(":")[0];
-        String keyToGetSchema;
-        String subtypeName = "";
+        String owningAppName = getOwningAppName(schemaId);
+        String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, subType, solutionId);
+        String subtypeName = getSubTypeName(owningAppName, subType);
 
-        if (!isEmpty(subType)) {
-            subtypeName = owningAppName + ":" + subType;
-            keyToGetSchema = solutionId + SchemaUtils.SUBTYPE_KEY_JOINER + subtypeName;
-        } else {
-            keyToGetSchema = schemaId;
-        }
-
-        Schema schema = clientSchemaManager.getSchema(keyToGetSchema);
-
-        if (schema == null) {
-            throw schemaNotFoundException(keyToGetSchema, schemaVersion);
-        }
+        Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
 
         return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
                 isPrimaryObject,
                 solutionId, subtypeName, isUpdate);
+    }
+
+    protected String getSubTypeName(String owningAppName, String subType) {
+        if (!isEmpty(subType)) {
+            return owningAppName + ":" + subType;
+        }
+        return "";
+    }
+
+    protected String getKeyToFetchSchema(String owningAppName,
+                                         String schemaId,
+                                         String subType,
+                                         String solutionId) {
+        if (!isEmpty(subType)) {
+            String subtypeName = getSubTypeName(owningAppName, subType);
+            return solutionId + SchemaUtils.SUBTYPE_KEY_JOINER + subtypeName;
+        }
+        return schemaId;
+    }
+
+    protected String getOwningAppName(String schemaId) {
+        if (StringUtils.isNotEmpty(schemaId)) {
+            return schemaId.split(":")[0];
+        }
+        return "";
+    }
+
+    protected Schema fetchSchema(String keyToGetSchema, int schemaVersion) throws Exception {
+        clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
+        Schema schema = clientSchemaManager.getSchema(keyToGetSchema);
+        if (schema == null) {
+            throw schemaNotFoundException(keyToGetSchema, schemaVersion);
+        }
+        return schema;
     }
 
     /*

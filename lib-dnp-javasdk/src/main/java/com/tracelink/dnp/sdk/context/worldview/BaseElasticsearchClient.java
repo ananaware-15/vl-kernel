@@ -272,7 +272,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return {@link ElasticsearchValidationResult}
      */
     protected Single<ElasticsearchValidationResult> validateContent(Map<String, Object> indexedDocMap,
-                                                            Map<String, Object> payloadDocMap) {
+                                                                    Map<String, Object> payloadDocMap,
+                                                                    ContextLogger contextLogger) {
         try {
             return getSchema(Try.of(() -> JsonObject.of(payloadDocMap)))
                     .map(schema -> {
@@ -291,7 +292,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
                         checkImmutableStringField(schema, PARTNER_NETWORK_NODE_ID, indexedDocMap, payloadDocMap)
                                 .ifPresent(errorMessages::add);
-                        checkImmutabilityPartnerNodeIdsField(schema, indexedDocMap, payloadDocMap)
+                        checkImmutabilityPartnerNodeIdsField(schema, indexedDocMap, payloadDocMap, contextLogger)
                                 .ifPresent(errorMessages::add);
                         checkImmutableStringField(schema, PROCESS_NETWORK_ID, indexedDocMap,
                                 dnpHeaderData.getProcessNetworkId()).ifPresent(errorMessages::add);
@@ -409,20 +410,24 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     private Optional<String> checkImmutabilityPartnerNodeIdsField(Schema schema,
                                                                   Map<String, Object> indexedDocMap,
-                                                                  Map<String, Object> payloadDocMap) {
+                                                                  Map<String, Object> payloadDocMap,
+                                                                  ContextLogger contextLogger) {
         if (schema.getDataNode().findValue(PARTNER_NETWORK_NODE_IDS) != null) {
-            List<String> fkPartnerNodeIdsFromRequestPayload =
-                    ((List<String>) ((Map<String, Object>) payloadDocMap
-                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
+            JsonArray fkPartnerNodeIdsFromRequestPayload = (JsonArray)((Map<String, Object>) payloadDocMap
+                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS);
             List<String> fkPartnerNodeIdsFromStoredPayload =
                     ((List<String>) ((Map<String, Object>) indexedDocMap
-                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
+                            .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
+            contextLogger.debug("Access Control: fkPartnerNodeIdsFromRequestPayload: {}",
+                    fkPartnerNodeIdsFromRequestPayload);
+            contextLogger.debug("Access Control: fkPartnerNodeIdsFromStoredPayload: {}",
+                    fkPartnerNodeIdsFromStoredPayload);
 
             if ((fkPartnerNodeIdsFromRequestPayload == null
                     && fkPartnerNodeIdsFromStoredPayload != null)
                     || (fkPartnerNodeIdsFromRequestPayload != null
                     && fkPartnerNodeIdsFromStoredPayload != null
-                    && !fkPartnerNodeIdsFromRequestPayload
+                    && !fkPartnerNodeIdsFromRequestPayload.getList()
                     .containsAll(fkPartnerNodeIdsFromStoredPayload))) {
                 return Optional.of("Values in the field "
                         + PARTNER_NETWORK_NODE_IDS
@@ -585,12 +590,13 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected Single<Map<Boolean, List<ElasticsearchValidationResult>>> getContentValidationResult(
             Map<String, Map<String, Object>> indexedDocs,
-            Map<String, Map<String, Object>> payloadDocs) {
+            Map<String, Map<String, Object>> payloadDocs,
+            ContextLogger contextLogger) {
 
         return Observable.fromIterable(payloadDocs.entrySet())
                 .filter(doc -> indexedDocs.get(doc.getKey()) != null)
                 .flatMapSingle(doc -> validateContent(indexedDocs.get(doc.getKey()),
-                        doc.getValue()))
+                        doc.getValue(), contextLogger))
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())));
 

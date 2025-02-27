@@ -760,8 +760,8 @@ public abstract class TLDBClientBase {
                         request.setNetworkNodeId(contextualOwnerId);
                         try {
                             String tlId = getTLID(request).getTracelinkId();
-                            getContextLogger().debug("COMPANY Scope, contextualOwnerId: {}, tlId: {}"
-                                    , contextualOwnerId, tlId);
+                            getContextLogger().debug("COMPANY Scope, contextualOwnerId: {}, tlId: {}",
+                                    contextualOwnerId, tlId);
                             return tlId.contains(":") ? tlId.split(":")[0] : tlId;
 
                         } catch (Exception ex) {

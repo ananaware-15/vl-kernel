@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.authzclient.AuthzConstants.TokenClaimKeyName.USER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 
 /**
  * The Authorization Token Client.
@@ -233,7 +234,7 @@ public class TLAuthzTokenClient {
     private Single<Claims> validateAndDecodeToken(String jwtAuthzToken) {
         // NOTE: Required to handle cases where we do not have a AuthZ token.
         // OPA will attempt to use this empty Json Object and should reject any user activity.
-        if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase("Authz")) {
+        if (StringUtils.isEmpty(jwtAuthzToken) || jwtAuthzToken.equalsIgnoreCase(DEFAULT_AUTHZ_TOKEN)) {
             return Single.just(new DefaultClaims());
         }
 

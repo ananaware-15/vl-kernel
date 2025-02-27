@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
@@ -22,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -133,17 +135,34 @@ public class ProcessingManager {
                         + activePartitions.size() + " active partitions");
         return controller.processConsumerRecord(record)
                 .onErrorResumeNext(err -> handleProcessingError(err, record, topicPartition))
-                .andThen(Completable.defer(() -> Completable.fromAction(() -> {
-                    logger.debug(() -> "Completed processing record from topicPartition " + topicPartition);
-                    offsetManager.onCompletedProcessing(record);
-                    workQueueManager.onCompletedProcessing(record);
-                    activePartitions.remove(topicPartition);
-                })))
-                .doOnError(err -> {
-                    logger.error("Error encountered processing record from topic {} and partition {}",
-                            record.topic(), record.partition(), err);
-                    activePartitions.remove(topicPartition);
-                }).subscribeOn(Schedulers.io());
+                .doOnEvent(err -> handleCompletedProcessing(record, topicPartition, err))
+                .onErrorComplete().subscribeOn(Schedulers.io());
+    }
+
+    /**
+     * Handle the successful or error result from processing a record. In either case, update the offset and clear the
+     * record from the work queue and remove partition from active partitions.
+     *
+     * @param record            Record that was processed
+     * @param topicPartition    Partition record was consumed from
+     * @param err               Error encountered during processing
+     */
+    private void handleCompletedProcessing(KafkaConsumerRecord<String, String> record, TopicPartition topicPartition,
+                                           Throwable err) {
+        if (Objects.nonNull(err)) {
+            if (err instanceof MPFWaitCycleException) {
+                workQueueManager.onThrottledProcessing(record);
+                return;
+            }
+            logger.error("Error encountered processing record with offset of {} from partition {}. To "
+                    + "avoid blocking further processing from this partition, this message will be skipped",
+                    record.offset(), topicPartition, err);
+        } else {
+            logger.debug(() -> "Completed processing record from topicPartition " + topicPartition);
+        }
+        offsetManager.onCompletedProcessing(record);
+        workQueueManager.onCompletedProcessing(record);
+        activePartitions.remove(topicPartition);
     }
 
     /**
@@ -156,6 +175,9 @@ public class ProcessingManager {
      */
     private Completable handleProcessingError(Throwable err, KafkaConsumerRecord<String, String> record,
                                               TopicPartition topicPartition) {
+        if (err instanceof MPFWaitCycleException) {
+            return Completable.error(err);
+        }
         logger.error("Processor encountered an error while processing a record from partition "
                 + topicPartition, err);
         if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {

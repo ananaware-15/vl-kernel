@@ -47,6 +47,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.S3_SOLUTION_ID_FALLBACK;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -126,7 +127,7 @@ public class EventUtils {
      */
     public static HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                                 String appName, String topic, ContextLogger logger) {
-        String authz = defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz");
+        String authz = defaultIfEmpty(existingHeader.getContext().getAuthzToken(), DEFAULT_AUTHZ_TOKEN);
         String fromEvent = defaultIfEmpty(existingHeader.getEventName(),
                 defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
                         "none"));
@@ -253,7 +254,7 @@ public class EventUtils {
             String fromMethod) {
         // TODO Discussion to be done on handling the AUTHZ Token
         HeaderContextV2 contextV1 = new HeaderContextV2()
-                .withAuthzToken(defaultIfEmpty(authzToken, "Authz"))
+                .withAuthzToken(defaultIfEmpty(authzToken, DEFAULT_AUTHZ_TOKEN))
                 .withEventId(uuid())
                 .withOwnerId(externalHeader.getOwnerId())
                 .withAppName(externalHeader.getAppName())

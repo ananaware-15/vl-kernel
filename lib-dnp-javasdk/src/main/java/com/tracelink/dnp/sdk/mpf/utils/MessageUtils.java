@@ -12,6 +12,7 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
@@ -31,6 +32,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -56,12 +58,14 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,7 +85,11 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_RE
 public class MessageUtils {
 
     public static final String KAFKA_STORAGE_PAYLOAD_SIZE_KEY = "kafkaStoragePayloadSize";
-    public static int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 10240;
+    public static final String LICENSE_PLATE_DELIMITER = "-";
+    public static final String MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS = "maxNumberOfLicensePlateSegments";
+    public static final int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 10240;
+    public static final int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT = 1_000_000;
+    public static final int MAX_NUM_OF_LP_SEGMENTS_DEFAULT = 100;
 
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
@@ -947,9 +955,19 @@ public class MessageUtils {
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV2.class)
                         .toSingle().flatMap(errorPayload ->
                         getMessageType(errorPayload.getData().getInitiatingMessageType())
-                                .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
-                                        errorPayload.getData().getInitiatingPayload(),
-                                        messageType.getPayloadSchemaName())))
+                                .flatMap(messageType -> {
+                                    Optional<String> initiatingPayload = Optional.ofNullable(errorPayload.getData())
+                                            .map(Data::getInitiatingPayload);
+                                    if (initiatingPayload.isPresent()) {
+                                        return getNestedPayloadToUpdateForMessage(
+                                                errorPayload.getData().getInitiatingPayload(),
+                                                messageType.getPayloadSchemaName());
+                                    } else {
+                                        return Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
+                                                .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName))
+                                                .toSingle();
+                                    }
+                                }))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of error payload to update for presigned urls.", err)))
                 : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
@@ -1158,13 +1176,51 @@ public class MessageUtils {
      * @return trimmed license plate with only the first 2 and last call from original
      */
     public static String trimLicensePlate(ContextLogger contextLogger, String licensePlate) {
-        String[] licenseParts = licensePlate.split("-");
+        String[] licenseParts = licensePlate.split(LICENSE_PLATE_DELIMITER);
         if (licenseParts.length < 5) {
             return licensePlate;
         }
-        String trimmed = String.join("-", licenseParts[0], licenseParts[1], licenseParts[licenseParts.length - 1]);
+        String trimmed = String.join(LICENSE_PLATE_DELIMITER, licenseParts[0], licenseParts[1],
+                licenseParts[licenseParts.length - 1]);
         contextLogger.info(String.format("Trimmed the license plate from %s to %s", licensePlate, trimmed));
         return trimmed;
+    }
+
+    /**
+     * Trim the license plate from a message before uploading/publishing it.
+     *
+     * @param payloadBase   MPF Payload Base
+     * @param moduleContext Module Context
+     * @param contextLogger Context Logger
+     * @return Message with trimmed license plate
+     */
+    public static Message trimLicensePlateIfNeeded(MPFPayloadBase payloadBase, ModuleContext moduleContext,
+                                                   ContextLogger contextLogger) {
+        Message message = (Message) payloadBase;
+        trimLicensePlateIfNeeded(message.getContext().getHeaders(), moduleContext, contextLogger);
+        return message;
+    }
+
+    /**
+     * Trim the license plate from headers if it has more than the maximum number of segments.
+     *
+     * @param header        Header with license plate
+     * @param moduleContext Module Context
+     * @param contextLogger Context Logger
+     */
+    public static void trimLicensePlateIfNeeded(HeadersInternalRequestHeaderV2 header, ModuleContext moduleContext,
+                                                   ContextLogger contextLogger) {
+        int maxLpSegments =  MapUtils.getInteger(moduleContext.getConfigMap(), MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS,
+                MAX_NUM_OF_LP_SEGMENTS_DEFAULT);
+        String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        if (maxLpSegments < segments.length) {
+            String trimmedLicensePlate = Arrays.stream(segments)
+                    .limit(maxLpSegments)
+                    .collect(Collectors.joining(LICENSE_PLATE_DELIMITER));
+            contextLogger.warn("License plate has more than {} segments. It has been truncated to {} and will not "
+                    + "grow any larger", maxLpSegments, trimmedLicensePlate);
+            header.setLicensePlate(trimmedLicensePlate);
+        }
     }
 
     /**
@@ -1178,7 +1234,7 @@ public class MessageUtils {
      * @return trimmed stack with last 5 entries from original stack
      */
     public static Map<String, Object> trimStack(ContextLogger contextLogger, Map<String, Object> stack) {
-        int lastEntryNum = stack.size() - 1;
+        int lastEntryNum = Optional.ofNullable(stack).map(stackMap -> stackMap.size() - 1).orElse(0);
         if (lastEntryNum <= 4) {
             return stack;
         }

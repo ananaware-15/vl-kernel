@@ -1274,7 +1274,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }).flatMap(validationLists -> getContentValidationResult(
                                     validationLists.idToContentMap,
                                     getDocMapWithLookupKey(validationLists.updateAccessControlCheckResult.getOrDefault(
-                                                    Boolean.TRUE, Collections.emptyList())))
+                                                    Boolean.TRUE, Collections.emptyList())), contextLogger)
                             .map(result -> {
                                 validationLists.contentValidationResult = result;
                                 return validationLists;

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -226,21 +228,39 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         .get(PARTNER_NETWORK_NODE_ID))
                                         .map(Object::toString).orElse(null) : null;
 
+                                List<String> partnerNetworkNodeIds = Collections.emptyList();
+
+                                if (propertiesNode.get(PARTNER_NETWORK_NODE_IDS) != null) {
+                                    Object schemaId = docMap.get(SCHEMA_ID);
+                                    if (schemaId != null) {
+                                        Map<String, Object> schemaMap =
+                                                (Map<String, Object>) docMap.get(schemaId.toString());
+                                        if (schemaMap != null) {
+                                            partnerNetworkNodeIds = (List<String>) Optional
+                                                    .ofNullable(schemaMap.get(PARTNER_NETWORK_NODE_IDS))
+                                                    .orElse(Collections.emptyList());
+                                        }
+                                    }
+                                }
+
                                 return new ElasticsearchValidationResult(doc,
                                         jsonObject,
                                         docMap.get(SCHEMA_ID).toString(),
                                         (Integer) docMap.get(SCHEMA_VERSION),
                                         partnerNetworkNodeId,
+                                        new HashSet<>(partnerNetworkNodeIds),
                                         propertiesNode.get(PROCESS_NETWORK_ID) != null,
                                         propertiesNode.get(CURRENT_STATE) != null,
                                         docId);
                             } catch (Throwable t) {
-                                return new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
-                                        null, false, false, null);
+                                return new ElasticsearchValidationResult(doc, Try.failure(t), null,
+                                        0, null, Collections.emptySet(),
+                                        false, false, null);
                             }
                         }))
-                .onErrorReturn(t -> new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
-                        null, false, false, null));
+                .onErrorReturn(t -> new ElasticsearchValidationResult(doc, Try.failure(t), null,
+                        0, null, Collections.emptySet(),
+                        false, false, null));
     }
 
     /**
@@ -252,7 +272,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return {@link ElasticsearchValidationResult}
      */
     protected Single<ElasticsearchValidationResult> validateContent(Map<String, Object> indexedDocMap,
-                                                            Map<String, Object> payloadDocMap) {
+                                                                    Map<String, Object> payloadDocMap,
+                                                                    ContextLogger contextLogger) {
         try {
             return getSchema(Try.of(() -> JsonObject.of(payloadDocMap)))
                     .map(schema -> {
@@ -270,6 +291,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         }
 
                         checkImmutableStringField(schema, PARTNER_NETWORK_NODE_ID, indexedDocMap, payloadDocMap)
+                                .ifPresent(errorMessages::add);
+                        checkImmutabilityPartnerNodeIdsField(schema, indexedDocMap, payloadDocMap, contextLogger)
                                 .ifPresent(errorMessages::add);
                         checkImmutableStringField(schema, PROCESS_NETWORK_ID, indexedDocMap,
                                 dnpHeaderData.getProcessNetworkId()).ifPresent(errorMessages::add);
@@ -339,6 +362,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
             accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
         }
+        if (dataMap.get(PARTNER_NETWORK_NODE_IDS) != null) {
+            try {
+                Object fkPartnerNodeIds = Json.IMPL.getMapper()
+                        .writeValueAsString(dataMap.get(PARTNER_NETWORK_NODE_IDS));
+                accessControlFields.put(PARTNER_NETWORK_NODE_IDS, fkPartnerNodeIds);
+            } catch (JsonProcessingException e) {
+                throw new RuntimeException("Unable to perform access control check on "
+                        + PARTNER_NETWORK_NODE_IDS, e);
+            }
+        }
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
         }
@@ -365,9 +398,40 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (schema.getDataNode().findValue(fieldName) != null) {
             String indexedFieldValue = ((Map<String, String>) indexedDocMap.get(indexedDocMap.get(SCHEMA_ID)))
                     .get(fieldName);
-            if (!StringUtils.isEmpty(indexedFieldValue) && !indexedFieldValue.equals(payloadFieldValue)) {
+            if ((indexedFieldValue != null && payloadFieldValue == null)
+                    || (!StringUtils.isEmpty(indexedFieldValue)
+                    && !indexedFieldValue.equals(payloadFieldValue))) {
                 return Optional.of(String.format("%s is immutable field and the value of this field has been set"
                         + " and cannot be updated", fieldName));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<String> checkImmutabilityPartnerNodeIdsField(Schema schema,
+                                                                  Map<String, Object> indexedDocMap,
+                                                                  Map<String, Object> payloadDocMap,
+                                                                  ContextLogger contextLogger) {
+        if (schema.getDataNode().findValue(PARTNER_NETWORK_NODE_IDS) != null) {
+            JsonArray fkPartnerNodeIdsFromRequestPayload = (JsonArray)((Map<String, Object>) payloadDocMap
+                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS);
+            List<String> fkPartnerNodeIdsFromStoredPayload =
+                    ((List<String>) ((Map<String, Object>) indexedDocMap
+                            .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
+            contextLogger.debug("Access Control: fkPartnerNodeIdsFromRequestPayload: {}",
+                    fkPartnerNodeIdsFromRequestPayload);
+            contextLogger.debug("Access Control: fkPartnerNodeIdsFromStoredPayload: {}",
+                    fkPartnerNodeIdsFromStoredPayload);
+
+            if ((fkPartnerNodeIdsFromRequestPayload == null
+                    && fkPartnerNodeIdsFromStoredPayload != null)
+                    || (fkPartnerNodeIdsFromRequestPayload != null
+                    && fkPartnerNodeIdsFromStoredPayload != null
+                    && !fkPartnerNodeIdsFromRequestPayload.getList()
+                    .containsAll(fkPartnerNodeIdsFromStoredPayload))) {
+                return Optional.of("Values in the field "
+                        + PARTNER_NETWORK_NODE_IDS
+                        + " once set cannot be removed in a subsequent request");
             }
         }
         return Optional.empty();
@@ -453,6 +517,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     if (s.processNetworkIdExists()) {
                         accessControlFields.put(PROCESS_NETWORK_ID, dnpHeaderData.getProcessNetworkId());
                     }
+                    if (s.getPartnerNetworkNodeIds() != null
+                            && !s.getPartnerNetworkNodeIds().isEmpty()) {
+                        try {
+                            Object fkPartnerNodeIds = Json.IMPL.getMapper()
+                                    .writeValueAsString(s.getPartnerNetworkNodeIds());
+
+                            accessControlFields.put(PARTNER_NETWORK_NODE_IDS, fkPartnerNodeIds);
+                        } catch (JsonProcessingException e) {
+                            throw new RuntimeException("Unable to perform access control check on "
+                                    + PARTNER_NETWORK_NODE_IDS, e);
+                        }
+
+                    }
                     if (s.getPartnerNetworkNodeId() != null) {
                         accessControlFields.put(PARTNER_NETWORK_NODE_ID, s.getPartnerNetworkNodeId());
                     }
@@ -513,12 +590,13 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected Single<Map<Boolean, List<ElasticsearchValidationResult>>> getContentValidationResult(
             Map<String, Map<String, Object>> indexedDocs,
-            Map<String, Map<String, Object>> payloadDocs) {
+            Map<String, Map<String, Object>> payloadDocs,
+            ContextLogger contextLogger) {
 
         return Observable.fromIterable(payloadDocs.entrySet())
                 .filter(doc -> indexedDocs.get(doc.getKey()) != null)
                 .flatMapSingle(doc -> validateContent(indexedDocs.get(doc.getKey()),
-                        doc.getValue()))
+                        doc.getValue(), contextLogger))
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())));
 
@@ -547,7 +625,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .map(node -> isLinkingEnabled)
                 .orElse(false)) {
             return injectProcessNetworkMembership(schemaId);
-        } else if (propertiesNode.map(node -> node.get(PARTNER_NETWORK_NODE_ID))
+        } else if (propertiesNode.map(node ->
+                        Optional.ofNullable(node.get(PARTNER_NETWORK_NODE_ID))
+                                .orElse(node.get(PARTNER_NETWORK_NODE_IDS)))
                 .map(node -> isLinkingEnabled)
                 .orElse(false)) {
             return injectApplicationMembership(schemaId);
@@ -621,18 +701,28 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
 
-    private String injectPartnerAccessControl(String schemaId, Set<String> partnerNetworkNodeId) {
-        StringBuilder sb = new StringBuilder(" AND " + schemaId.replace(":", "\\:") + "."
-                + PARTNER_NETWORK_NODE_ID + ":(\"");
+    private String injectPartnerAccessControl(String schemaId,
+                                              Set<String> partnerNetworkNodeId) {
+        StringBuilder partnerNodeIdsConcatenated = new StringBuilder(":(\"");
         Iterator<String> itr = partnerNetworkNodeId.iterator();
         if (itr.hasNext()) {
-            sb.append(itr.next());
+            partnerNodeIdsConcatenated.append(itr.next());
         }
         while (itr.hasNext()) {
-            sb.append("\" \"").append(itr.next());
+            partnerNodeIdsConcatenated.append("\" \"").append(itr.next());
         }
-        sb.append("\")");
-        return sb.toString();
+        partnerNodeIdsConcatenated.append("\")");
+
+        StringBuilder combinedQuery = new StringBuilder(" AND ");
+        combinedQuery.append(" ( "
+                + schemaId.replace(":", "\\:") + "."
+                + PARTNER_NETWORK_NODE_ID + partnerNodeIdsConcatenated
+                + " OR "
+                + schemaId.replace(":", "\\:") + "."
+                + PARTNER_NETWORK_NODE_IDS + partnerNodeIdsConcatenated
+                + " ) ");
+
+        return combinedQuery.toString();
     }
 
     protected QueryStringQueryBuilder constructQueryStringParams(QueryStringQueryBuilder queryStringQueryBuilder,

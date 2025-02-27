@@ -21,6 +21,7 @@ import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Rule;
 import org.junit.Test;
@@ -43,6 +44,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_IDS;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
@@ -338,6 +340,275 @@ public class MemcachedClientRxImplTest {
         result.test().assertNoErrors().awaitTerminalEvent();
     }
 
+    @Test
+    public void test_ApplicationMembership_MultiplePartners_AccessDenied() throws Exception {
+        String processNetworkId = "processNetworkId1";
+
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+
+        MemcachedClientRxImpl memcachedClientRx = createMemcachedClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock,
+                processNetworkId);
+
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00005"))
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
+
+
+        when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(testDocs));
+        ReadContext readContext = new ReadContext();
+        readContext.setLinking(true);
+        readContext.setProcessNetworkId(processNetworkId);
+        readContext.setRequesterMemberships(Set.of("partner9", "partner10")); //not part of the data which should cause access denied.
+        readContext.setOwnerId("owner1");
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger,
+                prepareRequestAccessControlBuilder(readContext));
+
+        Assert.assertEquals(0, result.blockingGet().size());
+    }
+
+    @Test
+    public void test_ApplicationMembership_MultiplePartners_ButTestSinglePartnerField_AccessAllowed() throws Exception {
+        String processNetworkId = "processNetworkId1";
+
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+
+        MemcachedClientRxImpl memcachedClientRx = createMemcachedClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock,
+                processNetworkId);
+
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00005"))
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
+
+
+        when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(testDocs));
+        ReadContext readContext = new ReadContext();
+        readContext.setLinking(true);
+        readContext.setProcessNetworkId(processNetworkId);
+        readContext.setRequesterMemberships(Set.of("partner2"));
+        readContext.setOwnerId("owner1");
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger,
+                prepareRequestAccessControlBuilder(readContext));
+
+        Assert.assertEquals(1, result.blockingGet().size());
+    }
+
+    @Test
+    public void test_ApplicationMembership_MultiplePartners_AccessAllowed() throws Exception {
+        String processNetworkId = "processNetworkId1";
+
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+
+        MemcachedClientRxImpl memcachedClientRx = createMemcachedClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock,
+                processNetworkId);
+
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00005"))
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
+
+
+        when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(testDocs));
+        ReadContext readContext = new ReadContext();
+        readContext.setLinking(true);
+        readContext.setProcessNetworkId(processNetworkId);
+        readContext.setRequesterMemberships(Set.of("partner1"));
+        readContext.setOwnerId("owner1");
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger,
+                prepareRequestAccessControlBuilder(readContext));
+
+        Assert.assertEquals(1, result.blockingGet().size());
+    }
+
+    @Test
+    public void test_GetWithLoad_ProcessNetwork_MultiplePartners_AccessDenied() throws Exception {
+        String processNetworkId = "processNetworkId1";
+
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+
+        MemcachedClientRxImpl memcachedClientRx = createMemcachedClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock,
+                processNetworkId);
+
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00006"))
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
+
+
+        when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(testDocs));
+        ReadContext readContext = new ReadContext();
+        readContext.setLinking(true);
+        readContext.setProcessNetworkId(processNetworkId);
+        readContext.setProcessNetworkMemberships(Set.of("partner9"));
+        readContext.setOwnerId("owner1");
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger,
+                prepareRequestAccessControlBuilder(readContext));
+
+        Assert.assertEquals(0, result.blockingGet().size());
+    }
+
+    @Test
+    public void test_GetWithLoad_ProcessNetwork_MultiplePartners_AccessAllowed() throws Exception {
+        String processNetworkId = "processNetworkId1";
+
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+
+        MemcachedClientRxImpl memcachedClientRx = createMemcachedClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock,
+                processNetworkId);
+
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00006"))
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
+
+
+        when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(testDocs));
+        ReadContext readContext = new ReadContext();
+        readContext.setLinking(true);
+        readContext.setProcessNetworkId(processNetworkId);
+        readContext.setProcessNetworkMemberships(Set.of("partner1"));
+        readContext.setOwnerId("owner1");
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger,
+                prepareRequestAccessControlBuilder(readContext));
+
+        Assert.assertEquals(1, result.blockingGet().size());
+    }
+
+    @Test
+    public void test_GetWithLoad_ProcessNetwork_MultiplePartnersWrongProcessNetwork_AccessDenied() throws Exception {
+
+        //data for doc 00006 has processNetworkId = "processNetworkId1"
+        // we should get access denied using processNetworkId2
+        String processNetworkId = "processNetworkId2";
+
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+
+        MemcachedClientRxImpl memcachedClientRx = createMemcachedClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock,
+                processNetworkId);
+
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00006"))
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
+
+
+        when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(testDocs));
+        ReadContext readContext = new ReadContext();
+        readContext.setLinking(true);
+        readContext.setProcessNetworkId(processNetworkId);
+        readContext.setProcessNetworkMemberships(Set.of("partner1"));
+        readContext.setOwnerId("owner1");
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger,
+                prepareRequestAccessControlBuilder(readContext));
+
+        Assert.assertEquals(0, result.blockingGet().size());
+    }
+
+    @Test
+    public void test_GetWithLoad_ProcessNetwork_MultiplePartnersProvided_ButTestSinglePartnerField_AccessAllowed() throws Exception {
+        String processNetworkId = "processNetworkId1";
+
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+
+        MemcachedClientRxImpl memcachedClientRx = createMemcachedClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock,
+                processNetworkId);
+
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00006"))
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
+
+
+        when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(testDocs));
+        ReadContext readContext = new ReadContext();
+        readContext.setLinking(true);
+        readContext.setProcessNetworkId(processNetworkId);
+        readContext.setProcessNetworkMemberships(Set.of("partner9", "partner10", "partner2"));
+        readContext.setOwnerId("owner1");
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger,
+                prepareRequestAccessControlBuilder(readContext));
+
+        Assert.assertEquals(1, result.blockingGet().size());
+    }
+
     private static Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
         String payload = (String) cachedDoc.get("payload");
         var payloadMap = com.tracelink.dnp.utils.parser.Json.decodeValue(payload, Map.class).get();
@@ -357,6 +628,9 @@ public class MemcachedClientRxImplTest {
         if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
             accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
         }
+        if (dataMap.get(PARTNER_NETWORK_NODE_IDS) != null) {
+            accessControlFields.put(PARTNER_NETWORK_NODE_IDS, dataMap.get(PARTNER_NETWORK_NODE_IDS));
+        }
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
         }
@@ -370,19 +644,25 @@ public class MemcachedClientRxImplTest {
         String userDataStr2 = ResourceUtils.loadResource("/data/cache/dnp-user-00002-ac-owner2.json");
         String userDataStr3 = ResourceUtils.loadResource("/data/cache/dnp-user-00003-ac-owner1-partner2.json");
         String userDataStr4 = ResourceUtils.loadResource("/data/cache/dnp-user-00004-ac-owner1-partner2-processnetwork1.json");
+        String userDataStr5 = ResourceUtils.loadResource("/data/cache/dnp-user-00005-ac-owner1-multiplePartners.json");
+        String userDataStr6 = ResourceUtils.loadResource("/data/cache/dnp-user-00006-ac-owner1-multiplePartners-processnetwork1.json");
 
-        List<String> dataPks = List.of("00001", "00002", "00003", "00004");
+        List<String> dataPks = List.of("00001", "00002", "00003", "00004", "00005", "00006");
 
         Map userDataMap1 = Map.of("primaryKey", dataPks.get(0), "payload", userDataStr1);
         Map userDataMap2 = Map.of("primaryKey", dataPks.get(1), "payload", userDataStr2);
         Map userDataMap3 = Map.of("primaryKey", dataPks.get(2), "payload", userDataStr3);
         Map userDataMap4 = Map.of("primaryKey", dataPks.get(3), "payload", userDataStr4);
+        Map userDataMap5 = Map.of("primaryKey", dataPks.get(4), "payload", userDataStr5);
+        Map userDataMap6 = Map.of("primaryKey", dataPks.get(5), "payload", userDataStr6);
 
         Map<String, String> mockResults =
                 Map.of(dataPks.get(0), JsonObject.of(userDataMap1).toString(),
                         dataPks.get(1), JsonObject.of(userDataMap2).toString(),
                         dataPks.get(2), JsonObject.of(userDataMap3).toString(),
-                        dataPks.get(3), JsonObject.of(userDataMap4).toString());
+                        dataPks.get(3), JsonObject.of(userDataMap4).toString(),
+                        dataPks.get(4), JsonObject.of(userDataMap5).toString(),
+                        dataPks.get(5), JsonObject.of(userDataMap6).toString());
 
 
         return mockResults;
@@ -423,7 +703,9 @@ public class MemcachedClientRxImplTest {
         var schemas = List.of(
                 ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-owner.v1.json"),
                 ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-owner-partner.v1.json"),
-                ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-owner-partner-process.v1.json")
+                ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-owner-partner-process.v1.json"),
+                ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-owner-multiplepartner.v1.json"),
+                ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-owner-multiplepartner-process.v1.json")
         );
 
         clientSchemaManager.loadSchema(clientSchemaManager.toRegistryInfoList(schemas).get());
@@ -442,7 +724,6 @@ public class MemcachedClientRxImplTest {
             processNetworkId = processNetworkIdOptional.get();
         }
 
-        Set<String> processNetworkMemberships = readContext.getProcessNetworkMemberships();
         boolean isLinking = readContext.isLinking();
         Set<String> linkingOff = readContext.getLinkingOff();
         Set<String> requesterMembership = readContext.getRequesterMemberships();

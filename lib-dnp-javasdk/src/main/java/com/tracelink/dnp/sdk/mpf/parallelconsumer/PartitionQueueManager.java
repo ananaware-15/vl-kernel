@@ -11,7 +11,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.A
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Timer;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
@@ -45,6 +44,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROU
 public class PartitionQueueManager {
     private final Map<TopicPartition, ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>>> partitionToQueue =
             new ConcurrentHashMap<>();
+    private final Map<String, Integer> partitionGroupQueueSizeMap = new ConcurrentHashMap<>();
     // Map of kafka topics to map of start indexes to partition group name
     private final Map<String, TreeMap<Integer, String>> topicPartitionGroupNameMap = new HashMap<>();
     private final int maxSize;
@@ -124,10 +124,12 @@ public class PartitionQueueManager {
         for (TopicPartition topicPartition: topicPartitions) {
             partitionToQueue.computeIfAbsent(topicPartition, tp -> {
                 // Only create a gauge one is not registered
-                metricRegistry.gauge(this.getClass(), PC_PARTITION_QUEUE_SIZE_GAUGE, partitionToQueue,
-                        queue -> queue.get(tp).size(),
+                String partitionGroupName = getPartitionGroupNameFromTopicPartition(tp);
+                partitionGroupQueueSizeMap.computeIfAbsent(getTopicPartitionKey(tp), pgName -> 0);
+                metricRegistry.gauge(this.getClass(), PC_PARTITION_QUEUE_SIZE_GAUGE, partitionGroupQueueSizeMap,
+                        pgQueueMap -> pgQueueMap.get(getTopicPartitionKey(tp)),
                         List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName),
-                                Pair.of(PARTITION_GROUP_NAME_TAG, getPartitionGroupNameFromTopicPartition(tp))));
+                                Pair.of(PARTITION_GROUP_NAME_TAG, partitionGroupName)));
                 return new ConcurrentLinkedDeque<>();
             });
         }
@@ -140,12 +142,9 @@ public class PartitionQueueManager {
      */
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
         revokedPartitions.forEach(tp -> {
+            partitionGroupQueueSizeMap.compute(getTopicPartitionKey(tp),
+                    (pgName, size) -> Objects.isNull(size) ? 0 : size - partitionToQueue.get(tp).size());
             partitionToQueue.remove(tp);
-            // Unregister gauge based on metric name and tags
-            metricRegistry.removeByMeterId(this.getClass(), PC_PARTITION_QUEUE_SIZE_GAUGE, List.of(
-                    Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName),
-                    Pair.of(PARTITION_GROUP_NAME_TAG, getPartitionGroupNameFromTopicPartition(tp))),
-                    Meter.Type.GAUGE);
         });
     }
 
@@ -164,6 +163,8 @@ public class PartitionQueueManager {
             return Optional.empty();
         }
         queue.add(record);
+        partitionGroupQueueSizeMap.compute(getTopicPartitionKey(topicPartition),
+                (pgName, size) -> Objects.isNull(size) ? 1 : size + 1);
         int queueSize = queue.size();
         boolean queueIsAtCapacity = queueSize >= maxSize;
         if (queueIsAtCapacity) {
@@ -187,7 +188,13 @@ public class PartitionQueueManager {
             return Optional.empty();
         }
 
-        return queue.isEmpty() ? Optional.empty() : Optional.ofNullable(queue.poll());
+        if (queue.isEmpty()) {
+            return Optional.empty();
+        } else {
+            partitionGroupQueueSizeMap.compute(getTopicPartitionKey(topicPartition),
+                    (pgName, size) -> Objects.isNull(size) ? 0 : size - 1);
+            return Optional.ofNullable(queue.poll());
+        }
     }
 
     /**
@@ -272,5 +279,15 @@ public class PartitionQueueManager {
 
     public String getConsumerGroupName() {
         return this.consumerGroupName;
+    }
+
+    /**
+     * Compute the partitionGroupQueueSizeMap key which is topic:partitionGroupName
+     *
+     * @param tp Topic Partition to calculate the key
+     * @return key for partitionGroupQueueSizeMap
+     */
+    private String getTopicPartitionKey(TopicPartition tp) {
+        return String.join(":", tp.getTopic(), getPartitionGroupNameFromTopicPartition(tp));
     }
 }

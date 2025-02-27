@@ -31,8 +31,8 @@ public class MetricUtils {
     public static final String MESSAGE_FILE_SIZE_SUMMARY = "message.file.size.bytes";
 
     // Gauges
-    public static final String PC_PARTITION_QUEUE_SIZE_GAUGE = "mpf.parallel.consumer.partition.queue.size";
-    public static final String PC_WORKER_QUEUE_SIZE_GAUGE = "mpf.parallel.consumer.worker.queue.size";
+    public static final String PC_PARTITION_QUEUE_SIZE_GAUGE = "mpf.parallel.consumer.partition.queue.size.gauge";
+    public static final String PC_WORKER_QUEUE_SIZE_GAUGE = "mpf.parallel.consumer.worker.queue.size.gauge";
     public static final String PC_KAFKA_COMMIT_SIZE_GAUGE = "mpf.parallel.consumer.kafka.commit.size.gauge";
 
     // Counters

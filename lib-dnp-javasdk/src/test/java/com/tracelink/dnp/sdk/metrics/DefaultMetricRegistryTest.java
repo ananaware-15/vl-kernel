@@ -136,28 +136,4 @@ public class DefaultMetricRegistryTest {
         meters = meterRegistry.getMeters();
         assertThat(meters.size(), is(0));
     }
-
-    @Test
-    public void testRemoveById() {
-        DefaultMetricRegistry defaultMetricRegistry = DefaultMetricRegistry.instance(moduleContext);
-
-        String metricName = "testRemoveByIdCounter";
-        String metricName2 = "testRemoveByIdGauge";
-
-        defaultMetricRegistry.counter(DefaultMetricRegistry.class, metricName);
-        defaultMetricRegistry.gauge(DefaultMetricRegistry.class, metricName2, metricName2, Double::parseDouble);
-
-        List<Meter> meters = meterRegistry.getMeters();
-        assertThat(meters.size(), is(2));
-
-        defaultMetricRegistry.removeByMeterId(DefaultMetricRegistry.class, metricName, List.of(), Meter.Type.COUNTER);
-
-        meters = meterRegistry.getMeters();
-        assertThat(meters.size(), is(1));
-
-        defaultMetricRegistry.removeByMeterId(DefaultMetricRegistry.class, metricName2, List.of(), Meter.Type.GAUGE);
-
-        meters = meterRegistry.getMeters();
-        assertThat(meters.size(), is(0));
-    }
 }

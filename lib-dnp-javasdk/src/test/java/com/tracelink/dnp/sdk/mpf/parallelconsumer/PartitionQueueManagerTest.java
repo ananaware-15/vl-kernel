@@ -15,7 +15,6 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.micrometer.core.instrument.Gauge;
-import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -32,10 +31,12 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -54,7 +55,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Matchers.any;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -78,6 +78,9 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     private static final String TOPIC_ONE = "test-app.test-topic-one";
     private static final String TOPIC_TWO = "test-app.test-topic-two";
     private static final String TOPIC_THREE = "test-app.test-topic-three";
+    private static final String PG_ONE = "testPG1";
+    private static final String PG_TWO = "testPG2";
+    private static final String PG_THREE = "testPG3";
     private final String consumerGroupName = "dummyConsumerGroup";
     private final Set<String> topicToPoll = Set.of(
             TLMPFKafkaUtils.convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC),
@@ -106,7 +109,6 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         metricRegistry = mock(DefaultMetricRegistry.class);
         when(metricRegistry.gauge(any(Class.class), eq(PC_PARTITION_QUEUE_SIZE_GAUGE), any(), any(), any(List.class)))
                 .thenReturn(mock(Gauge.class));
-        doNothing().when(metricRegistry).removeByMeterId(eq(PartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE_GAUGE), anyList(), eq(Meter.Type.GAUGE));
         partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent, consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
         verify(contextLogger).debug(eq("PartitionQueueManager constructed with maxSize of {} and partitionQueueResumePercentage"
                 + " of {}. Calculated queueResumeThreshold is {} records"), eq(maxSize), eq(queueResumePercent), eq(2));
@@ -128,7 +130,6 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         revokedPartitions.addAll(getTopicPartitions(TOPIC_TWO, 0, 19));
         partitionQueueManager.partitionsRevoked(revokedPartitions);
         topicPartitions = partitionQueueManager.getAssignedPartitions();
-        verify(metricRegistry, times(30)).removeByMeterId(eq(PartitionQueueManager.class), eq(PC_PARTITION_QUEUE_SIZE_GAUGE), anyList(), eq(Meter.Type.GAUGE));
         assertEquals(5, topicPartitions.size());
         verifyPartitions(TOPIC_ONE, 0, 4, topicPartitions);
         partitionQueueManager.partitionsAssigned(getTopicPartitions(TOPIC_THREE, 50, 99));
@@ -500,6 +501,46 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         assertEquals(DEFAULT_PARTITION_GROUP, pgMan.getPartitionGroupNameFromTopicPartition(tp5));
     }
 
+    @Test
+    public void testPGQueueSizeMap() {
+        defaultTopicPGSetup();
+        PartitionQueueManager pgMan = new PartitionQueueManager(maxSize, queueResumePercent, consumerGroupName, metricRegistry, Set.of(TOPIC_ONE, TOPIC_TWO, TOPIC_THREE), vertx, contextLogger);
+
+        Set<TopicPartition> topicPartitions = new HashSet<>();
+        topicPartitions.addAll(getTopicPartitions(TOPIC_ONE, 0, 9));
+        topicPartitions.addAll(getTopicPartitions(TOPIC_TWO, 0, 9));
+        topicPartitions.addAll(getTopicPartitions(TOPIC_THREE, 0, 9));
+        pgMan.partitionsAssigned(topicPartitions);
+
+        Map<String, Integer> sizeMap = Whitebox.getInternalState(pgMan, "partitionGroupQueueSizeMap");
+
+        getRecords(TOPIC_ONE, 0, 3).forEach(pgMan::addRecord);
+        assertEquals(4, (int) sizeMap.get(String.join(":", TOPIC_ONE, PG_ONE)));
+
+        getRecords(TOPIC_ONE, 5,5).forEach(pgMan::addRecord);
+        getRecords(TOPIC_ONE, 5,5).forEach(pgMan::addRecord);
+        assertEquals(4, (int) sizeMap.get(String.join(":", TOPIC_ONE, PG_ONE)));
+        assertEquals(2, (int) sizeMap.get(String.join(":", TOPIC_ONE, PG_TWO)));
+
+        getRecords(TOPIC_TWO, 6, 8).forEach(pgMan::addRecord);
+        assertEquals(3, (int) sizeMap.get(String.join(":", TOPIC_TWO, PG_TWO)));
+
+        getRecords(TOPIC_THREE, 6, 9).forEach(pgMan::addRecord);
+        getRecords(TOPIC_THREE, 6, 9).forEach(pgMan::addRecord);
+        assertEquals(8, (int) sizeMap.get(String.join(":", TOPIC_THREE, DEFAULT_PARTITION_GROUP)));
+
+        pgMan.takeRecord(new TopicPartition(TOPIC_ONE, 3));
+        pgMan.takeRecord(new TopicPartition(TOPIC_ONE, 2));
+        assertEquals(2, (int) sizeMap.get(String.join(":", TOPIC_ONE, PG_ONE)));
+        pgMan.takeRecord(new TopicPartition(TOPIC_ONE, 5));
+        pgMan.takeRecord(new TopicPartition(TOPIC_ONE, 5));
+        assertEquals(0, (int) sizeMap.get(String.join(":", TOPIC_ONE, PG_TWO)));
+        pgMan.takeRecord(new TopicPartition(TOPIC_THREE, 6));
+        pgMan.takeRecord(new TopicPartition(TOPIC_THREE, 6));
+        assertEquals(6, (int) sizeMap.get(String.join(":", TOPIC_THREE, DEFAULT_PARTITION_GROUP)));
+
+    }
+
     /* Utility Methods */
 
     private static Set<TopicPartition> getTopicPartitions(String topicName, int startIndex, int endIndex) {
@@ -510,9 +551,81 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         return partitions;
     }
 
+    private static Set<KafkaConsumerRecord<String, String>> getRecords(String topicName, int startIndex, int endIndex) {
+        Set<KafkaConsumerRecord<String, String>> records = new HashSet<>();
+
+        for (int i = startIndex; i <= endIndex; i++) {
+            records.add(getConsumerRecord(topicName, i));
+        }
+        return records;
+    }
+
     private void verifyPartitions(String topic, int start, int end, Set<TopicPartition> expectedPartitions) {
         for (int i = start; i <= end; i++) {
             assertTrue(expectedPartitions.contains(new TopicPartition(topic, i)));
         }
+    }
+
+    private void defaultTopicPGSetup() {
+        when(mpfConfigRetriever.getConfigForMessageTopic(eq(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(TOPIC_ONE))))
+                .thenReturn(Single.just(new ActionFetchMessageTopicMessageTopicTypeDef()
+                        .withNumberPartitions(10)
+                        .withPartitionGroups(List.of(
+                                new PartitionGroup()
+                                        .withName(PG_ONE)
+                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
+                                                .withStartIndex(0)
+                                                .withEndIndex(3))),
+                                new PartitionGroup()
+                                        .withName(PG_TWO)
+                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
+                                                .withStartIndex(5)
+                                                .withEndIndex(5))),
+                                new PartitionGroup()
+                                        .withName(DEFAULT_PARTITION_GROUP)
+                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
+                                                        .withStartIndex(4)
+                                                        .withEndIndex(4),
+                                                new PartitionGroupRangeTypeDefinition()
+                                                        .withStartIndex(6)
+                                                        .withEndIndex(9)))
+                        ))));
+
+        when(mpfConfigRetriever.getConfigForMessageTopic(eq(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(TOPIC_TWO))))
+                .thenReturn(Single.just(new ActionFetchMessageTopicMessageTopicTypeDef()
+                        .withNumberPartitions(10)
+                        .withPartitionGroups(List.of(
+                                new PartitionGroup()
+                                        .withName(PG_THREE)
+                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
+                                                .withStartIndex(0)
+                                                .withEndIndex(5))),
+                                new PartitionGroup()
+                                        .withName(PG_TWO)
+                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
+                                                .withStartIndex(6)
+                                                .withEndIndex(8))),
+                                new PartitionGroup()
+                                        .withName(DEFAULT_PARTITION_GROUP)
+                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
+                                                        .withStartIndex(9)
+                                                        .withEndIndex(9)))
+                        ))));
+
+        when(mpfConfigRetriever.getConfigForMessageTopic(eq(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(TOPIC_THREE))))
+                .thenReturn(Single.just(new ActionFetchMessageTopicMessageTopicTypeDef()
+                        .withNumberPartitions(10)
+                        .withPartitionGroups(List.of(
+                                new PartitionGroup()
+                                        .withName(PG_ONE)
+                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
+                                                .withStartIndex(0)
+                                                .withEndIndex(5))),
+                                new PartitionGroup()
+                                        .withName(DEFAULT_PARTITION_GROUP)
+                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
+                                                .withStartIndex(6)
+                                                .withEndIndex(9)))
+                        ))));
     }
 }

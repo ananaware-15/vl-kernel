@@ -203,8 +203,8 @@ public class S3Utils {
     }
 
     /***
-     * This method will remove fkPartnerNetworkNodeId/fkPartnerNetworkNodeIds if linking is disabled for the schema
-     * or if the schema doesn't contain the above 2 fields respectively.
+     * This method will remove fkPartnerNetworkNodeId/fkPartnerNetworkNodeIds
+     * if the schema doesn't contain the above 2 fields respectively.
      * @param metadata metadata to be persisted to s3.
      * @param schema schema fetched from client schema manager.
      * @return filtered metadata.

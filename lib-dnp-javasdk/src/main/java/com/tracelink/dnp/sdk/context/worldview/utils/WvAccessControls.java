@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -14,8 +16,8 @@ import com.tracelink.wv.utils.security.DataAccessControl;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -208,17 +210,23 @@ public class WvAccessControls {
             dataAccessControlBuilder.withPartnerNetworkNodeId(accessControlFields.get(PARTNER_NETWORK_NODE_ID)
                     .toString());
         }
-
+        
         if (accessControlFields.get(PARTNER_NETWORK_NODE_IDS) != null) {
-            contextLogger.debug("WvAccessControls: accessControlFields.get(PARTNER_NETWORK_NODE_IDS):{}",
-                    accessControlFields.get(PARTNER_NETWORK_NODE_IDS));
-            String multiNodesAsString = accessControlFields.get(PARTNER_NETWORK_NODE_IDS).toString();
-            Set<String> resultSet = new HashSet<>(Arrays.asList(
-                    multiNodesAsString.replaceAll("[\\[\\]]", "").split("\\s*,\\s*")
-            ));
-            dataAccessControlBuilder.withPartnerNetworkNodeIds(resultSet);
+            try {
+                List<String> partnerIdsList = Json.IMPL
+                        .getMapper()
+                        .readValue((String) accessControlFields
+                                        .get(PARTNER_NETWORK_NODE_IDS), new TypeReference<>() {});
+                dataAccessControlBuilder.withPartnerNetworkNodeIds(new HashSet<>(partnerIdsList));
+            } catch (Exception ex) {
+                contextLogger.error("Encountered exception when reading "
+                        + PARTNER_NETWORK_NODE_IDS
+                        + " from metadata for access control", ex);
+                throw new BadRequestException("Unable to perform access control check on "
+                        + PARTNER_NETWORK_NODE_IDS, ex);
+            }
         }
-
+        
         if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {
             dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());
         }

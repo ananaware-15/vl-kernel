@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
@@ -90,7 +91,7 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
         }
     }
 
-    private Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
+    private Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) throws JsonProcessingException {
         String ownerId = cachedDoc.get(OWNER_ID).toString();
         String schemaId = cachedDoc.containsKey(SCHEMA_ID)
                 ? cachedDoc.get(SCHEMA_ID).toString()
@@ -107,7 +108,8 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
             accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
         }
         if (dataMap.get(PARTNER_NETWORK_NODE_IDS) != null) {
-            accessControlFields.put(PARTNER_NETWORK_NODE_IDS, dataMap.get(PARTNER_NETWORK_NODE_IDS));
+            Object fkPartnerNodeIds = Json.IMPL.getMapper().writeValueAsString(dataMap.get(PARTNER_NETWORK_NODE_IDS));
+            accessControlFields.put(PARTNER_NETWORK_NODE_IDS, fkPartnerNodeIds);
         }
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));

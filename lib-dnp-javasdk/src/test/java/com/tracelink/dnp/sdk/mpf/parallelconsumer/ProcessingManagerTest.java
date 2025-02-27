@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
@@ -59,7 +60,7 @@ import static junit.framework.TestCase.fail;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Matchers.any;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
@@ -274,5 +275,25 @@ public class ProcessingManagerTest {
         verify(pipelineManager).handleSqsRateLimitError(anyList());
         verify(offsetManager).onCompletedProcessing(eq(record));
         verify(workQueueManager).onCompletedProcessing(eq(record));
+    }
+
+    @Test
+    public void testProcessingWaitCycleError() {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class)))
+                .thenReturn(Completable.error(new MPFWaitCycleException("Not enough memory")));
+        KafkaConsumerRecord<String, String> record = getConsumerRecord(TEST_TOPIC, 0);
+        when(workQueueManager.takeRecord(any(WorkClassification.class)))
+                .thenReturn(Optional.of(record))
+                .thenReturn(Optional.empty());
+        AtomicBoolean invoked = new AtomicBoolean(false);
+        processingManager = new ProcessingManager(controller, workQueueManager, offsetManager, 500, contextLogger,
+                records -> Completable.fromAction(() -> invoked.set(true)), metricRegistry, consumerGroupName);
+        processingManager.startProcessing(Set.of(simpleWorkClassification));
+
+        TestUtils.sleep(1000);
+        assertFalse(invoked.get());
+        verify(workQueueManager).onThrottledProcessing(eq(record));
+        verify(workQueueManager, never()).onCompletedProcessing(eq(record));
+        verify(offsetManager, never()).onCompletedProcessing(eq(record));
     }
 }

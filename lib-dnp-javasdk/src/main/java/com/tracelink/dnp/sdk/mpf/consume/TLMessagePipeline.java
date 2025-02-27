@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -7,6 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
@@ -40,6 +42,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import software.amazon.awssdk.services.sqs.model.Message;
@@ -87,6 +90,9 @@ public class TLMessagePipeline {
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
     private final Map<String, Set<String>> throttlingOptOuts;
+    public static final int DEFAULT_MAX_WAIT_CYCLES = 4;
+    public static final int DEFAULT_WAIT_CYCLE_INTERVAL_MS = 2000;
+    // SQS-related constants/fields
     public static final String QUEUE_URL_HEADER = "QUEUE_URL_HEADER";
     public static final String RECEIPT_HANDLE_HEADER = "RECEIPT_HANDLE_HEADER";
     public static final String S3_EXCEPTION_ENCOUNTERED_HEADER = "S3_EXCEPTION_ENCOUNTERED_HEADER";
@@ -238,7 +244,7 @@ public class TLMessagePipeline {
     public Completable start() {
         getLogger().debug("Message pipeline config: {}", config);
         getLogger().debug("Consumer config: {}", consumerConfig);
-        MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
+        MPFController mpfController = new MPFController(this, consumerConfig);
 
         return Objects.nonNull(config.getIsParallelConsumerEnabled()) && config.getIsParallelConsumerEnabled()
                 ? startParallelConsumer(mpfController)
@@ -262,8 +268,10 @@ public class TLMessagePipeline {
         // TODO: TL-60838 Handle size based work queue manager
         SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
                 parallelConsumerConfig.getDefaultNumberOfProcessors(),
-                parallelConsumerConfig.getWorkQueuePollingDelayMs(), pipelineManager.getVertx(),
-                metricRegistry, getLogger().createChildLogger());
+                parallelConsumerConfig.getWorkQueuePollingDelayMs(), metricRegistry,
+                Optional.ofNullable(parallelConsumerConfig.getWaitCycleInterval())
+                        .orElse(DEFAULT_WAIT_CYCLE_INTERVAL_MS), pipelineManager.getVertx(),
+                getLogger().createChildLogger());
         this.workQueueManager = workQueueManager;
         MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
         offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
@@ -669,6 +677,24 @@ public class TLMessagePipeline {
 
     public MPFKafkaConfig getMpfKafkaConfig() {
         return consumerConfig;
+    }
+
+    /**
+     * Get the max wait cycles. This will either come from the pipeline configuration if parallel consumer is enabled,
+     * the mpf configuration settings inside the module context, or a default value of 4 will be used.
+     *
+     * @return The max number of cycles to wait when memory throttling for the app.
+     */
+    public int getMaxWaitCycles() {
+        if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())) {
+            return Optional.ofNullable(config.getParallelConsumer()).map(ParallelConsumer::getMaxWaitCycles)
+                    .orElse(DEFAULT_MAX_WAIT_CYCLES);
+        } else {
+            return Optional.ofNullable(pipelineManager.getModuleContext().getKernelConfiguration())
+                    .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)
+                    .map(MpfConfigurationSettingTypeDefinition::getMaxWaitCycles)
+                    .orElse(DEFAULT_MAX_WAIT_CYCLES);
+        }
     }
 
     /**

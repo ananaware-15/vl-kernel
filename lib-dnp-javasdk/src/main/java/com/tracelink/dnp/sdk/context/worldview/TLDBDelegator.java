@@ -155,7 +155,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
     private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
     private static ServerSchemaManager serverSchemaManager = GlobalSchemaManager.getInstance();
-    public static final Integer DELETE_MANY_LIMIT = 1000;
+    public static final Integer DELETE_MANY_LIMIT = 10000;
 
     // when cache is enabled and memcached client fails with any of these errors, fallback to TLDB for read operations
     private static final List<CacheException.Code> CACHE_FALLBACK_ERRORS = List.of(CacheException.Code.SERVER_BUSY,

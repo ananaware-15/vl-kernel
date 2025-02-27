@@ -4,6 +4,8 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
+import com.tracelink.dnp.pojos.fileimportexportmanager.generatepresignedurlactionv1.FileImportExportManagerGeneratePresignedUrlActionV1;
+import com.tracelink.dnp.pojos.fileimportexportmanager.generatepresignedurlactionresponsev1.FileImportExportManagerGeneratePresignedUrlActionResponseV1;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3Utils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -42,7 +44,11 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     static final String TRANSFERRING_EXTENSION = ".transferring";
     static final String UPLOADING_STATUS = "UPLOADING";
     static final String UPLOADED_STATUS = "UPLOADED";
+    static final Integer EXPIRATION_TIME_IN_MINUTES = 10;
+    static final String STANDARD_IMPORT_FLAG = "isStandardImport";
     static final Long SYNCHRONOUS_FILE_SIZE_LIMIT  = 2000000L;
+    static final String FILE_MANAGER_APP = "file-import-export-manager";
+    static final String PRESIGNED_URL_EVENT = "file-import-export-manager:generate-presigned-url-action:v1";
 
     private static final Map<String, Boolean> ALLOWED_FILE_EXTENSIONS = Map.of(
             SUCCESS_EXTENSION, true,
@@ -54,7 +60,19 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
 
+        var isStandardImport = (Boolean) event.get(STANDARD_IMPORT_FLAG);
         String clientData = (String) event.get(CLIENT_DATA);
+        if (Boolean.parseBoolean(String.valueOf(isStandardImport))) {
+            String tempRequestId = String.join("/", "attachments" , this.objectTypeName, DnpUtils.uuid());
+            event.put(REQUEST_ID, tempRequestId);
+            var request = new FileImportExportManagerGeneratePresignedUrlActionV1()
+                    .withRelativeKey(tempRequestId)
+                    .withExpirationTime(EXPIRATION_TIME_IN_MINUTES);
+            return context.transport().events().send(PRESIGNED_URL_EVENT, FILE_MANAGER_APP, request,
+                            FileImportExportManagerGeneratePresignedUrlActionResponseV1.class)
+                    .flatMap(response -> formGenericObject(tempRequestId, clientData, response.getPresignedUrl(),
+                            null, tempRequestId));
+        }
         if (StringUtils.isBlank((String) event.get(REQUEST_ID))) {
             String tempRequestId = String.join("/", "attachments" , this.objectTypeName, DnpUtils.uuid());
             event.put(REQUEST_ID, tempRequestId);

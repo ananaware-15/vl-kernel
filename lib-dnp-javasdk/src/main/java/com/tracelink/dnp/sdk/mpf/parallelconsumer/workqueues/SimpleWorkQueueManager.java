@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -19,7 +19,7 @@ import java.util.Set;
 
 /**
  * Simple implementation of a work queue manager that only uses a single class of work.
- *
+ * <p>
  * Created by Alex Stucki on 16Dec2024
  */
 public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
@@ -33,15 +33,16 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
      * @param partitionQueueManager     PartitionQueueManager
      * @param numberOfProcessors        Number of processors to create
      * @param workQueuePollingDelayMs   Polling delay when queue is empty
+     * @param waitCycleIntervalMs       Polling delay after record is memory throttled and being retried with wait cycle
      * @param vertx                     Vertx instance
      * @param metricRegistry            Default metric registry
      * @param logger                    Context logger
      */
     public SimpleWorkQueueManager(PartitionQueueManager partitionQueueManager, int numberOfProcessors,
-                                  long workQueuePollingDelayMs, Vertx vertx, DefaultMetricRegistry metricRegistry,
-                                  ContextLogger logger) {
+                                  long workQueuePollingDelayMs, DefaultMetricRegistry metricRegistry,
+                                  long waitCycleIntervalMs, Vertx vertx, ContextLogger logger) {
         super(partitionQueueManager, Set.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
-                workQueuePollingDelayMs, vertx, metricRegistry, logger);
+                workQueuePollingDelayMs, waitCycleIntervalMs, vertx, metricRegistry, logger);
         simpleWorkClassification = new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors);
         initWorkerQueueSizeGauge(simpleWorkClassification);
     }
@@ -58,6 +59,13 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     @Override
     public void partitionsRevoked(Set<TopicPartition> revokedPartitions) {
         workQueue.removeIf(revokedPartitions::contains);
+        revokedPartitions.forEach((topicPartition) -> {
+            if (partitionToWaitCycleTimerId.containsKey(topicPartition)) {
+                long timerId = partitionToWaitCycleTimerId.remove(topicPartition);
+                vertx.cancelTimer(timerId);
+            }
+            partitionsNotProcessing.remove(topicPartition);
+        });
     }
 
     @Override
@@ -70,6 +78,8 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     @Override
     public void clearQueues() {
         workQueue.clear();
+        partitionToWaitCycleTimerId.forEach((topicPartition, timerId) -> vertx.cancelTimer(timerId));
+        partitionToWaitCycleTimerId.clear();
     }
 
     /**

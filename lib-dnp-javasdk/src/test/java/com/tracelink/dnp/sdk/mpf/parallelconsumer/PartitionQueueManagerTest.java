@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -246,6 +246,44 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
 
         assertTrue(result3.isEmpty());
         assertEquals(1, partitionQueueManager.getAssignedPartitions().size());
+    }
+
+    @Test
+    public void testReprocessRecord() {
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecords(contextLogger).get(0);
+        KafkaConsumerRecord<String, String> record2 = getMockKafkaConsumerRecords(contextLogger).get(0);
+
+        int partition = record.getDelegate().partition();
+        String topic = record.getDelegate().topic();
+
+        TopicPartition topicPartition = new TopicPartition(topic, partition);
+        partitionQueueManager.partitionsAssigned(Set.of(topicPartition));
+
+        partitionQueueManager.addRecord(record);
+        partitionQueueManager.addRecord(record2);
+        assertEquals(record, partitionQueueManager.takeRecord(topicPartition).orElse(null));
+        assertEquals(record2, partitionQueueManager.peekRecord(topicPartition).orElse(null));
+        Optional<TopicPartition> result = partitionQueueManager.reprocessRecord(record);
+
+        assertTrue(result.isPresent());
+        assertTrue(partitionQueueManager.peekRecord(topicPartition).isPresent());
+        assertEquals(record, partitionQueueManager.takeRecord(topicPartition).orElse(null));
+        assertEquals(record2, partitionQueueManager.peekRecord(topicPartition).orElse(null));
+
+    }
+
+    @Test
+    public void testReprocessRecordForQueueDoesNotExist() {
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecords(contextLogger).get(0);
+        int partition = record.getDelegate().partition();
+        String topic = record.getDelegate().topic();
+
+        TopicPartition topicPartition = new TopicPartition(topic, partition);
+
+        Optional<TopicPartition> result = partitionQueueManager.reprocessRecord(record);
+
+        assertTrue(result.isEmpty());
+        assertTrue(partitionQueueManager.peekRecord(topicPartition).isEmpty());
     }
 
     @Test

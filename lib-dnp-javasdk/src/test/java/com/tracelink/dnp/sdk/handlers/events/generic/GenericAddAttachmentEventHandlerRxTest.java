@@ -1,12 +1,17 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.pojos.fileimportexportmanager.generatepresignedurlactionresponsev1.FileImportExportManagerGeneratePresignedUrlActionResponseV1;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
@@ -37,10 +42,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.handlers.events.generic.GenericDownloadEventHandlerRx.PENDING_EXTENSION;
-import static com.tracelink.dnp.sdk.handlers.events.generic.GenericDownloadEventHandlerRx.SUCCESS_EXTENSION;
+
 import static org.junit.Assert.*;
-import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -69,6 +72,12 @@ public class GenericAddAttachmentEventHandlerRxTest {
     private static final S3ClientRxImpl s3Imp = mock(S3ClientRxImpl.class);
     private static final ConcurrentHashMap<String, byte[]> s3Contents = new ConcurrentHashMap<>();
     private static final String REQUEST_ID = "2d3dfb9a-2e9f-45a1-ac00-26d5e3467c91";
+    private static Headers headers;
+    private static EventHeaders eventHeaders;
+    private static final TransportClientRx transportClient = mock(TransportClientRx.class);
+    private static final MessageClientRx messageClient = mock(MessageClientRx.class);
+    private static final EventClientRx eventClient = mock(EventClientRx.class);
+
     @Before
     public void before() throws Exception {
         Mockito.clearInvocations(s3);
@@ -84,6 +93,13 @@ public class GenericAddAttachmentEventHandlerRxTest {
 
         when(context.worldview()).thenReturn(worldview);
         when(worldview.s3()).thenReturn(s3);
+        headers = mock(Headers.class);
+        when(context.headers()).thenReturn(headers);
+        eventHeaders = mock(EventHeaders.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        when(context.transport()).thenReturn(transportClient);
+        when(context.transport().events()).thenReturn(eventClient);
+
 
         entryObject = new GenericTLObject()
                 .with("requestId", REQUEST_ID)
@@ -204,6 +220,26 @@ public class GenericAddAttachmentEventHandlerRxTest {
         Mockito.verify(context.worldview().s3(), times(1)).listObjects(isA(S3TypeEnum.class), anyString(), any());
     }
 
+
+    @Test
+    public void processEventIsStandardImport() {
+
+        String dataObject = "test:test:v1";
+        entryObject.put("isStandardImport", true);
+        GenericAddAttachmentEventHandlerRx addAttachmentEventHandlerRx = new GenericAddAttachmentEventHandlerRx(dataObject);
+
+        FileImportExportManagerGeneratePresignedUrlActionResponseV1 responseV1 = new FileImportExportManagerGeneratePresignedUrlActionResponseV1();
+        responseV1.withPresignedUrl("http://abc.com");
+
+        when(eventClient.send(anyString(),anyString(), any(), eq(FileImportExportManagerGeneratePresignedUrlActionResponseV1.class)))
+                .thenReturn(Single.just(responseV1));
+
+        addAttachmentEventHandlerRx.processEvent(context, entryObject)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.get(GenericAddAttachmentEventHandlerRx.UPLOAD_PRESIGNED_URL).toString().equals("http://abc.com"))
+                .assertValue(value -> value.get(GenericAddAttachmentEventHandlerRx.S3_FILE_REFERENCE).toString().equals(entryObject.get("requestId")));
+    }
 
     @Test
     public void processEventRequestIdNotPresent() {

@@ -1380,11 +1380,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         .getMap();
                                 docMap.put(mapItem.get(SCHEMA_ID).toString(), dataMap);
                             }
-                            var jsonArray = new JsonArray(List.of("one", "two"));
-                            new ArrayList<String>(jsonArray.getList());
                             return docMap;
                         }
-
                 ));
     }
 

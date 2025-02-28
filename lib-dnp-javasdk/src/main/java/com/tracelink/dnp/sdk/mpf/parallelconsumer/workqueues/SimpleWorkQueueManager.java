@@ -55,8 +55,8 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     }
 
     @Override
-    protected void initWorkerQueueSizeGauge(DefaultMetricRegistry metricRegistry,
-                                            Set<WorkClassification> workClassifications) {
+    protected void initWorkerQueueSizeMetric(DefaultMetricRegistry metricRegistry,
+                                             Set<WorkClassification> workClassifications) {
         vertx.setPeriodic(5000, id -> workClassifications.forEach(workClassification ->
                 metricRegistry.summary(this.getClass(), PC_WORKER_QUEUE_SIZE, List.of(
                                 Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),

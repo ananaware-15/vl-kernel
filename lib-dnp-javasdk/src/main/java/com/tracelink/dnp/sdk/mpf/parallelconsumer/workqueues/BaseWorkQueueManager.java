@@ -57,7 +57,7 @@ public abstract class BaseWorkQueueManager {
         this.waitCycleIntervalMs = waitCycleIntervalMs;
         this.vertx = vertx;
         this.logger = logger;
-        initWorkerQueueSizeGauge(metricRegistry, workClassifications);
+        initWorkerQueueSizeMetric(metricRegistry, workClassifications);
     }
 
     /**
@@ -67,8 +67,8 @@ public abstract class BaseWorkQueueManager {
      * @param metricRegistry        Metric Registry
      * @param workClassifications   set of work classification
      */
-    abstract void initWorkerQueueSizeGauge(DefaultMetricRegistry metricRegistry,
-                                           Set<WorkClassification> workClassifications);
+    abstract void initWorkerQueueSizeMetric(DefaultMetricRegistry metricRegistry,
+                                            Set<WorkClassification> workClassifications);
 
     /**
      * Take the next record from the work queue for the given work classification if one is available.

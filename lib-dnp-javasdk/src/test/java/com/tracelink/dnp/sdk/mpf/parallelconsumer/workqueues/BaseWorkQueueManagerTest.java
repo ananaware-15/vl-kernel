@@ -371,8 +371,8 @@ public class BaseWorkQueueManagerTest {
         }
 
         @Override
-        protected void initWorkerQueueSizeGauge(DefaultMetricRegistry metricRegistry,
-                                                Set<WorkClassification> workClassifications) {
+        protected void initWorkerQueueSizeMetric(DefaultMetricRegistry metricRegistry,
+                                                 Set<WorkClassification> workClassifications) {
             // do nothing
         }
 

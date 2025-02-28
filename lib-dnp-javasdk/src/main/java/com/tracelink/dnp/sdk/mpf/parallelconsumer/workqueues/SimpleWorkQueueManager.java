@@ -33,7 +33,7 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
 
     private final WorkClassification simpleWorkClassification;
     public static final String SIMPLE_CLASS_NAME = "SIMPLE_CLASS";
-    protected final ConcurrentLinkedQueue<TopicPartition> workQueue = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<TopicPartition> workQueue = new ConcurrentLinkedQueue<>();
     private final DefaultMetricRegistry metricRegistry;
 
     /**

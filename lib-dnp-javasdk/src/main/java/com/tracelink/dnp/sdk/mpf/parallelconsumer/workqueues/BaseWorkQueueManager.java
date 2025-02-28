@@ -58,6 +58,10 @@ public abstract class BaseWorkQueueManager {
         initWorkerQueueSizeGauge();
     }
 
+    /**
+     * Create a gauge metric based on worker queue size with consumer group name
+     * and work classification tag
+     */
     abstract void initWorkerQueueSizeGauge();
 
     /**

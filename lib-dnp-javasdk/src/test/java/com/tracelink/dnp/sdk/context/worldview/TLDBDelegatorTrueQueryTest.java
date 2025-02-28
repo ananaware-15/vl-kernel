@@ -69,6 +69,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -530,7 +531,8 @@ public class TLDBDelegatorTrueQueryTest {
 
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<BatchWriteResult> saveSingle =
-                spiedDelegator.batchWrite(spiedMainWriteBatch, contextPack, primaryKeyContextualOwnerIdMap);
+                spiedDelegator.batchWrite(spiedMainWriteBatch, contextPack, primaryKeyContextualOwnerIdMap,
+                        DEFAULT_DELETE_MANY_LIMIT);
 
         TestObserver<BatchWriteResult> writeResult = saveSingle.test().assertNoErrors();
 
@@ -611,7 +613,8 @@ public class TLDBDelegatorTrueQueryTest {
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> saveSingle =
-                spiedDelegator.deleteMany(List.of(DNP_USER_TO_INVALIDATE_1), contextPack, primaryKeyContextualOwnerIdMap);
+                spiedDelegator.deleteMany(List.of(DNP_USER_TO_INVALIDATE_1), contextPack,
+                        primaryKeyContextualOwnerIdMap, DEFAULT_DELETE_MANY_LIMIT);
 
         TestObserver<DeleteResult> writeResult = saveSingle.test().assertNoErrors();
 
@@ -686,8 +689,8 @@ public class TLDBDelegatorTrueQueryTest {
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> saveSingle =
-                spiedDelegator.deleteMany(List.of(DNP_USER_TO_INVALIDATE_1,
-                                                  DNP_USER_TO_INVALIDATE_2), contextPack, primaryKeyContextualOwnerIdMap);
+                spiedDelegator.deleteMany(List.of(DNP_USER_TO_INVALIDATE_1, DNP_USER_TO_INVALIDATE_2), contextPack,
+                        primaryKeyContextualOwnerIdMap, DEFAULT_DELETE_MANY_LIMIT);
 
         TestObserver<DeleteResult> writeResult = saveSingle.test().assertNoErrors();
 

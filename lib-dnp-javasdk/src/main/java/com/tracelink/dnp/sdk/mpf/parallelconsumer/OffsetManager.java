@@ -31,7 +31,6 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE_SUMMARY;
 
 /*
  * Class responsible for managing offsets for the parallel consumer.
@@ -150,10 +149,7 @@ public class OffsetManager {
                         committedOffsets.putAll(offsetMap.entrySet().stream()
                                 .collect(Collectors.toMap(Map.Entry::getKey,
                                         entry -> entry.getValue().getOffset())));
-                        metricRegistry.counter(this.getClass(), PC_KAFKA_COMMIT_SIZE,
-                                List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName)))
-                                .increment(commitSize);
-                        metricRegistry.summary(this.getClass(), PC_KAFKA_COMMIT_SIZE_SUMMARY,
+                        metricRegistry.summary(this.getClass(), PC_KAFKA_COMMIT_SIZE,
                                 List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName)))
                                 .record(commitSize);
                     });

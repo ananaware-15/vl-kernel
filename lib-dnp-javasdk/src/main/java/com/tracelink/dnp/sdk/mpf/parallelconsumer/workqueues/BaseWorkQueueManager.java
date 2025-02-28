@@ -61,7 +61,7 @@ public abstract class BaseWorkQueueManager {
     }
 
     /**
-     * Create gauge metrics based on worker queue size with consumer group name
+     * Create distribution summary metrics based on worker queue size with consumer group name
      * and work classification tags
      *
      * @param metricRegistry        Metric Registry

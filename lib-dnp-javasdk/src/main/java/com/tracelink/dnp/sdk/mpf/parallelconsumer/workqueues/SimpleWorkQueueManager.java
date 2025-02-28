@@ -21,7 +21,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE_GAUGE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORK_CLASSIFICATION_TAG;
 
 /**
@@ -57,11 +57,11 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     @Override
     protected void initWorkerQueueSizeGauge(DefaultMetricRegistry metricRegistry,
                                             Set<WorkClassification> workClassifications) {
-        workClassifications.forEach(workClassification ->
-                metricRegistry.gauge(this.getClass(), PC_WORKER_QUEUE_SIZE_GAUGE, workQueue,
-                        ConcurrentLinkedQueue::size, List.of(
+        vertx.setPeriodic(5000, id -> workClassifications.forEach(workClassification ->
+                metricRegistry.summary(this.getClass(), PC_WORKER_QUEUE_SIZE, List.of(
                                 Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
-                                Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString()))));
+                                Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString())))
+                        .record(workQueue.size())));
     }
 
     @Override

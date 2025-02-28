@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -246,7 +247,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.DELETE, keys)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                         idToOperationMap))
-                .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap)));
+                .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap,
+                        getMaxDeleteLimit())));
     }
 
     @Override
@@ -260,7 +262,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                 Single.just(packContext)
                         .flatMap(map -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx,
                                 primaryKeyContextualOwnerIdMap,idToOperationMap))
-                        .flatMap(ctx -> dbRx.batchWrite(batch, packContext, primaryKeyContextualOwnerIdMap)));
+                        .flatMap(ctx -> dbRx.batchWrite(batch, packContext, primaryKeyContextualOwnerIdMap,
+                                getMaxDeleteLimit())));
     }
 
     @Override
@@ -396,6 +399,11 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     protected Set<String> getLinkingOff() {
         return linkingOff;
+    }
+
+    @Override
+    protected ConfigurationClient getConfigurationClient() {
+        return dnpContext != null ? dnpContext.configuration() : null;
     }
 
     @Override

@@ -155,7 +155,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
     private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
     private static ServerSchemaManager serverSchemaManager = GlobalSchemaManager.getInstance();
-    public static final Integer DELETE_MANY_LIMIT = 10000;
+    public static final Integer DEFAULT_DELETE_MANY_LIMIT = 10000;
+    public static final Integer WARN_DELETE_MANY_LIMIT = 1000;
 
     // when cache is enabled and memcached client fails with any of these errors, fallback to TLDB for read operations
     private static final List<CacheException.Code> CACHE_FALLBACK_ERRORS = List.of(CacheException.Code.SERVER_BUSY,
@@ -828,12 +829,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<BatchWriteResult> batchWriteWithDbInternal(
             TLDatabaseRx db,
             Triple<WriteBatch, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params) {
-        if (WriteDataWrapper.getNumberOfDeletes(params.getLeft()) > DELETE_MANY_LIMIT) {
-            return toSingleDnpException(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
-                    "invalid batchWrite request as number of "
-                            + "unique pk's to delete exceeds set limit "
-                            + DELETE_MANY_LIMIT));
-        }
         return Single.fromCallable(() -> WriteDataWrapper.createForWriteBatch(BATCH, params.getLeft(), defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> {
@@ -1526,17 +1521,23 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @param keys A list of primary keys of which records will be deleted.
      * @param contextPack write request context pack
      * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
+     * @param maxDeleteLimit maxDeleteSize defined by config map or default
      * @return An observable that displays result of deleting multiple records.
      */
     public Single<DeleteResult> deleteMany(List<String> keys, WriteContextPack contextPack,
-                                           Map<String, String> primaryKeyContextualOwnerIdMap) {
+                                           Map<String, String> primaryKeyContextualOwnerIdMap, int maxDeleteLimit) {
         com.tracelink.wv.utils.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
         Triple<List<String>, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Triple.of(keys, primaryKeyContextualOwnerIdMap, writeContext);
-        if (keys.stream().distinct().count() > DELETE_MANY_LIMIT) {
+        long numberOfkeysToDelete = keys.stream().distinct().count();
+        if (numberOfkeysToDelete > WARN_DELETE_MANY_LIMIT) {
+            writeContext.getLogger().warn("DeleteMany request has > 1000 records, recommended to use lower batchSize,"
+                    + " current deleteMany has :{} records in it:{}", numberOfkeysToDelete);
+        }
+        if (numberOfkeysToDelete > maxDeleteLimit) {
             return toSingleDnpException(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
                     "invalid deleteMany request as number of unique "
-                            + "pk's to delete exceeds set limit " + DELETE_MANY_LIMIT));
+                            + "pk's to delete exceeds set limit " + maxDeleteLimit));
         }
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::deleteManyWithDb));
@@ -1548,11 +1549,23 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @param batch A list of jsons, each json represents one record to insert.
      * @param contextPack write request context pack
      * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
+     * @param maxDeleteLimit maxDeleteSize defined by config map or default
      * @return An observable that displays result of saving multiple records.
      */
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContextPack contextPack,
-                                               Map<String, String> primaryKeyContextualOwnerIdMap) {
+                                               Map<String, String> primaryKeyContextualOwnerIdMap, int maxDeleteLimit) {
         com.tracelink.wv.utils.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
+        long numberOfkeysToDelete = WriteDataWrapper.getNumberOfDeletes(batch);
+        if (numberOfkeysToDelete > WARN_DELETE_MANY_LIMIT) {
+            writeContext.getLogger().warn("batchWrite request has > 1000 records to delete, use lower batchSize,"
+                    + " current DeleteBatch has :{} records in it:{}", numberOfkeysToDelete);
+        }
+        if (numberOfkeysToDelete > maxDeleteLimit) {
+            return toSingleDnpException(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
+                    "invalid batchWrite request as number of "
+                            + "unique pk's to delete exceeds set limit "
+                            + maxDeleteLimit));
+        }
         Triple<WriteBatch, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Triple.of(batch, primaryKeyContextualOwnerIdMap, writeContext);
         return getDbInstance(writeContext.getLogger())

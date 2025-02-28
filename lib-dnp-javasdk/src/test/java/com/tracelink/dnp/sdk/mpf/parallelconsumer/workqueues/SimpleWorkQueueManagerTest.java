@@ -145,7 +145,7 @@ public class SimpleWorkQueueManagerTest {
         workQueueManager.partitionsRevoked(revokedPartitions);
 
         ConcurrentLinkedQueue<TopicPartition> workQueue =
-                Whitebox.getInternalState(workQueueManager, "workQueue", BaseWorkQueueManager.class);
+                Whitebox.getInternalState(workQueueManager, "workQueue", SimpleWorkQueueManager.class);
         assertEquals(1, workQueue.size());
         assertTrue(workQueue.contains(partition2));
         assertFalse(workQueue.contains(partition1));

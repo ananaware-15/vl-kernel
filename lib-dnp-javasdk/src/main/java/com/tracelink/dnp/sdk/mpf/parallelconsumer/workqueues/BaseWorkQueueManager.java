@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import io.reactivex.Observable;
@@ -17,21 +16,14 @@ import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE_GAUGE;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORK_CLASSIFICATION_TAG;
 
 /*
  * Base class for work queue managers.
@@ -50,30 +42,22 @@ public abstract class BaseWorkQueueManager {
     private Disposable partitionsNotProcessingDisposable;
     protected final AtomicBoolean isPaused = new AtomicBoolean(false);
     protected final Vertx vertx;
-    private final DefaultMetricRegistry metricRegistry;
-    protected final ConcurrentLinkedQueue<TopicPartition> workQueue = new ConcurrentLinkedQueue<>();
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
                                    Set<WorkClassification> workClassifications,
                                    long workQueuePollingDelayMs,
                                    long waitCycleIntervalMs,
                                    Vertx vertx,
-                                   DefaultMetricRegistry metricRegistry,
                                    ContextLogger logger) {
         this.partitionQueueManager = partitionQueueManager;
         this.workClassifications = workClassifications;
         this.workQueuePollingDelayMs = workQueuePollingDelayMs;
         this.waitCycleIntervalMs = waitCycleIntervalMs;
         this.vertx = vertx;
-        this.metricRegistry = metricRegistry;
         this.logger = logger;
     }
 
-    protected void initWorkerQueueSizeGauge(WorkClassification workClassification) {
-        metricRegistry.gauge(this.getClass(), PC_WORKER_QUEUE_SIZE_GAUGE, workQueue, ConcurrentLinkedQueue::size,
-                List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
-                        Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString())));
-    }
+    abstract void initWorkerQueueSizeGauge(WorkClassification workClassification);
 
     /**
      * Take the next record from the work queue for the given work classification if one is available.

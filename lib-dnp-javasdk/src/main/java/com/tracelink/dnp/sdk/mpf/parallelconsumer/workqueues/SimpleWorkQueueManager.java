@@ -13,9 +13,16 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassi
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORKER_QUEUE_SIZE_GAUGE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_WORK_CLASSIFICATION_TAG;
 
 /**
  * Simple implementation of a work queue manager that only uses a single class of work.
@@ -26,6 +33,8 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
 
     private final WorkClassification simpleWorkClassification;
     public static final String SIMPLE_CLASS_NAME = "SIMPLE_CLASS";
+    protected final ConcurrentLinkedQueue<TopicPartition> workQueue = new ConcurrentLinkedQueue<>();
+    private final DefaultMetricRegistry metricRegistry;
 
     /**
      * Constructor.
@@ -42,9 +51,17 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
                                   long workQueuePollingDelayMs, DefaultMetricRegistry metricRegistry,
                                   long waitCycleIntervalMs, Vertx vertx, ContextLogger logger) {
         super(partitionQueueManager, Set.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
-                workQueuePollingDelayMs, waitCycleIntervalMs, vertx, metricRegistry, logger);
+                workQueuePollingDelayMs, waitCycleIntervalMs, vertx, logger);
         simpleWorkClassification = new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors);
+        this.metricRegistry = metricRegistry;
         initWorkerQueueSizeGauge(simpleWorkClassification);
+    }
+
+    @Override
+    protected void initWorkerQueueSizeGauge(WorkClassification workClassification) {
+        metricRegistry.gauge(this.getClass(), PC_WORKER_QUEUE_SIZE_GAUGE, workQueue, ConcurrentLinkedQueue::size,
+                List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
+                        Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString())));
     }
 
     @Override

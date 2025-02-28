@@ -366,7 +366,12 @@ public class BaseWorkQueueManagerTest {
                                                       long waitCycleIntervalMs,
                                                       Vertx vertx,
                                                       ContextLogger logger) {
-            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, waitCycleIntervalMs, vertx, metricRegistry, logger);
+            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, waitCycleIntervalMs, vertx, logger);
+        }
+
+        @Override
+        protected void initWorkerQueueSizeGauge(WorkClassification workClassification) {
+            // do nothing
         }
 
         @Override

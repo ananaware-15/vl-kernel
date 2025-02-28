@@ -58,8 +58,9 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     protected void initWorkerQueueSizeGauge(DefaultMetricRegistry metricRegistry,
                                             Set<WorkClassification> workClassifications) {
         workClassifications.forEach(workClassification ->
-                metricRegistry.gauge(this.getClass(), PC_WORKER_QUEUE_SIZE_GAUGE, workQueue, ConcurrentLinkedQueue::size,
-                        List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
+                metricRegistry.gauge(this.getClass(), PC_WORKER_QUEUE_SIZE_GAUGE, workQueue,
+                        ConcurrentLinkedQueue::size, List.of(
+                                Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
                                 Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString()))));
     }
 

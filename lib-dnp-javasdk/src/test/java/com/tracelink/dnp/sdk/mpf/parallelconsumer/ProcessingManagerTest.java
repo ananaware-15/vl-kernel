@@ -7,9 +7,9 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
-import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
@@ -30,7 +30,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentMatchers;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -57,20 +56,18 @@ import static junit.framework.TestCase.assertNotNull;
 import static junit.framework.TestCase.assertNull;
 import static junit.framework.TestCase.assertTrue;
 import static junit.framework.TestCase.fail;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.powermock.api.mockito.PowerMockito.doCallRealMethod;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
-import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -87,11 +84,9 @@ public class ProcessingManagerTest {
     private BaseWorkQueueManager workQueueManager;
     private WorkClassification simpleWorkClassification;
     private DefaultMetricRegistry metricRegistry;
-    private Counter s3ThrottlingCounter;
     private Timer processorIdleTimer;
     private final int defaultNumOfProcessors = 20;
     private final String consumerGroupName = "dummyConsumerGroup";
-    private AtomicReference<Timer.Sample> atomicReference;
 
     @BeforeClass
     public static void before() {
@@ -113,14 +108,8 @@ public class ProcessingManagerTest {
         contextLogger = UnitTestUtils.createUnitTestLogger(ProcessingManagerTest.class);
         controller = mock(MPFController.class);
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class))).thenReturn(Completable.complete());
-        s3ThrottlingCounter = mock(Counter.class);
+        Counter s3ThrottlingCounter = mock(Counter.class);
         processorIdleTimer = mock(Timer.class);
-
-        atomicReference = PowerMockito.mock(AtomicReference.class);
-        whenNew(AtomicReference.class).withNoArguments().thenReturn(atomicReference);
-        doCallRealMethod().when(atomicReference).get();
-        doCallRealMethod().when(atomicReference).getAndSet(any());
-        doCallRealMethod().when(atomicReference).set(any());
 
         metricRegistry = mock(DefaultMetricRegistry.class);
         doReturn(processorIdleTimer).when(metricRegistry)

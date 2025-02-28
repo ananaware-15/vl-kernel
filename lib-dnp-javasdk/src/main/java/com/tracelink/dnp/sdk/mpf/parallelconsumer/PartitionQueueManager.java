@@ -132,8 +132,7 @@ public class PartitionQueueManager {
     }
 
     /**
-     * Add queues for the given topic partitions.
-     * And register a gauge for the given topic partitions
+     * Add queues for the given topic partitions
      *
      * @param topicPartitions   Set of TopicPartition to add queues for
      */

@@ -54,14 +54,13 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
                 workQueuePollingDelayMs, waitCycleIntervalMs, vertx, logger);
         simpleWorkClassification = new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors);
         this.metricRegistry = metricRegistry;
-        initWorkerQueueSizeGauge(simpleWorkClassification);
     }
 
     @Override
-    protected void initWorkerQueueSizeGauge(WorkClassification workClassification) {
+    protected void initWorkerQueueSizeGauge() {
         metricRegistry.gauge(this.getClass(), PC_WORKER_QUEUE_SIZE_GAUGE, workQueue, ConcurrentLinkedQueue::size,
                 List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
-                        Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString())));
+                        Pair.of(PC_WORK_CLASSIFICATION_TAG, simpleWorkClassification.toString())));
     }
 
     @Override

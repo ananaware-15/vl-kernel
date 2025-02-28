@@ -55,9 +55,10 @@ public abstract class BaseWorkQueueManager {
         this.waitCycleIntervalMs = waitCycleIntervalMs;
         this.vertx = vertx;
         this.logger = logger;
+        initWorkerQueueSizeGauge();
     }
 
-    abstract void initWorkerQueueSizeGauge(WorkClassification workClassification);
+    abstract void initWorkerQueueSizeGauge();
 
     /**
      * Take the next record from the work queue for the given work classification if one is available.

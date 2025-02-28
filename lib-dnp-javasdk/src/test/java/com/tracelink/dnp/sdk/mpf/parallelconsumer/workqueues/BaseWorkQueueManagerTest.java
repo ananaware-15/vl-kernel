@@ -370,7 +370,7 @@ public class BaseWorkQueueManagerTest {
         }
 
         @Override
-        protected void initWorkerQueueSizeGauge(WorkClassification workClassification) {
+        protected void initWorkerQueueSizeGauge() {
             // do nothing
         }
 

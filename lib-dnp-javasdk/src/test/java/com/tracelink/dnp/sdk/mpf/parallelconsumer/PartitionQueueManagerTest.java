@@ -569,81 +569,9 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         return partitions;
     }
 
-    private static Set<KafkaConsumerRecord<String, String>> getRecords(String topicName, int startIndex, int endIndex) {
-        Set<KafkaConsumerRecord<String, String>> records = new HashSet<>();
-
-        for (int i = startIndex; i <= endIndex; i++) {
-            records.add(getConsumerRecord(topicName, i));
-        }
-        return records;
-    }
-
     private void verifyPartitions(String topic, int start, int end, Set<TopicPartition> expectedPartitions) {
         for (int i = start; i <= end; i++) {
             assertTrue(expectedPartitions.contains(new TopicPartition(topic, i)));
         }
-    }
-
-    private void defaultTopicPGSetup() {
-        when(mpfConfigRetriever.getConfigForMessageTopic(eq(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(TOPIC_ONE))))
-                .thenReturn(Single.just(new ActionFetchMessageTopicMessageTopicTypeDef()
-                        .withNumberPartitions(10)
-                        .withPartitionGroups(List.of(
-                                new PartitionGroup()
-                                        .withName(PG_ONE)
-                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
-                                                .withStartIndex(0)
-                                                .withEndIndex(3))),
-                                new PartitionGroup()
-                                        .withName(PG_TWO)
-                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
-                                                .withStartIndex(5)
-                                                .withEndIndex(5))),
-                                new PartitionGroup()
-                                        .withName(DEFAULT_PARTITION_GROUP)
-                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
-                                                        .withStartIndex(4)
-                                                        .withEndIndex(4),
-                                                new PartitionGroupRangeTypeDefinition()
-                                                        .withStartIndex(6)
-                                                        .withEndIndex(9)))
-                        ))));
-
-        when(mpfConfigRetriever.getConfigForMessageTopic(eq(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(TOPIC_TWO))))
-                .thenReturn(Single.just(new ActionFetchMessageTopicMessageTopicTypeDef()
-                        .withNumberPartitions(10)
-                        .withPartitionGroups(List.of(
-                                new PartitionGroup()
-                                        .withName(PG_THREE)
-                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
-                                                .withStartIndex(0)
-                                                .withEndIndex(5))),
-                                new PartitionGroup()
-                                        .withName(PG_TWO)
-                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
-                                                .withStartIndex(6)
-                                                .withEndIndex(8))),
-                                new PartitionGroup()
-                                        .withName(DEFAULT_PARTITION_GROUP)
-                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
-                                                        .withStartIndex(9)
-                                                        .withEndIndex(9)))
-                        ))));
-
-        when(mpfConfigRetriever.getConfigForMessageTopic(eq(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(TOPIC_THREE))))
-                .thenReturn(Single.just(new ActionFetchMessageTopicMessageTopicTypeDef()
-                        .withNumberPartitions(10)
-                        .withPartitionGroups(List.of(
-                                new PartitionGroup()
-                                        .withName(PG_ONE)
-                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
-                                                .withStartIndex(0)
-                                                .withEndIndex(5))),
-                                new PartitionGroup()
-                                        .withName(DEFAULT_PARTITION_GROUP)
-                                        .withRanges(List.of(new PartitionGroupRangeTypeDefinition()
-                                                .withStartIndex(6)
-                                                .withEndIndex(9)))
-                        ))));
     }
 }

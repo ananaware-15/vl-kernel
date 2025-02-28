@@ -169,6 +169,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected final ModuleContext moduleContext;
     protected final MessageClient messageClient;
     protected final MessageClientRx messageClientRx;
+    protected final EventClientRx eventClientRx;
     protected final WriteRequestProcessorChain writeRequestProcessorChain;
 
     protected boolean isLinkingOn;
@@ -243,6 +244,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         this.s3AsyncClient = s3AsyncClient;
         this.messageClient = messageClient;
         this.messageClientRx = messageClientRx;
+        this.eventClientRx = eventClientRx;
         this.redisClient = redisClient;
         this.moduleContext = moduleContext;
 
@@ -2026,7 +2028,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         return clientSchemaManager.rotCheckAndValidateData(schema, jsonObject,
                 isPrimaryObject,
-                solutionId, subtypeName, isUpdate);
+                solutionId, subtypeName, dnpHeaderData.getContextualOwner(), null, isUpdate);
     }
 
     protected String getSubTypeName(String owningAppName, String subType) {
@@ -2056,6 +2058,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected Schema fetchSchema(String keyToGetSchema, int schemaVersion) throws Exception {
         clientSchemaManager.setRedisClient(redisClient.init().blockingGet());
+        clientSchemaManager.setEventClientRx(eventClientRx);
         Schema schema = clientSchemaManager.getSchema(keyToGetSchema);
         if (schema == null) {
             throw schemaNotFoundException(keyToGetSchema, schemaVersion);

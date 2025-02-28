@@ -3,11 +3,14 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -23,6 +26,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyresponsev1.NetworkAdministrationGetTracelinkIdByCompanyResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyv1.NetworkAdministrationGetTracelinkIdByCompanyV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
@@ -525,7 +530,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return getDataMapWithActonType(FactGenerator.Action.DELETE, keys)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                         idToOperationMap))
-                .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap));
+                .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap,
+                        getMaxDeleteLimit()));
     }
 
     @Override
@@ -657,7 +663,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                 tldbWriteBatch, dbRx);
                     }
                 })
-                .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext, primaryKeyContextualOwnerIdMap))
+                .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext, primaryKeyContextualOwnerIdMap,
+                        getMaxDeleteLimit()))
                 .flatMap(batchWriteResult -> {
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                     workflowTLDBAdapter.setData(batchWriteResult.getDocuments());
@@ -815,6 +822,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     protected Set<String> getLinkingOff() {
         return linkingOff;
+    }
+
+    @Override
+    protected ConfigurationClient getConfigurationClient() {
+        return dnpContext != null ? dnpContext.configuration() : null;
     }
 
     @Override
@@ -1006,5 +1018,17 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             newWriteOptions.setSkipVerChk(existingWriteOptions.isSkipVerChk());
         }
         return newWriteOptions;
+    }
+
+    protected NetworkAdministrationGetTracelinkIdByCompanyResponseV1 getTLID(
+            NetworkAdministrationGetTracelinkIdByCompanyV1 request) {
+        return dnpContext.transport().events().send("network-administration:get-tracelink-id-by-company:v1",
+                "network-administration", request, NetworkAdministrationGetTracelinkIdByCompanyResponseV1.class)
+                .doOnSuccess((response) -> getContextLogger().debug("Successfully fetched TLID for request: {}, "
+                        + "response: {}", request, response))
+                .onErrorResumeNext((ex) -> {
+                    getContextLogger().error("Failed to fetch TLID for request: " + request, ex);
+                    return Single.error(ex);
+                }).blockingGet();
     }
 }

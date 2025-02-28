@@ -210,6 +210,7 @@ public class WvAccessControls {
             dataAccessControlBuilder.withPartnerNetworkNodeId(accessControlFields.get(PARTNER_NETWORK_NODE_ID)
                     .toString());
         }
+        
         if (accessControlFields.get(PARTNER_NETWORK_NODE_IDS) != null) {
             try {
                 List<String> partnerIdsList = Json.IMPL
@@ -225,6 +226,7 @@ public class WvAccessControls {
                         + PARTNER_NETWORK_NODE_IDS, ex);
             }
         }
+        
         if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {
             dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());
         }

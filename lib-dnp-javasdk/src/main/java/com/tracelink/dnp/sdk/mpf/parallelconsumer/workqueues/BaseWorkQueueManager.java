@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import io.reactivex.Observable;
@@ -48,6 +49,7 @@ public abstract class BaseWorkQueueManager {
                                    long workQueuePollingDelayMs,
                                    long waitCycleIntervalMs,
                                    Vertx vertx,
+                                   DefaultMetricRegistry metricRegistry,
                                    ContextLogger logger) {
         this.partitionQueueManager = partitionQueueManager;
         this.workClassifications = workClassifications;
@@ -55,14 +57,15 @@ public abstract class BaseWorkQueueManager {
         this.waitCycleIntervalMs = waitCycleIntervalMs;
         this.vertx = vertx;
         this.logger = logger;
-        initWorkerQueueSizeGauge();
+        initWorkerQueueSizeGauge(metricRegistry, workClassifications);
     }
 
     /**
      * Create a gauge metric based on worker queue size with consumer group name
      * and work classification tag
      */
-    abstract void initWorkerQueueSizeGauge();
+    abstract void initWorkerQueueSizeGauge(DefaultMetricRegistry metricRegistry,
+                                           Set<WorkClassification> workClassifications);
 
     /**
      * Take the next record from the work queue for the given work classification if one is available.

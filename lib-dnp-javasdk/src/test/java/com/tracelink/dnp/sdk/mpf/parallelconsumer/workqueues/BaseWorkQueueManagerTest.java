@@ -114,7 +114,7 @@ public class BaseWorkQueueManagerTest {
                 new TopicPartition("topic2", 1)
         );
         spiedWorkQueueManager = spy(new PollingPartitionsNotProcessingError(partitionQueueManager,
-                Set.of(new WorkClassification("testWorkClass", 2)), 10, 1000, vertx, logger));
+                Set.of(new WorkClassification("testWorkClass", 2)), 10, 1000, vertx, metricRegistry, logger));
         spiedWorkQueueManager.assignPartitions(topicPartitions);
 
         UnitTestUtils.sleep(1000);
@@ -365,12 +365,14 @@ public class BaseWorkQueueManagerTest {
                                                       long workQueuePollingDelayMs,
                                                       long waitCycleIntervalMs,
                                                       Vertx vertx,
+                                                      DefaultMetricRegistry metricRegistry,
                                                       ContextLogger logger) {
-            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, waitCycleIntervalMs, vertx, logger);
+            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, waitCycleIntervalMs, vertx, metricRegistry, logger);
         }
 
         @Override
-        protected void initWorkerQueueSizeGauge() {
+        protected void initWorkerQueueSizeGauge(DefaultMetricRegistry metricRegistry,
+                                                Set<WorkClassification> workClassifications) {
             // do nothing
         }
 

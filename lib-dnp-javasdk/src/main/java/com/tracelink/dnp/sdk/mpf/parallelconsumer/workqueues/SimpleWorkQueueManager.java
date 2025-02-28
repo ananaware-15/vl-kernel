@@ -34,7 +34,6 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     private final WorkClassification simpleWorkClassification;
     public static final String SIMPLE_CLASS_NAME = "SIMPLE_CLASS";
     private final ConcurrentLinkedQueue<TopicPartition> workQueue = new ConcurrentLinkedQueue<>();
-    private final DefaultMetricRegistry metricRegistry;
 
     /**
      * Constructor.
@@ -51,16 +50,17 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
                                   long workQueuePollingDelayMs, DefaultMetricRegistry metricRegistry,
                                   long waitCycleIntervalMs, Vertx vertx, ContextLogger logger) {
         super(partitionQueueManager, Set.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
-                workQueuePollingDelayMs, waitCycleIntervalMs, vertx, logger);
+                workQueuePollingDelayMs, waitCycleIntervalMs, vertx, metricRegistry, logger);
         simpleWorkClassification = new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors);
-        this.metricRegistry = metricRegistry;
     }
 
     @Override
-    protected void initWorkerQueueSizeGauge() {
-        metricRegistry.gauge(this.getClass(), PC_WORKER_QUEUE_SIZE_GAUGE, workQueue, ConcurrentLinkedQueue::size,
-                List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
-                        Pair.of(PC_WORK_CLASSIFICATION_TAG, simpleWorkClassification.toString())));
+    protected void initWorkerQueueSizeGauge(DefaultMetricRegistry metricRegistry,
+                                            Set<WorkClassification> workClassifications) {
+        workClassifications.forEach(workClassification ->
+                metricRegistry.gauge(this.getClass(), PC_WORKER_QUEUE_SIZE_GAUGE, workQueue, ConcurrentLinkedQueue::size,
+                        List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
+                                Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString()))));
     }
 
     @Override

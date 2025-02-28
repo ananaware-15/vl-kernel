@@ -78,8 +78,6 @@ public class OffsetManager {
         this.mpfKafkaClient = mpfKafkaClient;
         this.metricRegistry = metricRegistry;
         this.consumerGroupName = consumerGroupName;
-        metricRegistry.gauge(this.getClass(), PC_KAFKA_COMMIT_SIZE_SUMMARY, kafkaMessageBufferSize, AtomicInteger::get,
-                List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName)));
     }
 
     /**
@@ -155,6 +153,9 @@ public class OffsetManager {
                         metricRegistry.counter(this.getClass(), PC_KAFKA_COMMIT_SIZE,
                                 List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName)))
                                 .increment(commitSize);
+                        metricRegistry.summary(this.getClass(), PC_KAFKA_COMMIT_SIZE_SUMMARY,
+                                List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName)))
+                                .record(commitSize);
                     });
         }
         return Completable.complete();

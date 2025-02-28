@@ -51,11 +51,11 @@ import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertMPFTopicFQN
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -81,9 +81,6 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
     private static final String TOPIC_ONE = "test-app.test-topic-one";
     private static final String TOPIC_TWO = "test-app.test-topic-two";
     private static final String TOPIC_THREE = "test-app.test-topic-three";
-    private static final String PG_ONE = "testPG1";
-    private static final String PG_TWO = "testPG2";
-    private static final String PG_THREE = "testPG3";
     private final String consumerGroupName = "dummyConsumerGroup";
     private final Set<String> topicToPoll = Set.of(
             TLMPFKafkaUtils.convertMPFTopicFQNToKafkaTopic(MPF_TEST_TOPIC),
@@ -112,7 +109,7 @@ public class PartitionQueueManagerTest extends MPFTestBaseHelper {
         summary = mock(DistributionSummary.class);
         doNothing().when(summary).record(anyDouble());
         metricRegistry = mock(DefaultMetricRegistry.class);
-        when(metricRegistry.summary(any(Class.class), eq(PC_PARTITION_QUEUE_SIZE), any(List.class)))
+        when(metricRegistry.summary(any(Class.class), eq(PC_PARTITION_QUEUE_SIZE), anyList()))
                 .thenReturn(summary);
         partitionQueueManager = new PartitionQueueManager(maxSize, queueResumePercent, consumerGroupName, metricRegistry, topicToPoll, vertx, contextLogger);
         verify(contextLogger).debug(eq("PartitionQueueManager constructed with maxSize of {} and partitionQueueResumePercentage"

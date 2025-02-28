@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
 import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
@@ -50,20 +51,20 @@ import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
 import static junit.framework.TestCase.fail;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.anyLong;
-import static org.mockito.Matchers.eq;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
-import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -72,13 +73,14 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({OffsetManager.class})
 public class OffsetManagerTest {
 
-
     private ContextLogger contextLogger;
     private OffsetManager offsetManager;
     private MPFKafkaClient mpfKafkaClient;
     private DefaultMetricRegistry metricRegistry;
+    private Counter counter;
+    private DistributionSummary summary;
     private Vertx vertx;
-    private ArgumentCaptor<Map<TopicPartition, OffsetAndMetadata>> commitCaptor = ArgumentCaptor.forClass(Map.class);
+    private final ArgumentCaptor<Map<TopicPartition, OffsetAndMetadata>> commitCaptor = ArgumentCaptor.forClass(Map.class);
     private final String consumerGroupName = "dummyConsumerGroup";
 
 
@@ -108,11 +110,18 @@ public class OffsetManagerTest {
         offsetManager = new OffsetManager(vertx, new ParallelConsumer()
                 .withKafkaCommitIntervalMessages(50)
                 .withKafkaCommitIntervalMs(1000), mpfKafkaClient, metricRegistry, consumerGroupName, contextLogger);
-        verify(metricRegistry).gauge(eq(OffsetManager.class), eq(PC_KAFKA_COMMIT_SIZE_SUMMARY), any(), any(), anyList());
         offsetManager.init(() -> {});
         verify(vertx).setTimer(eq(1000L), any());
-        when(metricRegistry.counter(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE),anyList()))
-                .thenReturn(mock(Counter.class));
+
+        counter = mock(Counter.class);
+        doNothing().when(counter).increment(anyDouble());
+        when(metricRegistry.counter(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList()))
+                .thenReturn(counter);
+
+        summary = mock(DistributionSummary.class);
+        doNothing().when(summary).record(anyDouble());
+        when(metricRegistry.summary(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE_SUMMARY), anyList()))
+                .thenReturn(summary);
     }
 
     @Test
@@ -324,7 +333,7 @@ public class OffsetManagerTest {
 
         TestUtils.sleep(1500);
 
-        verify(mpfKafkaClient).commitOffsets(any(Map.class));
+        verify(mpfKafkaClient).commitOffsets(anyMap());
         verify(metricRegistry).counter(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
         Map<TopicPartition, OffsetAndMetadata> commitMap = commitCaptor.getValue();
         assertEquals(1, commitMap.size());
@@ -368,7 +377,7 @@ public class OffsetManagerTest {
         Whitebox.invokeMethod(offsetManager, "commitToKafkaIfNeeded");
 
         // Verify that no commit was made
-        verify(mpfKafkaClient, never()).commitOffsets(any(Map.class));
+        verify(mpfKafkaClient, never()).commitOffsets(anyMap());
         verify(metricRegistry, never()).counter(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
 
         // Verify that the timer was set again
@@ -379,11 +388,6 @@ public class OffsetManagerTest {
     public void testCommittedOffsetsUpdatedAfterSuccessfulCommit() throws Exception {
         TopicPartition tp1 = new TopicPartition("topic1", 0);
         TopicPartition tp2 = new TopicPartition("topic2", 1);
-
-        Counter mockCounter = mock(Counter.class);
-        doNothing().when(mockCounter).increment(anyDouble());
-        when(metricRegistry.counter(eq(OffsetManager.class), eq(PC_KAFKA_COMMIT_SIZE), anyList()))
-                .thenReturn(mockCounter);
 
         // Simulate some offsets in the tracker
         Map<TopicPartition, Long> offsetTrackerMock = new ConcurrentHashMap<>();
@@ -404,11 +408,13 @@ public class OffsetManagerTest {
         TestUtils.sleep(1000);
 
         // Verify
-        verify(mpfKafkaClient).commitOffsets(any(Map.class));
-        verify(metricRegistry).counter(any(Class.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
+        verify(mpfKafkaClient).commitOffsets(anyMap());
+        verify(metricRegistry).counter(eq(OffsetManager.class), eq(PC_KAFKA_COMMIT_SIZE), anyList());
+        verify(metricRegistry).summary(eq(OffsetManager.class), eq(PC_KAFKA_COMMIT_SIZE_SUMMARY), anyList());
         Map<TopicPartition, OffsetAndMetadata> commitMap = commitCaptor.getValue();
         assertEquals(2, commitMap.size());
-        verify(mockCounter).increment(eq(Double.valueOf(commitSize)));
+        verify(counter).increment(eq(Double.valueOf(commitSize)));
+        verify(summary).record(eq(Double.valueOf(commitSize)));
         assertEquals(100L, commitMap.get(tp1).getOffset());
         assertEquals(200L, commitMap.get(tp2).getOffset());
 
@@ -431,7 +437,7 @@ public class OffsetManagerTest {
         Whitebox.setInternalState(offsetManager, "offsetTracker", initialOffsets);
 
         // Prepare for commit
-        when(mpfKafkaClient.commitOffsets(any(Map.class))).thenAnswer(invocation -> {
+        when(mpfKafkaClient.commitOffsets(anyMap())).thenAnswer(invocation -> {
             // Simulate new records arriving during commit
             offsetManager.onCompletedProcessing(getConsumerRecord("topic1", 0, 150));
             offsetManager.onCompletedProcessing(getConsumerRecord("topic2", 1, 250));

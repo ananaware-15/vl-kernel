@@ -1219,7 +1219,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                               String subtypeName,
                                                               Boolean isProviderNameSetForSubtype) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
-        Map<String, Object> subTypeFieldModifications = new HashMap<>();
+        Map<String, Object> customAttrToAddToPayloadWithESMappingPrefix = new HashMap<>();
         Set<String> fieldsToStripOffFromPayload = new HashSet<>();
 
         while (fieldIterator.hasNext()) {
@@ -1232,10 +1232,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         basetypeName,
                         subtypeName,
                         isProviderNameSetForSubtype);
+                if (jsonObject.getJsonObject(field).isEmpty()) {
+                    fieldsToStripOffFromPayload.add(field);
+                }
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 // If the field is an array, validate each item in the array
                 JsonArray jsonArray = jsonObject.getJsonArray(field);
                 Boolean doesJsonArrayNotContainJsonObject = false;
+                Integer numberOfEmptyJsonArrayElements = 0;
                 for (int i = 0; i < jsonArray.size(); i++) {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
                         stripOffAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
@@ -1243,10 +1247,18 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                 basetypeName,
                                 subtypeName,
                                 isProviderNameSetForSubtype);
+                        if (jsonArray.getJsonObject(i).isEmpty()) {
+                            //if all elements of jsonArray are empty, only then we remove the jsonArray parent field.
+                            numberOfEmptyJsonArrayElements++;
+                        }
                     } else {
                         doesJsonArrayNotContainJsonObject = true;
                         break;
                     }
+                }
+                if (numberOfEmptyJsonArrayElements == jsonArray.size()) {
+                    //remove json array parent if all its children are empty
+                    fieldsToStripOffFromPayload.add(field);
                 }
 
                 if (doesJsonArrayNotContainJsonObject) {
@@ -1295,7 +1307,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                         pair.getRight(), pair.getLeft(),
                                                         isProviderNameSetForSubtype))
                                         .findFirst()
-                                        .ifPresent(foundSubtype -> subTypeFieldModifications
+                                        .ifPresent(foundSubtype ->
+                                                customAttrToAddToPayloadWithESMappingPrefix
                                                 .put(foundSubtype.getRight(),
                                                                 currentValueOfField));
                             } catch (Exception ex) {
@@ -1353,7 +1366,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                     pair.getRight(), pair.getLeft(),
                                                     isProviderNameSetForSubtype))
                                     .findFirst()
-                                    .ifPresent(foundSubtype -> subTypeFieldModifications
+                                    .ifPresent(foundSubtype -> customAttrToAddToPayloadWithESMappingPrefix
                                             .put(foundSubtype.getRight(),
                                                     currentValueOfField));
                         } catch (Exception ex) {
@@ -1371,9 +1384,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         fieldsToStripOffFromPayload
                 .stream()
                 .forEach(field -> jsonObject.remove(field));
-        subTypeFieldModifications.entrySet()
-                .stream().forEach(entry -> jsonObject
-                        .put(entry.getKey(),
+        customAttrToAddToPayloadWithESMappingPrefix.entrySet()
+                .stream().forEach(entry ->
+                        jsonObject.put(entry.getKey(),
                                 entry.getValue()));
         return jsonObject;
     }

@@ -25,9 +25,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/*
+/**
  * Base class for work queue managers.
- *
+ * <p>
  * Created by Alex Stucki on 16DEC2024
  */
 public abstract class BaseWorkQueueManager {

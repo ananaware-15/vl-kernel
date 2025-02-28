@@ -1,10 +1,12 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -17,12 +19,14 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
@@ -115,6 +119,30 @@ public class CallStackUtilsTest {
             assertThat(entry.messageType(), is(emptyString()));
             assertThat(entry.messageService(), is(emptyString()));
         }
+    }
+
+    @Test
+    public void testPushEventToLegacyCallStack() {
+        int originalStackSize = 14;
+        Map<String, Object> stack = Maps.newHashMap();
+        IntStream.range(0, originalStackSize)
+                .mapToObj(i -> Pair.of(String.valueOf(i), "stack-entry-" + i))
+                .forEach(entry -> stack.put(entry.getLeft(), entry.getRight()));
+
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                .withStack(stack)
+                .withEventName("new-stack-event");
+
+        callStackUtils.pushEventToCallStack(header);
+
+        // Verify stack was truncated and new event is added to the end
+        assertThat(stack.size(), is(CallStackUtils.MAX_STACK_ENTRIES));
+        int expectedStart = originalStackSize - CallStackUtils.MAX_STACK_ENTRIES + 1;
+        for (int i = 0; i < 9; i++) {
+            String expected = "stack-entry-" + (expectedStart + i);
+            assertThat(stack.get(String.valueOf(i)).toString(), is(expected));
+        }
+        assertThat(stack.get("9").toString(), is(containsString("new-stack-event")));
     }
 
     @Test

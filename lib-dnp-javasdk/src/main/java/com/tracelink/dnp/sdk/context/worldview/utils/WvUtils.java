@@ -22,6 +22,8 @@ public class WvUtils {
     public static final String EMPTY_STRING = "";
     public static final String QUERY_SCOPE_SCHEMA_ID = "system:tldbQueryScope";
     public static final String SUBTYPE = "subType";
+    public static final long DEFAULT_MAX_PAYLOAD_SIZE_KB = 500000L;
+    public static final long DEFAULT_WARN_PAYLOAD_SIZE_KB = 100L;
 
     /**
      * Given json representing an object, this method attempts to build the effective primary key

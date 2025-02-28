@@ -24,7 +24,6 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -78,6 +77,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -90,8 +90,11 @@ import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.APP_OWNER_SOLUTION_ASSOCIATION;
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_ROUTING_HASH;
+import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_MAX_PAYLOAD_SIZE_KB;
+import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_WARN_PAYLOAD_SIZE_KB;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
@@ -143,6 +146,7 @@ public class TLDBClientRxNegativeTest {
     private TLDBProcessorChainRxBase clientRx;
     private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxNegativeTestImp());
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
+    private ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
     private SolutionClient solutionClient = spy(SolutionClient.class);
     private RedisClient redisClient = mock(RedisClient.class);
     private static TLRedisClient tlRedisClient;
@@ -199,9 +203,14 @@ public class TLDBClientRxNegativeTest {
         when(dnpContext.headers().event().appName()).thenReturn("mockedAppName");
         when(dnpContext.headers().event().dataSpace()).thenReturn("default");
         when(dnpContext.log()).thenReturn(logger);
-        ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
-        when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
-        when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
+        when(configurationClient.getValue("workflowEnabled", true, Boolean.class)).thenReturn(true);
+        when(configurationClient.getValue("maxPayloadSizeInKb", DEFAULT_MAX_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(DEFAULT_MAX_PAYLOAD_SIZE_KB);
+        when(configurationClient.getValue("warnPayloadSizeInKb", DEFAULT_WARN_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(DEFAULT_WARN_PAYLOAD_SIZE_KB);
+        when(configurationClient.getValue("maxDeleteBatchSize", DEFAULT_DELETE_MANY_LIMIT, Integer.class))
+                .thenReturn(DEFAULT_DELETE_MANY_LIMIT);
+        when(dnpContext.configuration()).thenReturn(configurationClient);
         tlRedisClient = mock(TLRedisClient.class);
         when(redisClient.init()).thenReturn(Single.just(tlRedisClient));
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_WORKFLOW_VERSION"), eq("redisRebuildFlag")))

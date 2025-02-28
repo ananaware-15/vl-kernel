@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -19,6 +20,7 @@ import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyresp
 import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyv1.NetworkAdministrationGetTracelinkIdByCompanyV1;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvDbException;
@@ -49,10 +51,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.HashSet;
+import java.util.HashMap;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getMaxPayloadSizeKb;
-import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getWarnPayloadSizeKb;
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
 import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
 import static com.tracelink.wv.utils.common.schema.Gen2SchemaParser.RDM_ACTIVE_ITEM_LIST;
@@ -84,9 +87,11 @@ public abstract class TLDBClientBase {
 
     protected abstract Set<String> getLinkingOff();
 
-    protected abstract Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>> getCustomization(
-            String solutionId, List<Pair<String, String>> schemaIdsAndSubTypes,
-            ContextLogger contextLogger);
+    protected abstract ConfigurationClient getConfigurationClient();
+
+    protected abstract Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>>
+                                getCustomization(String solutionId, List<Pair<String, String>> schemaIdsAndSubTypes,
+                                                 ContextLogger contextLogger);
 
     protected abstract Single<Map<String, TLROTSchemaInfoCache.ROTSchemaInfo>> getROTSchemaInfo(
             String solutionId,
@@ -227,8 +232,10 @@ public abstract class TLDBClientBase {
                         .flatMap(jsonMap -> {
                             for (FactGenerator.Action type : jsonMap.keySet()) {
                                 if (type.equals(FactGenerator.Action.CREATE)) {
+                                    checkMaxPayloadSize(jsonMap.get(type), contextLogger);
                                     processCreateRequest(jsonMap.get(type), contextLogger, contextMap);
                                 } else if (type.equals(FactGenerator.Action.UPDATE)) {
+                                    checkMaxPayloadSize(jsonMap.get(type), contextLogger);
                                     processUpdateRequest(jsonMap.get(type), contextLogger, contextMap,
                                             primaryKeyMap);
                                 } else if (type.equals(FactGenerator.Action.DELETE)) {
@@ -248,16 +255,6 @@ public abstract class TLDBClientBase {
     protected void processCreateRequest(List<String> jsons,
                                         ContextLogger contextLogger,
                                         Map<String, List<PipelineRequestContext>> contextMap) throws Exception {
-        long payloadSizeKb = calculatePayloadSizeKB(jsons);
-        if (payloadSizeKb > getMaxPayloadSizeKb()) {
-            contextLogger.error("Payload size reached the limit. Current payload size: {}Kb, "
-                    + "maximum payload size: {}Kb", payloadSizeKb, getMaxPayloadSizeKb());
-            throw new WvDbException(WvDbException.Code.VALIDATION_ERROR, "Payload size is too large.");
-        }
-        if (payloadSizeKb > getWarnPayloadSizeKb()) {
-            contextLogger.warn("Large payload. Current payload size: {}Kb, "
-                    + "warnings are thrown for payloads that reach: {}Kb", payloadSizeKb, getWarnPayloadSizeKb());
-        }
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             contextLogger.debug("ProcessorChain-createRequest: processing jsonNode: {}", jsonNode);
@@ -309,17 +306,6 @@ public abstract class TLDBClientBase {
                                         ContextLogger contextLogger,
                                         Map<String, List<PipelineRequestContext>> contextMap,
                                         Map<String, PipelineRequestContext> primaryKeyMap) throws Exception {
-
-        long payloadSizeKb = calculatePayloadSizeKB(jsons);
-        if (payloadSizeKb > getMaxPayloadSizeKb()) {
-            contextLogger.error("Payload size reached the limit. Current payload size: {}Kb, "
-                    + "maximum payload size: {}Kb", payloadSizeKb, getMaxPayloadSizeKb());
-            throw new WvDbException(WvDbException.Code.VALIDATION_ERROR, "Payload size is too large.");
-        }
-        if (payloadSizeKb > getWarnPayloadSizeKb()) {
-            contextLogger.warn("Large payload. Current payload size: {}Kb, "
-                    + "warnings are thrown for payloads that reach: {}Kb", payloadSizeKb, getWarnPayloadSizeKb());
-        }
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             contextLogger.debug("ProcessorChain-updateRequest: processing jsonNode: {}", jsonNode);
@@ -889,5 +875,54 @@ public abstract class TLDBClientBase {
         }
         // Convert total size from bytes to KB
         return totalSizeInBytes / 1024;
+    }
+
+    protected void checkMaxPayloadSize(List<String> jsons, ContextLogger contextLogger) throws WvDbException {
+
+        long payloadSizeKb = calculatePayloadSizeKB(jsons);
+        long maxPayloadSize = WvUtils.DEFAULT_MAX_PAYLOAD_SIZE_KB;
+        long warnPayloadSize = WvUtils.DEFAULT_WARN_PAYLOAD_SIZE_KB;
+
+        ConfigurationClient configurationClient = getConfigurationClient();
+        if (configurationClient != null) {
+            try {
+                maxPayloadSize = configurationClient.getValue("maxPayloadSizeInKb",
+                        WvUtils.DEFAULT_MAX_PAYLOAD_SIZE_KB, Long.class);
+                warnPayloadSize = configurationClient.getValue("warnPayloadSizeInKb",
+                        WvUtils.DEFAULT_WARN_PAYLOAD_SIZE_KB, Long.class);
+            } catch (Exception exception) {
+                //To handle situations where non-numeric value might be provided for the configMap param.
+                contextLogger.warn("Error while reading maxPayloadSizeInKb/warnPayloadSizeInKb default will be used",
+                        exception);
+            }
+        } else {
+            contextLogger.warn("Error to get configurationClient,default maxPayloadSizeInKb/warnPayloadSizeInKb used");
+        }
+
+        if (payloadSizeKb > maxPayloadSize) {
+            contextLogger.error("Payload size reached the limit. Current payload size: {}Kb, "
+                    + "maximum payload size: {}Kb", payloadSizeKb, maxPayloadSize);
+            throw new WvDbException(WvDbException.Code.VALIDATION_ERROR, "Payload size is too large.");
+        }
+        if (payloadSizeKb > warnPayloadSize) {
+            contextLogger.warn("Large payload. Current payload size: {}Kb, "
+                    + "warnings are thrown for payloads that reach: {}Kb", payloadSizeKb, warnPayloadSize);
+        }
+    }
+
+    protected Integer getMaxDeleteLimit() {
+        ConfigurationClient configurationClient = getConfigurationClient();
+        if (configurationClient == null) {
+            getContextLogger().warn("configurationClient found null, will be using default for maxDeleteBatchSize: {}",
+                    DEFAULT_DELETE_MANY_LIMIT);
+            return DEFAULT_DELETE_MANY_LIMIT;
+        }
+        try {
+            return configurationClient.getValue("maxDeleteBatchSize", DEFAULT_DELETE_MANY_LIMIT, Integer.class);
+        } catch (Exception exception) {
+            //To handle situations where non-numeric value might be provided for the configMap param.
+            getContextLogger().warn("Error to read maxDeleteBatchSize from configMap, default to be used", exception);
+            return DEFAULT_DELETE_MANY_LIMIT;
+        }
     }
 }

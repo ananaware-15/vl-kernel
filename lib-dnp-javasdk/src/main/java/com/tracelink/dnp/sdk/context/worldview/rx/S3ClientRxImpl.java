@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.BaseSchemaManager;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -123,6 +124,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.collectFileAttachmentFields;
+import static com.tracelink.dnp.sdk.context.worldview.utils.S3Utils.filterPartnerNetworkFieldsFromMetadata;
 import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -2022,8 +2024,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     contextLogger.debug("modified json payload {}",modifiedJsonObject);
                     jsonObject.clear().mergeIn(modifiedJsonObject, true);
                     return S3Utils.extractMetadataFromJsonObject(jsonObject);
-                })
-                        .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
+                }).map(metadata -> {
+                    String owningAppName = getOwningAppName(schemaId);
+                    //We've faced an issue here by passing subType where base schema changes werent reflected in schema.
+                    //hence setting the subtype as null as we're interested only in base schema for access control.
+                    String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, null, getSolutionId());
+                    Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
+                    return filterPartnerNetworkFieldsFromMetadata(metadata, schema);
+                }).map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
                                 processNetworkIdExistsInSchema, currentStateExistsInSchema,
                                 jsonObject, objectFromStore, update, keyRelative,
                                 ownerId, contextualOwner, processNetworkId, getUserId()))
@@ -2041,25 +2049,51 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     if (update) {
                         action = FactGenerator.Action.UPDATE;
                         // throw an exception if the request has a different PARTNER_NODE_ID
-                        String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
+                        //fkPartnerNetworkNodeId can't be modified.
+                        String partnerNodeIdInRequest = jsonObject.getJsonObject(DATA_NODE)
                                 .getString(PARTNER_NETWORK_NODE_ID);
                         String partnerNodeIdInObject = objectFromStore
+                                .getJsonObject(DATA_NODE)
                                 .getString(PARTNER_NETWORK_NODE_ID);
-                        if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
+                        if ((partnerNodeIdInRequest == null
+                                && partnerNodeIdInObject != null)
+                                || (StringUtils.isNotEmpty(partnerNodeIdInRequest)
                                 && StringUtils.isNotEmpty(partnerNodeIdInObject)
-                                && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
+                                && !partnerNodeIdInRequest.equals(partnerNodeIdInObject))) {
                             return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
                                     + " is immutable field and the value of this field has been set"
                                     + " and cannot be updated"));
+                        }
+
+                        //fkPartnerNetworkNodeIds once set cannot be removed.
+                        JsonArray partnerNodeIdsInRequest = (JsonArray) jsonObject
+                                .getJsonObject(DATA_NODE)
+                                .getValue(PARTNER_NETWORK_NODE_IDS);
+                        JsonArray partnerNodeIdsInObject = (JsonArray) objectFromStore
+                                .getJsonObject(DATA_NODE)
+                                .getValue(PARTNER_NETWORK_NODE_IDS);
+                        if ((partnerNodeIdsInRequest == null
+                                && partnerNodeIdsInObject != null)
+                                || (partnerNodeIdsInRequest != null
+                                && partnerNodeIdsInObject != null
+                                && !partnerNodeIdsInRequest
+                                .getList()
+                                .containsAll(partnerNodeIdsInObject.getList()))) {
+                            return Single.error(new BadRequestException(
+                                    "Values in the field "
+                                            + PARTNER_NETWORK_NODE_IDS
+                                            + " once set cannot be removed in a subsequent request"));
                         }
                         // throw an exception if the request has a different PROCESS_NETWORK_ID
                         String processNetworkIdInRequest = jsonObject
                                 .getString(PROCESS_NETWORK_ID);
                         String processNetworkIdInObject = objectFromStore
                                 .getString(PROCESS_NETWORK_ID);
-                        if (StringUtils.isNotEmpty(processNetworkIdInRequest)
+                        if ((processNetworkIdInRequest == null
+                                && processNetworkIdInObject != null)
+                                || (StringUtils.isNotEmpty(processNetworkIdInRequest)
                                 && StringUtils.isNotEmpty(processNetworkIdInObject)
-                                && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
+                                && !processNetworkIdInRequest.equals(processNetworkIdInObject))) {
                             return Single.error(new BadRequestException(PROCESS_NETWORK_ID
                                     + " is immutable field and the value of this field has been set"
                                     + " and cannot be updated"));

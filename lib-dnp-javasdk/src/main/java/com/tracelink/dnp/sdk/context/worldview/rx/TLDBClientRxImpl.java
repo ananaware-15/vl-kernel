@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -528,7 +530,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return getDataMapWithActonType(FactGenerator.Action.DELETE, keys)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                         idToOperationMap))
-                .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap));
+                .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap,
+                        getMaxDeleteLimit()));
     }
 
     @Override
@@ -660,7 +663,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                 tldbWriteBatch, dbRx);
                     }
                 })
-                .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext, primaryKeyContextualOwnerIdMap))
+                .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext, primaryKeyContextualOwnerIdMap,
+                        getMaxDeleteLimit()))
                 .flatMap(batchWriteResult -> {
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                     workflowTLDBAdapter.setData(batchWriteResult.getDocuments());
@@ -818,6 +822,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     protected Set<String> getLinkingOff() {
         return linkingOff;
+    }
+
+    @Override
+    protected ConfigurationClient getConfigurationClient() {
+        return dnpContext != null ? dnpContext.configuration() : null;
     }
 
     @Override

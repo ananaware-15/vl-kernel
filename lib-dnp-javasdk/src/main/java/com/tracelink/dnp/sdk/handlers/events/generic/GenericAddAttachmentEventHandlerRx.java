@@ -62,7 +62,7 @@ public class GenericAddAttachmentEventHandlerRx extends GenericEventHandlerRx {
 
         var isStandardImport = (Boolean) event.get(STANDARD_IMPORT_FLAG);
         String clientData = (String) event.get(CLIENT_DATA);
-        if (Boolean.parseBoolean(String.valueOf(isStandardImport))) {
+        if (Boolean.TRUE.equals(isStandardImport)) {
             String tempRequestId = String.join("/", "attachments" , this.objectTypeName, DnpUtils.uuid());
             event.put(REQUEST_ID, tempRequestId);
             var request = new FileImportExportManagerGeneratePresignedUrlActionV1()

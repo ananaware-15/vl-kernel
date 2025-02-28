@@ -99,22 +99,25 @@ public class CallStackUtils {
 
     private void pushToCallStack(Map<String, Object> callStack, String stackEntry) {
         int stackIdx = callStack.size();
-        if (stackIdx >= MAX_STACK_ENTRIES) {
+        while (stackIdx >= MAX_STACK_ENTRIES) {
             // Overwrite each entry with the next available index
-            for (int i = 1; i < MAX_STACK_ENTRIES; i++) {
+            for (int i = 1; i < stackIdx; i++) {
                 String idx = String.valueOf(i);
                 if (callStack.containsKey(idx)) {
                     Object value = callStack.get(idx);
                     callStack.put(String.valueOf(i - 1), value);
                 }
             }
-            callStack.put(String.valueOf(MAX_STACK_ENTRIES - 1), stackEntry);
-        } else {
-            callStack.put(String.valueOf(stackIdx), stackEntry);
+
+            // Remove the last entry
+            stackIdx--;
+            callStack.remove(String.valueOf(stackIdx));
         }
 
+        int putIdx = stackIdx;
+        callStack.put(String.valueOf(putIdx), stackEntry);
         logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
-                stackIdx, stackEntry, Json.encode(callStack)));
+                putIdx, stackEntry, Json.encode(callStack)));
     }
 
     /**

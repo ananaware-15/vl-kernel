@@ -1027,8 +1027,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .doOnSuccess((response) -> getContextLogger().debug("Successfully fetched TLID for request: {}, "
                         + "response: {}", request, response))
                 .onErrorResumeNext((ex) -> {
-                    getContextLogger().error("Failed to fetch TLID for request: {}. Error: {}",
-                            new Object[]{request, ex.getMessage(), ex});
+                    getContextLogger().error("Failed to fetch TLID for request: " + request, ex);
                     return Single.error(ex);
                 }).blockingGet();
     }

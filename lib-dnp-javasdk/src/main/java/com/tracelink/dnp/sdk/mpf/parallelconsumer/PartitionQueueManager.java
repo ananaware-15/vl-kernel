@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 /**
  * Class responsible for managing partition queues and signaling backpressure to the consumer to pause or resume
  * processing.
- *
+ * <p>
  * Created by Alex Stucki on 16DEC2024
  */
 public class PartitionQueueManager {
@@ -92,6 +92,24 @@ public class PartitionQueueManager {
     }
 
     /**
+     * Adds the given record to the front of the partition queue to reprocess it.
+     *
+     * @param record Record to reprocess
+     * @return TopicPartition of the queue the record was added to the front of.
+     *         Empty optional if partition is no longer assigned.
+     */
+    public Optional<TopicPartition> reprocessRecord(KafkaConsumerRecord<String, String> record) {
+        TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
+        ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>> queue = partitionToQueue.get(topicPartition);
+        if (Objects.isNull(queue)) {
+            logger.warn("Attempted to add record to unassigned partition queue: {}", topicPartition);
+            return Optional.empty();
+        }
+        queue.addFirst(record);
+        return Optional.of(topicPartition);
+    }
+
+    /**
      * Take the next record from a partition queue if one exists.
      *
      * @param topicPartition    Partition to take record from
@@ -145,11 +163,16 @@ public class PartitionQueueManager {
      * Indicates whether the partition queue has been emptied below the threshold to continue the partition.
      *
      * @param topicPartition TopicPartition that owns the queue
-     * @return true if the queue is under the threshold, false otherwise
+     * @return true if the queue exists and is under the threshold, false otherwise
      */
     public boolean canContinueQueue(TopicPartition topicPartition) {
-        ConcurrentLinkedDeque queue = partitionToQueue.computeIfAbsent(topicPartition,
-                tp -> new ConcurrentLinkedDeque<>());
+        ConcurrentLinkedDeque queue = partitionToQueue.get(topicPartition);
+
+        if (Objects.isNull(queue)) {
+            logger.warn("PartitionQueueManager does not have a queue for partition {}. Queue cannot be continued",
+                    topicPartition);
+            return false;
+        }
 
         int queueSize = queue.size();
         boolean canContinueQueue = queueSize <= queueResumeThreshold;

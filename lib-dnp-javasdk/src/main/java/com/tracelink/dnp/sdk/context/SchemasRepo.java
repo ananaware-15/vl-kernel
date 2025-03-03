@@ -48,9 +48,9 @@ public class SchemasRepo implements TLCache {
     public static final String RELATIONSHIPS_KEY = "relationships";
     public static final String ES_MAPPINGS_KEY = "esmappings";
     public static final String ES_SCHEMAS_KEY = "esschemas";
-    private static final String detectESMappingKeyRegex
+    private static final String DETECT_ES_MAPPING_KEY_REGEX
             = "^" + ES_MAPPINGS_KEY + "/([^:]+:[^:]+):v(\\d+)\\.mapping\\.json$";
-    private static final Pattern detectESMappingKeyPattern = Pattern.compile(detectESMappingKeyRegex);
+    private static final Pattern DETECT_ES_MAPPING_KEY_PATTERN = Pattern.compile(DETECT_ES_MAPPING_KEY_REGEX);
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
@@ -210,7 +210,7 @@ public class SchemasRepo implements TLCache {
                     String schemaId = "";
                     Integer schemaVersion = null;
                     String esMapping = esMappingEntry.getValue();
-                    Matcher matcher = detectESMappingKeyPattern.matcher(key);
+                    Matcher matcher = DETECT_ES_MAPPING_KEY_PATTERN.matcher(key);
                     try {
                         if (matcher.matches()) {
                             schemaId = matcher.group(1);

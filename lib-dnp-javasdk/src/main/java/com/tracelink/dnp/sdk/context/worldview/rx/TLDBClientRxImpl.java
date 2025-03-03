@@ -414,20 +414,17 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 packContext.getContextLogger());
         getContextLogger().info(" insertMany:modifiedJsons:Before" + modifiedJsons);
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
-        List<String> updatedJsons = new ArrayList<>();
+
         return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
             getContextLogger().info(" insertMany:modifiedJsons:After:1" + modifiedJsonAtomic.get());
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
                     getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
-                        updatedJsons.add(modifiedJsonAtomic.get());
-                        getContextLogger().info(" insertMany:modifiedJsons:After:2"
-                                + modifiedJsonAtomic.get() + updatedJsons);
                         return modifiedJsonAtomic.get();
                     });
         }).toList().doOnSuccess(strings -> {
-            getContextLogger().info(" insertMany:updatedJsons:" + updatedJsons);
+            getContextLogger().info(" insertMany:updatedJsons:" + strings);
             getContextLogger().info(" insertMany:fileAttachments:" + fileAttachments);
         }).flatMap(updatedJsonsList -> {
             getContextLogger().info(" insertMany:updatedJsonsList1:" + updatedJsonsList);
@@ -476,22 +473,20 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 packContext.getContextLogger());
         getContextLogger().debug(" saveMany:modifiedJsons:" + modifiedJsons);
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
-        List<String> updatedJsons = new ArrayList<>();
         return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
                     getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
-                        updatedJsons.add(modifiedJsonAtomic.get());
                         return modifiedJsonAtomic.get();
                     });
         }).toList().doOnSuccess(updatedJsonsList -> {
-            getContextLogger().debug("saveMany:updatedJsons: " + updatedJsons);
+            getContextLogger().debug("saveMany:updatedJsons: " + updatedJsonsList);
             getContextLogger().debug("saveMany:fileAttachments: " + fileAttachments);
         }).flatMap(updatedJsonsList -> {
             S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
             return updateTagsInBatch(modifiedJsons, s3ClientRx, fileAttachments, getContextLogger())
-                    .andThen(wrapInMetricsSingle(saveManyInternal(updatedJsons, writeContext, bypassWorkflow),
+                    .andThen(wrapInMetricsSingle(saveManyInternal(updatedJsonsList, writeContext, bypassWorkflow),
                             TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_SAVE_MANY_REQUEST));
         });
     }

@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -25,7 +24,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.DnpUtils;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.wv.utils.common.util.Guid;
 import io.micrometer.core.instrument.Counter;
@@ -80,7 +78,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POLL_COMPLETION_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 import static java.lang.Boolean.TRUE;
 
@@ -858,13 +855,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             MESSAGE_IDLE_TIMER,
                             List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
                                     Pair.of(MESSAGE_TOPIC_NAME_TAG, kafkaRecordSamplePair.getLeft().topic()),
-                                    Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, Json.decodeValue(
-                                            kafkaRecordSamplePair.getLeft().key(),
-                                                    PartitionGroupConfiguration.class)
-                                            .map(pgConfig -> Objects.nonNull(pgConfig.getPartitionGroupName())
-                                                    ? pgConfig.getPartitionGroupName()
-                                                    : DEFAULT_PARTITION_GROUP)
-                                            .orElse(DEFAULT_PARTITION_GROUP)))));
+                                    Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG,
+                                            MessageUtils.getPartitionGroupNameFromKafkaKey(
+                                                    kafkaRecordSamplePair.getLeft())))));
                     return kafkaRecordSamplePair.getLeft();
                 }).collect(Collectors.toList());
     }

@@ -7,16 +7,33 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.micrometer.core.instrument.Timer;
 import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PARTITION_PAUSE_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_PARTITION_QUEUE_SIZE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 
 /**
  * Class responsible for managing partition queues and signaling backpressure to the consumer to pause or resume
@@ -27,28 +44,95 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 public class PartitionQueueManager {
     private final Map<TopicPartition, ConcurrentLinkedDeque<KafkaConsumerRecord<String, String>>> partitionToQueue =
             new ConcurrentHashMap<>();
+    // Map of kafka topics to map of start indexes to partition group name
+    private final Map<String, TreeMap<Integer, String>> topicPartitionGroupNameMap = new HashMap<>();
     private final int maxSize;
     private final int queueResumeThreshold;
+    private final String consumerGroupName;
+    private final DefaultMetricRegistry metricRegistry;
     private final ContextLogger logger;
+    private final Map<TopicPartition, AtomicReference<Timer.Sample>> partitionIdleRefMap = new ConcurrentHashMap<>();
 
     /**
      * Construct a new PartitionQueueManager with the given maximum queue size and resume percentage.
      *
      * @param maxSize                           Maximum size of each queue
      * @param partitionQueueResumePercentage    Percentage of queue size at which to resume processing
+     * @param consumerGroupName                 Consumer group name
+     * @param metricRegistry                    Default metric registry
+     * @param topicsToPoll                      Topics that consumer group is polling
+     * @param vertx                             Vertx
      * @param contextLogger                     Context Logger
      */
-    public PartitionQueueManager(int maxSize, int partitionQueueResumePercentage, ContextLogger contextLogger) {
+    public PartitionQueueManager(int maxSize, int partitionQueueResumePercentage, String consumerGroupName,
+                                 DefaultMetricRegistry metricRegistry, Set<String> topicsToPoll, Vertx vertx,
+                                 ContextLogger contextLogger) {
         this.maxSize = maxSize;
         this.queueResumeThreshold = (int) Math.floor(maxSize * partitionQueueResumePercentage / 100.00);
+        this.metricRegistry = metricRegistry;
+        this.consumerGroupName = consumerGroupName;
         this.logger = contextLogger;
         this.logger.debug("PartitionQueueManager constructed with maxSize of {} and partitionQueueResumePercentage"
                 + " of {}. Calculated queueResumeThreshold is {} records", maxSize, partitionQueueResumePercentage,
                 queueResumeThreshold);
+        initializePartitionGroupNameMap(topicsToPoll);
+        initMetricPeriodic(vertx);
     }
 
     /**
-     * Add queues for the given topic partitions.
+     * Initialize topicPartitionGroupNameMap with topics to poll
+     *
+     * @param topicsToPoll  topics polled by the consumer
+     */
+    private void initializePartitionGroupNameMap(Set<String> topicsToPoll) {
+        for (String kafkaTopic : topicsToPoll) {
+            TreeMap<Integer, String> topicTreeMap = new TreeMap<>();
+            String mpfTopic = TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(kafkaTopic);
+            MPFConfigRetriever.getInstance().getConfigForMessageTopic(mpfTopic)
+                    .map(ActionFetchMessageTopicMessageTopicTypeDef::getPartitionGroups)
+                    .doOnSuccess(partitionGroups -> {
+                        partitionGroups.forEach(pg -> pg.getRanges()
+                                .forEach(range -> topicTreeMap.put(range.getEndIndex(), pg.getName())));
+                        topicPartitionGroupNameMap.put(kafkaTopic, topicTreeMap);
+                    }).subscribe();
+        }
+    }
+
+    /**
+     * Convert topicPartition to PartitionGroupName
+     *
+     * @param topicPartition topic partition info
+     * @return partition group name based on topic partition info
+     */
+    protected String getPartitionGroupNameFromTopicPartition(TopicPartition topicPartition) {
+        TreeMap<Integer, String> topicTree = topicPartitionGroupNameMap.get(topicPartition.getTopic());
+        if (Objects.isNull(topicTree)) {
+            return DEFAULT_PARTITION_GROUP;
+        }
+
+        Map.Entry<Integer, String> partitionNameEntry = topicTree.ceilingEntry(topicPartition.getPartition());
+        return (partitionNameEntry != null) ? partitionNameEntry.getValue() : DEFAULT_PARTITION_GROUP;
+    }
+
+    /**
+     * Create a 5-second periodic timer to fire that records the queue sizes
+     * in a distribution summary
+     *
+     * @param vertx Vertex to create a periodic
+     */
+    private void initMetricPeriodic(Vertx vertx) {
+        vertx.setPeriodic(1000, 5000, id -> {
+            for (TopicPartition tp : partitionToQueue.keySet()) {
+                metricRegistry.summary(this.getClass(), PC_PARTITION_QUEUE_SIZE, List.of(
+                        Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName),
+                        Pair.of(PARTITION_GROUP_NAME_TAG, getPartitionGroupNameFromTopicPartition(tp))
+                )).record(partitionToQueue.get(tp).size());
+            }
+        });
+    }
+
+    /**
+     * Add queues for the given topic partitions
      *
      * @param topicPartitions   Set of TopicPartition to add queues for
      */
@@ -87,6 +171,8 @@ public class PartitionQueueManager {
         if (queueIsAtCapacity) {
             logger.debug(() -> "Queue for partition " + topicPartition + " has reached size of " + queueSize
                     + " which is greater than or equal to max size of " + maxSize);
+            partitionIdleRefMap.computeIfAbsent(topicPartition, tp -> new AtomicReference<>())
+                    .compareAndSet(null, Timer.start());
         }
         return queueIsAtCapacity ? Optional.of(topicPartition) : Optional.empty();
     }
@@ -179,6 +265,16 @@ public class PartitionQueueManager {
         if (canContinueQueue) {
             logger.debug(() -> "Queue for partition " + topicPartition + " has been reduced to size of " + queueSize
                     + " which is equal to or less than the resume threshold of " + queueResumeThreshold);
+            AtomicReference<Timer.Sample> sampleRef = partitionIdleRefMap.get(topicPartition);
+            if (Objects.nonNull(sampleRef)) {
+                var sample = sampleRef.getAndSet(null);
+                if (Objects.nonNull(sample)) {
+                    sample.stop(metricRegistry.timer(this.getClass(), PC_PARTITION_PAUSE_TIMER,
+                            List.of(Pair.of(PARTITION_GROUP_NAME_TAG,
+                                            getPartitionGroupNameFromTopicPartition(topicPartition)),
+                                    Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName))));
+                }
+            }
         }
         return canContinueQueue;
     }
@@ -192,5 +288,9 @@ public class PartitionQueueManager {
      */
     public void clearQueues() {
         partitionToQueue.clear();
+    }
+
+    public String getConsumerGroupName() {
+        return this.consumerGroupName;
     }
 }

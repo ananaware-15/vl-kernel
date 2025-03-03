@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -22,6 +23,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -60,6 +62,7 @@ public class BaseWorkQueueManagerTest {
     private BaseWorkQueueManager spiedWorkQueueManager;
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(BaseWorkQueueManagerTest.class);
     private Vertx vertx;
+    private DefaultMetricRegistry metricRegistry;
 
     @BeforeClass
     public static void before() {
@@ -79,9 +82,10 @@ public class BaseWorkQueueManagerTest {
     @Before
     public void beforeEach() {
         vertx = mock(Vertx.class);
+        metricRegistry = Mockito.mock(DefaultMetricRegistry.class);
         waitCycleInterval = 5000;
         partitionQueueManager = mock(PartitionQueueManager.class);
-        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500, waitCycleInterval, vertx, logger);
+        workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 10, 500, metricRegistry, waitCycleInterval, vertx, logger);
         spiedWorkQueueManager = spy(workQueueManager);
     }
 
@@ -110,7 +114,7 @@ public class BaseWorkQueueManagerTest {
                 new TopicPartition("topic2", 1)
         );
         spiedWorkQueueManager = spy(new PollingPartitionsNotProcessingError(partitionQueueManager,
-                Set.of(new WorkClassification("testWorkClass", 2)), 10, 1000, vertx, logger));
+                Set.of(new WorkClassification("testWorkClass", 2)), 10, 1000, vertx, metricRegistry, logger));
         spiedWorkQueueManager.assignPartitions(topicPartitions);
 
         UnitTestUtils.sleep(1000);
@@ -342,7 +346,7 @@ public class BaseWorkQueueManagerTest {
 
     @Test
     public void testGetProcessorClassificationsWithSingleClassification() {
-        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, 500, 5000, vertx, logger);
+        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager, 1, 500, metricRegistry, 5000, vertx, logger);
 
         Set<? extends WorkClassification> result = workQueueManager.getProcessorClassifications();
 
@@ -361,8 +365,15 @@ public class BaseWorkQueueManagerTest {
                                                       long workQueuePollingDelayMs,
                                                       long waitCycleIntervalMs,
                                                       Vertx vertx,
+                                                      DefaultMetricRegistry metricRegistry,
                                                       ContextLogger logger) {
-            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, waitCycleIntervalMs, vertx, logger);
+            super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, waitCycleIntervalMs, vertx, metricRegistry, logger);
+        }
+
+        @Override
+        protected void initWorkerQueueSizeMetric(DefaultMetricRegistry metricRegistry,
+                                                 Set<WorkClassification> workClassifications) {
+            // do nothing
         }
 
         @Override

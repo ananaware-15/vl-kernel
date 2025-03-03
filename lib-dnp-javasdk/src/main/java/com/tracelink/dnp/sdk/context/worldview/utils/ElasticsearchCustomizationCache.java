@@ -238,7 +238,7 @@ public class ElasticsearchCustomizationCache {
                                     .mapOfSubTypePrimaryKeyBasedOnProviderName
                                     .get(cacheKey));
                         }
-                        boolean featureFlag = FeatureToggleClient
+                        boolean enableStripOffNonIndexedFields = FeatureToggleClient
                                 .check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS,
                                         false, dnpContextRx)
                                 && FeatureToggleClient
@@ -250,7 +250,7 @@ public class ElasticsearchCustomizationCache {
                                 .getSubTypeCacheEntryPushMappingToOSOnDelta(appName, baseSchemaId,
                                         subTypeName, solutionId,
                                         contextLogger, redisClient,
-                                        indexType, esClient, featureFlag)
+                                        indexType, esClient, enableStripOffNonIndexedFields)
                                 .map(entry -> {
                                     if (INSTANCE
                                             .mapOfSubTypePrimaryKeyBasedOnProviderName
@@ -300,17 +300,18 @@ public class ElasticsearchCustomizationCache {
                                                                                        ESIndexTypeEnum indexType,
                                                                                        RestHighLevelClient esClient,
                                                                                        DnpContextRx dnpContextRx) {
-        boolean featureFlag = FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS, false,
+        boolean enableStripOffNonIndexedFields = FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS, false,
                 dnpContextRx) && FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS + "_" + appName,
                 true, dnpContextRx);
-        contextLogger.info("TL-64582 push mapping on request featureFlag: {}", featureFlag);
+        contextLogger.debug("TL-64582 push mapping on request enableStripOffNonIndexedFields: {}",
+                enableStripOffNonIndexedFields);
         if (isABaseTypeRequest(subTypeName)) {
             return getBaseTypeCacheEntry(appName, baseSchemaId,
-                    schemaVersion, indexType, contextLogger, featureFlag);
+                    schemaVersion, indexType, contextLogger, enableStripOffNonIndexedFields);
         } else {
             return getSubTypeCacheEntryPushMappingToOSOnDelta(appName, baseSchemaId,
                     subTypeName, solutionId, contextLogger,
-                    rcl, indexType, esClient, featureFlag);
+                    rcl, indexType, esClient, enableStripOffNonIndexedFields);
 
         }
     }
@@ -377,7 +378,7 @@ public class ElasticsearchCustomizationCache {
                                                                                       Single<TLRedisClient> rcl,
                                                                                       ESIndexTypeEnum indexType,
                                                                                       RestHighLevelClient esClient,
-                                                                                      Boolean featureFlag) {
+                                                                                      Boolean isStrpOffNonIndxdFlds) {
         if (StringUtils.isEmpty(solutionId)) {
             return Maybe.error(new BadRequestException("SolutionId is required to process subType requests"));
         }
@@ -432,7 +433,7 @@ public class ElasticsearchCustomizationCache {
                                     baseSchemaId, appName, subTypeName);
                     ElasticSearchCacheEntry redisCacheEntry =
                             this.parseESMapping(esMappingFromRedisWithBaseTypeAsRoot,
-                                    contextLogger, featureFlag);
+                                    contextLogger, isStrpOffNonIndxdFlds);
 
                     contextLogger.debug("OS_SUBTYPE: Redis Cache Entry ES Mapping after parsing"
                             + ": {}", redisCacheEntry.getEsMapping());
@@ -513,7 +514,7 @@ public class ElasticsearchCustomizationCache {
                                                                  Integer schemaVersion,
                                                                  ESIndexTypeEnum indexType,
                                                                  ContextLogger contextLogger,
-                                                                 Boolean featureFlag) {
+                                                                 Boolean enableStripOffNonIndexedFields) {
         String baseTypeCacheKey = getBaseTypeCacheKey(indexType, baseSchemaId, schemaVersion);
         contextLogger.debug("OS_SUBTYPE: Querying local cache for key: {} where cache keyset is: {} ",
                 baseTypeCacheKey, this.esMappingAndMappingFieldsMap.keySet());
@@ -537,7 +538,7 @@ public class ElasticsearchCustomizationCache {
                             esMappingEntry.getMiddle());
                     return Pair.of(cacheKeyForTheEntry,
                             this.parseESMapping(esMappingEntry.getRight(),
-                                    contextLogger, featureFlag));
+                                    contextLogger, enableStripOffNonIndexedFields));
                 })
                 .filter(pair -> StringUtils.isNotBlank(pair.getLeft())
                         && !esMappingAndMappingFieldsMap.containsKey(pair.getLeft()))
@@ -639,10 +640,10 @@ public class ElasticsearchCustomizationCache {
      */
     private ElasticSearchCacheEntry parseESMapping(String esMapping,
                                                    ContextLogger contextLogger,
-                                                   Boolean featureFlag) {
+                                                   Boolean enableStripOffNonIndexedFields) {
         Triple<String, String, Set<Pair<String, Boolean>>> parsedESMapping = ElasticsearchUtils
-                .parseESMapping(esMapping, contextLogger, featureFlag);
-        contextLogger.info("Schema Name: {}, Modified ES Mapping: {}, Field Mapping: {}", parsedESMapping.getLeft(),
+                .parseESMapping(esMapping, contextLogger, enableStripOffNonIndexedFields);
+        contextLogger.debug("Schema Name: {}, Modified ES Mapping: {}, Field Mapping: {}", parsedESMapping.getLeft(),
                 parsedESMapping.getMiddle(), parsedESMapping.getRight());
         return new ElasticSearchCacheEntry(parsedESMapping.getMiddle(), parsedESMapping.getRight());
     }

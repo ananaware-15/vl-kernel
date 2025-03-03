@@ -204,8 +204,6 @@ public class SchemasRepo implements TLCache {
         return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
-                .collect(Collectors.toList())
-                .stream()
                 .map(esMappingEntry -> {
                     String key = esMappingEntry.getKey();
                     String schemaId = "";
@@ -226,8 +224,7 @@ public class SchemasRepo implements TLCache {
                         }
 
                     } catch (Exception ex) {
-                        throw new InternalException("Error encountered when "
-                                + " reading ES mapping from schemaRepo", ex);
+                        throw new InternalException(ex.getMessage());
                     }
 
                     String esMappingToReturn = SchemasRepo.removeTopLevelFields(esMapping);

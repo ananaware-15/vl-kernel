@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -18,6 +19,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyresponsev1.NetworkAdministrationGetTracelinkIdByCompanyResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyv1.NetworkAdministrationGetTracelinkIdByCompanyV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
@@ -246,7 +249,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.DELETE, keys)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
                         idToOperationMap))
-                .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap)));
+                .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap,
+                        getMaxDeleteLimit())));
     }
 
     @Override
@@ -260,7 +264,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                 Single.just(packContext)
                         .flatMap(map -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx,
                                 primaryKeyContextualOwnerIdMap,idToOperationMap))
-                        .flatMap(ctx -> dbRx.batchWrite(batch, packContext, primaryKeyContextualOwnerIdMap)));
+                        .flatMap(ctx -> dbRx.batchWrite(batch, packContext, primaryKeyContextualOwnerIdMap,
+                                getMaxDeleteLimit())));
     }
 
     @Override
@@ -399,6 +404,11 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     }
 
     @Override
+    protected ConfigurationClient getConfigurationClient() {
+        return dnpContext != null ? dnpContext.configuration() : null;
+    }
+
+    @Override
     protected Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>>
                             getCustomization(String solutionId, List<Pair<String, String>> schemaIds,
                                              ContextLogger contextLogger) {
@@ -460,5 +470,13 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                         })
                         .toList()
                         .map(list -> contextPack));
+    }
+
+    protected NetworkAdministrationGetTracelinkIdByCompanyResponseV1 getTLID(
+            NetworkAdministrationGetTracelinkIdByCompanyV1 request) {
+        return dnpContext.transport().events().send("network-administration:get-tracelink-id-by-company:v1",
+                "network-administration",
+                request,
+                NetworkAdministrationGetTracelinkIdByCompanyResponseV1.class).orElseThrow(RuntimeException::new);
     }
 }

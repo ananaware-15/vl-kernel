@@ -19,7 +19,6 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
@@ -88,7 +87,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
+import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_MAX_PAYLOAD_SIZE_KB;
+import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_WARN_PAYLOAD_SIZE_KB;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteBatchResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteBatchResult;
@@ -132,6 +133,7 @@ public class TLDBProcessChainRxTest {
     private ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger("default");
     private SolutionClient solutionClient = spy(SolutionClient.class);
     private EventHeaders eventHeaders = mock(EventHeaders.class);
+    private ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
     private static MetricClient metric;
     private static Timer timer;
     private static InstanceCacheClient cacheClient = mock(InstanceCacheClient.class);
@@ -173,9 +175,15 @@ public class TLDBProcessChainRxTest {
         when(dnpContext.transport().messages()).thenReturn(spy(MessageClientRx.class));
         when(dnpContext.headers().event()).thenReturn(eventHeaders);
         when(dnpContext.log()).thenReturn(logger);
-        ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
-        when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
-        when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
+
+        when(configurationClient.getValue("workflowEnabled", true, Boolean.class)).thenReturn(true);
+        when(configurationClient.getValue("maxPayloadSizeInKb", DEFAULT_MAX_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(DEFAULT_MAX_PAYLOAD_SIZE_KB);
+        when(configurationClient.getValue("warnPayloadSizeInKb", DEFAULT_WARN_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(DEFAULT_WARN_PAYLOAD_SIZE_KB);
+        when(configurationClient.getValue("maxDeleteBatchSize", DEFAULT_DELETE_MANY_LIMIT, Integer.class))
+                .thenReturn(DEFAULT_DELETE_MANY_LIMIT);
+        when(dnpContext.configuration()).thenReturn(configurationClient);
 
         clientRx.initProcessorChain();
         doAnswer(invocationOnMock -> {

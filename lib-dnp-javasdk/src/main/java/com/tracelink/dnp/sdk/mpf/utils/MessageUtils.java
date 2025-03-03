@@ -76,6 +76,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 
 /**
@@ -1248,5 +1249,19 @@ public class MessageUtils {
         contextLogger.debug(String.format("Cut the stack (%s) to only include last 5 entries: %s",
                 stack, updatedStack));
         return updatedStack;
+    }
+
+    /**
+     * Retrieve the partition group name from kafka record key
+     *
+     * @param record Kafka record
+     * @return partition group name
+     */
+    public static String getPartitionGroupNameFromKafkaKey(KafkaConsumerRecord<String, String> record) {
+        return Json.decodeValue(record.key(), PartitionGroupConfiguration.class)
+                .map(pgConfig -> Objects.nonNull(pgConfig.getPartitionGroupName())
+                        ? pgConfig.getPartitionGroupName()
+                        : DEFAULT_PARTITION_GROUP)
+                .orElse(DEFAULT_PARTITION_GROUP);
     }
 }

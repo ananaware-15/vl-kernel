@@ -42,7 +42,6 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.common.schema.BaseSchemaManager;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
@@ -2309,29 +2308,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String schemaId,
             JsonObject jsonObject) throws Exception {
 
-        for (Map.Entry<String, List<String>> entry : BaseSchemaManager.attachmentFieldsMap.asMap().entrySet()) {
-            String key = entry.getKey();
-            Object value = entry.getValue();
-            contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap: Key: "
-                    + key + ", Value: " + (value != null ? value : "null"));
-        }
-
-        String cacheKey = getAttachmentsCacheKey(jsonObject);
-        contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap cacheKey: {}",
-                cacheKey);
-        List<String> attachmentFields = BaseSchemaManager.attachmentFieldsMap.getIfPresent(cacheKey);
-        contextLogger.debug("attachmentFields from attachmentFieldsMap: {}", attachmentFields);
-        List<Pair<String, RftFileAttachment>> attachmentsFieldsList;
-
-        if (attachmentFields != null && !attachmentFields.isEmpty()) {
-            attachmentsFieldsList = collectFileAttachmentFields(jsonObject, contextLogger);
-            contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList
-                    .stream()
-                    .map(Pair::getLeft)
-                    .collect(Collectors.joining(", ")));
-        } else {
-            attachmentsFieldsList = new ArrayList<>();
-        }
+        List<Pair<String, RftFileAttachment>> attachmentsFieldsList =
+                collectFileAttachmentFields(jsonObject, contextLogger);
+        contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList
+                .stream()
+                .map(Pair::getLeft)
+                .collect(Collectors.joining(", ")));
 
         return Gen2WVFileOperationsUtils
                 .updateTags(jsonObject, ((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),

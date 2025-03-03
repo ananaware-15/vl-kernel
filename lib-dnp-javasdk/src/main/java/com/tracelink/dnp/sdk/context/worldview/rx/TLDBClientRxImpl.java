@@ -430,11 +430,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             getContextLogger().info(" insertMany:updatedJsons:" + updatedJsons);
             getContextLogger().info(" insertMany:fileAttachments:" + fileAttachments);
         }).flatMap(updatedJsonsList -> {
-            getContextLogger().info(" insertMany:updatedJsons1:" + updatedJsons);
+            getContextLogger().info(" insertMany:updatedJsonsList1:" + updatedJsonsList);
             getContextLogger().info(" insertMany:fileAttachments1:" + fileAttachments);
             S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
             return updateTagsInBatch(modifiedJsons,s3ClientRx, fileAttachments,getContextLogger())
-                    .andThen(wrapInMetricsSingle(insertManyInternal(updatedJsons, writeContext, bypassWorkflow),
+                    .andThen(wrapInMetricsSingle(insertManyInternal(updatedJsonsList, writeContext, bypassWorkflow),
                             TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST));
         });
     }

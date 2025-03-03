@@ -1232,7 +1232,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         basetypeName,
                         subtypeName,
                         isProviderNameSetForSubtype);
-                if (jsonObject.getJsonObject(field).isEmpty()) {
+                if (jsonObject.getJsonObject(field) != null
+                        && jsonObject.getJsonObject(field).isEmpty()) {
                     fieldsToStripOffFromPayload.add(field);
                 }
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
@@ -1247,7 +1248,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                 basetypeName,
                                 subtypeName,
                                 isProviderNameSetForSubtype);
-                        if (jsonArray.getJsonObject(i).isEmpty()) {
+                        if (jsonArray.getJsonObject(i) != null
+                                && jsonArray.getJsonObject(i).isEmpty()) {
                             //if all elements of jsonArray are empty, only then we remove the jsonArray parent field.
                             numberOfEmptyJsonArrayElements++;
                         }

@@ -7,7 +7,6 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -36,7 +35,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -50,6 +48,9 @@ public class SchemasRepo implements TLCache {
     public static final String RELATIONSHIPS_KEY = "relationships";
     public static final String ES_MAPPINGS_KEY = "esmappings";
     public static final String ES_SCHEMAS_KEY = "esschemas";
+    private static final String detectESMappingKeyRegex
+            = "^" + ES_MAPPINGS_KEY + "/([^:]+:[^:]+):v(\\d+)\\.mapping\\.json$";
+    private static final Pattern detectESMappingKeyPattern = Pattern.compile(detectESMappingKeyRegex);
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
@@ -209,11 +210,7 @@ public class SchemasRepo implements TLCache {
                     String schemaId = "";
                     Integer schemaVersion = null;
                     String esMapping = esMappingEntry.getValue();
-                    String detectESMappingKeyRegex
-                            = "^esmappings/([^:]+:[^:]+):v(\\d+)\\.mapping\\.json$";
-                    Pattern pattern = Pattern.compile(detectESMappingKeyRegex);
-                    Matcher matcher = pattern.matcher(key);
-
+                    Matcher matcher = detectESMappingKeyPattern.matcher(key);
                     try {
                         if (matcher.matches()) {
                             schemaId = matcher.group(1);
@@ -224,7 +221,7 @@ public class SchemasRepo implements TLCache {
                         }
 
                     } catch (Exception ex) {
-                        throw new InternalException(ex.getMessage());
+                        throw new InternalException(ex);
                     }
 
                     String esMappingToReturn = SchemasRepo.removeTopLevelFields(esMapping);

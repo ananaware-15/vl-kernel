@@ -412,23 +412,19 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        getContextLogger().info(" insertMany:modifiedJsons:Before" + modifiedJsons);
+        getContextLogger().debug(" insertMany:modifiedJsons:" + modifiedJsons);
         Map<String,List<Pair<String, RftFileAttachment>>> fileAttachments = new HashMap<>();
-
         return Observable.fromIterable(modifiedJsons).flatMapSingle(modifiedJson -> {
             AtomicReference<String> modifiedJsonAtomic = new AtomicReference<>(modifiedJson);
-            getContextLogger().info(" insertMany:modifiedJsons:After:1" + modifiedJsonAtomic.get());
             return SchemaUtils.getAttachmentsMap(getSolutionId(), modifiedJsonAtomic, tlrotSchemaInfoCache,
                     getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                         return modifiedJsonAtomic.get();
                     });
         }).toList().doOnSuccess(strings -> {
-            getContextLogger().info(" insertMany:updatedJsons:" + strings);
-            getContextLogger().info(" insertMany:fileAttachments:" + fileAttachments);
+            getContextLogger().debug(" insertMany:updatedJsons:" + strings);
+            getContextLogger().debug(" insertMany:fileAttachments:" + fileAttachments);
         }).flatMap(updatedJsonsList -> {
-            getContextLogger().info(" insertMany:updatedJsonsList1:" + updatedJsonsList);
-            getContextLogger().info(" insertMany:fileAttachments1:" + fileAttachments);
             S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
             return updateTagsInBatch(modifiedJsons,s3ClientRx, fileAttachments,getContextLogger())
                     .andThen(wrapInMetricsSingle(insertManyInternal(updatedJsonsList, writeContext, bypassWorkflow),

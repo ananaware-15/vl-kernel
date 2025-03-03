@@ -423,6 +423,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                         updatedJsons.add(modifiedJsonAtomic.get());
                         getContextLogger().info(" insertMany:modifiedJsons:After:2" + modifiedJsonAtomic.get());
+                        getContextLogger().info("insertMany:updatedJsons:" + updatedJsons.size() + updatedJsons);
                         return modifiedJsonAtomic.get();
                     });
         }).toList().doOnSuccess(strings -> {

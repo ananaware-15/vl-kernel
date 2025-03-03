@@ -422,7 +422,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     getContextLogger(), tlCustomizationCache).map(fileAttachmentsPair -> {
                         fileAttachments.put(fileAttachmentsPair.getLeft(), fileAttachmentsPair.getRight());
                         updatedJsons.add(modifiedJsonAtomic.get());
-                        getContextLogger().info(" insertMany:modifiedJsons:After:2" + modifiedJsonAtomic.get() + updatedJsons);
+                        getContextLogger().info(" insertMany:modifiedJsons:After:2"
+                                + modifiedJsonAtomic.get() + updatedJsons);
                         return modifiedJsonAtomic.get();
                     });
         }).toList().doOnSuccess(strings -> {

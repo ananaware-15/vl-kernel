@@ -426,8 +426,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         return modifiedJsonAtomic.get();
                     });
         }).toList().doOnSuccess(strings -> {
-            getContextLogger().debug(" insertMany:updatedJsons:" + updatedJsons);
-            getContextLogger().debug(" insertMany:fileAttachments:" + fileAttachments);
+            getContextLogger().info(" insertMany:updatedJsons:" + updatedJsons);
+            getContextLogger().info(" insertMany:fileAttachments:" + fileAttachments);
         }).flatMap(updatedJsonsList -> {
             S3ClientRxImpl s3ClientRx = ((WorldviewClientRxImpl) dnpContext.worldview()).getRawS3Client();
             return updateTagsInBatch(modifiedJsons,s3ClientRx, fileAttachments,getContextLogger())

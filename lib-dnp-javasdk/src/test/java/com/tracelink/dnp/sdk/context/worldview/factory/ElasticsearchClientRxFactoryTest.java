@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.powermock.api.mockito.PowerMockito.doThrow;
@@ -109,7 +110,7 @@ public class ElasticsearchClientRxFactoryTest {
         AcknowledgedResponse response2 = Mockito.mock(AcknowledgedResponse.class);
         mockedResponseList.add(response1);
         mockedResponseList.add(response2);
-        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any())).thenReturn(mockedResponseList);
+        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any(), anyBoolean())).thenReturn(mockedResponseList);
 
         elasticsearchClientRxFactory.createClient();
 
@@ -148,7 +149,7 @@ public class ElasticsearchClientRxFactoryTest {
         AcknowledgedResponse response2 = Mockito.mock(AcknowledgedResponse.class);
         mockedResponseList.add(response1);
         mockedResponseList.add(response2);
-        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any())).thenReturn(mockedResponseList);
+        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any(), anyBoolean())).thenReturn(mockedResponseList);
 
         elasticsearchClientRxFactory.createClient();
 
@@ -185,7 +186,7 @@ public class ElasticsearchClientRxFactoryTest {
         AcknowledgedResponse response2 = Mockito.mock(AcknowledgedResponse.class);
         mockedResponseList.add(response1);
         mockedResponseList.add(response2);
-        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any())).thenReturn(mockedResponseList);
+        PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any(), anyBoolean())).thenReturn(mockedResponseList);
 
         try {
             elasticsearchClientRxFactory.createClient();

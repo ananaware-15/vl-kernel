@@ -6,7 +6,7 @@
 
 package com.tracelink.dnp.sdk.exceptions;
 
-import com.tracelink.dnp.api.exceptions.MPFException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
 
 import java.util.Map;
 
@@ -15,12 +15,8 @@ import java.util.Map;
  *
  * created on 23AUG2023
  */
-public class MPFMaxWaitCyclesExceededException extends MPFException {
-    public MPFMaxWaitCyclesExceededException(String resourceKey, Map<String, String> errorArgs) {
-        super(resourceKey, errorArgs);
-    }
-
-    public MPFMaxWaitCyclesExceededException(String resourceKey, Map<String, String> errorArgs, int errorCode) {
-        super(resourceKey, errorArgs, errorCode);
+public class MPFMaxWaitCyclesExceededException extends NonRetryableException {
+    public MPFMaxWaitCyclesExceededException(String message) {
+        super(message);
     }
 }

@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -16,8 +17,10 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.common.errors.WakeupException;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -26,7 +29,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-/**
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PC_KAFKA_COMMIT_SIZE;
+
+/*
  * Class responsible for managing offsets for the parallel consumer.
  *
  * Created by Alex Stucki on 17DEC2024
@@ -48,6 +54,8 @@ public class OffsetManager {
     private static final int COMMIT_FAILURE_THRESHOLD = 5;
     private final AtomicInteger commitFailureCount = new AtomicInteger(0);
     private Runnable recreateConsumerRunnable;
+    private final DefaultMetricRegistry metricRegistry;
+    private final String consumerGroupName;
     public static final String RECREATE_CONSUMER_RUNNABLE_IS_NULL = "Recreate consumer runnable cannot be null";
 
     /**
@@ -56,15 +64,19 @@ public class OffsetManager {
      * @param vertx             Vertx instance
      * @param consumerConfig    ParallelConsumer configuration
      * @param mpfKafkaClient    MPF Kafka Client
+     * @param metricRegistry    Default Metric Registry
+     * @param consumerGroupName Consumer group name
      * @param contextLogger     Context logger
      */
     public OffsetManager(Vertx vertx, ParallelConsumer consumerConfig, MPFKafkaClient mpfKafkaClient,
-                         ContextLogger contextLogger) {
+                         DefaultMetricRegistry metricRegistry, String consumerGroupName, ContextLogger contextLogger) {
         this.vertx = vertx;
         this.logger = contextLogger;
         this.kafkaCommitIntervalMs = consumerConfig.getKafkaCommitIntervalMs();
         this.kafkaCommitIntervalMessages = consumerConfig.getKafkaCommitIntervalMessages();
         this.mpfKafkaClient = mpfKafkaClient;
+        this.metricRegistry = metricRegistry;
+        this.consumerGroupName = consumerGroupName;
     }
 
     /**
@@ -130,12 +142,17 @@ public class OffsetManager {
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> new OffsetAndMetadata().setOffset(entry.getValue())));
         if (!offsetMap.isEmpty()) {
-            kafkaMessageBufferSize.set(0);
+            int commitSize = kafkaMessageBufferSize.getAndSet(0);
             logger.debug(() -> "Sending Kafka commit");
             return mpfKafkaClient.commitOffsets(offsetMap)
-                    .doOnComplete(() -> committedOffsets.putAll(offsetMap.entrySet().stream()
-                            .collect(Collectors.toMap(Map.Entry::getKey,
-                                    entry -> entry.getValue().getOffset()))));
+                    .doOnComplete(() -> {
+                        committedOffsets.putAll(offsetMap.entrySet().stream()
+                                .collect(Collectors.toMap(Map.Entry::getKey,
+                                        entry -> entry.getValue().getOffset())));
+                        metricRegistry.summary(this.getClass(), PC_KAFKA_COMMIT_SIZE,
+                                List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName)))
+                                .record(commitSize);
+                    });
         }
         return Completable.complete();
     }

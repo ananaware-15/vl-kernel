@@ -59,7 +59,18 @@
         "tlqeS3OrderMemberShipEndDate": "start",
         "tlqeS3OrderMemberShipStartDate": "end",
         "ext_TLID_membershipType": "type1"
+      },
+      {
+        "tlqeS3OrderMemberShipEndDate": "start2",
+        "tlqeS3OrderMemberShipStartDate": "end2",
+        "ext_TLID_membershipType": "type2"
       }
-    ]
+    ],
+    "ext_TLID_membershipDetailsNonArray":
+    {
+      "tlqeS3OrderMemberShipEndDate": "start",
+      "tlqeS3OrderMemberShipStartDate": "end",
+      "ext_TLID_membershipType": "type1"
+    }
   }
 }

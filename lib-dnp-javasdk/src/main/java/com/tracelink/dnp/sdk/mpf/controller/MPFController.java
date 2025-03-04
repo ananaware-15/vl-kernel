@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2024. TraceLink Inc.
+ *  Copyright (C) 2025. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -9,18 +9,26 @@ package com.tracelink.dnp.sdk.mpf.controller;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
+import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
+import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
@@ -34,6 +42,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -54,15 +63,27 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.WAIT_CYCLE_HEADER;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.censorSensitiveData;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_FILE_SIZE_SUMMARY;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_OVER_MEMORY_LIMIT_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SKIP_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SUCCESS_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_TRANSACTION_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
 
@@ -74,11 +95,17 @@ public class MPFController {
     private final PrefixLookupManager prefixLookupManager;
     private final MPFKafkaConfig config;
     private final TLMessagePipelineManager pipelineManager;
+    private final TLMessagePipeline pipeline;
     private final String appName;
 
+    private final DefaultMetricRegistry defaultMetricRegistry;
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
+    private Counter messageTooBigForMemoryAllocationCounter;
+    private Counter maxWaitCyclesExceededCounter;
+    private Counter waitCycleCounter;
+    private final Map<String, DistributionSummary> distributionSummaryByTopics = new HashMap<>();
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
 
@@ -86,16 +113,18 @@ public class MPFController {
      * Private constructor for creating MPF Controller.
      * Should be retrieved using getInstance() after calling init() to initialize.
      *
-     * @param pipelineManager        Pipeline Manager for the app
-     * @param config                 kafka configuration
+     * @param pipeline Pipeline for the app
+     * @param config   kafka configuration
      */
-    public MPFController(TLMessagePipelineManager pipelineManager, MPFKafkaConfig config) {
+    public MPFController(TLMessagePipeline pipeline, MPFKafkaConfig config) {
+        this.pipelineManager = pipeline.getPipelineManager();
+        this.pipeline = pipeline;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFController.class, pipelineManager.getModuleContext());
-        this.pipelineManager = pipelineManager;
         this.appName = pipelineManager.getModuleContext().getApplicationName();
         this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();
         this.config = config;
 
+        this.defaultMetricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         buildControllerMetrics();
     }
 
@@ -103,15 +132,25 @@ public class MPFController {
      * Builds the controller metrics objects.
      */
     private void buildControllerMetrics() {
-        DefaultMetricRegistry registry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
-            successCounters.put(messageClass, registry.counter(this.getClass(), MESSAGE_SUCCESS_COUNTER,
+            successCounters.put(messageClass, defaultMetricRegistry.counter(this.getClass(), MESSAGE_SUCCESS_COUNTER,
                     Pair.of(MESSAGE_CLASS_TAG, messageClass.name())));
-            errorCounters.put(messageClass, registry.counter(this.getClass(), MESSAGE_ERROR_COUNTER,
+            errorCounters.put(messageClass, defaultMetricRegistry.counter(this.getClass(), MESSAGE_ERROR_COUNTER,
                     Pair.of(MESSAGE_CLASS_TAG, messageClass.name())));
-            skipCounters.put(messageClass, registry.counter(this.getClass(), MESSAGE_SKIP_COUNTER,
+            skipCounters.put(messageClass, defaultMetricRegistry.counter(this.getClass(), MESSAGE_SKIP_COUNTER,
                     Pair.of(MESSAGE_CLASS_TAG, messageClass.name())));
         }
+        double maxMemory = MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory();
+        for (String kafkaTopic : config.getTopicsToPoll()) {
+            distributionSummaryByTopics.put(kafkaTopic,
+                    defaultMetricRegistry.summary(MPFKafkaConsumer.class.getName(), MESSAGE_FILE_SIZE_SUMMARY,
+                            maxMemory, true, List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, kafkaTopic))));
+        }
+        messageTooBigForMemoryAllocationCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
+                MESSAGE_OVER_MEMORY_LIMIT_COUNTER);
+        maxWaitCyclesExceededCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
+                MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);
+        waitCycleCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_WAIT_CYCLE_COUNTER);
     }
 
     private TLMessageHandlerRegistry getMessageHandlerRegistry() {
@@ -131,7 +170,7 @@ public class MPFController {
                 .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(consumerRecord.value(), Message.class)
                         .toMaybe()
                         .map(decodedMessage -> {
-                            //incrementConsumerPartitionCounter(consumerRecord, decodedMessage);
+                            incrementConsumerPartitionCounter(consumerRecord, decodedMessage);
                             return decodedMessage.withConsumedFromPartition(consumerRecord.partition())
                                     .withConsumedFromTopic(consumerRecord.topic());
                         })
@@ -143,6 +182,28 @@ public class MPFController {
     }
 
     /**
+     * Increments the consumer counter metric for the given topic, partitionGroupName, and partition number.
+     * Each record is only counted the first time we try to process and not on any wait cycles.
+     *
+     * @param consumerRecord    Kafka Consumer Record
+     * @param message           Decoded Message
+     */
+    private void incrementConsumerPartitionCounter(KafkaConsumerRecord<String, String> consumerRecord,
+                                                   Message message) {
+        if (!doesConsumerRecordContainHeader(consumerRecord, WAIT_CYCLE_HEADER)) {
+            String publishedToPartitionGroup = Objects.nonNull(message.getPublishedToPartitionGroup())
+                    ? message.getPublishedToPartitionGroup()
+                    : "null";
+            defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_CONSUMER_PARTITION_COUNTER, List.of(
+                            Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
+                            Pair.of(MESSAGE_TOPIC_NAME_TAG, consumerRecord.topic()),
+                            Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, publishedToPartitionGroup),
+                            Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(consumerRecord.partition()))))
+                    .increment();
+        }
+    }
+
+    /**
      * This version of processConsumerRecord is used by the Parallel Consumer Implementation.
      * Decoding of the adapter has been moved into the controller to decouple this behavior from the consumer.
      *
@@ -151,11 +212,13 @@ public class MPFController {
      */
     public Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
         return decodeMessageAndCreateAdapter(consumerRecord)
-                .flatMapCompletable(adapter -> processConsumerRecord(consumerRecord, adapter));
+                .flatMapCompletable(adapter -> processConsumerRecord(consumerRecord, adapter)
+                        .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter, err))
+                        .doOnDispose(() -> onFinishProcessing(consumerRecord, adapter, null)));
     }
 
     /**
-     * Processes the consumer record without batchProcessing. Top method called by MPFKafkaConsumer.
+     * Processes the consumer record without batchProcessing.
      * Decodes the input kafka message to determine the version of the incoming request,
      * captures metrics, skips the message if it needs to be skipped, sends the message
      * to all relevant processors, uploads the message to s3, creates the kafka message
@@ -165,8 +228,8 @@ public class MPFController {
      * @param messageAdapter MessageAdapter for polled message
      * @return Completable
      */
-    public Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
-                                                 MessageAdapter messageAdapter) {
+    private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
+                                             MessageAdapter messageAdapter) {
         return Completable.fromAction(() -> {
             messageAdapter.getMessageLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
@@ -187,6 +250,7 @@ public class MPFController {
                 : Single.just(""))
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices)))
+                .andThen(Completable.defer(() -> checkIfNeedToThrottle(consumerRecord, messageAdapter)))
         .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
                 .flatMapCompletable(shouldBeSkipped -> {
                     if (shouldBeSkipped && !messageAdapter.isInconclusiveTransactionConfig()) {
@@ -221,6 +285,10 @@ public class MPFController {
                     }
                 }))
         .onErrorResumeNext(err -> {
+            if (err instanceof MPFWaitCycleException) {
+                // bubble up error to retry with wait cycles
+                return Completable.error(err);
+            }
             messageAdapter.setErrorMessageState();
             messageAdapter.getMessageLogger().error("Error occurred while processing message with key "
                     + messageAdapter.getS3ObjectId() + ". Sending message to SQS to retry.", err);
@@ -231,7 +299,23 @@ public class MPFController {
     }
 
     /**
-     * Processes the consumer record with batchProcessing. Top method called by MPFKafkaConsumer.
+     * Decodes the adapter and then processes the record with batch processing.
+     *
+     * @param consumerRecord Consumer Record to process
+     * @param offsetTracker  Offset tracker for which messages eligible for commit
+     * @return Completable
+     */
+    public Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
+                                                                OffsetTracker offsetTracker) {
+        return decodeMessageAndCreateAdapter(consumerRecord)
+                .flatMapCompletable(adapter ->
+                        processConsumerRecordWithBatchProcessing(consumerRecord, adapter, offsetTracker)
+                                .doOnEvent(err -> onFinishProcessing(consumerRecord, adapter, err))
+                                .doOnDispose(() -> onFinishProcessing(consumerRecord, adapter, null)));
+    }
+
+    /**
+     * Processes the consumer record with batchProcessing.
      * Decodes the input kafka message to determine the version of the incoming request,
      * captures metrics, skips the message if it needs to be skipped, sends the message
      * to all relevant processors, uploads the message to s3, creates the kafka message
@@ -242,7 +326,7 @@ public class MPFController {
      * @param offsetTracker track which messages eligible for commit
      * @return Completable
      */
-    public Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
+    private Completable processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
                                                                 MessageAdapter messageAdapter,
                                                                 OffsetTracker offsetTracker) {
         AtomicReference<Timer.Sample> sample = new AtomicReference<>();
@@ -268,6 +352,7 @@ public class MPFController {
                 : Single.just(""))
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices)))
+                .andThen(Completable.defer(() -> checkIfNeedToThrottle(consumerRecord, messageAdapter)))
         .andThen(Single.defer(messageAdapter::shouldMessageBeSkipped)
                 .flatMapCompletable(shouldBeSkipped -> {
                     if (shouldBeSkipped && !messageAdapter.isInconclusiveTransactionConfig()) {
@@ -311,7 +396,10 @@ public class MPFController {
                                         .postMessageProcessing(consumerRecord), "message.post.process")))));
                     }
                 }))
-        .onErrorResumeNext(err -> {
+        .doOnError(err -> {
+            if (err instanceof MPFWaitCycleException) {
+                return;
+            }
             messageAdapter.setErrorMessageState();
             offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, messageAdapter);
             messageAdapter.getMessageLogger().error("Error occurred while processing message with key "
@@ -321,9 +409,180 @@ public class MPFController {
             long time = sample.get().stop(mpfMetricRegistry.getTimer("message.post.process.failure"));
             mpfMetricRegistry.getFailureTimer("message.post.process", err)
                     .record(time, TimeUnit.NANOSECONDS);
-            return Completable.error(err);
         })
         .observeOn(Schedulers.io());
+    }
+
+    /**
+     * Checks if the message should be skipped because it is too large to process.
+     * If it is skipped and won't be retried with a wait cycle, send an error message to caller or DLQ.
+     *
+     * @param record         Kafka consumer record for message to check for memory throttling.
+     * @param messageAdapter MessageAdapter with decoded message for record.
+     * @return Error completable if message is to retry with wait cycle or fail to publish DLQ message.
+     *         Successful completable otherwise.
+     */
+    private Completable checkIfNeedToThrottle(KafkaConsumerRecord<String, String> record,
+                                              MessageAdapter messageAdapter) {
+        return Completable.fromAction(() -> checkIfSpaceToProcessMessage(record, messageAdapter))
+                .onErrorResumeNext(throttlingError -> {
+                    if (throttlingError instanceof MPFWaitCycleException) {
+                        // Bubble up wait cycle error if max wait cycles is not exceeded.
+                        return Completable.error(throttlingError);
+                    }
+                    Timer.Sample sample = Timer.start();
+                    messageAdapter.setSkipMessage(true);
+                    return updateAndReturnMessageForError(messageAdapter, throttlingError, sample)
+                            .flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, record,
+                                    true, sample))
+                            .andThen(Completable.defer(messageAdapter::setMessageStateInRedis));
+                });
+    }
+
+    /**
+     * Check if there is enough space to process the message.
+     * If there is not enough space, throw error to either trigger wait cycle or send message to DLQ.
+     *
+     * @param messageAdapter                     messageAdapter for message to check
+     * @param record                             Kafka consumer record corresponding to message to check
+     * @throws MPFMessageTooLargeException       If the record is larger than the memory allocation
+     * @throws MPFWaitCycleException             If the record is larger than the available memory
+     *                                              and has not reached max wait cycles
+     * @throws MPFMaxWaitCyclesExceededException If the record is larger than the available memory
+     *                                              and has reached max wait cycles
+     */
+    private void checkIfSpaceToProcessMessage(KafkaConsumerRecord<String, String> record,
+                                              MessageAdapter messageAdapter)
+            throws MPFMessageTooLargeException, MPFWaitCycleException, MPFMaxWaitCyclesExceededException {
+        ContextLogger contextLogger = messageAdapter.getMessageLogger();
+        Message message = (Message) messageAdapter.getMessage();
+        if (isThrottlingOptedOutForRecord(record, contextLogger)) {
+            contextLogger.debug(() -> "Message with key: " + message.getS3MessageKey()
+                    + " is opted out of memory throttling");
+        } else if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(message.getTotalMessageSize(),
+                getMemoryMapKey(message), contextLogger, pipelineManager.getTLContext())) {
+            contextLogger.debug(() -> "There is enough memory to consume key: " + message.getS3MessageKey());
+        } else if (message.getTotalMessageSize() > MPFMessagePipelineManagerRegistry.getInstance()
+                .getMaxConfiguredMemory()) {
+            messageTooBigForMemoryAllocationCounter.increment();
+            String errMsg = String.format("Message with totalMessageSize %s and key %s is too large for current "
+                            + "memory allocation %s (%s%%). Message will be sent to the DLQ and committed",
+                    message.getTotalMessageSize(),
+                    message.getS3MessageKey(),
+                    MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory(),
+                    MPFMessagePipelineManagerRegistry.getInstance().getMessageMemoryConsumptionPercentage());
+            contextLogger.error(errMsg);
+            throw new MPFMessageTooLargeException(errMsg);
+        } else {
+            int currentWaitCycle = 0;
+            if (MPFKafkaConsumer.doesConsumerRecordContainHeader(record, WAIT_CYCLE_HEADER)) {
+                currentWaitCycle = Integer.parseInt(new String(record.getDelegate().record()
+                        .headers().lastHeader(WAIT_CYCLE_HEADER).value()));
+            }
+            currentWaitCycle++;
+            int maxWaitCycles = pipeline.getMaxWaitCycles();
+            contextLogger.warn("Not enough memory to consume message with key: {}, currently on wait cycle {} "
+                            + "of {} cycles", message.getS3MessageKey(), currentWaitCycle, maxWaitCycles);
+            if (currentWaitCycle > maxWaitCycles) {
+                maxWaitCyclesExceededCounter.increment();
+                throw new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "
+                        + "reached for message poll. Message will be sent to the DLQ and committed."
+                        + " Please consider decreasing your messagePipeline's maxPollRecords or increasing "
+                        + "messageMemoryConsumptionPercentage", maxWaitCycles));
+            } else {
+                record.getDelegate().record().headers().add(WAIT_CYCLE_HEADER,
+                        String.valueOf(currentWaitCycle).getBytes());
+                waitCycleCounter.increment();
+                throw new MPFWaitCycleException(String.format("Not enough memory to consume message with key %s."
+                        + "Currently on wait cycle %d of %d, so will retry once the current set of messages "
+                        + "finish processing.", message.getS3MessageKey(), currentWaitCycle, maxWaitCycles));
+            }
+        }
+    }
+
+    /**
+     * Determine if there are throttling opt-outs for the given record.
+     *
+     * @param record        Kafka record to check for throttling opt-outs
+     * @param contextLogger Logger
+     * @return True if the record is opted out of memory throttling. False if it should be considered for throttling.
+     */
+    private boolean isThrottlingOptedOutForRecord(KafkaConsumerRecord<String, String> record,
+                                                  ContextLogger contextLogger) {
+        Optional<Set<String>> optOuts = pipeline.getPartitionGroupOptOutsForTopic(record.topic());
+        if (optOuts.isPresent()) {
+            if (optOuts.get().isEmpty()) {
+                contextLogger.debug(() -> "PartitionGroups list is empty for topic " + record.topic()
+                        + ". Message will not be considered for throttling");
+                return true;
+            }
+            PartitionGroupConfiguration pgConfig = Json.decodeValue(record.key(),
+                    PartitionGroupConfiguration.class).orElse(new PartitionGroupConfiguration());
+            String pgName = org.apache.commons.lang.StringUtils.isNotBlank(pgConfig.getPartitionGroupName())
+                    ? pgConfig.getPartitionGroupName()
+                    : DEFAULT_PARTITION_GROUP;
+            if (optOuts.get().contains(pgName)) {
+                contextLogger.debug(() -> "PartitionGroup " + pgName + " is opted out of throttling for topic "
+                        + record.topic() + ". Message will not be considered for throttling");
+                return true;
+            }
+            contextLogger.debug(() -> "Topic " + record.topic()
+                    + " has throttlingOptOuts, but partitionGroup " + pgName + " is not present in the "
+                    + "partitionGroupNames list. Message will be considered for throttling");
+        } else {
+            contextLogger.debug(() -> "No throttlingOptOuts set for topic " + record.topic()
+                    + ". Message will be considered for throttling");
+        }
+        return false;
+    }
+
+    /**
+     * Get the key to be used in the memory map for the given message.
+     * Format: s3VersionId + - + appName
+     *
+     * @param message Message to get key for
+     * @return String key
+     */
+    private String getMemoryMapKey(Message message) {
+        return String.format("%s-%s", message.getS3VersionId(),
+                pipelineManager.getModuleContext().getApplicationName());
+    }
+
+    /**
+     * When a record finishes processing, remove it from the memory map and record its size if it was processed.
+     *
+     * @param record         Kafka consumer record that finished processing
+     * @param messageAdapter Message adapter with decoded message for record
+     * @param err            Throwable if message was not processed.
+     */
+    private void onFinishProcessing(KafkaConsumerRecord<String, String> record, MessageAdapter messageAdapter,
+                                    Throwable err) {
+        Message message = ((Message) messageAdapter.getMessage());
+        String memoryMapKey = getMemoryMapKey(message);
+        MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry
+                .getInstance();
+        if (Objects.isNull(err)) {
+            recordMessageSize(message, memoryMapKey, record.topic());
+        }
+
+        registry.removeMessageFromQueue(memoryMapKey);
+    }
+
+    /**
+     * Records the message size of the record that was processed
+     *
+     * @param message       message that was processed
+     * @param memoryMapKey  s3VersionId + - + appName if the message was throttled
+     */
+    private void recordMessageSize(Message message, String memoryMapKey, String topic) {
+        if (MPFMessagePipelineManagerRegistry.getInstance().hasMessageBeenThrottled(memoryMapKey)) {
+            distributionSummaryByTopics.get(topic).record(message.getTotalMessageSize());
+        } else {
+            distributionSummaryByTopics.get(topic)
+                    .record(Json.encode(message)
+                            .map(jsonMessage -> Double.valueOf(jsonMessage.length()))
+                            .orElse(Double.valueOf(message.getTotalMessageSize())));
+        }
     }
 
     /**
@@ -367,7 +626,7 @@ public class MPFController {
                     return result;
                 })
                 .onErrorResumeNext(err -> {
-                    return updateAndReturnMessageForError(messageAdapter, err, sample);
+                    return updateAndReturnMessageForError(messageAdapter, err, sample).toObservable();
                 }).flatMapCompletable(messages -> uploadAndPublishMessages(messageAdapter, messages, consumerRecord,
                         true, sample));
     }
@@ -378,10 +637,10 @@ public class MPFController {
      * @param messageAdapter    Message Adapter
      * @param err               Encountered error
      * @param sample            Timer Sample
-     * @return  List of MPFPayloadBase
+     * @return Single List of MPFPayloadBase
      */
-    private Observable<List<MPFPayloadBase>> updateAndReturnMessageForError(MessageAdapter messageAdapter,
-                                                                            Throwable err, Timer.Sample sample) {
+    private Single<List<MPFPayloadBase>> updateAndReturnMessageForError(MessageAdapter messageAdapter,
+                                                                        Throwable err, Timer.Sample sample) {
         Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
                 .ifPresent(Counter::increment);
         // If exception happened, mark the message with error message type and return message to send to DLQ
@@ -392,9 +651,9 @@ public class MPFController {
         mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure", err)
                 .record(time, TimeUnit.NANOSECONDS);
         if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-            return Observable.error(err);
+            return Single.error(err);
         }
-        return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of).toObservable();
+        return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of);
     }
 
     /**
@@ -418,8 +677,7 @@ public class MPFController {
                 .onErrorResumeNext(err -> {
                     if (isFirstCall) {
                         return handlePreOrPostMessageProcessingError(adapter, err)
-                                .onErrorResumeNext(error -> updateAndReturnMessageForError(adapter, error, sample)
-                                        .singleOrError())
+                                .onErrorResumeNext(error -> updateAndReturnMessageForError(adapter, error, sample))
                                 .flatMapCompletable(errorMsgs -> uploadAndPublishMessages(adapter, errorMsgs,
                                         consumerRecord, false, sample));
                     } else {

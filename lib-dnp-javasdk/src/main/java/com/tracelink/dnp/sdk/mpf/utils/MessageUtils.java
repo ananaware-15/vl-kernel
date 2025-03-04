@@ -32,6 +32,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -75,6 +76,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 
 /**
@@ -954,9 +956,19 @@ public class MessageUtils {
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV2.class)
                         .toSingle().flatMap(errorPayload ->
                         getMessageType(errorPayload.getData().getInitiatingMessageType())
-                                .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
-                                        errorPayload.getData().getInitiatingPayload(),
-                                        messageType.getPayloadSchemaName())))
+                                .flatMap(messageType -> {
+                                    Optional<String> initiatingPayload = Optional.ofNullable(errorPayload.getData())
+                                            .map(Data::getInitiatingPayload);
+                                    if (initiatingPayload.isPresent()) {
+                                        return getNestedPayloadToUpdateForMessage(
+                                                errorPayload.getData().getInitiatingPayload(),
+                                                messageType.getPayloadSchemaName());
+                                    } else {
+                                        return Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
+                                                .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName))
+                                                .toSingle();
+                                    }
+                                }))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of error payload to update for presigned urls.", err)))
                 : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
@@ -1223,7 +1235,7 @@ public class MessageUtils {
      * @return trimmed stack with last 5 entries from original stack
      */
     public static Map<String, Object> trimStack(ContextLogger contextLogger, Map<String, Object> stack) {
-        int lastEntryNum = stack.size() - 1;
+        int lastEntryNum = Optional.ofNullable(stack).map(stackMap -> stackMap.size() - 1).orElse(0);
         if (lastEntryNum <= 4) {
             return stack;
         }
@@ -1237,5 +1249,19 @@ public class MessageUtils {
         contextLogger.debug(String.format("Cut the stack (%s) to only include last 5 entries: %s",
                 stack, updatedStack));
         return updatedStack;
+    }
+
+    /**
+     * Retrieve the partition group name from kafka record key
+     *
+     * @param record Kafka record
+     * @return partition group name
+     */
+    public static String getPartitionGroupNameFromKafkaKey(KafkaConsumerRecord<String, String> record) {
+        return Json.decodeValue(record.key(), PartitionGroupConfiguration.class)
+                .map(pgConfig -> Objects.nonNull(pgConfig.getPartitionGroupName())
+                        ? pgConfig.getPartitionGroupName()
+                        : DEFAULT_PARTITION_GROUP)
+                .orElse(DEFAULT_PARTITION_GROUP);
     }
 }

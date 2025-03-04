@@ -23,6 +23,7 @@ import software.amazon.awssdk.services.s3.model.UploadPartResponse;
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.SIZE_5_MB;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_IDS;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.DATA_NODE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
@@ -224,6 +225,9 @@ public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
 
             } else if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
                     && PARTNER_NETWORK_NODE_ID.equals(jsonParser.getCurrentName())) {
+                copyJsonParserWithMetadata(jsonParser, jsonGenerator);
+            } else if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
+                    && PARTNER_NETWORK_NODE_IDS.equals(jsonParser.getCurrentName())) {
                 copyJsonParserWithMetadata(jsonParser, jsonGenerator);
             } else if (nestingLevel == 1) {
 

@@ -31,6 +31,7 @@ public abstract class BaseWorldviewClient {
     public static final String OWNER_ID = "ownerId";
     public static final String CONTEXTUAL_OWNER_ID = "contextualOwnerId";
     public static final String PARTNER_NETWORK_NODE_ID = "fkPartnerNetworkNodeId";
+    public static final String PARTNER_NETWORK_NODE_IDS = "fkPartnerNetworkNodeIds";
     public static final String PROCESS_NETWORK_ID = "fkProcessNetworkId";
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
@@ -60,8 +61,8 @@ public abstract class BaseWorldviewClient {
             "Operation can't be performed on the restricted folder for : ";
 
     public static final List<String> INTERNALLY_POPULATED_METADATA_FIELDS = List.of(
-            OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PROCESS_NETWORK_ID,
-            CREATED_BY_USER_ID, LAST_UPDATED_BY_USER_ID, CREATION_DATE_TIME,
+            OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PARTNER_NETWORK_NODE_IDS,
+            PROCESS_NETWORK_ID, CREATED_BY_USER_ID, LAST_UPDATED_BY_USER_ID, CREATION_DATE_TIME,
             LAST_UPDATED_DATE_TIME, CURRENT_STATE);
 
     protected final DnpHeaderData dnpHeaderData;

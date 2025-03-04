@@ -30,7 +30,6 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -58,7 +57,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
-import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
@@ -66,6 +64,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
+import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_MAX_PAYLOAD_SIZE_KB;
+import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_WARN_PAYLOAD_SIZE_KB;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteBatchResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteBatchResult;
@@ -83,10 +84,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
-@PrepareForTest(EnvironmentUtils.class)
 public class TLDBProcessChainTest {
 
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
@@ -100,6 +99,7 @@ public class TLDBProcessChainTest {
     private TLDBProcessorChainBase client;
     private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxPositiveTestImp());
     private DnpContext dnpContext = spy(DnpContext.class);
+    private ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
     private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
     private TLCustomizationCache tlCustomizationCache;
     private AtomicReference<PipelineRequestContextPack> contextPack = new AtomicReference<>();
@@ -144,9 +144,15 @@ public class TLDBProcessChainTest {
         when(dnpContext.transport().messages()).thenReturn(spy(MessageClient.class));
         when(dnpContext.headers().event()).thenReturn(eventHeaders);
         when(dnpContext.log()).thenReturn(logger);
-        ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
-        when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
-        when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
+
+        when(configurationClient.getValue("workflowEnabled", true, Boolean.class)).thenReturn(true);
+        when(configurationClient.getValue("maxPayloadSizeInKb", DEFAULT_MAX_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(DEFAULT_MAX_PAYLOAD_SIZE_KB);
+        when(configurationClient.getValue("warnPayloadSizeInKb", DEFAULT_WARN_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(DEFAULT_WARN_PAYLOAD_SIZE_KB);
+        when(configurationClient.getValue("maxDeleteBatchSize", DEFAULT_DELETE_MANY_LIMIT, Integer.class))
+                .thenReturn(DEFAULT_DELETE_MANY_LIMIT);
+        when(dnpContext.configuration()).thenReturn(configurationClient);
 
         client.initProcessorChain();
         doAnswer(invocationOnMock -> {
@@ -160,6 +166,7 @@ public class TLDBProcessChainTest {
         doReturn("solutionId").when(solutionClient).id();
         mockRedisClient();
     }
+
 
     @After
     public void after() {
@@ -254,6 +261,8 @@ public class TLDBProcessChainTest {
 
     @Test
     public void insertOneLargePayload() throws Exception {
+        when(configurationClient.getValue("maxPayloadSizeInKb", DEFAULT_MAX_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(1L);
         doReturn("contextualOwner").when(eventHeaders).contextualOwner();
         doReturn("contextualOwner").when(eventHeaders).ownerId();
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
@@ -269,12 +278,8 @@ public class TLDBProcessChainTest {
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);
 
-        mockStatic(EnvironmentUtils.class);
-        when(EnvironmentUtils.getMaxPayloadSizeKb()).thenReturn(1L);
-
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
         data = data.replaceFirst("\"id\": \"xxx1\",", "");
-
         try {
             client.insertOne(data, mockWriteContext()).get();
             fail("insertOne test with large payload failed. Should throw a Validation Error.");
@@ -397,6 +402,8 @@ public class TLDBProcessChainTest {
 
     @Test
     public void saveOneLargePayloadTest() throws Exception {
+        when(configurationClient.getValue("maxPayloadSizeInKb", DEFAULT_MAX_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(1L);
         doReturn("contextualOwner").when(eventHeaders).contextualOwner();
         doReturn("contextualOwner").when(eventHeaders).ownerId();
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
@@ -411,9 +418,6 @@ public class TLDBProcessChainTest {
         customization.setBaseSchema(true);
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);
-
-        mockStatic(EnvironmentUtils.class);
-        when(EnvironmentUtils.getMaxPayloadSizeKb()).thenReturn(1L);
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
         try {

@@ -45,6 +45,9 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
+import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -139,8 +142,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MAX_LEGACY_DL
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.PROCESS_STATUS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.TRANSACTION_DETAILS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isMemoryThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ERROR_RETRY_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
@@ -180,6 +185,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     private final DnpContextJs contextJs = mock(DnpContextJs.class);
     private Message message;
     private MPFIntermediateMessageV2 intermediateMessageV2;
+    private Message kafkaMessage;
+    private MPFIntermediateMessageV2 kafkaIntermediateMessage;
     private Message responseMessage;
     private MPFIntermediateMessageV2 responseIntermediateMessageV2;
     private Message parentDeciderMessage;
@@ -229,8 +236,15 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
         adapter = mock(MessageAdapterV2Impl.class);
         intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs)
-                .withContextLogger(contextLogger)
-                .withUpdatedHeader(message.getContext().getHeaders());
+                .withContextLogger(contextLogger);
+        kafkaMessage = message.clone();
+        kafkaMessage.setPayload(null);
+        kafkaMessage.setS3Details(null);
+        kafkaMessage.getContext().getHeaders().setStack(trimStack(contextLogger,
+                kafkaMessage.getContext().getHeaders().getStack()));
+        kafkaMessage.getContext().getHeaders().getContext().setAuthzToken(null);
+        kafkaIntermediateMessage = new MPFIntermediateMessageV2(kafkaMessage, contextReqs)
+                .withContextLogger(contextLogger);
         responseMessage = createMockDeciderResponseMessage(contextLogger);
         responseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
                 .withContextLogger(contextLogger)
@@ -552,6 +566,130 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE));
 
         verify(mpfS3Helper, never()).saveTransactionWorkflowObject(any(Message.class), anyString(), any(JsonObject.class));
+    }
+
+    @Test
+    public void testHandleErrorKafkaMessage() {
+        MPFErrorHandlingUtil.handleMessageError(kafkaIntermediateMessage, kafkaMessage.getStack(),
+                        moduleContext, true,
+                        new MPFMessageTooLargeException("Too large"), mpfS3Helper)
+                .test()
+                .assertError(MPFMessageTooLargeException.class);
+        verify(mpfS3Helper, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testHandleWaitCyclesErrorKafkaMessage() {
+        MPFErrorHandlingUtil.handleMessageError(kafkaIntermediateMessage, kafkaMessage.getStack(),
+                        moduleContext, true,
+                        new MPFMaxWaitCyclesExceededException("Too many wait cycles"), mpfS3Helper)
+                .test()
+                .assertError(MPFMaxWaitCyclesExceededException.class);
+        verify(mpfS3Helper, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testHandleErrorKafkaResponseMessage() {
+        Message responseKafkaMessage = responseMessage.clone();
+        responseKafkaMessage.setPayload(null);
+        responseKafkaMessage.setS3Details(null);
+        responseKafkaMessage.getContext().getHeaders().setStack(trimStack(contextLogger,
+                responseKafkaMessage.getContext().getHeaders().getStack()));
+        responseKafkaMessage.getContext().getHeaders().getContext().setAuthzToken(null);
+        MPFIntermediateMessageV2 kafkaIntermediateResponseMessage =
+                new MPFIntermediateMessageV2(responseKafkaMessage, contextReqs).withContextLogger(contextLogger);
+        MPFErrorHandlingUtil.handleMessageError(kafkaIntermediateResponseMessage, responseKafkaMessage.getStack(),
+                        moduleContext, true,
+                        new MPFMessageTooLargeException("Too large"), mpfS3Helper)
+                .test()
+                .assertError(MPFMessageTooLargeException.class);
+        verify(mpfS3Helper, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testHandleTooLargeErrorFullKafkaMessage() {
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, message.getStack(),
+                        moduleContext, true,
+                        new MPFMessageTooLargeException("Too large"), mpfS3Helper)
+                .test()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(0)).getMessageService()
+                        .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals(MPFMessageTooLargeException.class.getCanonicalName()))
+                .assertValue(val -> {
+                    Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
+                    return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
+                            && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
+                            && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
+                            && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime());
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().isEmpty());
+        verify(mpfS3Helper, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testHandleWaitCyclesErrorFullKafkaMessage() {
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, message.getStack(),
+                        moduleContext, true,
+                        new MPFMaxWaitCyclesExceededException("Too many wait cycles"), mpfS3Helper)
+                .test()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(0)).getMessageService()
+                        .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals(MPFMaxWaitCyclesExceededException.class.getCanonicalName()))
+                .assertValue(val -> {
+                    Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
+                    return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
+                            && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
+                            && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
+                            && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime());
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().isEmpty());
+        verify(mpfS3Helper, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testHandleTooLargeErrorFullKafkaResponseMessage() {
+        MessageStackEntry parentStackEntry = responseMessage.getStack().get(1);
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
+                        moduleContext, true,
+                        new MPFMessageTooLargeException("Too large"), mpfS3Helper)
+                .test()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(0)).getMessageService()
+                        .equals(responseMessage.getStack().get(0).getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals(MPFMessageTooLargeException.class.getCanonicalName()))
+                .assertValue(val -> {
+                    Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
+                    return errorPayloadData.getMessageProcessingId().equals(parentStackEntry.getMessageProcessingId())
+                            && errorPayloadData.getInitiatingMessageService().equals(parentStackEntry.getMessageService())
+                            && errorPayloadData.getInitiatingMessageType().equals(parentStackEntry.getMessageType())
+                            && errorPayloadData.getMessageProcessingStartedTime().equals(parentStackEntry.getMessageProcessingStartedTime());
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList()
+                        .equals(parentDeciderMessage.getS3Details().getChildList()))
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getHistory()
+                        .equals(parentDeciderMessage.getS3Details().getHistory()));
+        verify(mpfS3Helper, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testHandleErrorKafkaMessageNullStacks() {
+        kafkaMessage.setStack(null);
+        kafkaMessage.getContext().getHeaders().setStack(null);
+        kafkaMessage.setRetrialConfiguration(null);
+        // if message stack isn't available (published on old kernel) won't be able to send response, so send to dlq.
+        MPFErrorHandlingUtil.handleMessageError(kafkaIntermediateMessage, kafkaMessage.getStack(),
+                        moduleContext, true,
+                        new MPFMaxWaitCyclesExceededException("Too large"), mpfS3Helper)
+                .test()
+                .assertError(MPFMaxWaitCyclesExceededException.class);
     }
 
     @Test
@@ -2286,6 +2424,43 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCreateErrorMessageForDLQLegacyResponseNoCaller() {
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        Message responseKafkaMessage = responseMessage.clone();
+        responseKafkaMessage.setPayload(null);
+        responseKafkaMessage.setS3Details(null);
+        responseKafkaMessage.getContext().getHeaders().setStack(trimStack(contextLogger,
+                responseKafkaMessage.getContext().getHeaders().getStack()));
+        responseKafkaMessage.getContext().getHeaders().getContext().setAuthzToken(null);
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQLegacy(context.log(), responseKafkaMessage,
+                        new MPFMessageTooLargeException("Too large"), mpfS3Helper, moduleContext)
+                .test()
+                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> {
+                    Data errorPayloadData = Json.decodeValue(message.getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
+                    return errorPayloadData.getInitiatingMessageType().equals(responseKafkaMessage.getMessageType())
+                            && errorPayloadData.getExceptionClass().equals(MPFMessageTooLargeException.class.getCanonicalName());
+                })
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
+                .assertValue(message -> CollectionUtils.isEmpty(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getErrorArgs()))
+                .assertValue(message -> CollectionUtils.isEmpty(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getContextVariables()))
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getProcessNetworkId()))
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getErrorLocalizationKey()))
+                .assertValue(message -> message.getS3MessageKey().equals(responseKafkaMessage.getS3MessageKey()))
+                .assertValue(message -> message.getMessageProcessingId().equals(responseKafkaMessage.getMessageProcessingId()))
+                .assertValue(message -> message.getMessagePublishedTime() > responseKafkaMessage.getMessagePublishedTime())
+                .assertValue(message -> message.getMessageProcessingStartedTime() == responseKafkaMessage.getMessageProcessingStartedTime());
+    }
+
+    @Test
     public void testNonRetryableErrors() {
         Map<String, Object> configMap = new HashMap<>();
         configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
@@ -2360,6 +2535,15 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         assertFalse(isS3ThrottlingException(S3Exception.builder().build()));
         assertFalse(isS3ThrottlingException(S3Exception.builder().statusCode(503).build()));
         assertFalse(isS3ThrottlingException(new MPFException("Not an S3Exception")));
+    }
+
+    @Test
+    public void testIsMemoryThrottlingException() {
+        assertTrue(isMemoryThrottlingException(new MPFMessageTooLargeException("Message over memory limit")));
+        assertTrue(isMemoryThrottlingException(new MPFMaxWaitCyclesExceededException("Message exceeded wait cycles")));
+        assertTrue(isMemoryThrottlingException(new MPFWaitCycleException("Message too large to process now")));
+        assertFalse(isMemoryThrottlingException(getMockS3ThrottlingException()));
+        assertFalse(isMemoryThrottlingException(new MPFException("Not a memory throttling exception")));
     }
 
     @Test

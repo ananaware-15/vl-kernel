@@ -488,7 +488,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 subTypeNameToSubstitute,
                                 getSolutionId(), contextLogger,
                                 this.redisClient.init(),
-                                indexType, restHighLevelClient);
+                                indexType, restHighLevelClient, dnpContextRx);
                 contextLogger.debug("OS_SUBTYPE: isProviderNameSet value to be used for the query is: {}",
                         isProviderNameSet);
             } else {
@@ -1233,7 +1233,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 .flatMap(validationResult -> {
                                     if (validationResult.getResult().isSuccess()) {
                                         return validatePayloadAgainstESMapping(currentPayload, indexType, apiVersion,
-                                                this.restHighLevelClient)
+                                                this.restHighLevelClient, dnpContextRx)
                                                 .map(mappingResult -> {
                                                     validationResult
                                                             .setResult(JsonObject.fromJson(mappingResult));
@@ -1274,7 +1274,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }).flatMap(validationLists -> getContentValidationResult(
                                     validationLists.idToContentMap,
                                     getDocMapWithLookupKey(validationLists.updateAccessControlCheckResult.getOrDefault(
-                                                    Boolean.TRUE, Collections.emptyList())))
+                                                    Boolean.TRUE, Collections.emptyList())), contextLogger)
                             .map(result -> {
                                 validationLists.contentValidationResult = result;
                                 return validationLists;

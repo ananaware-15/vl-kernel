@@ -29,6 +29,10 @@ public class MetricUtils {
     public static final String KAFKA_THROTTLE_TIME_SUMMARY = "kafka.throttle.time";
     public static final String KAFKA_REQUEST_SIZE_BYTES_SUMMARY = "kafka.request.size.bytes";
     public static final String MESSAGE_FILE_SIZE_SUMMARY = "message.file.size.bytes";
+    // PC
+    public static final String PC_PARTITION_QUEUE_SIZE = "mpf.parallel.consumer.partition.queue.size";
+    public static final String PC_WORKER_QUEUE_SIZE = "mpf.parallel.consumer.worker.queue.size";
+    public static final String PC_KAFKA_COMMIT_SIZE = "mpf.parallel.consumer.kafka.commit.size";
 
     // Counters
     public static final String PARTITION_GROUP_INVALID_COUNTER = "partition.group.invalid.group";
@@ -74,12 +78,17 @@ public class MetricUtils {
     public static final String MESSAGE_IDLE_TIMER = "message.idle.time";
     public static final String COMMIT_TIMER = "commit.time";
     public static final String POLL_COMPLETION_TIMER = "poll.completion.time";
+    // PC
+    public static final String PC_PROCESSOR_IDLE_TIMER = "mpf.parallel.consumer.processor.idle.time";
+    public static final String PC_PARTITION_PAUSE_TIMER = "mpf.parallel.consumer.partition.pause.length";
 
     // Tags
     public static final String MESSAGE_CONSUMER_GROUP_NAME_TAG = "message.consumer.group.name";
+    public static final String CONSUMER_GROUP_NAME_TAG = "consumer.group.name";
     public static final String MESSAGE_CONSUMER_POSITION_TAG = "message.consumer.position";
     public static final String MESSAGE_TOPIC_NAME_TAG = "message.topic.name";
     public static final String MESSAGE_PARTITION_GROUP_NAME_TAG = "message.partition.group.name";
+    public static final String PARTITION_GROUP_NAME_TAG = "partition.group.name";
     public static final String MESSAGE_PARTITION_NUMBER_TAG = "message.partition.number";
     public static final String MESSAGE_CALLING_APP_NAME_TAG = "message.calling.app.name";
     public static final String MESSAGE_CLASS_TAG = "message.class";
@@ -89,6 +98,8 @@ public class MetricUtils {
     public static final String MESSAGE_HANDLER_CODE_TYPE_TAG = "message.handler.code.type";
     public static final String MESSAGE_CLASS_MISSING_TAG = "-";
     public static final String MESSAGE_SIZE_TAG = "message.size.bucket";
+    // PC
+    public static final String PC_WORK_CLASSIFICATION_TAG = "work.classification";
 
     private static final long SIZE_1_KB = 1000L;
     private static final long KB_PER_MB = 1000L;

@@ -8,6 +8,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -20,6 +21,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import javax.annotation.Nonnull;
 import java.io.IOException;
@@ -33,10 +35,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -45,6 +48,9 @@ public class SchemasRepo implements TLCache {
     public static final String RELATIONSHIPS_KEY = "relationships";
     public static final String ES_MAPPINGS_KEY = "esmappings";
     public static final String ES_SCHEMAS_KEY = "esschemas";
+    private static final String DETECT_ES_MAPPING_KEY_REGEX
+            = "^" + ES_MAPPINGS_KEY + "/([^:]+:[^:]+):v(\\d+)\\.mapping\\.json$";
+    private static final Pattern DETECT_ES_MAPPING_KEY_PATTERN = Pattern.compile(DETECT_ES_MAPPING_KEY_REGEX);
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
@@ -185,6 +191,42 @@ public class SchemasRepo implements TLCache {
                 .collect(Collectors.toList())
                 .stream().map(SchemasRepo::removeTopLevelFields).collect(Collectors.toList());
 
+    }
+
+    /**
+     * Method to get list of elasticsearch mappings.
+     * We extract mappings for documents to be indexed into elasticsearch
+     *    Path require is schemas/esmappings
+     *
+     * @param appName app name
+     * @return List of Json Schemas as strings
+     */
+    public List<Triple<String, Integer, String>> getESMappingsWithSchemaInfo(String appName) {
+        return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
+                .entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
+                .map(esMappingEntry -> {
+                    String key = esMappingEntry.getKey();
+                    String schemaId = "";
+                    Integer schemaVersion = null;
+                    String esMapping = esMappingEntry.getValue();
+                    Matcher matcher = DETECT_ES_MAPPING_KEY_PATTERN.matcher(key);
+                    try {
+                        if (matcher.matches()) {
+                            schemaId = matcher.group(1);
+                            schemaVersion = Integer.parseInt(matcher.group(2));
+                        } else {
+                            throw new InternalException("Error encountered when "
+                                    + " reading ES mapping from schemaRepo");
+                        }
+
+                    } catch (Exception ex) {
+                        throw new InternalException(ex);
+                    }
+
+                    String esMappingToReturn = SchemasRepo.removeTopLevelFields(esMapping);
+                    return Triple.of(schemaId, schemaVersion, esMappingToReturn);
+                }).collect(Collectors.toList());
     }
 
     /***

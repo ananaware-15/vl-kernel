@@ -5,19 +5,18 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
+import com.tracelink.dnp.polyglot.js.Promise;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
-import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
-import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -403,7 +402,7 @@ public class TLDBClientJs {
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
-    public Value query(JsonObject query, TLDBReadContext context) {
+    public Value query(TLJsonObject query, TLDBReadContext context) {
         var result = toTldbQuerySafe(query)
                 .flatMap(qry -> toInternalContextSafe(context).map(ctx -> Pair.of(qry, ctx)))
                 .flatMap(pair -> tldbClient.query(pair.getLeft(), pair.getRight()));
@@ -436,7 +435,7 @@ public class TLDBClientJs {
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
-    public Value queryLatest(JsonObject query, TLDBReadContext context) {
+    public Value queryLatest(TLJsonObject query, TLDBReadContext context) {
         var result = toTldbQuerySafe(query)
                 .flatMap(qry -> toInternalContextSafe(context).map(ctx -> Pair.of(qry, ctx)))
                 .flatMap(pair -> tldbClient.queryLatest(pair.getLeft(), pair.getRight()));
@@ -964,7 +963,7 @@ public class TLDBClientJs {
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
-    public Value queryAfterTransaction(JsonObject queryJson, Long dbTxId, TLDBReadContext context) {
+    public Value queryAfterTransaction(TLJsonObject queryJson, Long dbTxId, TLDBReadContext context) {
         var result = toTldbQuerySafe(queryJson)
                 .flatMap(qry -> toInternalContextSafe(context).map(ctx -> Pair.of(qry, ctx)))
                 .flatMap(pair -> tldbClient.queryAfterTransaction(pair.getLeft(), dbTxId, pair.getRight()));
@@ -1023,11 +1022,10 @@ public class TLDBClientJs {
                 .toSingle();
     }
 
-    private static Single<Query> toTldbQuerySafe(JsonObject query) {
+    private static Single<Query> toTldbQuerySafe(TLJsonObject query) {
         return Try.ofNullable(query)
                 .mapException(ex -> new BadRequestException("Query cannot be null or undefined"))
-                .map(JsonObject::encode)
-                .map(json -> Json.decodeValue(json, Query.class))
+                .flatMap(obj -> obj.mapTo(Query.class))
                 .toSingle();
     }
 }

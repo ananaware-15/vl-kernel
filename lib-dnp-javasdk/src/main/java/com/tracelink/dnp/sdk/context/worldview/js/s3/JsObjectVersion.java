@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.Owner;
 
@@ -80,6 +80,7 @@ public class JsObjectVersion {
         return etag;
     }
 
+    @JsonProperty("eTag")
     public void setEtag(String etag) {
         this.etag = etag;
     }

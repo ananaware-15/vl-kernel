@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.exceptions.ConnectionNotAvailableException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -8,6 +9,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.ext.web.client.WebClientOptions;
 import io.vertx.reactivex.core.Vertx;
@@ -154,11 +156,12 @@ public class TLOpaClientImpl implements TLOpaClient {
         return Single.fromCallable(clientRef::get)
                 .flatMap(client -> client.request(method, uri)
                         .as(BodyCodec.string())
-                        .rxSendBuffer(Buffer.buffer(StringUtils.defaultString(requestBody))))
+                        .rxSendBuffer(Buffer.buffer(StringUtils.defaultString(requestBody)))
+                        .observeOn(Schedulers.io()))
                 .doOnError(ex -> onSendFailure())
                 .retryWhen(retryRx)
                 .onErrorResumeNext(ex ->
-                        Single.error(new InternalServerErrorException("Failed to connect to OPA server: "
+                        Single.error(new ConnectionNotAvailableException("Failed to connect to OPA server: "
                                 + ex.getMessage())))
                 .doOnSuccess(ign -> failureCount.set(0))
                 .flatMap(response -> {

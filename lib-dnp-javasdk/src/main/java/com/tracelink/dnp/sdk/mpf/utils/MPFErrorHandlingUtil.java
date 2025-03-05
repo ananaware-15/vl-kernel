@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -21,8 +22,10 @@ import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
@@ -30,18 +33,26 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.DlqMessage;
 import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.MpfDlqManagerIndexDlqMessageTypeDefV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
+import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFWaitCycleException;
+import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.impl.logging.Logger;
@@ -65,6 +76,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_USE_LINEAR_BACKOFF;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.MAX_BACKOFF_IN_SECONDS;
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.USE_LINEAR_BACKOFF;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
@@ -85,12 +100,14 @@ public class MPFErrorHandlingUtil {
     public static final String INDEX_DLQ_MESSAGE_SCHEMA_V_1 = "mpf-dlq-manager:indexDlqMessageTypeDef:v1";
     private static final String DLQ_FACT = "DLQ-FACT";
     private static final String UNKNOWN_MSG_SERVICE = "unknown";
-    private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
+    private static final String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
     public static final String TRANSACTION_DETAILS = "transactionDetails";
     public static final String PROCESS_STATUS = "processStatus";
+    public static final String ERROR_MESSAGE = "errorMessage";
     public static final int DEFAULT_ERROR_CODE = 500;
+    static final int MAX_LEGACY_DLQ_ERROR_MESSAGE_LENGTH = 10000;
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
         return String.format("%s:%s:%s", appName, ERROR_MESSAGE_TYPE_LOGICAL_NAME, ERROR_MESSAGE_TYPE_VERSION);
@@ -182,6 +199,17 @@ public class MPFErrorHandlingUtil {
         return exception instanceof S3Exception && ((S3Exception) exception).isThrottlingException();
     }
 
+    /**
+     * Returns true if the throwable is an exception thrown by MPF indicating the message was memory throttled.
+     *
+     * @param exception Exception to check if it is for memory throttling
+     * @return True if the exception is a memory throttling exception thrown by MPF. False, otherwise.
+     */
+    public static boolean isMemoryThrottlingException(Throwable exception) {
+        return exception instanceof MPFMessageTooLargeException
+                || exception instanceof MPFMaxWaitCyclesExceededException || exception instanceof MPFWaitCycleException;
+    }
+
     public static boolean isErrorMessageType(String messageType, String appName) {
         return messageType != null && messageType.equals(getErrorMessageTypeFQN(appName));
     }
@@ -261,16 +289,21 @@ public class MPFErrorHandlingUtil {
         if (isS3ThrottlingException(err)) {
             return Single.error(err);
         }
+        if (StringUtils.isEmpty(messageV2.getMessage().getPayload())) {
+            messageV2.getContextLogger().info("Message was not retrieved from S3 before encountering error "
+                    + "so will be unable to retry or notify caller. Will send message to DLQ.");
+            return Single.error(err);
+        }
         return Single.fromCallable(() -> {
             messageV2.getContextLogger().info("Handling error from message with key: {}",
                     messageV2.getMessage().getS3MessageKey(), err);
             return messageV2.getMessage().withStack(messageInErrorMessageStack);
         }).flatMap(messageInError -> unwrapMessageIfOutbound(messageInError, mpfS3Helper, messageV2.getContextLogger()))
+        .flatMap(messageInError -> updateWorkflowStatusIfNeeded(messageInError, mpfS3Helper,
+                moduleContext, err, messageV2.getContextLogger())
+                .toSingleDefault(messageInError))
         .flatMap(messageInError ->
-                getErrorResponseMessage(messageV2, moduleContext, disableTranslate, err, mpfS3Helper, messageInError)
-                        .flatMap(errorResponseMessage -> updateWorkflowStatusIfNeeded(messageInError, mpfS3Helper,
-                        moduleContext, err, messageV2.getContextLogger())
-                                .toSingleDefault(errorResponseMessage)))
+                getErrorResponseMessage(messageV2, moduleContext, disableTranslate, err, mpfS3Helper, messageInError))
         .flatMap(errorResponseMessage ->
                 handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
         .map(errorResponseMessage -> {
@@ -366,9 +399,9 @@ public class MPFErrorHandlingUtil {
     private static Completable getAndUpdateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
                                                               ModuleContext moduleContext, Throwable error,
                                                               ContextLogger logger) {
-        return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getAppName())
+        return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getApplicationName())
                 .flatMapCompletable(workflowObject -> updateWorkflowStatus(messageInError, mpfS3Helper, moduleContext,
-                        error, workflowObject)
+                        error, workflowObject, logger)
                 ).onErrorComplete(err -> {
                     logger.error("Error updating transactionWorkflow object with "
                             + "transactionWorkflowId: " + messageInError.getTransactionObjectId(), err);
@@ -379,25 +412,47 @@ public class MPFErrorHandlingUtil {
     /**
      * Update the associated transaction workflow object.
      *
-     * @param messageInError    Message that encountered an error
-     * @param mpfS3Helper       MPF S3 Helper
-     * @param moduleContext     Module Context
-     * @param error             Encountered Error
-     * @param workflowObject    Object to update
+     * @param messageInError Message that encountered an error
+     * @param mpfS3Helper    MPF S3 Helper
+     * @param moduleContext  Module Context
+     * @param error          Encountered Error
+     * @param workflowObject Object to update
+     * @param logger         Context Logger
      * @return Completable
      */
     private static Completable updateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
                                                     ModuleContext moduleContext, Throwable error,
-                                                    JsonObject workflowObject) {
+                                                    JsonObject workflowObject, ContextLogger logger) {
         JsonObject transactionDetails = workflowObject.at(TRANSACTION_DETAILS, JsonObject.class);
-
-        TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
-        if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
-            return Completable.complete();
-        }
-
-        transactionDetails.put(PROCESS_STATUS, status);
-        return mpfS3Helper.saveTransactionWorkflowObject(messageInError, moduleContext.getAppName(), workflowObject);
+        String schemaId = workflowObject.getString(JsonAttributes.SCHEMA_ID);
+        String schemaVersion = "v" + workflowObject.getInteger(JsonAttributes.SCHEMA_VERSION) + ".json";
+        String schemaToFetch = "types/" + String.join(":", schemaId, schemaVersion);
+        logger.debug("Fetching schema for [{}] in {}", schemaToFetch, moduleContext.getApplicationName());
+        Maybe<String> maybeSchema = StringUtils.isEmpty(schemaId) ? Maybe.empty()
+                : SchemasRepo.getInstance(logger).getSchemaForEventAndApp(
+                        moduleContext.getApplicationName(), schemaToFetch);
+        return maybeSchema.toSingle("")
+                .flatMap(schemaWeWant -> {
+                    logger.debug("Desired schema = [{}]", schemaWeWant);
+                    return StringUtils.isEmpty(schemaWeWant) ? Single.just(new JsonObject())
+                            : JsonObject.fromJson(schemaWeWant).toSingle();
+                })
+                .flatMapCompletable(schemaJson -> {
+                    if (Objects.nonNull(schemaJson.at("definitions.transactionDetails.properties.errorMessage.type",
+                            String.class))) {
+                        logger.debug("Error message info for transaction will be populated");
+                        transactionDetails.put(ERROR_MESSAGE, "[" + logger.getLicensePlate() + "] "
+                                + error.getMessage());
+                    }
+                    TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
+                    if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
+                        logger.debug("Error message info for transaction population skipped");
+                        return Completable.complete();
+                    }
+                    transactionDetails.put(PROCESS_STATUS, status);
+                    return mpfS3Helper.saveTransactionWorkflowObject(
+                            messageInError, moduleContext.getApplicationName(), workflowObject);
+                });
     }
 
     /**
@@ -513,18 +568,24 @@ public class MPFErrorHandlingUtil {
                             messageService,
                             currentRetryCount,
                             err);
-                    return mpfS3Helper.getAndDecodeS3File(MessageKeyUtils.determineS3MessageKey(messageInError),
-                                    messageV2.getContextLogger())
-                            .onErrorReturn(readErr -> {
-                                messageV2.getContextLogger().warn("Failed to read latest s3Details for message"
-                                        + " with key " + MessageKeyUtils.determineS3MessageKey(messageInError)
-                                        + ", using s3Details from the version that failed.", readErr);
-                                return messageInError;
-                            }).flatMap(latestMessage ->
-                                    MPFErrorHandlingUtil.createMpfErrorMessage(messageV2.getContextLogger(),
-                                            messageService, messageInError, messageInError, latestMessage,
-                                            MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
-                                            currentRetryCount, err, moduleContext));
+                    Single<Message> latestMessageSingle;
+                    if (isMemoryThrottlingException(err)) {
+                        latestMessageSingle = Single.just(messageInError);
+                    } else {
+                        latestMessageSingle = mpfS3Helper.getAndDecodeS3File(
+                                MessageKeyUtils.determineS3MessageKey(messageInError), messageV2.getContextLogger())
+                                .onErrorReturn(readErr -> {
+                                    messageV2.getContextLogger().warn("Failed to read latest s3Details for message"
+                                            + " with key " + MessageKeyUtils.determineS3MessageKey(messageInError)
+                                            + ", using s3Details from the version that failed.", readErr);
+                                    return messageInError;
+                                });
+                    }
+                    return latestMessageSingle.flatMap(latestMessage ->
+                            MPFErrorHandlingUtil.createMpfErrorMessage(messageV2.getContextLogger(),
+                                    messageService, messageInError, messageInError, latestMessage,
+                                    MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
+                                    currentRetryCount, err, moduleContext));
                 });
     }
 
@@ -587,20 +648,25 @@ public class MPFErrorHandlingUtil {
                         return Single.error(err);
                     } else {
                         messageV2.getMessage().setCurrentRetryCount(currentRetryCount);
-                        long waitIntervalSecs = messageV2.getMessage().getRetrialConfiguration()
-                                .getParkBackOffInSeconds() * 2 * currentRetryCount;
+                        SingleMessage<TLObject> singleMessage = new SingleMessageImpl<>(messageV2,
+                                messageV2.getDecodedPayload());
+                        TLDefaultMpfErrorHandler errorHandler = new TLDefaultMpfErrorHandler();
+                        long waitIntervalSecs = calculateWaitIntervalSecs(
+                                messageV2.getContext(), errorHandler,
+                                currentRetryCount,
+                                messageV2.getMessage().getRetrialConfiguration().getParkBackOffInSeconds(),
+                                singleMessage);
                         messageV2.getContextLogger().error("Encountered error while processing"
-                                + " message with key: "
-                                + message.getS3MessageKey()
+                                + " message with key: " + message.getS3MessageKey()
                                 + ". Will submit an MPF timer to replay the message for retry number "
-                                + currentRetryCount + " with wait interval " + waitIntervalSecs + " seconds.");
-                        // Create timer message for replay
+                                + currentRetryCount + " with wait interval "
+                                + waitIntervalSecs + " seconds.");
                         return isForwardingOutboundMessage(messageV2.getMessage())
-                                ? updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper)
-                                .flatMap(updatedMessage -> createTimerMessageForOutboundRequestReplay(messageV2,
-                                        waitIntervalSecs, disableTranslate))
-                                : createTimerMessageForOutboundRequestReplay(messageV2,
-                                waitIntervalSecs, disableTranslate);
+                                ? updateMessagePayloadForOutboundRequestRetry(messageV2,
+                                message, mpfS3Helper).flatMap(updatedMessage ->
+                                createTimerMessageForOutboundRequestReplay(messageV2, waitIntervalSecs,
+                                        disableTranslate)) : createTimerMessageForOutboundRequestReplay(
+                                messageV2, waitIntervalSecs, disableTranslate);
                     }
                 });
     }
@@ -817,7 +883,7 @@ public class MPFErrorHandlingUtil {
                                                         Optional<TranslateClient> translateClient,
                                                         int currentRetryCount, Throwable error,
                                                         ModuleContext moduleContext) {
-        return createMpfErrorResponseMessage(logger, messageService, messageInError.getPayload(), messageInError,
+        return createMpfErrorResponseMessage(logger, messageService, false, messageInError,
                 originalRequestMessage, latestRequestMessage, translateClient, currentRetryCount, error, moduleContext);
     }
 
@@ -873,7 +939,7 @@ public class MPFErrorHandlingUtil {
                         // DLQ message will only be saved to kafka and will null out the initiating payload and s3
                         // details to meet kafka record size limit
                         errorMessage = createMpfErrorResponseMessage(logger, unwrappedMessage.getMessageService(),
-                                null, unwrappedMessage, unwrappedMessage, unwrappedMessage,
+                                true, unwrappedMessage, unwrappedMessage, unwrappedMessage,
                                 Optional.empty(), 0, error, moduleContext)
                                 .map(message -> updateRegionsForDLQErrorResponse(unwrappedMessage, message));
                     }
@@ -904,7 +970,7 @@ public class MPFErrorHandlingUtil {
      *
      * @param logger                 ContextLogger
      * @param messageService         Message Service to send error message to.
-     * @param initiatingPayload      Value to populate the initiatingPayload field of the error payload.
+     * @param isMessageForDlq        True if error response is being sent to (legacy) DLQ. False otherwise.
      * @param messageInError         Message that errored
      * @param originalRequestMessage Original version of request message corresponding to the response message
      * @param latestRequestMessage   Latest version of request message corresponding to the response message
@@ -914,7 +980,7 @@ public class MPFErrorHandlingUtil {
      * @return Single Message
      */
     private static Single<Message> createMpfErrorResponseMessage(ContextLogger logger, String messageService,
-                                                                 String initiatingPayload, Message messageInError,
+                                                                 boolean isMessageForDlq, Message messageInError,
                                                                  Message originalRequestMessage,
                                                                  Message latestRequestMessage,
                                                                  Optional<TranslateClient> translateClient,
@@ -922,10 +988,14 @@ public class MPFErrorHandlingUtil {
                                                                  ModuleContext moduleContext) {
         boolean isMessageInErrorResponse = messageInError.getMessageClass().isResponse
                 || messageInError.getMessageClass() == MPFMessageClass.ERROR_RESPONSE;
-        MessageError messageError = getMessageError(error, isMessageInErrorResponse, moduleContext);
-        EnvironmentManagerMpfErrorPayloadV2 errorPayload =
-                getMPFErrorPayload(messageInError, messageError, currentRetryCount);
-        errorPayload.getData().setInitiatingPayload(initiatingPayload);
+        MessageError messageError = getMessageError(error, moduleContext);
+        EnvironmentManagerMpfErrorPayloadV2 errorPayload = getMPFErrorPayload(
+                isMessageInErrorResponse ? originalRequestMessage : messageInError,
+                messageError, currentRetryCount);
+        // DLQ error response message
+        if (isMessageForDlq) {
+            trimLegacyDlqMessagePayload(errorPayload, messageError);
+        }
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
                         .map(redisMessageType -> {
@@ -948,10 +1018,12 @@ public class MPFErrorHandlingUtil {
                                             originalRequestMessage.getParentProcessingId())
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
-                                    .withMessageError(messageError);
-                            message = message.withS3Details(latestRequestMessage.getS3Details()
-                                            .withRequestDetails(message.getS3Details().getRequestDetails()))
+                                    .withMessageError(messageError)
                                     .withStepName(originalRequestMessage.getStepName());
+                            if (Objects.nonNull(latestRequestMessage.getS3Details())) {
+                                message = message.withS3Details(latestRequestMessage.getS3Details()
+                                        .withRequestDetails(message.getS3Details().getRequestDetails()));
+                            }
                             return message;
                         }));
     }
@@ -968,10 +1040,10 @@ public class MPFErrorHandlingUtil {
     private static Single<Message> createMpfErrorFactMessage(ContextLogger logger, Message messageInError,
                                                              Optional<TranslateClient> translateClient,
                                                              Throwable error, ModuleContext moduleContext) {
-        MessageError messageError = getMessageError(error, false, moduleContext);
+        MessageError messageError = getMessageError(error, moduleContext);
         EnvironmentManagerMpfErrorPayloadV2 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, 0);
-        errorPayload.getData().setInitiatingPayload(null);
+        trimLegacyDlqMessagePayload(errorPayload, messageError);
         return MessageUtils.getMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
                 .map(redisMessageType -> messageInError.clone()
                         .withMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
@@ -1035,7 +1107,8 @@ public class MPFErrorHandlingUtil {
                                                                                String dlqTopicName) {
         return new MpfDlqManagerIndexDlqMessageTypeDefV1().withData(new com.tracelink.dnp.pojos.mpfdlqmanager
                         .indexdlqmessagetypedefv1.Data().withMessageFilePreSignedUrl(message.getS3MessageKey())
-                        .withDlqMessage(new DlqMessage().withMessageFailedAtApplication(moduleContext.getAppName())
+                        .withDlqMessage(new DlqMessage()
+                                .withMessageFailedAtApplication(moduleContext.getApplicationName())
                                 .withMessageFailedAtTimestamp(MessageUtils.getTimeNow())
                                 .withExceptionClass(error.getClass().getCanonicalName())
                                 .withErrorMessage(error.getMessage())
@@ -1049,7 +1122,9 @@ public class MPFErrorHandlingUtil {
                                 .withMessageProcessingIdentifier(message.getMessageProcessingId())
                                 .withMpfS3MessageKey(message.getS3MessageKey())
                                 .withPublishingApplication(message.getContext().getHeaders().getContext().getAppName())
-                                .withMessagePublishedTimestamp(message.getMessagePublishedTime())))
+                                .withMessagePublishedTimestamp(message.getMessagePublishedTime())
+                                .withOwnerIdentifier(message.getContext().getPublishingOwnerId())
+                                .withContextualOwnerIdentifier(message.getContext().getHeaders().getContextualOwner())))
                 .withOwnerId(message.getContext().getPublishingOwnerId())
                 .withContextualOwnerId(message.getContext().getHeaders().getContextualOwner());
     }
@@ -1057,17 +1132,16 @@ public class MPFErrorHandlingUtil {
     /**
      * Get MessageError object from Throwable.
      *
-     * @param err        Throwable to build from
-     * @param isResponse True if the throwable was thrown when processing a response message.
-     * @param moduleContext          Module Context to retrieve app config
+     * @param err           Throwable to build from
+     * @param moduleContext Module Context to retrieve app config
      * @return MessageError obj
      */
-    public static MessageError getMessageError(Throwable err, boolean isResponse, ModuleContext moduleContext) {
+    public static MessageError getMessageError(Throwable err, ModuleContext moduleContext) {
         MessageError messageError = new MessageError()
                 .withErrorMessage(StringUtils.isNotEmpty(err.getMessage())
                         ? err.getMessage()
                         : err.getClass().getSimpleName())
-                .withIsRetryableError(!isResponse && !shouldFailImmediately(err, moduleContext))
+                .withIsRetryableError(!shouldFailImmediately(err, moduleContext))
                 .withExceptionClass(err.getClass().getCanonicalName())
                 .withErrorLocalizationKey("")
                 .withErrorCode(Integer.toString(DEFAULT_ERROR_CODE));
@@ -1083,5 +1157,68 @@ public class MPFErrorHandlingUtil {
             }
         }
         return messageError;
+    }
+
+    /**
+     * Trim any fields not needed to find or replay legacy DLQ messages.
+     *
+     * @param errorPayload Error payload of legacy DLQ message to trim
+     * @param messageError Message error to trim
+     */
+    private static void trimLegacyDlqMessagePayload(EnvironmentManagerMpfErrorPayloadV2 errorPayload,
+                                                    MessageError messageError) {
+        String errorMessage = errorPayload.getData().getErrorMessage();
+        if (errorMessage.length() > MAX_LEGACY_DLQ_ERROR_MESSAGE_LENGTH) {
+            String trimmedErrorMessage = errorMessage.substring(0, MAX_LEGACY_DLQ_ERROR_MESSAGE_LENGTH) + "...";
+            errorPayload.getData().setErrorMessage(trimmedErrorMessage);
+            messageError.setErrorMessage(trimmedErrorMessage);
+        }
+        messageError.setErrorArgs(null);
+        messageError.setErrorLocalizationKey(null);
+        errorPayload.getData().setErrorArgs(null);
+        errorPayload.getData().setInitiatingPayload(null);
+        errorPayload.getData().setContextVariables(null);
+        errorPayload.getData().setErrorLocalizationKey(null);
+        errorPayload.getData().setProcessNetworkId(null);
+        errorPayload.getData().setInitiatingStepName(null);
+    }
+
+    /**
+     * Determines wait interval for retries based on current retry and the backoff configuration.
+     *
+     * @param context          Context to get the appConfig
+     * @param errorHandler          Handler to calculate interval
+     * @param currentRetryCount     current retry to use for calculating wait time.
+     * @param parkBackoffInSeconds  backoff to use for calculating wait time
+     * @param singleMessage         error message or message that failed
+     * @return                      long value of the wait interval in seconds.
+     */
+    public static long calculateWaitIntervalSecs(TLContext context, TLErrorMessageHandlerRxV2 errorHandler,
+                                                 int currentRetryCount, long parkBackoffInSeconds,
+                                                 SingleMessage singleMessage) {
+        boolean linearBackoffConfig = DEFAULT_USE_LINEAR_BACKOFF;
+        long maxBackoffInSeconds = DEFAULT_MAX_BACKOFF_IN_SECONDS;
+        if (context instanceof DnpContextRx) {
+            linearBackoffConfig = ((DnpContextRx)context).configuration()
+                    .getValue(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF, Boolean.class);
+            maxBackoffInSeconds = ((DnpContextRx)context).configuration()
+                    .getValue(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS, Long.class);
+        } else if (context instanceof DnpContextJs) {
+            linearBackoffConfig = (boolean)((DnpContextJs)context).configuration().getConfigMap()
+                    .getOrDefault(USE_LINEAR_BACKOFF, DEFAULT_USE_LINEAR_BACKOFF);
+            maxBackoffInSeconds = ((Number)((DnpContextJs)context).configuration().getConfigMap()
+                    .getOrDefault(MAX_BACKOFF_IN_SECONDS, DEFAULT_MAX_BACKOFF_IN_SECONDS)).longValue();
+        }
+        long waitInterval;
+        if (linearBackoffConfig) {
+            waitInterval = currentRetryCount * 2 * parkBackoffInSeconds;
+        } else {
+            waitInterval = errorHandler.calculateWaitIntervalSecs(singleMessage, currentRetryCount,
+                    parkBackoffInSeconds);
+        }
+        if (waitInterval > maxBackoffInSeconds) {
+            waitInterval = maxBackoffInSeconds;
+        }
+        return waitInterval;
     }
 }

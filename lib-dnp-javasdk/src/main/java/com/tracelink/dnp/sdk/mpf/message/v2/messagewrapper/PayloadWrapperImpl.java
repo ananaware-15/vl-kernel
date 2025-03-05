@@ -19,6 +19,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Objects;
+import java.util.Optional;
 
 import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN;
 
@@ -189,7 +190,14 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
 
     @Override
     public PartitionGroupConfiguration getPartitionGroupConfiguration() {
-        return message.getPartitionGroupConfiguration();
+        return Optional.ofNullable(message.getPartitionGroupConfiguration())
+                .map(config -> new PartitionGroupConfiguration()
+                        .withPartitionGroupName(config.getPartitionGroupName())
+                        .withPartitionKey(config.getPartitionKey())
+                        .withResponsePartitionGroupName(config.getResponsePartitionGroupName())
+                        .withResponsePartitionKey(config.getResponsePartitionKey())
+                        .withFailOnInvalidPartitionGroup(config.getFailOnInvalidPartitionGroup()))
+                .orElse(null);
     }
 
     @Override

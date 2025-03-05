@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -14,6 +15,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
@@ -73,7 +75,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT_FOR_QUERY;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT_FOR_QUERY_COLLECTION;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -110,16 +115,17 @@ public class TLDBDelegatorTest {
     private TLDBDelegator delegator;
     private TLDBMetricRegistry tldbMetricRegistry;
     private ModuleContext moduleContext;
+    private TLDBDelegator.ReadContextPack readContextPack;
     private TLDBClientRxCacheAdapterImpl cacheAdapter = Mockito.mock(TLDBClientRxCacheAdapterImpl.class);
     private com.tracelink.wv.client.result.ReadResult MOCKING_READ_RESULT = com.tracelink.wv.client.result.ReadResult
-            .builder().addPrimaryKey(Guid.type1()).build();
-    private com.tracelink.wv.client.result.ReadResult MOCKING_READ_RESULT2 = com.tracelink.wv.client.result.ReadResult
             .builder().addPrimaryKey(Guid.type1()).build();
     private final String WRITE_FOR_SAVE = ResourceUtils.loadResource("/data/cache/dnp-user-for-save.json");
 
     @Before
     public void before() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new Jdk8Module());
+
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
         when(memcachedClient.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
@@ -161,6 +167,14 @@ public class TLDBDelegatorTest {
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
 
+        readContextPack = new TLDBDelegator.ReadContextPack()
+                .setReadContext(mockReadContext())
+                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
+                .setOwnerId("prometheus")
+                .setRequesterMemberships(Set.of())
+                .setLinking(false)
+                .setLinkingOff(Set.of());
+
         TestUtils.setupThreading();
     }
 
@@ -192,14 +206,6 @@ public class TLDBDelegatorTest {
 
     @Test
     public void getOneTest() throws Exception {
-        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
-                .setReadContext(mockReadContext())
-                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId("prometheus")
-                .setRequesterMemberships(Set.of())
-                .setLinking(false)
-                .setLinkingOff(Set.of());
-
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
         String key1 = MOCKING_READ_RESULT.getDocuments().get(0).primaryKey().get();
@@ -241,15 +247,43 @@ public class TLDBDelegatorTest {
     }
 
     @Test
-    public void getManyTest() throws Exception {
-        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
-                .setReadContext(mockReadContext())
-                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId("prometheus")
-                .setRequesterMemberships(Set.of())
-                .setLinking(false)
-                .setLinkingOff(Set.of());
+    public void getOneAfterTransactionWithCacheTest() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
+        String key1 = MOCKING_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        WorldviewReadResultImpl wvReadResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT);
+
+        when(cacheAdapter.getWithLoader(eq(key1),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(wvReadResult));
+
+        Single<ReadResult> result = delegator.getOneAfterTransaction(key1,0, readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(1)).getWithLoader(eq(key1), any(TLDBDataLoader.class),
+                any(ContextLogger.class), any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void getOneLatestWithCacheTest() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+
+        String key1 = MOCKING_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        WorldviewReadResultImpl wvReadResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT);
+
+        when(cacheAdapter.getWithLoader(eq(key1),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(wvReadResult));
+
+        Single<ReadResult> result = delegator.getOneLatest(key1, readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(1)).getWithLoader(eq(key1), any(TLDBDataLoader.class),
+                any(ContextLogger.class), any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void getManyTest() throws Exception {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
         when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
@@ -292,15 +326,61 @@ public class TLDBDelegatorTest {
     }
 
     @Test
-    public void getManyTest_withEmptyKeyList() throws InterruptedException {
-        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
-                .setReadContext(mockReadContext())
-                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId("prometheus")
-                .setRequesterMemberships(Set.of())
-                .setLinking(false)
-                .setLinkingOff(Set.of());
+    public void getManyAfterTransaction() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        String key1 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
 
+        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        Single<ReadResult> result = delegator.getManyAfterTransaction(List.of(key1,key2), 0, readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void getManyLatestWithCacheTest() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+
+        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(MOCKING_MULTIPLE_READ_RESULT));
+
+        String key1 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
+
+        Single<ReadResult> result = delegator.getManyLatest(List.of(key1,key2), readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void getByIdAfterTransactionTest() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
+
+        String key1 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(0).primaryKey().get();
+        String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
+        when(cacheAdapter.getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        Single<ReadResult> result = delegator.getByIdAfterTransaction(randomKey(), Set.of(key1, key2), 0, readContextPack);
+        result.test().assertNoErrors();
+
+        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
+    }
+
+    @Test
+    public void getManyTest_withEmptyKeyList() throws InterruptedException {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
         when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
@@ -320,17 +400,8 @@ public class TLDBDelegatorTest {
                 com.tracelink.wv.utils.common.model.context.ReadContext.class));
     }
 
-
     @Test
     public void query_keysOnly_keyFormat_is_primary_key() throws Exception {
-        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
-                .setReadContext(mockReadContext())
-                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId("prometheus")
-                .setRequesterMemberships(Set.of())
-                .setLinking(false)
-                .setLinkingOff(Set.of());
-
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
         ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
@@ -417,14 +488,6 @@ public class TLDBDelegatorTest {
 
     @Test
     public void queryWithTrueQueryCacheTest() throws Exception {
-        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
-                .setReadContext(mockReadContext())
-                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId("prometheus")
-                .setRequesterMemberships(Set.of())
-                .setLinking(false)
-                .setLinkingOff(Set.of());
-
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
         when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
 
@@ -472,6 +535,225 @@ public class TLDBDelegatorTest {
                 .invoke("queryWithDbOnly", any(TLDatabaseRx.class), any(com.tracelink.wv.utils.common.model.query.QueryWithScope.class),
                         any(com.tracelink.wv.utils.common.model.context.ReadContext.class));
     }
+
+    @Test
+    public void queryWithIncludeFieldsHavingNestedFields() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        com.tracelink.wv.client.result.ReadResult wvClientReadResult =
+                mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(new String[]{"data/username", "data/base/city", "base/code", "dataVersion", "random"});
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+            Optional<String> res = r.documents().get(0).payload();
+            System.out.println(res.get());
+            String exe  = "{\"dataVersion\":1,\"data\":{\"username\":\"PENDING\"}}";
+                    assertEquals(res.get(), exe);
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
+    @Test
+    public void queryWithIncludeFieldsHavingNestedFieldsCollection() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY_COLLECTION);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        com.tracelink.wv.client.result.ReadResult wvClientReadResult =
+                mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(new String[]{"data/certifications/trainingDetails/instructors/expertiseAreas" });
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    Optional<String> res = r.documents().get(0).payload();
+                    System.out.println(res.get());
+                    String exe  = "{\"data\":{\"certifications\":[{\"trainingDetails\":{\"instructors\":[{\"expertiseAreas\":[\"CloudComputing\",\"AWS\",\"DevOps\"]},{\"expertiseAreas\":[\"Security\",\"Networking\"]}]}},{\"trainingDetails\":{\"instructors\":[{\"expertiseAreas\":[\"AWS\",\"DevOps\"]},{\"expertiseAreas\":[\"Security\"]}]}},{}]}}";
+                    assertEquals(exe, res.get());
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
+    @Test
+    public void queryWithIncludeFieldsForEmptyDocs() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl();
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(null);
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    assertTrue(r.documents().isEmpty());
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
+    @Test
+    public void queryWithIncludeFieldsAsNull() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(null);
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    Optional<String> res = r.documents().get(0).payload();
+                    System.out.println(res);
+                    String exe  = "{\"schemaId\":\"wv:dnp-user-schema\",\"schemaVersion\":1,\"dataVersion\":1,\"data\":{\"username\":\"PENDING\",\"age\":5},\"id\":\"xxx1\"}";
+                    assertEquals(res.get(), exe);
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
+    @Test
+    public void queryWithIncludeFieldsAsEmpty() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(new String[]{});
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    Optional<String> res = r.documents().get(0).payload();
+                    String exe  = "{\"schemaId\":\"wv:dnp-user-schema\",\"schemaVersion\":1,\"dataVersion\":1,\"data\":{\"username\":\"PENDING\",\"age\":5},\"id\":\"xxx1\"}";
+                    assertEquals(res.get(), exe);
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+    }
+
+    @Test
+    public void luceneQueryWithIncludeFieldsHavingNestedFields() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        com.tracelink.wv.client.result.ReadResult wvClientReadResult =
+                mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        String schemaId = "wv:dnp-user-schema";
+        Term term = Filters.fts(schemaId, "index-lucene-username:\"sam\"");
+        Query query = Filters.query(term);
+        query.setMaximumResults(5);
+        query.setIncludeFields(new String[]{"data/username", "data/base/city", "base/code", "dataVersion", "random"});
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    Optional<String> res = r.documents().get(0).payload();
+                    System.out.println(res.get());
+                    String exe  = "{\"dataVersion\":1,\"data\":{\"username\":\"PENDING\"}}";
+                    assertEquals(res.get(), exe);
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
+    @Test
+    public void queryWithIncludeFieldsHavingID() {
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT_FOR_QUERY);
+
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class),
+                any(TLDBQueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(readResult));
+
+        com.tracelink.wv.client.result.ReadResult wvClientReadResult =
+                mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        String schemaId = "wv:dnp-user-schema";
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        query.setIncludeFields(new String[]{"id"});
+
+        when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq(WvUtils.QUERY_SCOPE_SCHEMA_ID)))
+                .thenReturn(Single.just(List.of(WvUtils.QUERY_SCOPE_SCHEMA_ID)));
+
+        Single<ReadResult> result = delegator.query(query, readContextPack);
+        result.doOnSuccess(r -> {
+                    Optional<String> res = r.documents().get(0).payload();
+                    System.out.println(res.get());
+                    String exe  = "{\"schemaId\":\"wv:dnp-user-schema\",\"schemaVersion\":1,\"dataVersion\":1,\"data\":{\"username\":\"PENDING\",\"age\":5},\"id\":\"xxx1\"}";
+                    assertEquals(res.get(), exe);
+                }).doOnError(t -> t.printStackTrace())
+                .test().assertNoErrors();
+
+    }
+
 
     @Test
     public void queryTest_BothInCache_KeyOnly() {
@@ -553,18 +835,19 @@ public class TLDBDelegatorTest {
         when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
-        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.utils.common.model.context.WriteContext.class)))
+        when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.utils.common.model.context.WriteContext.class),anyMap()))
                 .thenReturn(Single.just(mockBatchWriteResult));
 
         String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",key);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        Map<String, String> idToOperationMap = new HashMap<>();
         String keyToExpect = WvUtils.getEffectiveKey(jsonToSave);
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
-                delegator.saveOne(jsonToSave, contextPack, primaryKeyContextualOwnerIdMap);
+                delegator.saveOne(jsonToSave, contextPack, primaryKeyContextualOwnerIdMap,idToOperationMap);
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
-                any( com.tracelink.wv.utils.common.model.context.WriteContext.class));
+                any( com.tracelink.wv.utils.common.model.context.WriteContext.class),anyMap());
 
     }
 
@@ -733,12 +1016,38 @@ public class TLDBDelegatorTest {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> writeResult =
-                delegator.deleteMany(keysToSave, contextPack, primaryKeyContextualOwnerIdMap);
+                delegator.deleteMany(keysToSave, contextPack, primaryKeyContextualOwnerIdMap,
+                        DEFAULT_DELETE_MANY_LIMIT);
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                                                                   any(com.tracelink.wv.utils.common.model.context.WriteContext.class));
 
+    }
+
+    @Test
+    public void deleteManyLimitTest() throws Exception {
+        TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
+        // create context pack
+        WriteContext writeContext = WriteContext.builder().setSkipVerChk(true).build();
+        contextPack.setOwnerId(Guid.type1());
+        contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
+        contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
+        contextPack.setWriteContext(writeContext);
+
+        //prepare some data
+        List<String> keysToDelete = new ArrayList<>();
+        int NUM_RECORDS = TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT + 1;
+        for (int i = 1; i <= NUM_RECORDS; i++) {
+            keysToDelete.add("wv:dnp-user-schema#" + i);
+        }
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        //invoke the test
+        Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> writeResult =
+                delegator.deleteMany(keysToDelete, contextPack, primaryKeyContextualOwnerIdMap,
+                        DEFAULT_DELETE_MANY_LIMIT);
+        writeResult.test().assertError(error -> error.getMessage()
+                .contains("invalid deleteMany request as number of unique pk's to delete exceeds set limit"));
     }
 
     @Test
@@ -810,13 +1119,47 @@ public class TLDBDelegatorTest {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult> writeResult =
-                delegator.batchWrite(writeBatch, contextPack, primaryKeyContextualOwnerIdMap);
+                delegator.batchWrite(writeBatch, contextPack, primaryKeyContextualOwnerIdMap,
+                        DEFAULT_DELETE_MANY_LIMIT);
        // writeResult.test().assertNoErrors();
 
         //verify calls that were made
 //        verify(cacheAdapter, times(2)).invalidateByKeys(keysToSave);
 //        verify(internalTLDB, times(1))
 //               .saveMany(eq(tldbWriteBatch), any(com.tracelink.wv.utils.common.model.context.WriteContext.class));
+    }
+
+
+    @Test
+    public void batchWriteDeleteOptionLimitTest() throws Exception {
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap())).thenReturn(Single.just(List.of()));
+
+        TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
+        // create context pack
+        WriteContext writeContext = WriteContext.builder().setSkipVerChk(true).build();
+        contextPack.setOwnerId(Guid.type1());
+        contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
+        contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
+        contextPack.setWriteContext(writeContext);
+
+        DataWrapper dataWrapperMock = Mockito.mock(DataWrapper.class);
+        Map<String, DataWrapper> dataWrapperMap = new TreeMap<>();
+        PowerMockito.when(dataWrapperMock.isDeleted()).thenReturn(true);
+        int NUM_RECORDS = TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT + 1;
+        for (int i = 1; i <= NUM_RECORDS; i++) {
+            dataWrapperMap.put("wv:dnp-user-schema#" + i, dataWrapperMock);
+        }
+        WriteBatchImpl writeBatch = Mockito.mock(WriteBatchImpl.class);
+        TLDBWriteBatchImpl tldbWriteBatch = Mockito.mock(TLDBWriteBatchImpl.class);
+        Mockito.when(tldbWriteBatch.getBatch()).thenReturn(dataWrapperMap);
+        Mockito.when(writeBatch.toTLDBWriteBatch()).thenReturn(tldbWriteBatch);
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        //invoke the test
+        Single<com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult> writeResult =
+                delegator.batchWrite(writeBatch, contextPack, primaryKeyContextualOwnerIdMap,
+                        DEFAULT_DELETE_MANY_LIMIT);
+        writeResult.test().assertError(error -> error.getMessage()
+                .contains("invalid batchWrite request as number of unique pk's to delete exceeds set limit"));
     }
 
     @Test

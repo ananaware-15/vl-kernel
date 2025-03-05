@@ -2,8 +2,9 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import org.elasticsearch.search.SearchHit;
 
@@ -27,7 +28,8 @@ public class JsSearchHit {
      */
     public static JsSearchHit fromElasticsearchResponse(SearchHit searchHit) {
         return new JsSearchHit()
-                .withSourceAsMap(searchHit.getSourceAsMap())
+                .withSourceAsMap((Map<String, Object>) ElasticsearchUtils
+                        .stripOffNullFromMap(searchHit.getSourceAsMap()))
                 .withSourceAsString(searchHit.getSourceAsString())
                 .withId(searchHit.getId())
                 .withSortValues(searchHit.getSortValues())

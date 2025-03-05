@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
@@ -25,10 +24,11 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.CompositeMessage;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
@@ -55,7 +55,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -85,13 +84,12 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.HANDLE_MESSAGE_ERROR_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.HANDLE_MESSAGE_SUCCESS_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_MISSING_TAG;
@@ -102,6 +100,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_TYPE_T
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SIZE_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POST_PROCESS_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PRE_PROCESS_LATENCY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.getMessageSizeBucket;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
@@ -132,15 +131,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected static final Class<TLMessageProcessor> MESSAGE_HANDLER_TIMER_METRIC_CLASS = TLMessageProcessor.class;
     protected final ObjectMapper mapper;
     private final TLMessagePipelineManager pipelineManager;
-
-    private static final long SIZE_1_KB = 1000L;
-    private static final long KB_PER_MB = 1000L;
-    private static final long KB_PER_GB = KB_PER_MB * KB_PER_MB;
-    // Default bucket boundaries 50KB, 100KB, 1MB, 10MB, 100MB, 250MB, 500MB, 1GB (Uses 1 MB = 1000 KB).
-    private static final List<Long> DEFAULT_MESSAGE_SIZE_RANGES =
-            List.of(50L, 100L, KB_PER_MB, 10 * KB_PER_MB, 100 * KB_PER_MB, 250 * KB_PER_MB, 500 * KB_PER_MB, KB_PER_GB);
-    public static final String MESSAGE_SIZE_RANGE_CONFIG_KEY = "mpfMessageSizeMetricRanges";
-    private static final ConcurrentMap<String, List<Long>> MESSAGE_SIZE_RANGE_MAP = Maps.newConcurrentMap();
 
     DnpBaseMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder.getModuleContext(), builder.getConfig(), builder.getLicensePlate());
@@ -286,93 +276,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     @Override
     public Timer getProcessMessageTimer(Message message, String timerName) {
-        String bucket = getMessageSizeBucket(message.getTotalMessageSize());
+        String bucket = getMessageSizeBucket(message.getTotalMessageSize(), moduleContext, defaultLogger);
         return metricsRegistry.timer(getHandlerClassName(), timerName, Pair.of(MESSAGE_SIZE_TAG, bucket));
-    }
-
-    /**
-     * Get a sorted list of message size ranges based on app config.
-     *
-     * @return Sorted list of message size range boundaries from comma-separated list in app config
-     */
-    private List<Long> getMessageSizeRangesFromAppConfig() {
-        String messageSizeRangeConfigValue = (String) moduleContext.getConfigMap().get(MESSAGE_SIZE_RANGE_CONFIG_KEY);
-        if (StringUtils.isBlank(messageSizeRangeConfigValue)) {
-            return DEFAULT_MESSAGE_SIZE_RANGES;
-        }
-        return MESSAGE_SIZE_RANGE_MAP.computeIfAbsent(messageSizeRangeConfigValue, this::parseAndSortMessageSizeRanges);
-    }
-
-    /**
-     * Parse and sort the message size ranges from the app config.
-     *
-     * @param messageSizeRangeConfigValue App config value for message size ranges.
-     * @return Sorted list of message size range boundaries.
-     */
-    private List<Long> parseAndSortMessageSizeRanges(String messageSizeRangeConfigValue) {
-        List<Long> sanitizedList = Arrays.stream(messageSizeRangeConfigValue.split(","))
-                .map(size -> {
-                    long parsedValue;
-                    try {
-                        parsedValue = Long.parseLong(size);
-                    } catch (NumberFormatException exception) {
-                        defaultLogger.warn("Invalid message size found for app config {}."
-                                + " Found {}, was expecting a number", MESSAGE_SIZE_RANGE_CONFIG_KEY, size);
-                        parsedValue = 0;
-                    }
-                    return parsedValue;
-                }).filter(size -> size > 0)
-                .sorted()
-                .collect(Collectors.toList());
-        if (CollectionUtils.isEmpty(sanitizedList)) {
-            return DEFAULT_MESSAGE_SIZE_RANGES;
-        }
-        return sanitizedList;
-    }
-
-    /**
-     * Get the bucket for the given message size based on app config.
-     *
-     * @param messageSize Total message size of the message.
-     * @return Message size bucket tag value
-     */
-    private String getMessageSizeBucket(long messageSize) {
-        List<Long> sizeRanges = getMessageSizeRangesFromAppConfig();
-        long minSize = 0;
-        for (long size : sizeRanges) {
-            if (messageSize <= size * SIZE_1_KB) {
-                return formatMessageSizeBucketTagValue(minSize, size);
-            }
-            minSize = size;
-        }
-        return String.format("> %s", formatMessageSize(minSize));
-    }
-
-    /**
-     * Format the message size range boundaries for a metric tag value.
-     *
-     * @param minSizeInKb Low end of message size range (in KB)
-     * @param maxSizeInKb High end of message size range (in KB)
-     * @return Formatted tag value for the message size bucket with the given boundaries.
-     */
-    private String formatMessageSizeBucketTagValue(long minSizeInKb, long maxSizeInKb) {
-        return String.format("%s - %s", formatMessageSize(minSizeInKb), formatMessageSize(maxSizeInKb));
-    }
-
-    /**
-     * Format the given message size to display as a tag.
-     *
-     * @param messageSizeInKb Size to format (in KB)
-     * @return String-formatted size
-     */
-    private String formatMessageSize(double messageSizeInKb) {
-        if (messageSizeInKb < KB_PER_MB) {
-            return messageSizeInKb + " KB";
-        } else if (messageSizeInKb < KB_PER_GB) {
-            return (messageSizeInKb / KB_PER_MB) + " MB";
-        } else {
-            return (messageSizeInKb / KB_PER_GB) + " GB";
-        }
     }
 
     /**
@@ -396,7 +301,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @param error Error to format if it is a TimeoutException
      * @return Single.error
      */
-    protected Single<T> formatTimeoutError(Throwable error) {
+    protected Single<List<MPFPayloadBase>> formatTimeoutError(Throwable error) {
         if (error instanceof TimeoutException) {
             String handlerName = Objects.nonNull(messageHandlerRx)
                     ? messageHandlerRx.getClass().getSimpleName()
@@ -530,7 +435,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     private HeadersInternalRequestHeaderV2 createHeadersForPreCommitHook(ModuleContext moduleContext) {
         var headerContext = new HeaderContextV2()
-                .withAppName(moduleContext.getAppName())
+                .withAppName(moduleContext.getApplicationName())
                 .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .withAuthzToken("");
         return new HeadersInternalRequestHeaderV2()
@@ -549,12 +454,14 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected Single<MPFIntermediateMessageV2> updateHeaders(MPFIntermediateMessageV2 imMessage) {
         HeadersInternalRequestHeaderV2 header = imMessage.getMessage().getContext().getHeaders();
+        header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
+        trimLicensePlateIfNeeded(header, moduleContext, defaultLogger);
         HeaderContextV2 context = imMessage.getMessage().getContext().getHeaders().getContext();
 
         return Single.just(imMessage.withUpdatedHeader(new HeadersInternalRequestHeaderV2()
                 .withEventName(String.format("%s:%s", messageService, messageType))
                 .withCorrelationId(StringUtils.EMPTY)
-                .withLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate())
+                .withLicensePlate(header.getLicensePlate())
                 .withLocalizationCode(header.getLocalizationCode())
                 .withDataspace(header.getDataspace())
                 .withFromMethod(StringUtils.EMPTY)
@@ -570,7 +477,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .withAuthzToken(context.getAuthzToken())
                         .withEventId(uuid())
                         .withOwnerId(context.getOwnerId())
-                        .withAppName(moduleContext.getAppName())
+                        .withAppName(moduleContext.getApplicationName())
                         .withPublisher(uuid())
                         .withTimestamp(utcNow()))
                 .withIsMock(false)
@@ -794,7 +701,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             return Single.just(message);
         } else {
             return JsonSchemaManager.getInstance(moduleContext)
-                    .validateJson(vertx, moduleContext.getAppName(), payload,
+                    .validateJson(vertx, moduleContext.getApplicationName(), payload,
                             FilenameUtils.removeExtension(message.getMessage().getPayloadSchemaName()),
                             message.getContextLogger())
                     .toSingleDefault(message);
@@ -812,7 +719,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected Single<MPFIntermediateMessageV2> makePayloadForJsHandler(
             MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
         return JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, moduleContext.getAppName(), payload,
+                .validateJson(vertx, moduleContext.getApplicationName(), payload,
                         FilenameUtils.removeExtension(mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
                         mpfIntermediateMessage.getContextLogger())
                 .toSingleDefault(mpfIntermediateMessage

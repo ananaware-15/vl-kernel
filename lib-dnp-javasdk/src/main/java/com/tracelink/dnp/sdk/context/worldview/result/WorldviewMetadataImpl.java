@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Objects;
@@ -29,6 +29,20 @@ public class WorldviewMetadataImpl implements Metadata {
         this.schemaId = metadata.getSchemaId();
         this.schemaVersion = metadata.getSchemaVersion();
         this.primaryKey = metadata.getKey();
+        this.dataVersion = metadata.getDataVersion();
+        this.indexTarget = metadata.getIndexTarget();
+        this.dbTxId = metadata.getDbTxId();
+    }
+
+    /**
+     * Constructs a new instance of WorldviewMetadataImpl by copying the provided metadata.
+     *
+     * @param metadata The metadata to copy from.
+     */
+    public WorldviewMetadataImpl(Metadata metadata) {
+        this.schemaId = metadata.getSchemaId();
+        this.schemaVersion = metadata.getSchemaVersion();
+        this.primaryKey = metadata.getPrimaryKey();
         this.dataVersion = metadata.getDataVersion();
         this.indexTarget = metadata.getIndexTarget();
         this.dbTxId = metadata.getDbTxId();

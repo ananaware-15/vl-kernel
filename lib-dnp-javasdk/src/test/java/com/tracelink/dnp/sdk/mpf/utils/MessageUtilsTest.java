@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -19,21 +20,23 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
-import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wv.utils.util.Guid;
@@ -56,22 +59,42 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_KEY_CENSOR;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.API_TOKEN_SECRET_CENSOR;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.AUTHZ_TOKEN_CENSOR;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.LICENSE_PLATE_DELIMITER;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_NUM_OF_LP_SEGMENTS_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.PAYLOAD_CENSOR;
 import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -92,7 +115,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, PojoSchemaUtils.class})
+@PrepareForTest({Utils.class})
 public class MessageUtilsTest extends MPFTestBaseHelper{
 
     private ModuleContext moduleContext;
@@ -149,7 +172,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
 
     @Test
     public void testTimerPublishFact() {
-        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext, contextLogger);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
@@ -196,7 +219,69 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .setContextualOwner("contextualOwner")
                 .setOwnerId("ownerId")
                 .setStack("")
-                .setHeaderStack("{\"id\":\"value\"}")
+                .setHeaderStack("null")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
+
+        HeadersInternalRequestHeaderV2 headers =
+                MessageUtils.createTimerMessageInternalRequestHeader(headersV2,factHolder);
+
+        assertEquals("AuthTokenOVERWRITE", headers.getContext().getAuthzToken());
+        assertEquals("licensePlateOVERWRITE", headers.getLicensePlate());
+        assertEquals("localeOVERWRITE", headers.getLocalizationCode());
+        assertEquals("TestApp", headers.getContext().getAppName());
+    }
+
+    @Test
+    public void testTimerPublishFactInvalidHeaderStack() {
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext, contextLogger);
+        var metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext,
+                verticleMessenger,
+                metricRegistry);
+        HeaderContextV2 contextV2 = new HeaderContextV2()
+                .withOwnerId("OwnerPerson")
+                .withAppName("TestApp")
+                .withAuthzToken("AuthToken");
+        HeadersInternalRequestHeaderV2 headersV2 = new HeadersInternalRequestHeaderV2()
+                .withContext(contextV2)
+                .withLicensePlate("ILOVNY")
+                .withLocalizationCode("locale")
+                .withDataspace("Spaaaace")
+                .withProcessNetworkId("412")
+                .withContextualOwner("416")
+                .withSpanId("Spinspan")
+                .withTraceId("Tracetrack")
+                .withStack(new HashMap<>());
+
+        TransportClientRx clients = Mockito.mock(TransportClientRx.class);
+        EventClientRx eventClient = Mockito.mock(EventClientRx.class);
+        context = Mockito.mock(DnpContextRx.class);
+        doReturn(clients).when(context).transport();
+        doReturn(eventClient).when(clients).events();
+
+        Vertx vertx = Mockito.mock(Vertx.class);
+        MessageClientRxImpl spiedMessageClientRx;
+        MessageClientRxImpl messageClientRx = new MessageClientRxImpl(contextLogger,
+                createMockHeadersInternalRequestHeaderV2(),
+                moduleContext,
+                vertx,
+                eventClient, contextReqs);
+        spiedMessageClientRx = spy(messageClientRx);
+        ForwardingOutboundMpfMessageV1 message = new ForwardingOutboundMpfMessageV1();
+
+        TimerFactHolder factHolder = new TimerFactHolder.Builder<>()
+                .setMessageClient(spiedMessageClientRx)
+                .setMessageType("type")
+                .setPayload(message)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateOVERWRITE")
+                .setLocalizationCode("localeOVERWRITE")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("")
+                .setHeaderStack(null)
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .build();
 
@@ -224,6 +309,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .withContextualOwner("416")
                 .withSpanId("Spinspan")
                 .withTraceId("Tracetrack")
+                .withServiceId("serviceIdOrig")
                 .withStack(new HashMap<>());
 
         MessageClientRxImpl messageClientRx = mock(MessageClientRxImpl.class);
@@ -239,6 +325,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .setProcessNetworkId("pnId")
                 .setContextualOwner("contextualOwner")
                 .setOwnerId("ownerId")
+                .setServiceId("serviceIdNew")
                 .setStack("")
                 .setHeaderStack("{\"0\":\"olympus|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1\","
                         + "\"1\": \"local|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1\","
@@ -253,6 +340,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         assertEquals("licensePlateOVERWRITE", headers.getLicensePlate());
         assertEquals("localeOVERWRITE", headers.getLocalizationCode());
         assertEquals("mpf-test-js", headers.getContext().getAppName());
+        assertEquals("serviceIdNew", headers.getServiceId());
 
         TimerRequestHolder requestHolder = new TimerRequestHolder.Builder()
                 .setMessageClient(messageClientRx)
@@ -265,6 +353,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .setProcessNetworkId("pnId")
                 .setContextualOwner("contextualOwner")
                 .setOwnerId("ownerId")
+                .setServiceId("serviceIdNew")
                 .setStack("")
                 .setHeaderStack("{\"0\":\"olympus|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1\","
                         + "\"1\": \"local|mpf-test-js|module-mpf-test|mpf-test:create-helloWorld-rx:v1\","
@@ -278,6 +367,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         assertEquals("licensePlateOVERWRITE", headers.getLicensePlate());
         assertEquals("localeOVERWRITE", headers.getLocalizationCode());
         assertEquals("mpf-test", headers.getContext().getAppName());
+        assertEquals("serviceIdNew", headers.getServiceId());
     }
 
     @Test
@@ -432,8 +522,23 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
 
     @Test
     public void testS3Censor(){
-        String censoredToken = MessageUtils.censorAuthZToken("\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"eyJhbGciOiJFUzI1NiJ9.eyJVc2VyIjp7ImlkIjoiMGEzMzgzZDAtZjliMC0xMWVhLThlNTYtMDI0MmFjMTEwMDE1IiwiZW1haWwiOiJrY2hpdGFsZSthZG1pbkB0cmFjZWxpbmsuY29tIiwiZ2l2ZW5OYW1lIjoiS2V0YWtpIiwic3VybmFtZSI6IkNoaXRhbGUiLCJhY3RpdmUiOnRydWV9LCJDb21wYW55TWVtYmVyc2hpcHMiOlt7Im5hbWUiOiJQUk9NRVRIRVVTX0FQUExJQ0FUSU9OIiwibmV0d29ya05vZGVJZCI6ImNmN2NjN2Q5LTg1MzgtNGZkOC1iMjg3LTQyYzAxZWZlMGQ0NiJ9XSwiQXBwbGljYXRpb25NZW1iZXJzaGlwcyI6W10sIlByb2Nlc3NOZXR3b3JrTWVtYmVyc2hpcHMiOltdfQ._7xjL1ziyUL_QU3TmTIgMadtVpYaushBH94osHZSi4nsE0OiXM3OrXBJo8TJzoDQ4KB8W9OGnUVOtJt6c2qB1w\",\"spanId\":null,");
-        assertEquals(censoredToken, "\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"[CENSORED]\",\"spanId\":null,");
+        String censoredToken = MessageUtils.censorSensitiveData("\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"payload\":\"{\\\"schemaVersion\\\":1,\\\"data\\\":{\\\"mpfTestPayloadUrls\\\":{},\\\"mpfTestPayloadInnerUrls\\\":{\\\"testMpfTestPayloadUrlTypeDef\\\":{}},\\\"mpfTestPayloadUrlsList\\\":[]}}\",\"authzToken\":\"eyJhbGciOiJFUzI1NiJ9.eyJVc2VyIjp7ImlkIjoiMGEzMzgzZDAtZjliMC0xMWVhLThlNTYtMDI0MmFjMTEwMDE1IiwiZW1haWwiOiJrY2hpdGFsZSthZG1pbkB0cmFjZWxpbmsuY29tIiwiZ2l2ZW5OYW1lIjoiS2V0YWtpIiwic3VybmFtZSI6IkNoaXRhbGUiLCJhY3RpdmUiOnRydWV9LCJDb21wYW55TWVtYmVyc2hpcHMiOlt7Im5hbWUiOiJQUk9NRVRIRVVTX0FQUExJQ0FUSU9OIiwibmV0d29ya05vZGVJZCI6ImNmN2NjN2Q5LTg1MzgtNGZkOC1iMjg3LTQyYzAxZWZlMGQ0NiJ9XSwiQXBwbGljYXRpb25NZW1iZXJzaGlwcyI6W10sIlByb2Nlc3NOZXR3b3JrTWVtYmVyc2hpcHMiOltdfQ._7xjL1ziyUL_QU3TmTIgMadtVpYaushBH94osHZSi4nsE0OiXM3OrXBJo8TJzoDQ4KB8W9OGnUVOtJt6c2qB1w\",\"spanId\":null,\"apiTokenKey\":\"g3456f3d-2324-1243-1234-53028370d396\",\"apiTokenSecret\":\"ofhgsjdhfgpqh34jngflkgnslkdfg\",\"requestPayload\":\"{\\\"schemaVersion\\\":1,\\\"data\\\":{\\\"mpfTestPayloadUrls\\\":{},\\\"mpfTestPayloadInnerUrls\\\":{\\\"testMpfTestPayloadUrlTypeDef\\\":{}},\\\"mpfTestPayloadUrlsList\\\":[],\\\"retries\\\":3\"}\"");
+        assertEquals(censoredToken, "\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"payload\":\"[CENSORED]\",\"authzToken\":\"[CENSORED]\",\"spanId\":null,\"apiTokenKey\":\"[CENSORED]\",\"apiTokenSecret\":\"[CENSORED]\",\"requestPayload\":\"[CENSORED]\"");
+    }
+
+    @Test
+    public void testSensitiveDataCensorRecords() {
+        String censoredRecords = MessageUtils.censorSensitiveData(getMockKafkaConsumerRecords(contextLogger, "a".repeat(10),
+                "b".repeat(10), "c".repeat(100)));
+
+        assertFalse(censoredRecords.contains("a".repeat(10)));
+        assertFalse(censoredRecords.contains("b".repeat(10)));
+        assertFalse(censoredRecords.contains("c".repeat(100)));
+
+        assertTrue(censoredRecords.contains(AUTHZ_TOKEN_CENSOR));
+        assertTrue(censoredRecords.contains(API_TOKEN_KEY_CENSOR));
+        assertTrue(censoredRecords.contains(API_TOKEN_SECRET_CENSOR));
+        assertTrue(censoredRecords.contains(PAYLOAD_CENSOR));
     }
 
     @Test
@@ -473,6 +578,25 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
+    public void testGetUpdatedPayloadForOutgoingTimerErrorMessage() {
+        String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
+        int numNestedErrorPayloads = 2;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockTimerMessageError(contextLogger, payload, mock(TranslateClient.class));
+        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> {
+                    String timerInnerPayload = Json.decodeValue(value, MessageServiceManagerTimerMessagePayloadV4.class)
+                            .getData().getPayload();
+                    return MPFBaseUtil.getNestedInitiatingPayload(numNestedErrorPayloads, timerInnerPayload)
+                            .equals(updatedPayload);
+                });
+    }
+
+    @Test
     public void testGetUpdatedPayloadForOutgoingMessage() {
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, MPFBaseUtil
                 .createMockTlObjectWithPresignedUrls("pre-signed url"));
@@ -491,7 +615,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV3.class)
+                .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV5.class)
                         .getData().getPayload().equals(updatedPayload));
     }
 
@@ -521,11 +645,24 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         int numNestedErrorPayloads = 0;
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
-        MessageUtils.getNestedPayloadToUpdateForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
                 .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
+    }
+
+    @Test
+    public void testGetPayloadToUpdateForIncomingErrorMessageNullInitiatingPayload() {
+        int numNestedErrorPayloads = 0;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, null,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(ERROR_MESSAGE_PAYLOAD_SCHEMA))
+                .assertValue(value -> ((Map<String, Object>) value.getLeft().get("data"))
+                        .get("initiatingMessageType").equals(DECIDER_MESSAGE_TYPE_PRESIGNED_URL));
     }
 
     @Test
@@ -535,7 +672,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MessageUtils.updateNestedPayloadForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
+        MessageUtils.updateNestedPayloadForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA,
                         updatedPayload)
                 .test()
                 .assertNoErrors()
@@ -630,7 +767,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         int numNestedErrorPayloads = 2;
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
-        MessageUtils.getNestedPayloadToUpdateForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
@@ -644,7 +781,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MessageUtils.updateNestedPayloadForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
+        MessageUtils.updateNestedPayloadForMessage(payload, ERROR_MESSAGE_PAYLOAD_SCHEMA,
                         updatedPayload)
                 .test()
                 .assertNoErrors()
@@ -688,5 +825,134 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         assertNotEquals(messageOne.getContext().getHeaders().getStack(), messageTwo.getContext().getHeaders().getStack());
         assertEquals(parentProcessingId, messageOne.getParentProcessingId());
         assertEquals(parentProcessingId, messageTwo.getParentProcessingId());
+    }
+
+    @Test
+    public void testCreateResponseMessageWithPartitionGroupConfig() {
+        PartitionGroupConfiguration partitionGroupConfig = new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARTITION_GROUP_NAME2)
+                .withResponsePartitionGroupName(PARTITION_GROUP_NAME)
+                .withFailOnInvalidPartitionGroup(true)
+                .withPartitionKey(PARTITION_KEY2)
+                .withResponsePartitionKey(PARTITION_KEY);
+        MessageRequestDetail messageRequestDetail = new MessageRequestDetail()
+                .withRequestPartitionGroupConfiguration(partitionGroupConfig);
+
+        // both specified on handler return and request, use fields from request
+        Message responseMessage = createResponseMessage(partitionGroupConfig, messageRequestDetail);
+        assertEquals(PARTITION_GROUP_NAME, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // both specified on handler return, neither on request, still use request
+        responseMessage = createResponseMessage(partitionGroupConfig, new MessageRequestDetail());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // neither specified on handler return, both on request, use fields from request
+        responseMessage = createResponseMessage(new PartitionGroupConfiguration(), messageRequestDetail);
+        assertEquals(PARTITION_GROUP_NAME, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // neither specified on handler return, only name on request, use fields from request
+        messageRequestDetail.getRequestPartitionGroupConfiguration().setResponsePartitionKey(null);
+        responseMessage = createResponseMessage(new PartitionGroupConfiguration(), messageRequestDetail);
+        assertEquals(PARTITION_GROUP_NAME, responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+        messageRequestDetail.getRequestPartitionGroupConfiguration().setResponsePartitionKey(PARTITION_KEY);
+
+        // neither specified on handler return, neither on request, neither set
+        responseMessage = createResponseMessage(new PartitionGroupConfiguration(), new MessageRequestDetail());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // not specified on handler return and null request details, neither set
+        responseMessage = createResponseMessage(new PartitionGroupConfiguration(), null);
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // not specified on handler return and null request details, neither set
+        responseMessage = createResponseMessage(null, new MessageRequestDetail());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+
+        // nulls on both handler and request, neither set
+        responseMessage = createResponseMessage(null, null);
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(responseMessage.getPartitionGroupConfiguration().getPartitionKey());
+    }
+
+    @Test
+    public void testTrimLicensePlate() {
+        List<MessageStackEntry> stackEntries = List.of();
+        HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
+        header.setLicensePlate("pn17La");
+        for (int i = 0; i < 105; i++) {
+            header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
+        }
+        String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(106, segments.length);
+        Message message = MessageUtils.createNewMessage(stackEntries, header, contextLogger, Guid.type1());
+        MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
+        String[] updatedSegments = message.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(MAX_NUM_OF_LP_SEGMENTS_DEFAULT, updatedSegments.length);
+    }
+
+    @Test
+    public void testTrimLicensePlateLength50() {
+        List<MessageStackEntry> stackEntries = List.of();
+        HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
+        header.setLicensePlate("pn17La");
+        for (int i = 0; i < 99; i++) {
+            header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
+        }
+        String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(MAX_NUM_OF_LP_SEGMENTS_DEFAULT, segments.length);
+        Message message = MessageUtils.createNewMessage(stackEntries, header, contextLogger, Guid.type1());
+        MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
+        String[] updatedSegments = message.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(MAX_NUM_OF_LP_SEGMENTS_DEFAULT, updatedSegments.length);
+        assertArrayEquals(segments, updatedSegments);
+    }
+
+    @Test
+    public void testTrimLicensePlateDifferentConfig() {
+        List<MessageStackEntry> stackEntries = List.of();
+        HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
+        header.setLicensePlate("pn17La");
+        for (int i = 0; i < 65; i++) {
+            header.setLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate());
+        }
+        String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(66, segments.length);
+        Message message = MessageUtils.createNewMessage(stackEntries, header, contextLogger, Guid.type1());
+
+        Map<String, Object> configmap = Map.of(MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS, 40);
+        when(moduleContext.getConfigMap()).thenReturn(configmap);
+
+        MessageUtils.trimLicensePlateIfNeeded(message, moduleContext, contextLogger);
+        String[] updatedSegments = message.getContext().getHeaders().getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        assertEquals(40, updatedSegments.length);
+    }
+
+    /**
+     * Creates an activity response message where partition group config and message request detail can be specified.
+     *
+     * @param handlerPartitionGroupConfiguration Partition group config specified in handler returning response
+     * @param messageRequestDetail               Message request detail for response
+     * @return Activity response message
+     */
+    private Message createResponseMessage(PartitionGroupConfiguration handlerPartitionGroupConfiguration,
+                                          MessageRequestDetail messageRequestDetail) {
+
+        String messageProcessingId = ACTIVITY_MESSAGE_SERVICE + "-PROCESS-id";
+        Message baseResponseMessage = MPFBaseUtil.createMockActivityResponseMessage(contextLogger, messageProcessingId);
+        return MessageUtils.createResponseMessage(contextLogger, baseResponseMessage.getMessageType(),
+                baseResponseMessage.getMessageService(), new MPFBaseUtil.MessagePayload(),
+                baseResponseMessage.getContext().getHeaders(), MPFBaseUtil.getActivityResponseMessageType(),
+                messageProcessingId, baseResponseMessage.getMessageProcessingStartedTime(),
+                baseResponseMessage.getS3MessageKey(), baseResponseMessage.getDestinationTLRegion(),
+                baseResponseMessage.getOriginatingTLRegion(), handlerPartitionGroupConfiguration, Optional.empty(),
+                baseResponseMessage.getStack(), messageRequestDetail, baseResponseMessage.getTransactionObjectId(),
+                baseResponseMessage.getRetrialConfiguration(), baseResponseMessage.getParentProcessingId());
     }
 }

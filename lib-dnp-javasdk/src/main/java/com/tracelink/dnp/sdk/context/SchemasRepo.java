@@ -8,6 +8,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -15,10 +16,12 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import javax.annotation.Nonnull;
 import java.io.IOException;
@@ -35,6 +38,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -43,6 +48,9 @@ public class SchemasRepo implements TLCache {
     public static final String RELATIONSHIPS_KEY = "relationships";
     public static final String ES_MAPPINGS_KEY = "esmappings";
     public static final String ES_SCHEMAS_KEY = "esschemas";
+    private static final String DETECT_ES_MAPPING_KEY_REGEX
+            = "^" + ES_MAPPINGS_KEY + "/([^:]+:[^:]+):v(\\d+)\\.mapping\\.json$";
+    private static final Pattern DETECT_ES_MAPPING_KEY_PATTERN = Pattern.compile(DETECT_ES_MAPPING_KEY_REGEX);
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
@@ -185,6 +193,42 @@ public class SchemasRepo implements TLCache {
 
     }
 
+    /**
+     * Method to get list of elasticsearch mappings.
+     * We extract mappings for documents to be indexed into elasticsearch
+     *    Path require is schemas/esmappings
+     *
+     * @param appName app name
+     * @return List of Json Schemas as strings
+     */
+    public List<Triple<String, Integer, String>> getESMappingsWithSchemaInfo(String appName) {
+        return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
+                .entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
+                .map(esMappingEntry -> {
+                    String key = esMappingEntry.getKey();
+                    String schemaId = "";
+                    Integer schemaVersion = null;
+                    String esMapping = esMappingEntry.getValue();
+                    Matcher matcher = DETECT_ES_MAPPING_KEY_PATTERN.matcher(key);
+                    try {
+                        if (matcher.matches()) {
+                            schemaId = matcher.group(1);
+                            schemaVersion = Integer.parseInt(matcher.group(2));
+                        } else {
+                            throw new InternalException("Error encountered when "
+                                    + " reading ES mapping from schemaRepo");
+                        }
+
+                    } catch (Exception ex) {
+                        throw new InternalException(ex);
+                    }
+
+                    String esMappingToReturn = SchemasRepo.removeTopLevelFields(esMapping);
+                    return Triple.of(schemaId, schemaVersion, esMappingToReturn);
+                }).collect(Collectors.toList());
+    }
+
     /***
      * This function removes the top level fields from the es mapping.
      * @param esMapping esMapping that is sourced from jar(for base type) or redis(for subtype)
@@ -282,7 +326,7 @@ public class SchemasRepo implements TLCache {
      */
     public Completable appendSchemasForAppFromDirPath(String appName, Path dirPath) {
         return getSchemasFromDirPath(dirPath)
-                .flatMapCompletable(schemas -> appendSchemasForApp(appName, schemas));
+                .flatMapCompletable(schemas -> appendSchemasForApp(appName, schemas, null));
     }
 
     /**
@@ -293,10 +337,8 @@ public class SchemasRepo implements TLCache {
      * @return Completable
      */
     public Completable putSchemasForApp(String appName, ConcurrentMap<String, String> schemas) {
-        return Completable.defer(() -> Completable.fromAction(() -> {
-            schemasCache.put(appName, schemas);
-            notify(appName, schemas);
-        }));
+        return Completable.fromAction(() -> schemasCache.put(appName, schemas))
+                .andThen(Completable.defer(() -> notify(appName, schemas, null)));
     }
 
     /**
@@ -308,10 +350,8 @@ public class SchemasRepo implements TLCache {
     // TODO Revisit this later upon undeploying manifest all the schemas associated with an app is removed
     //  which is wrong, only the schemas associated with module should be removed
     public Completable removeSchemasForApp(String appName) {
-        return Completable.defer(() -> Completable.fromAction(() -> {
-            schemasCache.remove(appName);
-            notifyRemove(appName);
-        }));
+        return Completable.fromAction(() -> schemasCache.remove(appName))
+                .andThen(Completable.defer(() -> notifyRemove(appName)));
     }
 
     /**
@@ -337,10 +377,15 @@ public class SchemasRepo implements TLCache {
      *
      * @param appName - Application name
      * @param schemas - Map of schema names to schemas
+     * @param moduleContext - Module context
      * @return Completable
      */
-    public Completable appendSchemasForApp(String appName, Map<String, String> schemas) {
-        return Completable.defer(() -> Completable.fromAction(() -> {
+    public Completable appendSchemasForApp(String appName, Map<String, String> schemas, ModuleContext moduleContext) {
+        contextLogger.debug(() -> "SchemasRepo appendSchemasForApp called. appName: " + appName
+                + ", schemas.size: " + schemas.size()
+                + ", moduleContext: " + (moduleContext == null ? "null" : moduleContext.toString()));
+
+        return Single.fromCallable(() -> {
             Map<String, String> newSchemas = Maps.newHashMap();
             schemasCache.compute(appName, (name, map) -> {
                 if (map == null) {
@@ -352,36 +397,66 @@ public class SchemasRepo implements TLCache {
                     return map;
                 }
             });
-            if (!newSchemas.isEmpty()) {
-                notify(appName, newSchemas);
-            }
-        })).doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
-                .onErrorComplete();
+            contextLogger.debug(() -> "SchemasRepo appendSchemasForApp called appName: "
+                    + appName + ". schemasCache.size: " + schemasCache.get(appName).size()
+                    + ", newSchemas: " + newSchemas);
+            return newSchemas;
+        }).flatMapCompletable(newSchemas -> notify(appName, newSchemas, moduleContext)
+                .doOnError(error -> handleNotifyError(appName, newSchemas, error))
+        );
     }
 
-    private void notify(String appName, Map<String, String> newItems) {
+    private void handleNotifyError(String appName, Map<String, String> newSchemas, Throwable error) {
+        int schemaCntForApp = schemasCache.get(appName).size();
+        contextLogger.debug(() -> "Error in notify method for appName: " + appName
+                + ". test1 schemasCache.size: " + schemaCntForApp
+                + ", newSchemas: " + newSchemas.size());
+
+        schemasCache.computeIfPresent(appName, (name, existingSchemas) -> {
+            for (String schemaKey : newSchemas.keySet()) {
+                contextLogger.debug("Error in notify method for appName: " + appName
+                        + ". test2 Removing schemaKey: " + schemaKey);
+                existingSchemas.remove(schemaKey);
+            }
+            return existingSchemas.isEmpty() ? null : existingSchemas;
+        });
+        contextLogger.debug(() -> "Error in notify method for appName: " + appName
+                + ". test3 schemasCache.size: " + schemaCntForApp
+                + ", newSchemas: " + newSchemas.size()
+                + ", Error Message: " + error.getMessage());
+    }
+
+    private Completable notify(String appName, Map<String, String> newItems, ModuleContext moduleContext) {
+        if (MapUtils.isEmpty(newItems)) {
+            return Completable.complete();
+        }
+
         if (!observers.isEmpty()) {
             contextLogger.trace(() -> String.format("Schemas added, notifying %d observers for %s %s",
                     observers.size(), appName, newItems));
         }
 
-        this.observers.forEach(
-                observer -> {
-                    try {
-                        observer.update(this, appName, newItems);
-                        contextLogger.trace("Notification is successful to observer {} for {}",
-                                observer.getClass(), appName);
-                    } catch (Exception ex) {
-                        var errorLog = String.format("Error while notifying observer %s of schema changes for %s",
-                                observer.getClass(), appName);
-                        contextLogger.error(errorLog, ex);
-                    }
-                });
+        List<Completable> updateTasks = observers.stream()
+                .map(observer -> Completable.complete()
+                .observeOn(Schedulers.io())
+                .andThen(Completable.defer(() -> observer.update(this, appName, newItems, moduleContext)))
+                        .doOnComplete(() -> contextLogger.trace("Notification is successful to observer {} for {}",
+                                observer.getClass(), appName))
+                        .doOnError(ex -> {
+                            var errorLog = String.format("Error while notifying observer %s of schema changes for %s",
+                                    observer.getClass(), appName);
+                            contextLogger.error(errorLog, ex);
+                        }))
+                .collect(Collectors.toList());
+        return Completable.mergeDelayError(updateTasks);
     }
 
-    private void notifyRemove(String appName) {
+    private Completable notifyRemove(String appName) {
         contextLogger.trace("Application %s removed, notifying %d observers", appName, observers.size());
-        this.observers.forEach(observer -> observer.remove(this, appName));
+        List<Completable> removeTasks = observers.stream()
+                .map(observer -> observer.remove(this, appName))
+                .collect(Collectors.toList());
+        return Completable.mergeDelayError(removeTasks).observeOn(Schedulers.io());
     }
 
     /**
@@ -391,9 +466,15 @@ public class SchemasRepo implements TLCache {
      */
     public void addListener(SchemaRepoObserver observer) {
         this.observers.add(observer);
-        this.schemasCache.entrySet().stream()
+        List<Completable> updateTasks = this.schemasCache.entrySet().stream()
                 .filter(entry -> MapUtils.isNotEmpty(entry.getValue()))
-                .forEach(entry -> observer.update(this, entry.getKey(), entry.getValue()));
+                .map(entry -> observer.update(this, entry.getKey(), entry.getValue(),
+                        null))
+                .collect(Collectors.toList());
+        Completable.mergeDelayError(updateTasks)
+                .onErrorComplete()
+                .subscribeOn(Schedulers.io())
+                .subscribe();
     }
 
     /**
@@ -432,7 +513,9 @@ public class SchemasRepo implements TLCache {
 
     private Maybe<Map<String, String>> loadSchemasToCacheRepo(ModuleContext moduleContext,
             InputStreamFetcher inputStreamFetcher) {
-        String appName = moduleContext.getAppName();
+        String appName = moduleContext.getApplicationName();
+        contextLogger.debug(() -> "loadSchemasToCacheRepo appName: " + appName
+                + ", moduleContext: " + (moduleContext != null ? moduleContext.toString() : "null"));
         return listTypesRelationshipsAndEvents(inputStreamFetcher)
                 .flatMapCompletable(listOfRelationshipsAndEvents ->
                         Observable.fromIterable(listOfRelationshipsAndEvents)
@@ -449,7 +532,7 @@ public class SchemasRepo implements TLCache {
                                                 }))
                                 .toMap(Pair::getLeft, Pair::getRight)
                                 .flatMapCompletable(mapOfTypesAndSchema ->
-                                        appendSchemasForApp(appName, mapOfTypesAndSchema)))
+                                        appendSchemasForApp(appName, mapOfTypesAndSchema, moduleContext)))
                 //printing schemas that were loaded
                 .andThen(getSchemasForApp(appName)
                         .doOnSuccess(schemasForApp -> {

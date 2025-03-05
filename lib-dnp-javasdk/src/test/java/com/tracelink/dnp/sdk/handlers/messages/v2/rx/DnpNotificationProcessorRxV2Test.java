@@ -7,10 +7,11 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.headers.MessageHeaders;
@@ -31,8 +32,9 @@ import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -48,14 +50,15 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
@@ -64,7 +67,6 @@ import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -90,6 +92,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2.DEFAULT_MAX_BACKOFF_IN_SECONDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN_2;
@@ -101,13 +104,15 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
@@ -121,6 +126,7 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -133,7 +139,7 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @PrepareForTest({
-        JsonSchemaManager.class, DnpBaseMessageProcessorV2.class
+        JsonSchemaManager.class, DnpBaseMessageProcessorV2.class, MPFErrorHandlingUtil.class
 })
 @RunWith(PowerMockRunner.class)
 public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
@@ -153,12 +159,11 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private static ModuleContext moduleContext;
     private static ContextLogger logger;
     private static MPFS3Helper mpfS3Helper;
-    private TransportClientRx transportClient;
-    private EventClientRx eventClient;
     private ArgumentCaptor<Message> s3StaticMessageCaptor;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
     private ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor;
     private static TestScheduler testScheduler;
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -179,12 +184,12 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
         classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV6.class;
         when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
-        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext, logger);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
@@ -198,6 +203,10 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         DnpContextRx context = mock(DnpContextRx.class);
         logger = UnitTestUtils.createUnitTestLogger(getClass());
         when(context.log()).thenReturn(logger);
+        ConfigurationClient configurationClient = mock(ConfigurationClient.class);
+        when(configurationClient.getValue(anyString(), anyBoolean(), any(Class.class))).thenReturn(false);
+        when(configurationClient.getValue(anyString(), anyLong(), any(Class.class))).thenReturn(DEFAULT_MAX_BACKOFF_IN_SECONDS);
+        when(context.configuration()).thenReturn(configurationClient);
         Headers headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);
         MessageHeaders messageHeaders = mock(MessageHeaders.class);
@@ -298,11 +307,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         initTranslationMocks(message, context, logger);
     }
 
-    @After
-    public void clean() {
-
-    }
-
     @Test
     public void handlerPayloadDecodeTest() {
         handlerPayloadDnpNotificationProcessorRx
@@ -336,7 +340,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
                 singleMessageCaptor.capture());
         SingleMessage<TLObject> messageToProcess = singleMessageCaptor.getValue();
-        assertEquals(messageToProcess.getPayload().getClass(), ApplicationManagerFetchAppMessageInfoResponseV4.class);
+        assertEquals(messageToProcess.getPayload().getClass(), ApplicationManagerFetchAppMessageInfoResponseV6.class);
     }
 
     @Test
@@ -398,6 +402,31 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertError(TimeoutException.class)
                 .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
                         notificationMessageHandlerRx.getClass().getSimpleName()));
+        verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
+        RxJavaPlugins.setIoSchedulerHandler(null);
+    }
+    @Test
+    public void notificationRetryableTimeoutTest() {
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+
+        moduleContext.getConfigMap().put(IS_RETRYABLE_BY_DEFAULT, true);
+
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new MessagePayload());
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenAnswer(inv -> Completable.fromAction(() -> testScheduler.advanceTimeBy(2, TimeUnit.MINUTES))
+                        .andThen(Single.fromCallable(() -> returnSuccess)));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> ((Message) val.get(0)).getMessageType()
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6));
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
         RxJavaPlugins.setIoSchedulerHandler(null);
     }
@@ -1001,16 +1030,20 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 2))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(),
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getMessageType(),
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
+                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(1)).getOriginatingTLRegion()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(1)).getOriginatingTLRegion()))
-                .assertValue(value -> OTHER_REGION.equals(
-                        MPFBaseUtil.decodeSubmitTimerPayloadV3(((Message) value.get(1)).getPayload()).getData().getRegion()));
+                .assertValue(value -> {
+                    TimerJsonData jsonData = Json.decodeValue(MPFBaseUtil.decodeSubmitTimerPayloadV5(((Message) value.get(1))
+                            .getPayload()).getData().getJsonBlob(), TimerJsonData.class);
+                    return OTHER_REGION.equals(jsonData.getDestinationRegion());
+                });
     }
 
     @Test
@@ -1182,6 +1215,42 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
+    }
+
+    @Test
+    public void notificationRetryablePresignedUrlFailureTest() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("presignedUrl");
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(originalPayload))
+                .withFact(new TLFactMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(originalPayload));
+
+        when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        PowerMockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                        anyString(), any(Message.class), any(ContextLogger.class)))
+                .thenReturn(Completable.error(new RetryableException("Failed to copy presigned url field")))
+                .thenReturn(Completable.error(new RetryableException("Failed to copy presigned url field")))
+                .thenReturn(Completable.error(new RetryableException("Failed to copy presigned url field")))
+                .thenReturn(Completable.error(new RetryableException("Failed to copy presigned url field")))
+                .thenReturn(Completable.complete());
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> ((Message) val.get(0)).getMessageType()
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6));
+        // 1 initial, 3 in-pod retries, 1 when sending timer for retry
+        verify(mpfS3Helper, times(5)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class));
+        verify(notificationMessageHandlerRx, times(4)).processMessage(any(), any());
     }
 
     @Test

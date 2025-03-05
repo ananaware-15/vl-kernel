@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.launchdarkly.shaded.com.google.common.collect.Maps;
+import com.tracelink.dnp.api.exceptions.ConnectionNotAvailableException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.ext.web.client.WebClientOptions;
@@ -38,6 +40,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -53,7 +56,17 @@ public class TLOpaClientImplTest {
 
     private final WebClient webClient = createMockedWebClient();
 
-    static final JsonObject OPA_CONFIG = JsonObject.of(Map.of("result", Map.of("bundle", Map.of("name", "authdep.tar.gz"))));
+    static final JsonObject OPA_CONFIG = JsonObject.fromJson(
+                    "{\n"
+                            + "\t\"result\": {\n"
+                            + "\t\t\"bundles\": {\n"
+                            + "\t\t\t\"authzService\": {\n"
+                            + "\t\t\t\t\"resource\": \"bundles/authdep.tar.gz\"\n"
+                            + "\t\t\t}\n"
+                            + "\t\t}"
+                            + "\t}"
+                            + "}")
+            .get();
 
     private static final Map<String, String> OPA_CONFIG_MAP = Map.of(
             "/v1/config",
@@ -102,7 +115,8 @@ public class TLOpaClientImplTest {
         String responseBody = StringUtils.isBlank(policyContent)
                 ? null
                 : JsonObject.of(Map.of("result", Map.of("raw", policyContent))).toString();
-        var bundleName = OPA_CONFIG.at("result.bundle.name", String.class);
+        var bundleName = OPA_CONFIG.at("result.bundles", TypeReferences.MAP_STRING_OBJECT)
+                .keySet().stream().findFirst().orElse("");
         requestPathToResponseMap.put("/v1/policies/" + bundleName + "/" + policyName, responseBody);
     }
 
@@ -120,9 +134,15 @@ public class TLOpaClientImplTest {
 
         TLOpaClientImpl client = new TLOpaClientImpl(vertx);
         client.getPoliciesRawContent(List.of(policyName))
-                .doOnSuccess(resp -> assertThat(resp.size(), is(1)))
+                .doOnSuccess(resp -> System.out.println("Response handling thread name: "
+                        + Thread.currentThread().getName()))
+                .doOnSuccess(resp -> {
+                    assertThat(resp.size(), is(1));
+                    assertThat(Thread.currentThread().getName(), not("main"));
+                })
                 .map(resp -> resp.get(policyName))
                 .test()
+                .awaitDone(1, TimeUnit.SECONDS)
                 .assertValue(policyContent);
     }
 
@@ -134,6 +154,7 @@ public class TLOpaClientImplTest {
         TLOpaClientImpl client = new TLOpaClientImpl(vertx);
         client.getPoliciesRawContent(List.of(policyName))
                 .test()
+                .awaitDone(1, TimeUnit.SECONDS)
                 .assertValue(resp -> resp.get(policyName).contains("does not exist in OPA"));
     }
 
@@ -145,6 +166,7 @@ public class TLOpaClientImplTest {
         TLOpaClientImpl client = new TLOpaClientImpl(vertx);
         client.getPoliciesRawContent(List.of(policyName))
                 .test()
+                .awaitDone(1, TimeUnit.SECONDS)
                 .assertValue(resp -> resp.get(policyName).contains("OpaResponseStatusCode: 305"));
     }
 
@@ -153,9 +175,13 @@ public class TLOpaClientImplTest {
         mockSendResponse(webClient, null, Pair.of(500, "Expected"));
         TLOpaClientImpl client = new TLOpaClientImpl(vertx);
         client.send(HttpMethod.GET, "any", "")
-                .doOnSuccess(System.out::println)
+                .doOnSuccess(resp -> {
+                    System.out.println(resp);
+                    assertThat(Thread.currentThread().getName(), not("main"));
+                })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitDone(1, TimeUnit.SECONDS)
                 .assertError(InternalServerErrorException.class)
                 .assertError(ex -> ex.getMessage().equals("Invalid response from OPA server [500] : [Expected] : [null]"));
     }
@@ -177,7 +203,10 @@ public class TLOpaClientImplTest {
 
         TLOpaClientImpl client = new TLOpaClientImpl(vertx);
         client.send(HttpMethod.GET, "any", "")
-                .doOnSuccess(resp -> System.out.println("Success: " + resp.statusCode()))
+                .doOnSuccess(resp -> {
+                    System.out.println("Success: " + resp.statusCode());
+                    assertThat(Thread.currentThread().getName(), not("main"));
+                })
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(30, TimeUnit.SECONDS)
@@ -210,7 +239,7 @@ public class TLOpaClientImplTest {
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(30, TimeUnit.SECONDS)
-                .assertError(InternalServerErrorException.class);
+                .assertError(ConnectionNotAvailableException.class);
 
         // +1 for create during constructor, +1 for create after last retry
         PowerMockito.verifyStatic(WebClient.class, Mockito.times(TLOpaClientImpl.MAX_RETRY_COUNT + 2));

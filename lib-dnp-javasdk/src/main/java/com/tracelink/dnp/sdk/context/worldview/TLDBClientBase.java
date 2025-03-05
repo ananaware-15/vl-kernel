@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -15,14 +16,20 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyresponsev1.NetworkAdministrationGetTracelinkIdByCompanyResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyv1.NetworkAdministrationGetTracelinkIdByCompanyV1;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
-import com.tracelink.wv.utils.common.exception.LuceneInternalIndexNameMissingException;
 import com.tracelink.wv.utils.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.common.util.DbUtils;
+import com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils;
+import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -37,6 +44,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,13 +53,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.HashMap;
-import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getMaxPayloadSizeKb;
-import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getWarnPayloadSizeKb;
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
 import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.utils.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
+import static com.tracelink.wv.utils.common.schema.Gen2SchemaParser.RDM_ACTIVE_ITEM_LIST;
 
 /**
  * Base for shared functionalities for tldb client delegators.
@@ -79,6 +87,8 @@ public abstract class TLDBClientBase {
 
     protected abstract Set<String> getLinkingOff();
 
+    protected abstract ConfigurationClient getConfigurationClient();
+
     protected abstract Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>>
                                 getCustomization(String solutionId, List<Pair<String, String>> schemaIdsAndSubTypes,
                                                  ContextLogger contextLogger);
@@ -90,7 +100,7 @@ public abstract class TLDBClientBase {
             ContextLogger contextLogger) throws Exception;
 
     protected abstract Single<PipelineRequestContextPack> sendFactMessageRequest(
-                                                                PipelineRequestContextPack pipelineRequestContextPack);
+            PipelineRequestContextPack pipelineRequestContextPack);
 
     protected TLCustomizationCache tlCustomizationCache;
     protected TLROTSchemaInfoCache tlrotSchemaInfoCache;
@@ -150,17 +160,19 @@ public abstract class TLDBClientBase {
      * 2. get saved data from TLDB and set to PipelineRequestContext if needed
      * 3. get customization from Redis and set to PipelineRequestContext
      * 4. use PipelineRequestContext to do business rule validation and fact message generation
-     *    through writeRequestProcessorChain
+     * through writeRequestProcessorChain
      * 5. publish fact message
      * 6. mark metrics
-     * @param dataMap - data map with Action type as key, and list of json data as value
+     *
+     * @param dataMap     - data map with Action type as key, and list of json data as value
      * @param packContext - WriteContextPack
-     * @param dbRx - TLDBDelegator
+     * @param dbRx        - TLDBDelegator
      * @return - pipelineRequestContextPack
      */
     protected Single<PipelineRequestContextPack> requestProcessorChain(
             Map<FactGenerator.Action, List<String>> dataMap, TLDBDelegator.WriteContextPack packContext,
-            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap) {
+            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap,
+            Map<String, String> idToOperationMap) {
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
         Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
         ContextLogger contextLogger = packContext.getContextLogger();
@@ -170,7 +182,7 @@ public abstract class TLDBClientBase {
                         dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
                         primaryKeyContextualOwnerIdMap, packContext))
                 .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx,
-                        primaryKeyContextualOwnerIdMap))
+                        primaryKeyContextualOwnerIdMap, idToOperationMap))
                 .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
                 .flatMap(ctx -> getAndProcessCustomizationAndROT(packContext.getSolutionId(), contextMap, packContext,
                         ctx, dbRx))
@@ -197,7 +209,7 @@ public abstract class TLDBClientBase {
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             primaryKeyContextualOwnerIdMap.put(DbUtils.generatePrimaryKey(ProcessChainUtils.extractSchemaId(jsonNode),
-                            ProcessChainUtils.extractId(jsonNode)),
+                    ProcessChainUtils.extractId(jsonNode)),
                     packContext.getContextualOwnerId());
         }
         return Single.just(ctx);
@@ -220,8 +232,10 @@ public abstract class TLDBClientBase {
                         .flatMap(jsonMap -> {
                             for (FactGenerator.Action type : jsonMap.keySet()) {
                                 if (type.equals(FactGenerator.Action.CREATE)) {
+                                    checkMaxPayloadSize(jsonMap.get(type), contextLogger);
                                     processCreateRequest(jsonMap.get(type), contextLogger, contextMap);
                                 } else if (type.equals(FactGenerator.Action.UPDATE)) {
+                                    checkMaxPayloadSize(jsonMap.get(type), contextLogger);
                                     processUpdateRequest(jsonMap.get(type), contextLogger, contextMap,
                                             primaryKeyMap);
                                 } else if (type.equals(FactGenerator.Action.DELETE)) {
@@ -241,16 +255,6 @@ public abstract class TLDBClientBase {
     protected void processCreateRequest(List<String> jsons,
                                         ContextLogger contextLogger,
                                         Map<String, List<PipelineRequestContext>> contextMap) throws Exception {
-        long payloadSizeKb = calculatePayloadSizeKB(jsons);
-        if (payloadSizeKb > getMaxPayloadSizeKb()) {
-            contextLogger.error("Payload size reached the limit. Current payload size: {}Kb, "
-                            + "maximum payload size: {}Kb", payloadSizeKb, getMaxPayloadSizeKb());
-            throw new WvDbException(WvDbException.Code.VALIDATION_ERROR, "Payload size is too large.");
-        }
-        if (payloadSizeKb > getWarnPayloadSizeKb()) {
-            contextLogger.warn("Large payload. Current payload size: {}Kb, "
-                    + "warnings are thrown for payloads that reach: {}Kb", payloadSizeKb, getWarnPayloadSizeKb());
-        }
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             contextLogger.debug("ProcessorChain-createRequest: processing jsonNode: {}", jsonNode);
@@ -302,17 +306,6 @@ public abstract class TLDBClientBase {
                                         ContextLogger contextLogger,
                                         Map<String, List<PipelineRequestContext>> contextMap,
                                         Map<String, PipelineRequestContext> primaryKeyMap) throws Exception {
-
-        long payloadSizeKb = calculatePayloadSizeKB(jsons);
-        if (payloadSizeKb > getMaxPayloadSizeKb()) {
-            contextLogger.error("Payload size reached the limit. Current payload size: {}Kb, "
-                    + "maximum payload size: {}Kb", payloadSizeKb, getMaxPayloadSizeKb());
-            throw new WvDbException(WvDbException.Code.VALIDATION_ERROR, "Payload size is too large.");
-        }
-        if (payloadSizeKb > getWarnPayloadSizeKb()) {
-            contextLogger.warn("Large payload. Current payload size: {}Kb, "
-                    + "warnings are thrown for payloads that reach: {}Kb", payloadSizeKb, getWarnPayloadSizeKb());
-        }
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             contextLogger.debug("ProcessorChain-updateRequest: processing jsonNode: {}", jsonNode);
@@ -405,12 +398,12 @@ public abstract class TLDBClientBase {
             Map<String, PipelineRequestContext> primaryKeyMap,
             PipelineRequestContextPack pipelineRequestContextPack,
             TLDBDelegator dbRx,
-            Map<String, String> primaryKeyContextualOwnerIdMap) {
+            Map<String, String> primaryKeyContextualOwnerIdMap,
+            Map<String, String> idToOperationMap) {
 
         TLDBDelegator.ReadContextPack readContextPack = genNewReadContextPack();
         contextLogger.debug("TLDBDelegator getStoredDataProcessor: there are {} keys to find from TLDB.",
                 primaryKeyMap.size());
-
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_STORED_DATA_FROM_DB_TIME)
                 .record(() -> {
                     // only when there are update and delete requests, need to get data from TLDB
@@ -427,7 +420,7 @@ public abstract class TLDBClientBase {
                                                 + "record's primaryKey: {}.", primaryKey);
                                         if (payload.isPresent()) {
                                             contextLogger.debug("TLDBDelegator getStoredDataProcessor: received "
-                                                            + "record's payload: {}.", payload.get());
+                                                    + "record's payload: {}.", payload.get());
                                             // convert json to jsonNode
                                             JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(payload.get());
                                             // get data section
@@ -443,6 +436,13 @@ public abstract class TLDBClientBase {
                                             // Check if the action is "UPDATE"
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.UPDATE)) {
+                                                if (idToOperationMap != null) {
+                                                    String id = pipelineRequestContext.getObjectFromRequest()
+                                                            .get(JsonAttributes.ID)
+                                                            .asText();
+                                                    contextLogger.debug("id from pipelineRequestContext: {}", id);
+                                                    idToOperationMap.put(id, "update");
+                                                }
                                                 // Extract the stored and requested subtypes
                                                 String storedSubType = ProcessChainUtils.extractSubType(jsonNode);
                                                 String requestedSubType = ProcessChainUtils
@@ -461,6 +461,13 @@ public abstract class TLDBClientBase {
 
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.DELETE)) {
+                                                if (idToOperationMap != null) {
+                                                    String id = pipelineRequestContext.getObjectFromStore()
+                                                            .get(JsonAttributes.ID)
+                                                            .asText();
+                                                    contextLogger.debug("id from pipelineRequestContext: {}", id);
+                                                    idToOperationMap.put(id, "delete");
+                                                }
                                                 int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
                                                 if (schemaVersion == -1) {
                                                     throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
@@ -503,11 +510,12 @@ public abstract class TLDBClientBase {
         return pipelineRequestContext.getObjectSchemaName() + "#" + pipelineRequestContext.getObjectId();
     }
 
-    protected Single<ReadResult> getCustomizationAndRetryQuery(
-            Throwable exception, TLDBDelegator dbRx, Query query, TLDBDelegator.ReadContextPack contextPack,
-            BiFunction<Query, TLDBDelegator.ReadContextPack, Single<ReadResult>> queryFunction) {
-        if (exception instanceof LuceneInternalIndexNameMissingException) {
-            var schemaId = ((LuceneInternalIndexNameMissingException) exception).getSchemaId();
+
+    protected Single<TLDBDelegator> getCustomizationSchemasForQuery(
+            TLDBDelegator dbRx, Query query, TLDBDelegator.ReadContextPack contextPack) {
+        Try<String> schemaIdTry = SchemaUtils.extractSchemaId(query);
+        if (schemaIdTry.isSuccess()) {
+            String schemaId = WorldviewDatabaseUtils.toEffectiveSchemaId(schemaIdTry.get());
             var schemaIdsAndSubTypes = List.of(Pair.of(schemaId, TLCustomizationCache.TL_ALL_SUB_TYPES));
             return getCustomization(getSolutionId(),
                     schemaIdsAndSubTypes,
@@ -519,22 +527,25 @@ public abstract class TLDBClientBase {
                                 .collect(Collectors.toList());
                         if (!schemaRegistryInfo.isEmpty()) {
                             return dbRx.insertSchema(schemaRegistryInfo, getContextLogger())
-                                    .flatMap(writeResults -> queryFunction.apply(query, contextPack));
+                                    .flatMap(writeResults -> {
+                                        dbRx.populateSubtypeLuceneFields(query, schemaRegistryInfo, contextPack);
+                                        return Single.just(dbRx);
+                                    });
                         }
-                        return Single.error(exception);
+                        return Single.just(dbRx);
                     });
         }
-        return Single.error(exception);
+        return Single.just(dbRx);
     }
 
     /**
      * Fetches and processes customizations and ROT based on the provided solution ID and context map.
      *
-     * @param solutionId                The solution ID.
-     * @param contextMap                The context map.
-     * @param packContext               The write context pack.
+     * @param solutionId                 The solution ID.
+     * @param contextMap                 The context map.
+     * @param packContext                The write context pack.
      * @param pipelineRequestContextPack The pipeline request context pack.
-     * @param dbRx                      The database delegator.
+     * @param dbRx                       The database delegator.
      * @return A Single emitting the processed PipelineRequestContextPack.
      */
     protected Single<PipelineRequestContextPack> getAndProcessCustomizationAndROT(
@@ -547,7 +558,7 @@ public abstract class TLDBClientBase {
         ContextLogger contextLogger = packContext.getContextLogger();
         String effectiveSolutionId = PropertiesUtils.isLocal() ? "" : solutionId;
         List<Pair<String, String>> schemaIdsAndSubTypes = contextMap.entrySet().stream().flatMap(entry ->
-                        entry.getValue().stream()
+                entry.getValue().stream()
                         .filter(context -> !(context.getAction().equals(FactGenerator.Action.DELETE)
                                 && context.getObjectFromStore().isEmpty()))
                         .map(context -> Pair.of(entry.getKey(), context.getSubType())))
@@ -630,7 +641,7 @@ public abstract class TLDBClientBase {
                 })
                 .flatMap(map -> {
                     for (String schemaId : contextMap.keySet()) {
-                        for (var pipelineRequestContext: contextMap.get(schemaId)) {
+                        for (var pipelineRequestContext : contextMap.get(schemaId)) {
                             var subType = pipelineRequestContext.getSubType();
                             TLCustomizationCache.Customization customization =
                                     customizationMap.get(new MutableTriple<>(solutionId, schemaId, subType));
@@ -655,6 +666,8 @@ public abstract class TLDBClientBase {
                                                 schemaRegistryInfo.getSubVersion()));
                             }
                             TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo = rotSchemaInfoMap.get(key);
+                            packContext.setTlId(getTLIDForStandardPickList(rotSchemaInfo,
+                                    packContext.contextualOwnerId));
                             // only if request has rule or data mesh is true, then we need to add it to
                             // context pack for further pipeline validation
                             String model = customization.getModel();
@@ -700,6 +713,57 @@ public abstract class TLDBClientBase {
                     return Single.just(pipelineRequestContextPack);
                 });
     }
+
+    protected String getTLIDForStandardPickList(TLROTSchemaInfoCache.ROTSchemaInfo rotSchemaInfo,
+                                                String contextualOwnerId) {
+
+        if (rotSchemaInfo == null) {
+            return null;
+        }
+
+        Map<String, JsonNode> tlFieldTypeMap = rotSchemaInfo.getFieldType();
+        for (Map.Entry<String, JsonNode> tlFieldType : tlFieldTypeMap.entrySet()) {
+            var fieldName = tlFieldType.getKey();
+            var fieldType = tlFieldType.getValue().findValue("fieldType").textValue();
+            if (fieldType.equals("rftStandardPickList")) {
+                var ftProperties = tlFieldType.getValue().findValue("ftProperties");
+                if (ftProperties == null || ftProperties.isEmpty()) {
+                    getContextLogger().debug(" ftProperties not found for field for field " + fieldName);
+                } else {
+                    String standardPickListScope = null;
+                    if (ftProperties.get("standardPickListName") != null) {
+                        if (ftProperties.get("standardPickListScope") != null) {
+                            standardPickListScope = ftProperties.get("standardPickListScope").asText();
+                        }
+                    }
+                    getContextLogger().debug("getTLIDForStandardPickList standardPickListScope: {} ",
+                            standardPickListScope);
+
+                    if ("COMPANY".equals(standardPickListScope)) {
+                        getContextLogger().debug("COMPANY Scope, contextualOwnerId: {}", contextualOwnerId);
+                        NetworkAdministrationGetTracelinkIdByCompanyV1 request =
+                                new NetworkAdministrationGetTracelinkIdByCompanyV1();
+                        request.setNetworkNodeId(contextualOwnerId);
+                        try {
+                            String tlId = getTLID(request).getTracelinkId();
+                            getContextLogger().debug("COMPANY Scope, contextualOwnerId: {}, tlId: {}",
+                                    contextualOwnerId, tlId);
+                            return tlId.contains(":") ? tlId.split(":")[0] : tlId;
+
+                        } catch (Exception ex) {
+                            getContextLogger().error("Failed to retrieve TLID for COMPANY scope. "
+                                    + "Field '{}', Error: {}", fieldName, ex.getMessage(), ex);
+                            throw new RuntimeException("Failed to fetch TLID for COMPANY scope", ex);
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    protected abstract NetworkAdministrationGetTracelinkIdByCompanyResponseV1 getTLID(
+            NetworkAdministrationGetTracelinkIdByCompanyV1 request);
 
     protected Single<PipelineRequestContextPack> handleCustomizationThroughProcessorChain(
             ContextLogger logger,
@@ -811,5 +875,54 @@ public abstract class TLDBClientBase {
         }
         // Convert total size from bytes to KB
         return totalSizeInBytes / 1024;
+    }
+
+    protected void checkMaxPayloadSize(List<String> jsons, ContextLogger contextLogger) throws WvDbException {
+
+        long payloadSizeKb = calculatePayloadSizeKB(jsons);
+        long maxPayloadSize = WvUtils.DEFAULT_MAX_PAYLOAD_SIZE_KB;
+        long warnPayloadSize = WvUtils.DEFAULT_WARN_PAYLOAD_SIZE_KB;
+
+        ConfigurationClient configurationClient = getConfigurationClient();
+        if (configurationClient != null) {
+            try {
+                maxPayloadSize = configurationClient.getValue("maxPayloadSizeInKb",
+                        WvUtils.DEFAULT_MAX_PAYLOAD_SIZE_KB, Long.class);
+                warnPayloadSize = configurationClient.getValue("warnPayloadSizeInKb",
+                        WvUtils.DEFAULT_WARN_PAYLOAD_SIZE_KB, Long.class);
+            } catch (Exception exception) {
+                //To handle situations where non-numeric value might be provided for the configMap param.
+                contextLogger.warn("Error while reading maxPayloadSizeInKb/warnPayloadSizeInKb default will be used",
+                        exception);
+            }
+        } else {
+            contextLogger.warn("Error to get configurationClient,default maxPayloadSizeInKb/warnPayloadSizeInKb used");
+        }
+
+        if (payloadSizeKb > maxPayloadSize) {
+            contextLogger.error("Payload size reached the limit. Current payload size: {}Kb, "
+                    + "maximum payload size: {}Kb", payloadSizeKb, maxPayloadSize);
+            throw new WvDbException(WvDbException.Code.VALIDATION_ERROR, "Payload size is too large.");
+        }
+        if (payloadSizeKb > warnPayloadSize) {
+            contextLogger.warn("Large payload. Current payload size: {}Kb, "
+                    + "warnings are thrown for payloads that reach: {}Kb", payloadSizeKb, warnPayloadSize);
+        }
+    }
+
+    protected Integer getMaxDeleteLimit() {
+        ConfigurationClient configurationClient = getConfigurationClient();
+        if (configurationClient == null) {
+            getContextLogger().warn("configurationClient found null, will be using default for maxDeleteBatchSize: {}",
+                    DEFAULT_DELETE_MANY_LIMIT);
+            return DEFAULT_DELETE_MANY_LIMIT;
+        }
+        try {
+            return configurationClient.getValue("maxDeleteBatchSize", DEFAULT_DELETE_MANY_LIMIT, Integer.class);
+        } catch (Exception exception) {
+            //To handle situations where non-numeric value might be provided for the configMap param.
+            getContextLogger().warn("Error to read maxDeleteBatchSize from configMap, default to be used", exception);
+            return DEFAULT_DELETE_MANY_LIMIT;
+        }
     }
 }

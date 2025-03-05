@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer.DEFAULT_MPF_COMPRESSION_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MPF_MESSAGE_STATE_EXPIRY;
 
 public class EnvironmentUtils {
 
@@ -22,10 +23,10 @@ public class EnvironmentUtils {
     private static final long MESSAGE_BACKOFF_MS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_BACKOFF_MS", 100);
     private static final int DEFAULT_PARK_MESSAGE_MAX_RETRY_COUNT =
-            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_MAX_RETRY_COUNT", 3);
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_MAX_RETRY_COUNT", 6);
     // Default for the delay to accumulate to one day is 64800 sec/(1+2+4+8)~=12343 sec.
     private static final long DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS =
-            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS", 12343);
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS", 150);
     private static final List<String> MPF_RETRYABLE_EXCEPTIONS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MPF_RETRYABLE_EXCEPTIONS", new ArrayList<>());
     private static final String MPF_NON_RETRYABLE_EXCEPTIONS =
@@ -41,7 +42,8 @@ public class EnvironmentUtils {
     private static final int MESSAGE_TRANSFER_URL_EXPIRY_MINUTES =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_TRANSFER_URL_EXPIRY_MINUTES", 1);
     private static final int MESSAGE_STATE_CACHE_EXPIRY_MINUTES =
-            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_STATE_CACHE_EXPIRY_MINUTES", 720);
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_STATE_CACHE_EXPIRY_MINUTES",
+                    DEFAULT_MPF_MESSAGE_STATE_EXPIRY);
     private static final String MESSAGE_PRODUCER_COMPRESSION_TYPE = com.tracelink.dnp.adminutils.sdk.EnvironmentUtils
                     .getValue("MESSAGE_PRODUCER_COMPRESSION_TYPE", DEFAULT_MPF_COMPRESSION_TYPE.name);
     private static final long MAX_PAYLOAD_SIZE_KB =

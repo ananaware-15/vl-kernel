@@ -7,20 +7,25 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageStateHolder;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -28,7 +33,6 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.util.Guid;
-import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -70,7 +74,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyList;
 import static org.mockito.Mockito.atLeast;
@@ -85,7 +88,7 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({MessageUtils.class})
+@PrepareForTest({MessageUtils.class, MPFConfigRetriever.class})
 @PowerMockIgnore({"javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 public class OffsetTrackerTest {
 
@@ -98,12 +101,11 @@ public class OffsetTrackerTest {
     private TLMessageProcessor processor2;
     private TLMessageProcessor processor3;
     private MPFPayloadBase payloadBase;
+    private MessageAdapter adapter;
     private ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> deleteCaptor;
     private ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> commitCaptor;
-    private static Map<String, Double> counterValue;
-    private static Map<String, Counter> counters;
     private static TestScheduler testComputationScheduler;
-    private static final int TIME_TO_SLEEP_MS = 1200;
+    private static final int TIME_TO_SLEEP_MS = 2400;
 
     @BeforeClass
     public static void before() {
@@ -122,11 +124,6 @@ public class OffsetTrackerTest {
 
         TestUtils.setupMicrometerMetrics();
         MPFBatchMetricRegistry mpfMetricRegistry = PowerMockito.spy(new MPFBatchMetricRegistry(OffsetTrackerTest.class, moduleContext));
-
-        // mock counters
-        PowerMockito.doAnswer(inv ->
-             counters.get("")
-        ).when(mpfMetricRegistry).getCounter(any());
 
         MPFContextReqsCarrier contextReqs = mock(MPFContextReqsCarrier.class);
         mockStatic(MessageUtils.class);
@@ -160,6 +157,19 @@ public class OffsetTrackerTest {
         offsetTracker = new OffsetTracker(kafkaConsumer, contextLogger, messagePipeline);
         verify(messagePipeline, atLeastOnce()).getPipelineManager();
         verify(messagePipeline, atLeastOnce()).getConfig();
+
+
+        adapter = mock(MessageAdapter.class);
+        when((adapter.setMessageStateInRedis())).thenReturn(Completable.complete());
+        MPFMessageStateHolder mpfMessageStateHolder = new MPFMessageStateHolder();
+        mpfMessageStateHolder.setMessageState(MPFMessageState.AWAITING_RESPONSE);
+        when((adapter.getMessageStateToUpdate())).thenReturn(mpfMessageStateHolder);
+        when((adapter.getMessage())).thenReturn(new Message().withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_REQUEST));
+        MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        mockStatic(MPFConfigRetriever.class);
+        PowerMockito.when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
+        PowerMockito.when(mpfConfigRetriever.useMessageStateInRedis()).thenReturn(true);
+
 
         TLContext context = mock(DnpContextRx.class);
         processor1 = mock(DnpBaseMessageProcessorV2.class);
@@ -436,6 +446,7 @@ public class OffsetTrackerTest {
         subscriber.assertNoErrors();
         assertEquals(batch1.get(batch1.size()-1).getLeft(), offsetTracker.getCommitPointer());
         verify(processor1, times(1)).preCommitHook(any(), anyList());
+        verify(adapter, times(3)).setMessageStateInRedis();
 
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(Schedulers.io())
@@ -448,12 +459,14 @@ public class OffsetTrackerTest {
         subscriber.assertNoErrors();
         assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
         verify(processor1, times(5)).preCommitHook(any(), anyList());
+        verify(adapter, times(15)).setMessageStateInRedis();
         assertEquals(2, offsetTracker.getBatchSizeCounter());
 
         // wait for the timer of batchIntervalMs to kick in
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         assertNull(offsetTracker.getCommitPointer());
         verify(processor1, times(6)).preCommitHook(any(), anyList());
+        verify(adapter, times(18)).setMessageStateInRedis();
         assertEquals(0, offsetTracker.getBatchSizeCounter());
     }
 
@@ -570,7 +583,11 @@ public class OffsetTrackerTest {
         var oneHandlerMap = Map.of(processor1, payloadBase);
         var twoHandlerMap = Map.of(processor2, payloadBase, processor3, payloadBase);
 
-        var batch1 = getMockSqsKafkaConsumerRecords(0,5); // delete
+        when(adapter.setMessageStateInRedis())
+                .thenReturn(Completable.error(new RedisTimeoutException("Timed out connecting to redis")))
+                .thenReturn(Completable.complete());
+
+        var batch1 = getMockSqsKafkaConsumerRecords(0,5); // update 1, delete 4
         batch1.addAll(getMockKafkaConsumerRecordsV2(5,3)); // commit
         var batch2 = getMockSqsKafkaConsumerRecords(8,4); // update
         var processFailureBatch = getMockSqsKafkaConsumerRecords(12,2); // do nothing, no preCommitHook
@@ -618,6 +635,7 @@ public class OffsetTrackerTest {
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
 
         // 5 total batches (1 with 2 from batch 1), only 3 call preCommitHook
+        verify(adapter, times(3)).setErrorMessageState();
         verify(processor1, times(3)).preCommitHook(any(), anyList());
         verify(processor2, times(3)).preCommitHook(any(), anyList());
         // For each processor3 preCommitHook, 1 initial and 3 retries each time. last batch of 2 is time-based
@@ -629,10 +647,10 @@ public class OffsetTrackerTest {
         ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> sendCaptor = ArgumentCaptor.forClass(List.class);
 
         verify(mpfSqsClient, atLeastOnce()).deleteSqsMessages(anyList());
-        assertEquals(5, deleteCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
+        assertEquals(4, deleteCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
         verify(mpfSqsClient, atLeastOnce()).changeMessageVisibilityBatch(updateCaptor.capture());
-        assertEquals(4, updateCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
+        assertEquals(5, updateCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
         verify(pipelineManager, atLeastOnce()).handleSqsRateLimitError(sendCaptor.capture());
         assertEquals(2, sendCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
@@ -696,6 +714,7 @@ public class OffsetTrackerTest {
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
 
         // 2 total batches
+        verify(adapter, times(2)).setErrorMessageState();
         verify(processor1, times(1)).preCommitHook(any(), anyList());
         verify(processor2, times(2)).preCommitHook(any(), anyList());
         // For each processor3 preCommitHook, 1 initial and 3 retries each time. last batch of 2 is time-based
@@ -762,6 +781,7 @@ public class OffsetTrackerTest {
         verify(processor3, atLeastOnce()).preCommitHook(any(), anyList());
         assertEquals(3, offsetTracker.getBatchSizeCounter());
         verify(kafkaConsumer, times(1)).incrementS3ThrottlingExceptionCounter();
+        verify(adapter, times(1)).setErrorMessageState();
 
         verify(pipelineManager, atLeastOnce()).handleSqsRateLimitError(anyList());
 
@@ -828,6 +848,7 @@ public class OffsetTrackerTest {
                                      Pair<String, String> messageProcessingIdTypePair) {
 
         offsetTracker.updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair);
+        offsetTracker.setMessageAdapterOnMessageTracker(consumerRecord, adapter);
         // If s3 exception is encountered during processing, preCommitHook will be skipped for record.
         if (consumerRecord.headers().stream().anyMatch(header -> header.key().equals(S3_EXCEPTION_ENCOUNTERED_HEADER))) {
             return offsetTracker.setHandlers(consumerRecord, Map.of())
@@ -835,23 +856,5 @@ public class OffsetTrackerTest {
         }
         return offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap)
                 .flatMapCompletable(map -> offsetTracker.postMessageProcessing(consumerRecord));
-    }
-
-    public static Counter mockCounter(DefaultMetricRegistry metricRegistry, String metricName) {
-        Counter counter = PowerMockito.spy(metricRegistry.counter(WorldviewClientTestBase.class, metricName));
-        PowerMockito.doAnswer(inv1 -> {
-            double val = inv1.getArgument(0);
-            return counterValue.compute(metricName, (key1, value) -> {
-                if (value == null) {
-                    value = 0D;
-                }
-                return value + val;
-            });
-        }).when(counter).increment(anyDouble());
-        PowerMockito.doAnswer(inv1 -> {
-            double val = counterValue.getOrDefault(metricName, 0.0);
-            return val;
-        }).when(counter).count();
-        return counter;
     }
 }

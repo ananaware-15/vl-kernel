@@ -1,8 +1,10 @@
 package com.tracelink.dnp.kernel;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.IsolatingClassLoader;
-import io.vertx.core.impl.VerticleManager;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.Closeable;
@@ -11,17 +13,22 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class TLLoaderManager {
     public static class ClassLoaderHolder {
         final String group;
         final ClassLoader loader;
-        int refCount;
+        final AtomicInteger refCount = new AtomicInteger(0);
         String deploymentId;
 
         ClassLoaderHolder(String group, ClassLoader loader) {
@@ -40,6 +47,14 @@ public class TLLoaderManager {
         public void setDeploymentId(String deploymentId) {
             this.deploymentId = deploymentId;
         }
+
+        public void incrementRefCount() {
+            refCount.incrementAndGet();
+        }
+
+        public boolean decrementRefCount() {
+            return refCount.decrementAndGet() == 0;
+        }
     }
 
     private final Map<String, ClassLoaderHolder> classLoaders = new ConcurrentHashMap<>();
@@ -48,10 +63,11 @@ public class TLLoaderManager {
      * <strong>IMPORTANT</strong> - Isolation groups are not supported on Java 9+ because the application classloader
      * is not an URLClassLoader anymore. Thus we can't extract the list of jars to configure the IsolatedClassLoader.
      *
-     * @param dd  - Deployment data
+     * @param dd     - Deployment data
+     * @param logger - Context logger
      * @return Class loader holder
      */
-    public ClassLoaderHolder getClassLoader(DeploymentData dd) {
+    public ClassLoaderHolder getClassLoader(DeploymentData dd, ContextLogger logger) {
         String isolationGroup = dd.getIsoGroup();
         ClassLoaderHolder holder;
         if (isolationGroup == null) {
@@ -60,19 +76,11 @@ public class TLLoaderManager {
             // IMPORTANT -
             // Isolation groups are not supported on Java 9+, because the system classloader is not a URLClassLoader
             // anymore. Thus we can't extract the paths from the classpath and isolate the loading.
-            synchronized (this) {
-                holder = classLoaders.get(isolationGroup);
-                if (holder == null) {
-                    ClassLoader current = getCurrentClassLoader();
-                    if (!(current instanceof URLClassLoader)) {
-                        throw new IllegalStateException("Current classloader must be URLClassLoader");
-                    }
-                    holder = new ClassLoaderHolder(isolationGroup, TLLoaderManager
-                            .buildLoader((URLClassLoader) current, dd));
-                    classLoaders.put(isolationGroup, holder);
-                }
-                holder.refCount++;
-            }
+            holder = classLoaders.computeIfAbsent(isolationGroup, group -> {
+                URLClassLoader classLoader = getCurrentClassLoader(logger);
+                return new ClassLoaderHolder(group, TLLoaderManager.buildLoader(classLoader, dd));
+            });
+            holder.incrementRefCount();
         }
         return holder;
     }
@@ -83,7 +91,7 @@ public class TLLoaderManager {
      * @param holder - Holder to release
      */
     public synchronized void release(ClassLoaderHolder holder) {
-        if (--holder.refCount == 0) {
+        if (holder.decrementRefCount()) {
             classLoaders.remove(holder.group);
             if (holder.loader instanceof Closeable) {
                 try {
@@ -112,16 +120,41 @@ public class TLLoaderManager {
         }
         // And add the URLs of the Vert.x classloader
         urls.addAll(Arrays.asList(parent.getURLs()));
-        return new IsolatingClassLoader(urls.toArray(new URL[urls.size()]), parent,
-                null);
+        return new IsolatingClassLoader(urls.toArray(new URL[0]), parent, null);
     }
 
-    static ClassLoader getCurrentClassLoader() {
+    static URLClassLoader getCurrentClassLoader(ContextLogger logger) {
         ClassLoader cl = Thread.currentThread().getContextClassLoader();
-        if (cl == null) {
-            cl = VerticleManager.class.getClassLoader();
+
+        if (!(cl instanceof URLClassLoader)) {
+            // Use a thread from the IO pool to get the context classloader
+            logger.warn("Invalid class loader [{}], trying IO thread classloader", cl);
+            Try.run(() -> Thread.sleep(100));
+            CountDownLatch countDownLatch = new CountDownLatch(1);
+            AtomicReference<ClassLoader> clReference = new AtomicReference<>();
+            Schedulers.computation().scheduleDirect(() -> {
+                clReference.set(Thread.currentThread().getContextClassLoader());
+                countDownLatch.countDown();
+            });
+            boolean await = Try.of(() -> countDownLatch.await(30, TimeUnit.SECONDS))
+                    .getOrElseGet(ex -> false);
+            if (!await) {
+                throw new IllegalStateException("Unable to obtain context classloader within 30 seconds");
+            }
+            cl = clReference.get();
         }
-        return cl;
+
+        if (!(cl instanceof URLClassLoader)) {
+            logger.warn("Invalid class loader [{}], creating direct", cl);
+            URL url = Try.of(() -> Path.of("com.tracelink.dnp.sdk.TLLauncher").toAbsolutePath().toUri().toURL())
+                    .getOrElseGet(ex -> null);
+            cl = new URLClassLoader(new URL[] { url });
+        }
+
+        URLClassLoader urlClassLoader = (URLClassLoader) cl;
+        logger.info("Created class loader with URLs {}", Arrays.toString(urlClassLoader.getURLs()));
+
+        return urlClassLoader;
     }
 
     /**
@@ -132,15 +165,15 @@ public class TLLoaderManager {
         classLoaders.entrySet().stream()
                 .filter(entry -> StringUtils.equalsIgnoreCase(entry.getValue().getDeploymentId(), depId))
                 .findAny()
-                .ifPresent(entry -> {
-                    classLoaders.remove(entry.getValue().group);
-                    if (entry.getValue().loader instanceof Closeable) {
-                        try {
-                            ((Closeable) entry.getValue().loader).close();
-                        } catch (IOException e) {
-                            // log.debug("Issue when closing isolation group loader", e);
-                        }
-                    }
-                });
+                .ifPresent(entry -> release(entry.getValue()));
+    }
+
+    /**
+     * Get the class loader holders map.  Called by the unit tests.
+     *
+     * @return Class loader holders map
+     */
+    Map<String, ClassLoaderHolder> getClassLoaders() {
+        return classLoaders;
     }
 }

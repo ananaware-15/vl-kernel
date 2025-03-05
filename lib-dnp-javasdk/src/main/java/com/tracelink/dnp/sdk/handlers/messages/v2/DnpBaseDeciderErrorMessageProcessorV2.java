@@ -45,6 +45,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDeciderProcessorV2 {
 
     protected static final String MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE = "error";
+    public static final String USE_LINEAR_BACKOFF = "mpfUseLinearBackoff";
+    public static final String MAX_BACKOFF_IN_SECONDS = "mpfMaxBackoffInSeconds";
+    public static final boolean DEFAULT_USE_LINEAR_BACKOFF = false;
+    public static final long DEFAULT_MAX_BACKOFF_IN_SECONDS = 43200; // 12 hours
 
     protected DnpBaseDeciderErrorMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
@@ -77,11 +81,12 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfS3Helper), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
+                .map(this::defaultActionType)
+                .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2,
+                        deciderMessageReturn, mpfS3Helper), postProcessingTimer))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(this.moduleContext))
                 .timeout(getHandlerExecutionTimeout(), TimeUnit.MILLISECONDS, Schedulers.io())
                 .onErrorResumeNext(this::formatTimeoutError)
-                .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2,
-                        deciderMessageReturn, mpfS3Helper), postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
                         moduleContext, disableTranslate, err, mpfS3Helper));
     }

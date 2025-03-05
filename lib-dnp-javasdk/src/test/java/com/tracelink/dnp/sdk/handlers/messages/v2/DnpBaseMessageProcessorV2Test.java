@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -34,10 +35,10 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -87,12 +88,14 @@ import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({PojoSchemaUtils.class, JsonSchemaManager.class, MultiRegionMessageUtils.class,
-        NotificationMessageUtils.class, RequestMessageUtils.class, ModuleCollection.class})
+        NotificationMessageUtils.class, RequestMessageUtils.class, ModuleCollection.class, MessageUtils.class})
 public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
     private final Message message = new Message().withMessageClass(MPFMessageClass.DECIDER_REQUEST);
@@ -111,6 +114,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         ContextLogger contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
         intermediateMessageV2.withContextLogger(contextLogger)
                 .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()));
+        when(context.log()).thenReturn(contextLogger);
         mpfs3Helper = mock(MPFS3Helper.class);
 
         JsonSchemaManager schemaManager = PowerMockito.mock(JsonSchemaManager.class);
@@ -231,7 +235,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
                         .withDataspace(MPFBaseUtil.DATASPACE)));
         List<Message> outboundMessages = new ArrayList<>();
         outboundMessages.add(message);
-        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext, context.log());
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
@@ -363,13 +367,16 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         message1.getContext().getHeaders().setStack(stack);
         intermediateMessageV2.setMessage(message1);
 
+        mockStatic(MessageUtils.class);
         processor.updateHeaders(intermediateMessageV2)
                 .doOnSuccess(msg -> CallStackUtils.pushMessageToCallStack(moduleContext, mock(ContextLogger.class),
                         msg.getMessage()))
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> moduleContext.getAppName().equals(val.getUpdatedHeader().getContext().getAppName()))
+                .assertValue(val -> moduleContext.getApplicationName().equals(val.getUpdatedHeader().getContext().getAppName()))
                 .assertValue(val -> stack.get("0").equals(val.getUpdatedHeader().getStack().get("0")));
+        verifyStatic(MessageUtils.class);
+        MessageUtils.trimLicensePlateIfNeeded(any(HeadersInternalRequestHeaderV2.class), any(ModuleContext.class), any(ContextLogger.class));
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {

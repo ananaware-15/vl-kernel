@@ -24,6 +24,8 @@ public class KafkaOutboundMessageWrapper {
     private final long pauseDuration;
     private final PartitionGroupConfiguration partitionGroupConfiguration;
     private final String callingAppName;
+    private final long totalMessageSize;
+    private final String messageSizeBucket;
 
     /**
      * Instantiates a new Kafka outbound message wrapper.
@@ -40,6 +42,8 @@ public class KafkaOutboundMessageWrapper {
         this.pauseDuration = 0;
         this.partitionGroupConfiguration = new PartitionGroupConfiguration();
         this.callingAppName = "";
+        this.totalMessageSize = 0L;
+        this.messageSizeBucket = "";
     }
 
     /**
@@ -51,10 +55,12 @@ public class KafkaOutboundMessageWrapper {
      * @param pauseDuration                 Duration in seconds to pause the message before publishing
      * @param partitionGroupConfiguration   the partition group configuration
      * @param callingAppName                the app that producing the message
+     * @param totalMessageSize              the total message size including presigned url
+     * @param messageSizeBucket             the message size bucket based on totalMessageSize
      */
     public KafkaOutboundMessageWrapper(String topicName, String kafkaMessageJson, String messageType,
                                        long pauseDuration, PartitionGroupConfiguration partitionGroupConfiguration,
-                                       String callingAppName) {
+                                       String callingAppName, long totalMessageSize, String messageSizeBucket) {
         this.topicName = topicName;
         this.kafkaMessageJson = kafkaMessageJson;
         this.messageType = messageType;
@@ -63,6 +69,8 @@ public class KafkaOutboundMessageWrapper {
                 ? new PartitionGroupConfiguration()
                 : partitionGroupConfiguration;
         this.callingAppName = Objects.requireNonNullElse(callingAppName, "unknown");
+        this.totalMessageSize = totalMessageSize;
+        this.messageSizeBucket = messageSizeBucket;
     }
 
     /**
@@ -106,5 +114,23 @@ public class KafkaOutboundMessageWrapper {
 
     public String getCallingAppName() {
         return callingAppName;
+    }
+
+    /**
+     * Gets total message size.
+     *
+     * @return the total message size
+     */
+    public long getTotalMessageSize() {
+        return totalMessageSize;
+    }
+
+    /**
+     * Gets message size bucket.
+     *
+     * @return the message size bucket
+     */
+    public String getMessageSizeBucket() {
+        return messageSizeBucket;
     }
 }

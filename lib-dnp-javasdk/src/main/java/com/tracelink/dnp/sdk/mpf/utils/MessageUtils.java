@@ -12,6 +12,7 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.adminutils.mpf.message.MPFMessageState;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
@@ -31,11 +32,12 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -52,16 +54,18 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,8 +73,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 
 /**
@@ -80,7 +86,11 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_RE
 public class MessageUtils {
 
     public static final String KAFKA_STORAGE_PAYLOAD_SIZE_KEY = "kafkaStoragePayloadSize";
-    public static int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 10240;
+    public static final String LICENSE_PLATE_DELIMITER = "-";
+    public static final String MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS = "maxNumberOfLicensePlateSegments";
+    public static final int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 10240;
+    public static final int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_LIMIT = 1_000_000;
+    public static final int MAX_NUM_OF_LP_SEGMENTS_DEFAULT = 100;
 
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
@@ -88,7 +98,17 @@ public class MessageUtils {
     public static final String ERROR_MESSAGE_PAYLOAD_SCHEMA = "environment-manager:mpfErrorPayload:";
 
     private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
-    private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
+    protected static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
+
+    private static final String API_TOKEN_KEY_REGEX = "\"apiTokenKey\":\"[^\"]*\"";
+    protected static final String API_TOKEN_KEY_CENSOR = "\"apiTokenKey\":\"[CENSORED]\"";
+
+    private static final String API_TOKEN_SECRET_REGEX = "\"apiTokenSecret\":\"[^\"]*\"";
+    protected static final String API_TOKEN_SECRET_CENSOR = "\"apiTokenSecret\":\"[CENSORED]\"";
+
+    private static final String PAYLOAD_REGEX = "ayload\":\".*?}\"";
+    protected static final String PAYLOAD_CENSOR = "ayload\":\"[CENSORED]\"";
+
     private static final Pattern PATTERN = Pattern
             .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*?(i18n)", Pattern.MULTILINE);
 
@@ -264,8 +284,11 @@ public class MessageUtils {
         timerPublishedMessageHeader.setProcessNetworkId(factHolder.getProcessNetworkId());
         timerPublishedMessageHeader.setContextualOwner(factHolder.getContextualOwner());
         timerPublishedMessageHeader.getContext().setOwnerId(factHolder.getOwnerId());
-        Map<String, Object> stackMap = Json.decodeValue(
-                factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
+        timerPublishedMessageHeader.setServiceId(factHolder.getServiceId());
+        Map<String, Object> stackMap = Optional.ofNullable(Json.decodeValue(
+                factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>()))
+                // Making sure that factHolder.getHeaderStack() is not "null" string
+                .orElse(new HashMap<>());
         timerPublishedMessageHeader.setStack(stackMap);
         // Calling app is the last entry, so CallStackUtils.getCallingAppName, which uses the penultimate, can't be used
         String callingAppName = Optional.ofNullable(stackMap.get(String.valueOf(stackMap.size() - 1)))
@@ -312,13 +335,31 @@ public class MessageUtils {
     }
 
     /**
-     * Censors the AuthZ token in a JSON string before we log it.
+     * Censors the AuthZ token, api key, and api secret in a JSON string before we log it.
      *
      * @param s3Message Message from S3 to censor
-     * @return S3 message with AuthZ Token censored
+     * @return S3 message with AuthZ Token, api key, and api secret censored
      */
-    public static String censorAuthZToken(String s3Message) {
-        return s3Message.replaceAll(AUTHZ_TOKEN_REGEX, AUTHZ_TOKEN_CENSOR);
+    public static String censorSensitiveData(String s3Message) {
+        return s3Message.replaceAll(AUTHZ_TOKEN_REGEX, AUTHZ_TOKEN_CENSOR)
+                .replaceAll(API_TOKEN_KEY_REGEX, API_TOKEN_KEY_CENSOR)
+                .replaceAll(API_TOKEN_SECRET_REGEX, API_TOKEN_SECRET_CENSOR)
+                .replaceAll(PAYLOAD_REGEX, PAYLOAD_CENSOR);
+    }
+
+    /**
+     * Censors the AuthZ token, api key, and api secret in list of kafka records
+     *
+     * @param recordList list of kafka records to censor
+     * @return string of all given kafka records with censored data
+     */
+    public static String censorSensitiveData(List<KafkaConsumerRecord<String, String>> recordList) {
+        List<String> censoredList = recordList.stream().map(record ->
+                censorSensitiveData(record.toString())).collect(Collectors.toList());
+        if (censoredList.size() > 1) {
+            return StringUtils.join(", ", censoredList);
+        }
+        return censoredList.toString();
     }
 
     /**
@@ -470,11 +511,11 @@ public class MessageUtils {
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withPayload(MessageUtils.getPayload(logger, timerHolder.getPayload(), "sendRequest",
                                 translateClient))
-                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                .withPartitionGroupName(timerHolder.getPartitionGroup()))
+                        .withPartitionGroupConfiguration(timerHolder.getPartitionGroupConfiguration())
                         .withTransactionObjectId(timerHolder.getTransactionObjectId()))
                         .withSendNoResponse(finalStack.isEmpty())
                         .withParentProcessingId(timerHolder.getParentProcessingId())
+                        .withMessageError(timerHolder.getMessageError())
                 );
     }
 
@@ -521,7 +562,8 @@ public class MessageUtils {
         return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)
-                .withPartitionGroupConfiguration(partitionGroupConfiguration)
+                .withPartitionGroupConfiguration(createPartitionGroupConfigurationForResponse(messageRequestDetail,
+                        partitionGroupConfiguration, s3MessageKey, logger))
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
@@ -540,6 +582,51 @@ public class MessageUtils {
                 .withTotalMessageSize(0L)
                 .withRetrialConfiguration(retryConfig)
                 .withMessageState(MPFMessageState.COMPLETED);
+    }
+
+    /**
+     * Create partition group configuration for response based on the request message.
+     * Log a warning if the specified partition group config for a response is different from what will be used.
+     *
+     * @param requestDetail            The details for the corresponding request message.
+     * @param configFromHandlerReturn  The response partition group configuration from the message handler return.
+     * @param logger                   Logger to log warning if specified config is different from what will be used.
+     * @return Partition group configuration to use for response message.
+     */
+    private static PartitionGroupConfiguration createPartitionGroupConfigurationForResponse(
+            MessageRequestDetail requestDetail, PartitionGroupConfiguration configFromHandlerReturn,
+            String messageKey, ContextLogger logger) {
+        PartitionGroupConfiguration responseConfig = Optional.ofNullable(requestDetail)
+                .map(MessageRequestDetail::getRequestPartitionGroupConfiguration)
+                .map(pgConfig -> new PartitionGroupConfiguration()
+                        .withPartitionGroupName(pgConfig.getResponsePartitionGroupName())
+                        .withPartitionKey(pgConfig.getResponsePartitionKey()))
+                .orElse(new PartitionGroupConfiguration());
+
+        if (Objects.nonNull(configFromHandlerReturn)
+                && (willIgnoreProvidedValue(configFromHandlerReturn.getPartitionGroupName(),
+                responseConfig.getPartitionGroupName())
+                || willIgnoreProvidedValue(configFromHandlerReturn.getPartitionKey(),
+                responseConfig.getPartitionKey()))) {
+            logger.warn("Response message {} was specified with partition group '{}' and partition key '{}', but "
+                            + "those will be ignored and it will be published with partition group '{}' and partition "
+                            + "key '{}' as determined by the request message's partition group configuration.",
+                    messageKey, configFromHandlerReturn.getPartitionGroupName(),
+                    configFromHandlerReturn.getPartitionKey(), responseConfig.getPartitionGroupName(),
+                    responseConfig.getPartitionKey());
+        }
+        return responseConfig;
+    }
+
+    /**
+     * Return true if a string was provided but is not equal to stringToUse.
+     *
+     * @param providedString String provided by message handler
+     * @param stringToUse    String that will be used instead of providedString
+     * @return True if providedString is not null and not equal to stringToUse. False otherwise
+     */
+    private static boolean willIgnoreProvidedValue(String providedString, String stringToUse) {
+        return Objects.nonNull(providedString) && !StringUtils.equals(providedString, stringToUse);
     }
 
     /**
@@ -793,17 +880,11 @@ public class MessageUtils {
      */
     public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForOutgoingMessage(Message message) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class)
                 .toSingle()
-                .flatMap(timerPayload ->
-                        Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
-                                .toSingle()
-                                .flatMap(payloadToUpdate ->
-                                        getMessageType(
-                                                timerPayload.getData().getMessageType())
-                                        .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
-                                                timerPayload.getData().getPayload(),
-                                                messageType.getPayloadSchemaName()))))
+                .flatMap(timerPayload -> getMessageType(timerPayload.getData().getMessageType())
+                        .flatMap(messageType -> getNestedPayloadToUpdateForMessage(timerPayload.getData().getPayload(),
+                                messageType.getPayloadSchemaName())))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of timer payload to update for presigned urls.", err)))
                 : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());
@@ -840,18 +921,23 @@ public class MessageUtils {
      * Get the full message payload with the payload updated for the presigned urls for an outgoing message.
      *
      * @param message             Outgoing message to get updated payload for.
-     * @param updatedInnerPayload Updated payload. May be a nested field in the message payload, such as for timers.
+     * @param updatedInnerPayload Updated payload. Maybe a nested field in the message payload, such as for timers.
      * @return Single of updated message payload.
      */
     public static Single<String> getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
-                .flatMap(timerPayload -> {
-                    timerPayload.getData().setPayload(updatedInnerPayload);
-                    return Json.encode(timerPayload);
-                }).mapException(err ->
-                        new MPFBadRequestException("Failed to update payload of timer for pre-signed urls.", err))
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class)
                 .toSingle()
+                .flatMap(timerPayload ->
+                    getMessageType(timerPayload.getData().getMessageType())
+                            .flatMap(messageType -> updateNestedPayloadForMessage(timerPayload.getData().getPayload(),
+                                            messageType.getPayloadSchemaName(), updatedInnerPayload))
+                            .flatMap(updatedPayload -> {
+                                timerPayload.getData().setPayload(updatedPayload);
+                                return Json.encode(timerPayload).toSingle();
+                            })
+                ).onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
+                        + "payload and schema of timer payload to update for presigned urls.", err)))
                 : updateNestedPayloadForMessage(message.getPayload(), message.getPayloadSchemaName(),
                 updatedInnerPayload);
     }
@@ -870,9 +956,19 @@ public class MessageUtils {
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV2.class)
                         .toSingle().flatMap(errorPayload ->
                         getMessageType(errorPayload.getData().getInitiatingMessageType())
-                                .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
-                                        errorPayload.getData().getInitiatingPayload(),
-                                        messageType.getPayloadSchemaName())))
+                                .flatMap(messageType -> {
+                                    Optional<String> initiatingPayload = Optional.ofNullable(errorPayload.getData())
+                                            .map(Data::getInitiatingPayload);
+                                    if (initiatingPayload.isPresent()) {
+                                        return getNestedPayloadToUpdateForMessage(
+                                                errorPayload.getData().getInitiatingPayload(),
+                                                messageType.getPayloadSchemaName());
+                                    } else {
+                                        return Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
+                                                .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName))
+                                                .toSingle();
+                                    }
+                                }))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of error payload to update for presigned urls.", err)))
                 : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
@@ -915,8 +1011,8 @@ public class MessageUtils {
      * Get the full message payload with the payload updated for the presigned urls for an incoming message.
      *
      * @param payload             Payload to update for presignedUrls.
-     * @param payloadSchemaName   Paylaod schema name for payload.
-     * @param updatedInnerPayload Updated payload. May be a nested field in the payload, such as for error messages.
+     * @param payloadSchemaName   Payload schema name for payload.
+     * @param updatedInnerPayload Updated payload. Maybe a nested field in the payload, such as for error messages.
      * @return Updated message payload.
      */
     public static Single<String> updateNestedPayloadForMessage(String payload,
@@ -932,7 +1028,7 @@ public class MessageUtils {
                                         messageType.getPayloadSchemaName(), updatedInnerPayload))
                                 .flatMap(updatedInitiatingPayload -> {
                                     errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
-                                    return Single.just(Json.encode(errorPayload).get());
+                                    return Json.encode(errorPayload).toSingle();
                                 })).onErrorResumeNext(err -> Single.error(new MPFBadRequestException(
                                 "Failed to update payload of error payload for presigned urls.", err)))
                 : Single.just(updatedInnerPayload);
@@ -1081,13 +1177,51 @@ public class MessageUtils {
      * @return trimmed license plate with only the first 2 and last call from original
      */
     public static String trimLicensePlate(ContextLogger contextLogger, String licensePlate) {
-        String[] licenseParts = licensePlate.split("-");
+        String[] licenseParts = licensePlate.split(LICENSE_PLATE_DELIMITER);
         if (licenseParts.length < 5) {
             return licensePlate;
         }
-        String trimmed = String.join("-", licenseParts[0], licenseParts[1], licenseParts[licenseParts.length - 1]);
+        String trimmed = String.join(LICENSE_PLATE_DELIMITER, licenseParts[0], licenseParts[1],
+                licenseParts[licenseParts.length - 1]);
         contextLogger.info(String.format("Trimmed the license plate from %s to %s", licensePlate, trimmed));
         return trimmed;
+    }
+
+    /**
+     * Trim the license plate from a message before uploading/publishing it.
+     *
+     * @param payloadBase   MPF Payload Base
+     * @param moduleContext Module Context
+     * @param contextLogger Context Logger
+     * @return Message with trimmed license plate
+     */
+    public static Message trimLicensePlateIfNeeded(MPFPayloadBase payloadBase, ModuleContext moduleContext,
+                                                   ContextLogger contextLogger) {
+        Message message = (Message) payloadBase;
+        trimLicensePlateIfNeeded(message.getContext().getHeaders(), moduleContext, contextLogger);
+        return message;
+    }
+
+    /**
+     * Trim the license plate from headers if it has more than the maximum number of segments.
+     *
+     * @param header        Header with license plate
+     * @param moduleContext Module Context
+     * @param contextLogger Context Logger
+     */
+    public static void trimLicensePlateIfNeeded(HeadersInternalRequestHeaderV2 header, ModuleContext moduleContext,
+                                                   ContextLogger contextLogger) {
+        int maxLpSegments =  MapUtils.getInteger(moduleContext.getConfigMap(), MAX_NUMBER_OF_LICENSE_PLATE_SEGMENTS,
+                MAX_NUM_OF_LP_SEGMENTS_DEFAULT);
+        String[] segments = header.getLicensePlate().split(LICENSE_PLATE_DELIMITER);
+        if (maxLpSegments < segments.length) {
+            String trimmedLicensePlate = Arrays.stream(segments)
+                    .limit(maxLpSegments)
+                    .collect(Collectors.joining(LICENSE_PLATE_DELIMITER));
+            contextLogger.warn("License plate has more than {} segments. It has been truncated to {} and will not "
+                    + "grow any larger", maxLpSegments, trimmedLicensePlate);
+            header.setLicensePlate(trimmedLicensePlate);
+        }
     }
 
     /**
@@ -1101,7 +1235,7 @@ public class MessageUtils {
      * @return trimmed stack with last 5 entries from original stack
      */
     public static Map<String, Object> trimStack(ContextLogger contextLogger, Map<String, Object> stack) {
-        int lastEntryNum = stack.size() - 1;
+        int lastEntryNum = Optional.ofNullable(stack).map(stackMap -> stackMap.size() - 1).orElse(0);
         if (lastEntryNum <= 4) {
             return stack;
         }
@@ -1115,5 +1249,19 @@ public class MessageUtils {
         contextLogger.debug(String.format("Cut the stack (%s) to only include last 5 entries: %s",
                 stack, updatedStack));
         return updatedStack;
+    }
+
+    /**
+     * Retrieve the partition group name from kafka record key
+     *
+     * @param record Kafka record
+     * @return partition group name
+     */
+    public static String getPartitionGroupNameFromKafkaKey(KafkaConsumerRecord<String, String> record) {
+        return Json.decodeValue(record.key(), PartitionGroupConfiguration.class)
+                .map(pgConfig -> Objects.nonNull(pgConfig.getPartitionGroupName())
+                        ? pgConfig.getPartitionGroupName()
+                        : DEFAULT_PARTITION_GROUP)
+                .orElse(DEFAULT_PARTITION_GROUP);
     }
 }

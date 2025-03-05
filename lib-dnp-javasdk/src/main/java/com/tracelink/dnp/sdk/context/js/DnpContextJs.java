@@ -7,10 +7,17 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.DnpGuestContext;
+import com.tracelink.dnp.polyglot.Language;
+import com.tracelink.dnp.polyglot.PolyglotContext;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.PolyglotSource;
+import com.tracelink.dnp.polyglot.annotations.PolyglotHostObject;
+import com.tracelink.dnp.refcount.ReferenceCountedEnvelope;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.js.InstanceCacheClientJS;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
@@ -24,13 +31,6 @@ import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
-import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
-import com.tracelink.dnp.sdk.polyglot.Language;
-import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
-import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
-import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Arrays;
@@ -119,8 +119,8 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     }
 
     @Override
-    public DnpGuestContext initialize(ReferencedObject<? extends PolyglotContext> contextRef) {
-        PolyglotContext context = contextRef.data();
+    public DnpGuestContext initialize(ReferenceCountedEnvelope<? extends PolyglotContext> contextRef) {
+        PolyglotContext context = contextRef.contents();
         try {
             context.enter();
 

@@ -6,9 +6,9 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -142,7 +142,7 @@ public class ResourceCircuitBreakerRegistryTest {
 
         // Setup topic subscription
         AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
-        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
+        verticleMessenger.subscribe(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
             CircuitBreakerTransitionMessage changeMessage =
                     CircuitBreakerTransitionMessage.fromData(data);
             logger.info("** Received change message for {} : {} -> {}",

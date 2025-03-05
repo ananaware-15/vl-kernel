@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -23,6 +25,7 @@ import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -37,6 +40,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.get.MultiGetRequest;
@@ -70,6 +74,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -224,21 +230,39 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         .get(PARTNER_NETWORK_NODE_ID))
                                         .map(Object::toString).orElse(null) : null;
 
+                                List<String> partnerNetworkNodeIds = Collections.emptyList();
+
+                                if (propertiesNode.get(PARTNER_NETWORK_NODE_IDS) != null) {
+                                    Object schemaId = docMap.get(SCHEMA_ID);
+                                    if (schemaId != null) {
+                                        Map<String, Object> schemaMap =
+                                                (Map<String, Object>) docMap.get(schemaId.toString());
+                                        if (schemaMap != null) {
+                                            partnerNetworkNodeIds = (List<String>) Optional
+                                                    .ofNullable(schemaMap.get(PARTNER_NETWORK_NODE_IDS))
+                                                    .orElse(Collections.emptyList());
+                                        }
+                                    }
+                                }
+
                                 return new ElasticsearchValidationResult(doc,
                                         jsonObject,
                                         docMap.get(SCHEMA_ID).toString(),
                                         (Integer) docMap.get(SCHEMA_VERSION),
                                         partnerNetworkNodeId,
+                                        new HashSet<>(partnerNetworkNodeIds),
                                         propertiesNode.get(PROCESS_NETWORK_ID) != null,
                                         propertiesNode.get(CURRENT_STATE) != null,
                                         docId);
                             } catch (Throwable t) {
-                                return new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
-                                        null, false, false, null);
+                                return new ElasticsearchValidationResult(doc, Try.failure(t), null,
+                                        0, null, Collections.emptySet(),
+                                        false, false, null);
                             }
                         }))
-                .onErrorReturn(t -> new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
-                        null, false, false, null));
+                .onErrorReturn(t -> new ElasticsearchValidationResult(doc, Try.failure(t), null,
+                        0, null, Collections.emptySet(),
+                        false, false, null));
     }
 
     /**
@@ -250,7 +274,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return {@link ElasticsearchValidationResult}
      */
     protected Single<ElasticsearchValidationResult> validateContent(Map<String, Object> indexedDocMap,
-                                                            Map<String, Object> payloadDocMap) {
+                                                                    Map<String, Object> payloadDocMap,
+                                                                    ContextLogger contextLogger) {
         try {
             return getSchema(Try.of(() -> JsonObject.of(payloadDocMap)))
                     .map(schema -> {
@@ -268,6 +293,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         }
 
                         checkImmutableStringField(schema, PARTNER_NETWORK_NODE_ID, indexedDocMap, payloadDocMap)
+                                .ifPresent(errorMessages::add);
+                        checkImmutabilityPartnerNodeIdsField(schema, indexedDocMap, payloadDocMap, contextLogger)
                                 .ifPresent(errorMessages::add);
                         checkImmutableStringField(schema, PROCESS_NETWORK_ID, indexedDocMap,
                                 dnpHeaderData.getProcessNetworkId()).ifPresent(errorMessages::add);
@@ -337,6 +364,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
             accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
         }
+        if (dataMap.get(PARTNER_NETWORK_NODE_IDS) != null) {
+            try {
+                Object fkPartnerNodeIds = Json.IMPL.getMapper()
+                        .writeValueAsString(dataMap.get(PARTNER_NETWORK_NODE_IDS));
+                accessControlFields.put(PARTNER_NETWORK_NODE_IDS, fkPartnerNodeIds);
+            } catch (JsonProcessingException e) {
+                throw new RuntimeException("Unable to perform access control check on "
+                        + PARTNER_NETWORK_NODE_IDS, e);
+            }
+        }
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
         }
@@ -363,9 +400,40 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (schema.getDataNode().findValue(fieldName) != null) {
             String indexedFieldValue = ((Map<String, String>) indexedDocMap.get(indexedDocMap.get(SCHEMA_ID)))
                     .get(fieldName);
-            if (!StringUtils.isEmpty(indexedFieldValue) && !indexedFieldValue.equals(payloadFieldValue)) {
+            if ((indexedFieldValue != null && payloadFieldValue == null)
+                    || (!StringUtils.isEmpty(indexedFieldValue)
+                    && !indexedFieldValue.equals(payloadFieldValue))) {
                 return Optional.of(String.format("%s is immutable field and the value of this field has been set"
                         + " and cannot be updated", fieldName));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<String> checkImmutabilityPartnerNodeIdsField(Schema schema,
+                                                                  Map<String, Object> indexedDocMap,
+                                                                  Map<String, Object> payloadDocMap,
+                                                                  ContextLogger contextLogger) {
+        if (schema.getDataNode().findValue(PARTNER_NETWORK_NODE_IDS) != null) {
+            JsonArray fkPartnerNodeIdsFromRequestPayload = (JsonArray)((Map<String, Object>) payloadDocMap
+                    .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS);
+            List<String> fkPartnerNodeIdsFromStoredPayload =
+                    ((List<String>) ((Map<String, Object>) indexedDocMap
+                            .get(payloadDocMap.get(SCHEMA_ID))).get(PARTNER_NETWORK_NODE_IDS));
+            contextLogger.debug("Access Control: fkPartnerNodeIdsFromRequestPayload: {}",
+                    fkPartnerNodeIdsFromRequestPayload);
+            contextLogger.debug("Access Control: fkPartnerNodeIdsFromStoredPayload: {}",
+                    fkPartnerNodeIdsFromStoredPayload);
+
+            if ((fkPartnerNodeIdsFromRequestPayload == null
+                    && fkPartnerNodeIdsFromStoredPayload != null)
+                    || (fkPartnerNodeIdsFromRequestPayload != null
+                    && fkPartnerNodeIdsFromStoredPayload != null
+                    && !fkPartnerNodeIdsFromRequestPayload.getList()
+                    .containsAll(fkPartnerNodeIdsFromStoredPayload))) {
+                return Optional.of("Values in the field "
+                        + PARTNER_NETWORK_NODE_IDS
+                        + " once set cannot be removed in a subsequent request");
             }
         }
         return Optional.empty();
@@ -392,7 +460,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
         try {
             return loadLatestSchemaFromRedis(schemaId)
-                    .toSingle(() -> Optional.ofNullable(clientSchemaManager.getSchema(schemaId, schemaVersion).get())
+                    .toSingle(() -> clientSchemaManager.getSchema(schemaId, schemaVersion)
                             .orElseThrow(() -> new Exception("ServerSchemaManager: invalid input: schema is null."
                                     + "SchemaId:" + schemaId + " and Schema Version:" + schemaVersion)));
         } catch (Throwable t) {
@@ -450,6 +518,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     var accessControlFields = new HashMap<String, Object>();
                     if (s.processNetworkIdExists()) {
                         accessControlFields.put(PROCESS_NETWORK_ID, dnpHeaderData.getProcessNetworkId());
+                    }
+                    if (s.getPartnerNetworkNodeIds() != null
+                            && !s.getPartnerNetworkNodeIds().isEmpty()) {
+                        try {
+                            Object fkPartnerNodeIds = Json.IMPL.getMapper()
+                                    .writeValueAsString(s.getPartnerNetworkNodeIds());
+
+                            accessControlFields.put(PARTNER_NETWORK_NODE_IDS, fkPartnerNodeIds);
+                        } catch (JsonProcessingException e) {
+                            throw new RuntimeException("Unable to perform access control check on "
+                                    + PARTNER_NETWORK_NODE_IDS, e);
+                        }
+
                     }
                     if (s.getPartnerNetworkNodeId() != null) {
                         accessControlFields.put(PARTNER_NETWORK_NODE_ID, s.getPartnerNetworkNodeId());
@@ -511,12 +592,13 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected Single<Map<Boolean, List<ElasticsearchValidationResult>>> getContentValidationResult(
             Map<String, Map<String, Object>> indexedDocs,
-            Map<String, Map<String, Object>> payloadDocs) {
+            Map<String, Map<String, Object>> payloadDocs,
+            ContextLogger contextLogger) {
 
         return Observable.fromIterable(payloadDocs.entrySet())
                 .filter(doc -> indexedDocs.get(doc.getKey()) != null)
                 .flatMapSingle(doc -> validateContent(indexedDocs.get(doc.getKey()),
-                        doc.getValue()))
+                        doc.getValue(), contextLogger))
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())));
 
@@ -545,7 +627,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .map(node -> isLinkingEnabled)
                 .orElse(false)) {
             return injectProcessNetworkMembership(schemaId);
-        } else if (propertiesNode.map(node -> node.get(PARTNER_NETWORK_NODE_ID))
+        } else if (propertiesNode.map(node ->
+                        Optional.ofNullable(node.get(PARTNER_NETWORK_NODE_ID))
+                                .orElse(node.get(PARTNER_NETWORK_NODE_IDS)))
                 .map(node -> isLinkingEnabled)
                 .orElse(false)) {
             return injectApplicationMembership(schemaId);
@@ -619,18 +703,28 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
 
-    private String injectPartnerAccessControl(String schemaId, Set<String> partnerNetworkNodeId) {
-        StringBuilder sb = new StringBuilder(" AND " + schemaId.replace(":", "\\:") + "."
-                + PARTNER_NETWORK_NODE_ID + ":(\"");
+    private String injectPartnerAccessControl(String schemaId,
+                                              Set<String> partnerNetworkNodeId) {
+        StringBuilder partnerNodeIdsConcatenated = new StringBuilder(":(\"");
         Iterator<String> itr = partnerNetworkNodeId.iterator();
         if (itr.hasNext()) {
-            sb.append(itr.next());
+            partnerNodeIdsConcatenated.append(itr.next());
         }
         while (itr.hasNext()) {
-            sb.append("\" \"").append(itr.next());
+            partnerNodeIdsConcatenated.append("\" \"").append(itr.next());
         }
-        sb.append("\")");
-        return sb.toString();
+        partnerNodeIdsConcatenated.append("\")");
+
+        StringBuilder combinedQuery = new StringBuilder(" AND ");
+        combinedQuery.append(" ( "
+                + schemaId.replace(":", "\\:") + "."
+                + PARTNER_NETWORK_NODE_ID + partnerNodeIdsConcatenated
+                + " OR "
+                + schemaId.replace(":", "\\:") + "."
+                + PARTNER_NETWORK_NODE_IDS + partnerNodeIdsConcatenated
+                + " ) ");
+
+        return combinedQuery.toString();
     }
 
     protected QueryStringQueryBuilder constructQueryStringParams(QueryStringQueryBuilder queryStringQueryBuilder,
@@ -787,7 +881,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected void parseSortAggregationQuery(SearchSourceBuilder searchSourceBuilder,
                                              String query,
                                              String subTypeNameToSubstitute,
-                                             boolean isSortQuery) throws IOException, BadRequestException {
+                                             boolean isSortQuery,
+                                             Boolean isProviderNameSet) throws IOException, BadRequestException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
 
         if (isSortQuery) {
@@ -800,8 +895,21 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
              *            Allow for an optional keyword/normalized to follow custom attribute name.
              *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
              *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
+             *
+             * In Addition to above, when isProviderNameSet=true:
+             *            We allow the regex to match a Dot (.) so that we can guard the standard attribute
+             *            within a custom typedef use-case.
              */
-            String custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[\"]{1}[\\s]*[:]{1}";
+            String custAttrRegex;
+            if (isProviderNameSet) {
+                //Gen2 subtype
+                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d\\.]+"
+                        + "([.]{1}(keyword|normalized){1})*[\\s]*[\"]{1}[\\s]*[:]{1}";
+            } else {
+                //Gen1 subtype
+                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[\"]{1}[\\s]*[:]{1}";
+            }
+
 
             //Sorting and Aggregation Queries do not support regex in fieldNames.
             String updatedQueryAfterSubstitution = ElasticsearchUtils
@@ -810,7 +918,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             dnpHeaderData.getProcessNetworkId(),
                             subTypeNameToSubstitute,
                             query,
-                            false);
+                            false,
+                            isProviderNameSet);
 
             XContentParser parser = XContentFactory
                     .xContent(XContentType.JSON)
@@ -835,8 +944,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
              *            Allow for an optional keyword/normalized to follow custom attribute name.
              *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
              *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
+             *
+             * In Addition to above, when isProviderNameSet=true:
+             *            We allow the regex to match a Dot (.) so that we can guard the standard attribute
+             *            within a custom typedef use-case.
              */
-            String custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+            String custAttrRegex;
+            if (isProviderNameSet) {
+                //Gen 2 subtype
+                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d\\.]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+            } else {
+                //Traditional subtype
+                custAttrRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
+            }
 
             //Sorting and Aggregation Queries do not support regex in fieldNames.
             String updatedQueryAfterSubstitution = ElasticsearchUtils
@@ -845,7 +965,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             dnpHeaderData.getProcessNetworkId(),
                             subTypeNameToSubstitute,
                             query,
-                            false);
+                            false,
+                            isProviderNameSet);
 
             XContentParser parser = XContentFactory
                     .xContent(XContentType.JSON)
@@ -1023,46 +1144,61 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     /**
      * Validates a JSON payload against an Elasticsearch (ES) mapping for subtype/base mapping.
      *
-     * @param payload    the JSON payload to be validated.
+     * @param payload the JSON payload to be validated.
      * @return a Single that emits the validated JSON payload as a string.
      * @throws BadRequestException if the payload could not be translated to JSON.
      */
     protected Single<String> validatePayloadAgainstESMapping(String payload,
                                                              ESIndexTypeEnum indexType,
                                                              ESApiVersionEnum apiVersion,
-                                                             RestHighLevelClient restHighLevelClient) {
+                                                             RestHighLevelClient restHighLevelClient,
+                                                             DnpContextRx dnpContextRx) {
         contextLogger.debug("WV ES API version : {}", apiVersion.toString());
         return Single.fromCallable(() -> {
             JsonObject payloadJson = JsonObject.fromJson(payload).get();
-            return Pair.of(payloadJson.getString(SCHEMA_ID), payloadJson.getString(SUBTYPE));
+            return Triple.of(payloadJson.getString(SCHEMA_ID),
+                    payloadJson.getInteger(SCHEMA_VERSION),
+                    payloadJson.getString(SUBTYPE));
         })
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
-                .flatMap((baseSchemaIdAndSubTypeName) ->
-                        ElasticsearchUtils.getESMappingFieldSet(
-                                application, baseSchemaIdAndSubTypeName.getLeft(),
-                                baseSchemaIdAndSubTypeName.getRight(), getSolutionId(),
-                                contextLogger, this.redisClient.init(), indexType, restHighLevelClient)
-                                .map(mappingFieldSet -> {
-                                    if (apiVersion == ESApiVersionEnum.V2) {
-                                        return mappingFieldSet.stream()
-                                                .filter(storeAndNonStoreFields ->
-                                                        storeAndNonStoreFields.getRight() == true)
-                                                .map(storedFields -> storedFields.getLeft())
-                                                .collect(Collectors.toSet());
-                                    }
-                                    return mappingFieldSet.stream()
-                                            .map(mappingFields -> mappingFields.getLeft())
-                                            .collect(Collectors.toSet());
-                                })
-                        .switchIfEmpty(Single.error(new SchemaValidationException("The ES Mapping for the object "
+                .flatMap((baseSchemaIdSchemaVerAndSubTypeName) -> ElasticsearchUtils
+                        .getElasticsearchCustomizationCacheEntry(
+                                application, baseSchemaIdSchemaVerAndSubTypeName.getLeft(),
+                                baseSchemaIdSchemaVerAndSubTypeName.getMiddle(),
+                                baseSchemaIdSchemaVerAndSubTypeName.getRight(), getSolutionId(),
+                                contextLogger, this.redisClient.init(), indexType, restHighLevelClient,
+                                dnpContextRx)
+                        .toSingle())
+                .map(cacheEntry -> {
+                    Set<String> storedFields;
+                    if (apiVersion == ESApiVersionEnum.V2) {
+                        storedFields = cacheEntry
+                                .getCacheEntry()
+                                .getMappingFieldsSet()
+                                .stream()
+                                .filter(storeAndNonStoreFields ->
+                                        storeAndNonStoreFields.getRight() == true)
+                                .map(storedFieldsTrue -> storedFieldsTrue.getLeft())
+                                .collect(Collectors.toSet());
+                    } else {
+                        storedFields = cacheEntry.getCacheEntry()
+                                .getMappingFieldsSet().stream()
+                                .map(mappingFields -> mappingFields.getLeft())
+                                .collect(Collectors.toSet());
+                    }
+
+                    if (storedFields == null || storedFields.isEmpty()) {
+                        throw new SchemaValidationException("The ES Mapping for the object "
                                 + "you are attempting to index is incorrectly set or none of store attributes "
-                                + "are set to true. No data in the payload will be stored."))))
-                .map(fieldSet -> {
+                                + "are set to true. No data in the payload will be stored.");
+                    }
+
                     JsonObject payloadJson = JsonObject.fromJson(payload).get();
                     return stripOffAttributesFromPayload(payloadJson,
-                            fieldSet, null,
+                            storedFields, null,
                             payloadJson.getString(SCHEMA_ID),
-                            payloadJson.getString(SUBTYPE));
+                            payloadJson.getString(SUBTYPE),
+                            cacheEntry.isProviderNameSetForSubtype());
                 })
                 .map(JsonObject::toString);
     }
@@ -1076,54 +1212,77 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param parentField  The name of the parent field, if any.
      * @return The validated JSON object with false attributes removed.
      */
-    protected static JsonObject stripOffAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
-                                                            String parentField,
-                                                            String basetypeName,
-                                                            String subtypeName) {
+    protected static JsonObject stripOffAttributesFromPayload(JsonObject jsonObject,
+                                                              Set<String> storedFields,
+                                                              String parentField,
+                                                              String basetypeName,
+                                                              String subtypeName,
+                                                              Boolean isProviderNameSetForSubtype) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
-        Map<String, Pair<String, Object>> subTypeFieldModifications = new HashMap<>();
+        Map<String, Object> customAttrToAddToPayloadWithESMappingPrefix = new HashMap<>();
+        Set<String> fieldsToStripOffFromPayload = new HashSet<>();
+
         while (fieldIterator.hasNext()) {
             String field = fieldIterator.next();
-            String absoluteField = parentField != null && !parentField.isEmpty() ? parentField + "." + field : field;
+            String absoluteField = StringUtils.isEmpty(parentField) ? field : parentField + "." + field;
             // This field is valid, recursively validate any nested objects
             if (jsonObject.getValue(field) instanceof JsonObject) {
                 stripOffAttributesFromPayload(jsonObject.getJsonObject(field), storedFields,
                         absoluteField,
                         basetypeName,
-                        subtypeName);
+                        subtypeName,
+                        isProviderNameSetForSubtype);
+                if (jsonObject.getJsonObject(field) != null
+                        && jsonObject.getJsonObject(field).isEmpty()) {
+                    fieldsToStripOffFromPayload.add(field);
+                }
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 // If the field is an array, validate each item in the array
                 JsonArray jsonArray = jsonObject.getJsonArray(field);
                 Boolean doesJsonArrayNotContainJsonObject = false;
+                Integer numberOfEmptyJsonArrayElements = 0;
                 for (int i = 0; i < jsonArray.size(); i++) {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
                         stripOffAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
                                 absoluteField,
                                 basetypeName,
-                                subtypeName);
+                                subtypeName,
+                                isProviderNameSetForSubtype);
+                        if (jsonArray.getJsonObject(i) != null
+                                && jsonArray.getJsonObject(i).isEmpty()) {
+                            //if all elements of jsonArray are empty, only then we remove the jsonArray parent field.
+                            numberOfEmptyJsonArrayElements++;
+                        }
                     } else {
                         doesJsonArrayNotContainJsonObject = true;
                         break;
                     }
                 }
+                if (numberOfEmptyJsonArrayElements == jsonArray.size()) {
+                    //remove json array parent if all its children are empty
+                    fieldsToStripOffFromPayload.add(field);
+                }
 
                 if (doesJsonArrayNotContainJsonObject) {
                     if (absoluteField.startsWith(basetypeName) && !storedFields.contains(absoluteField)) {
                         Object currentValueOfField = jsonObject.getValue(field);
-                        jsonObject.putNull(field);
+                        fieldsToStripOffFromPayload.add(field);
 
                         /***
                          * Custom Attributes from payload will always end up here,
                          * Since the stored field set is created from es mapping which
                          * has the custom attribute with process network id.
                          * But the payload custom attribute does not have that!
+                         *
+                         * Since we land here only if absoluteField.startsWith(basetypeName),
+                         * absoluteFieldFromPayloadWithoutLeafAttr should always contain a Dot(.)
+                         * and return a valid result
                          */
-                        if (field != null
-                                && field.startsWith(CUSTOM_ATTRIBUTE_PREFIX)) {
+                        String absoluteFieldFromPayloadWithoutLeafAttr =
+                                absoluteField.split("\\." + field)[0];
+                        if (isFieldACustomAttribute(absoluteFieldFromPayloadWithoutLeafAttr,
+                                field, isProviderNameSetForSubtype)) {
                             try {
-                                String absoluteFieldFromPayloadWithoutLeafAttr =
-                                        absoluteField.split("\\." + field)[0];
-
                                 storedFields
                                         .stream()
                                         .filter(sf -> sf.endsWith(field))
@@ -1145,15 +1304,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                     leafAttributeFromEsMapping);
                                         })
                                         .filter((pair) ->
-                                                pair.getLeft()
-                                                        .equals(absoluteFieldFromPayloadWithoutLeafAttr)
-                                                        && pair.getRight()
-                                                        .endsWith(subtypeName + "_" + field))
+                                                doesPayloadFieldMatchWithEsMapping(subtypeName,
+                                                        field, absoluteFieldFromPayloadWithoutLeafAttr,
+                                                        pair.getRight(), pair.getLeft(),
+                                                        isProviderNameSetForSubtype))
                                         .findFirst()
-                                        .ifPresent(foundSubtype -> subTypeFieldModifications
+                                        .ifPresent(foundSubtype ->
+                                                customAttrToAddToPayloadWithESMappingPrefix
                                                 .put(foundSubtype.getRight(),
-                                                        Pair.of(field,
-                                                                currentValueOfField)));
+                                                                currentValueOfField));
                             } catch (Exception ex) {
                                 throw new InternalException(String.format("Something went wrong while performing "
                                         + "payload strip off on field: %s", field), ex);
@@ -1166,20 +1325,23 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 // Skip top level (metadata fields)
                 if (absoluteField.startsWith(basetypeName) && !storedFields.contains(absoluteField)) {
                     Object currentValueOfField = jsonObject.getValue(field);
-                    jsonObject.putNull(field);
+                    fieldsToStripOffFromPayload.add(field);
 
                     /***
                      * Custom Attributes from payload will always end up here,
                      * Since the stored field set is created from es mapping which
                      * has the custom attribute with process network id.
                      * But the payload custom attribute does not have that!
+                     *
+                     * Since we land here only if absoluteField.startsWith(basetypeName),
+                     * absoluteFieldFromPayloadWithoutLeafAttr should always contain a Dot(.)
+                     * and return a valid result.
                      */
-                    if (field != null
-                            && field.startsWith(CUSTOM_ATTRIBUTE_PREFIX)) {
+                    String absoluteFieldFromPayloadWithoutLeafAttr =
+                            absoluteField.split("\\." + field)[0];
+                    if (isFieldACustomAttribute(absoluteFieldFromPayloadWithoutLeafAttr,
+                            field, isProviderNameSetForSubtype)) {
                         try {
-                            String absoluteFieldFromPayloadWithoutLeafAttr =
-                                    absoluteField.split("\\." + field)[0];
-
                             storedFields
                                     .stream()
                                     .filter(sf -> sf.endsWith(field))
@@ -1201,15 +1363,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                 leafAttributeFromEsMapping);
                                     })
                                     .filter((pair) ->
-                                            pair.getLeft()
-                                                    .equals(absoluteFieldFromPayloadWithoutLeafAttr)
-                                                    && pair.getRight()
-                                                    .endsWith(subtypeName + "_" + field))
+                                            doesPayloadFieldMatchWithEsMapping(subtypeName,
+                                                    field, absoluteFieldFromPayloadWithoutLeafAttr,
+                                                    pair.getRight(), pair.getLeft(),
+                                                    isProviderNameSetForSubtype))
                                     .findFirst()
-                                    .ifPresent(foundSubtype -> subTypeFieldModifications
-                                                .put(foundSubtype.getRight(),
-                                                        Pair.of(field,
-                                                                currentValueOfField)));
+                                    .ifPresent(foundSubtype -> customAttrToAddToPayloadWithESMappingPrefix
+                                            .put(foundSubtype.getRight(),
+                                                    currentValueOfField));
                         } catch (Exception ex) {
                             throw new InternalException(String.format("Something went wrong while performing "
                                     + "payload strip off on field: %s", field), ex);
@@ -1222,19 +1383,88 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         //And because we are inside a nested jsonobject its
         //not as easy to switch between an input and output json object.
         //so do the modifications out of the loop.
-        subTypeFieldModifications.entrySet()
-                .stream().forEach(entry -> {
-                    Pair<String, Object> fieldToRemoveAndActualValue =
-                            entry.getValue();
-                    //We don't want the null valued attribute in the req payload.
-                    //Unnecessarily increasing size & clutter in the req payload.
-                    jsonObject.remove(fieldToRemoveAndActualValue
-                            .getLeft());
-                    jsonObject
-                            .put(entry.getKey(),
-                                    fieldToRemoveAndActualValue
-                                            .getRight());
-                });
+        fieldsToStripOffFromPayload
+                .stream()
+                .forEach(field -> jsonObject.remove(field));
+        customAttrToAddToPayloadWithESMappingPrefix.entrySet()
+                .stream().forEach(entry ->
+                        jsonObject.put(entry.getKey(),
+                                entry.getValue()));
         return jsonObject;
+    }
+
+    /***
+     * It returns true for all the following cases:
+     * a. Custom Attribute at the data level 1.
+     * baseSchemaId.ext_TLID_customAttr/baseSchemaId.ext_customAttr
+     *
+     * b. Custom Attribute at the standard type def.
+     * baseSchemaId.address.ext_TL_customAttr/baseSchemaId.address.ext_customAttr
+     *
+     * c. Custom/Standard Attribute at the custom type def.
+     * *** Standard attribute at customtypedef is considered custom only ***
+     * *** when isProviderNameSetForSubtype=true ***
+     * baseSchemaId.ext_TL_address.ext_TL_customAttr/baseSchemaId.ext_address.ext_customAttr
+     * baseSchemaId.ext_TL_address.zipcode
+     * @return true for all above matches. Else false.
+     */
+    private static Boolean isFieldACustomAttribute(String absoluteFieldFromPayloadWithoutLeafAttr,
+                                                   String leafFieldFromPayload,
+                                                   Boolean isProviderNameSetForSubtype) {
+        return leafFieldFromPayload != null
+                && leafFieldFromPayload.startsWith(CUSTOM_ATTRIBUTE_PREFIX)
+                || (isProviderNameSetForSubtype //evaluate isFieldPartOfCustomTypeDef only for Gen2.
+                && isFieldPartOfCustomTypeDef(absoluteFieldFromPayloadWithoutLeafAttr));
+    }
+
+    /***
+     * This will be called only for subtypes with providername set in redis(Gen 2).
+     * This will match if the path till the leaf attribute in the payload
+     * is a custom type def.
+     * @param absoluteFieldFromPayloadWithoutLeafAttr path till the leaf in payload.
+     * @return true or false.
+     */
+    private static Boolean isFieldPartOfCustomTypeDef(String absoluteFieldFromPayloadWithoutLeafAttr) {
+        String regexToMatchCustomTypeDef = "\\.(ext_){1}";
+        Pattern pattern = Pattern.compile(regexToMatchCustomTypeDef);
+        Matcher matcher = pattern.matcher(absoluteFieldFromPayloadWithoutLeafAttr);
+        return matcher.find();
+    }
+
+    /***
+     * This function evaluates if the field from the es mapping matches exactly with the field from the
+     * payload, and only then do we take the decision whether to strip off the field or not.
+     * Because we're performing this on data being written - we are extra careful here.
+     * @param subTypeNameInPayload The exact subtype name sent in the payload.
+     * @param leafFieldNameInPayload The ext_customField or ext_TLID_customField from the payload.
+     * @param absFieldWithoutLeafAttrInPayload The path at which the leafFieldNameInPayload is located in payload.
+     * @param leafFieldNameInESMapping The processnetworkid_ext_SubTypeA_ext_customField or
+     *                                 ext_TLID_SubTypeA#ext_TLID_customField from the ES Mapping.
+     * @param absFieldWithoutLeafAttrInESMapping The path at which the
+     *                                           leafFieldNameInESMapping is located in ES Mapping.
+     * @param isProviderNameSetForSubtype This is captured from redis call to the SMDM CUSTOMIZATION TABLE.
+     * @return returns true or false.
+     */
+    private static Boolean doesPayloadFieldMatchWithEsMapping(String subTypeNameInPayload,
+                                                              String leafFieldNameInPayload,
+                                                              String absFieldWithoutLeafAttrInPayload,
+                                                              String leafFieldNameInESMapping,
+                                                              String absFieldWithoutLeafAttrInESMapping,
+                                                              Boolean isProviderNameSetForSubtype) {
+        String separator;
+        if (isProviderNameSetForSubtype) {
+            //Identifies Gen 2 subtypes
+            separator = "#";
+        } else {
+            //Identifies Traditional subtypes
+            separator = "_";
+        }
+
+        return absFieldWithoutLeafAttrInESMapping
+                .equals(absFieldWithoutLeafAttrInPayload)
+                && (leafFieldNameInESMapping
+                .endsWith(subTypeNameInPayload
+                        + separator
+                        + leafFieldNameInPayload));
     }
 }

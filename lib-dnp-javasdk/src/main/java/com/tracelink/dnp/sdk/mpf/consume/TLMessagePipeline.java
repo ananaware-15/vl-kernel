@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -7,15 +7,28 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.MPFKafkaClient;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.OffsetManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.RebalanceNotifier;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
@@ -29,6 +42,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import software.amazon.awssdk.services.sqs.model.Message;
@@ -48,6 +62,8 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.DEFAULT_MPF_SQS_CONFIGURATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SEPARATE_CONSUMERS_PER_TOPIC;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT;
 
 /**
  * The class for message pipeline
@@ -74,6 +90,9 @@ public class TLMessagePipeline {
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
     private final Map<String, Set<String>> throttlingOptOuts;
+    public static final int DEFAULT_MAX_WAIT_CYCLES = 4;
+    public static final int DEFAULT_WAIT_CYCLE_INTERVAL_MS = 2000;
+    // SQS-related constants/fields
     public static final String QUEUE_URL_HEADER = "QUEUE_URL_HEADER";
     public static final String RECEIPT_HANDLE_HEADER = "RECEIPT_HANDLE_HEADER";
     public static final String S3_EXCEPTION_ENCOUNTERED_HEADER = "S3_EXCEPTION_ENCOUNTERED_HEADER";
@@ -84,6 +103,13 @@ public class TLMessagePipeline {
     public static final String INITIAL_DELAY_HEADER = "INITIAL_DELAY_HEADER";
     public static final String RECEIVE_COUNT_HEADER = "RECEIVE_COUNT_HEADER";
     private final MPFSqsClient mpfSqsClient;
+    // Parallel Consumer Components
+    private PartitionQueueManager partitionQueueManager;
+    private BaseWorkQueueManager workQueueManager;
+    private OffsetManager offsetManager;
+    private ProcessingManager processingManager;
+    private RebalanceNotifier rebalanceNotifier;
+    private ParallelKafkaConsumer parallelKafkaConsumer;
 
     /**
      * The constructor for TLMessagePipeline
@@ -113,7 +139,7 @@ public class TLMessagePipeline {
         // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
         this.areConsumersPaused = !PropertiesUtils.isLocal();
         if (!PropertiesUtils.isLocal()) {
-            activePauseTypes.add(PauseType.START);
+            activePauseTypes.add(PauseType.DEPLOYMENT);
             activePauseTypes.add(PauseType.SQS_POLL);
         }
         this.throttlingOptOuts = createThrottlingOptOuts(config);
@@ -184,6 +210,12 @@ public class TLMessagePipeline {
         return configValue;
     }
 
+    private boolean getSeparateConsumersConfig() {
+        return Optional.ofNullable(config.getAdditionalProperties().get(SEPARATE_CONSUMERS_PER_TOPIC))
+                .map(value -> (boolean) value)
+                .orElse(SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT);
+    }
+
     private ContextLogger getLogger() {
         return pipelineManager.getContextLogger();
     }
@@ -212,13 +244,101 @@ public class TLMessagePipeline {
     public Completable start() {
         getLogger().debug("Message pipeline config: {}", config);
         getLogger().debug("Consumer config: {}", consumerConfig);
-        MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
-        for (int i = 0; i < numberOfConsumers; i++) {
-            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(this, consumerConfig, mpfController, i));
-        }
+        MPFController mpfController = new MPFController(this, consumerConfig);
+
+        return Objects.nonNull(config.getIsParallelConsumerEnabled()) && config.getIsParallelConsumerEnabled()
+                ? startParallelConsumer(mpfController)
+                : startPipelineLegacy(mpfController);
+    }
+
+    /**
+     * Start pipeline using the parallel consumer implementation.
+     *
+     * @param mpfController Controller
+     * @return Completable
+     */
+    private Completable startParallelConsumer(MPFController mpfController) {
+        getLogger().info("Message pipeline is starting parallel consumer");
+        ParallelConsumer parallelConsumerConfig = config.getParallelConsumer();
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
+        partitionQueueManager = new PartitionQueueManager(parallelConsumerConfig.getPartitionQueueSize(),
+                parallelConsumerConfig.getPartitionQueueResumePercentage(), consumerConfig.getConsumerGroupName(),
+                metricRegistry, consumerConfig.getTopicsToPoll(), pipelineManager.getVertx(),
+                getLogger().createChildLogger());
+        // TODO: TL-60838 Handle size based work queue manager
+        SimpleWorkQueueManager workQueueManager = new SimpleWorkQueueManager(partitionQueueManager,
+                parallelConsumerConfig.getDefaultNumberOfProcessors(),
+                parallelConsumerConfig.getWorkQueuePollingDelayMs(), metricRegistry,
+                Optional.ofNullable(parallelConsumerConfig.getWaitCycleInterval())
+                        .orElse(DEFAULT_WAIT_CYCLE_INTERVAL_MS), pipelineManager.getVertx(),
+                getLogger().createChildLogger());
+        this.workQueueManager = workQueueManager;
+        MPFKafkaClient mpfKafkaClient = new MPFKafkaClient(getLogger().createChildLogger(), pipelineManager.getVertx());
+        offsetManager = new OffsetManager(pipelineManager.getVertx(), parallelConsumerConfig, mpfKafkaClient,
+                metricRegistry, consumerConfig.getConsumerGroupName(),
+                getLogger().createChildLogger());
+        processingManager = new ProcessingManager(mpfController, workQueueManager, offsetManager,
+                parallelConsumerConfig.getProcessorPollingDelayMs(), getLogger().createChildLogger(),
+                pipelineManager::handleSqsRateLimitError, metricRegistry, consumerConfig.getConsumerGroupName());
+        parallelKafkaConsumer = new ParallelKafkaConsumer(config, partitionQueueManager, this, mpfKafkaClient,
+                getLogger().createChildLogger(), pipelineManager.getVertx());
+        rebalanceNotifier = new RebalanceNotifier(partitionQueueManager, workQueueManager, processingManager,
+                offsetManager, parallelKafkaConsumer);
+        mpfKafkaConsumers.add(parallelKafkaConsumer);
+        mpfKafkaClient.setPartitionsAssignedHandler(rebalanceNotifier::onPartitionsAssigned);
+        mpfKafkaClient.setPartitionsRevokedHandler(rebalanceNotifier::onPartitionsRevoked);
+        mpfKafkaClient.setLatestOffsetsSupplier(offsetManager::getLatestOffsets);
 
         return startHealthCheckTimer()
+                .andThen(Completable.defer(parallelKafkaConsumer::init))
+                .doOnComplete(() -> {
+                    offsetManager.init(parallelKafkaConsumer::markConsumerForRestart);
+                    getLogger().info("Successfully started message pipeline with parallel consumer");
+                });
+    }
+
+    /**
+     * Start the message pipeline with legacy consumers.
+     *
+     * @param mpfController Controller
+     * @return Completable
+     */
+    private Completable startPipelineLegacy(MPFController mpfController) {
+        getLogger().info("Message pipeline is starting legacy consumer(s)");
+        if (!getSeparateConsumersConfig()) {
+            for (int i = 0; i < numberOfConsumers; i++) {
+                mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(this, consumerConfig, mpfController, i));
+            }
+            return startHealthCheckTimer().andThen(Completable.defer(this::startPolls));
+        }
+        return startLegacyConsumers(mpfController)
+                .andThen(Completable.defer(this::startHealthCheckTimer))
                 .andThen(Completable.defer(this::startPolls));
+    }
+
+    /**
+     * Start consumers for the legacy implementation.
+     *
+     * @param mpfController Controller
+     * @return Completable
+     */
+    private Completable startLegacyConsumers(MPFController mpfController) {
+        getLogger().info("Message pipeline is starting legacy consumers");
+        return Observable.fromIterable(config.getTopicsToPoll())
+                .flatMapSingle(topic -> MPFConfigRetriever.getInstance()
+                        .getConfigForMessageTopic(topic))
+                .map(topic -> {
+                    int maxConsumers = numberOfConsumers > topic.getNumberPartitions()
+                            ? topic.getNumberPartitions()
+                            : numberOfConsumers;
+                    for (int i = 0; i < maxConsumers; i++) {
+                        mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(this, consumerConfig,
+                                mpfController, i, TLMPFKafkaUtils
+                                        .convertMPFTopicFQNToKafkaTopic(topic.getMessageTopicFqn())));
+                    }
+                    return topic;
+                })
+                .ignoreElements();
     }
 
     /**
@@ -377,8 +497,27 @@ public class TLMessagePipeline {
                     .map(TLKafkaConsumer::stopPoll)
                     .collect(Collectors.toList());
 
+            if (Objects.nonNull(parallelKafkaConsumer)) {
+                consumerStops.add(stopParallelConsumer());
+            }
+
             return Completable.merge(consumerStops);
         });
+    }
+
+    /**
+     * Stop the various parallel consumer components.
+     *
+     * @return Completable
+     */
+    private Completable stopParallelConsumer() {
+        return Completable.fromAction(() -> {
+            processingManager.shutdown();
+            workQueueManager.clearQueues();
+            partitionQueueManager.clearQueues();
+        })
+        .andThen(Completable.defer(offsetManager::shutdown))
+        .doOnComplete(() -> getLogger().info("Parallel consumer components successfully shutdown"));
     }
 
     /**
@@ -393,6 +532,10 @@ public class TLMessagePipeline {
 
         getLogger().info("Paused message consumption for app " + getApplicationName()
                 + " due to " + pauseType.name());
+
+        if (Objects.nonNull(workQueueManager)) {
+            workQueueManager.pauseWorkQueues();
+        }
 
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
                 .map(TLKafkaConsumer::pauseMessageConsumption)
@@ -411,7 +554,7 @@ public class TLMessagePipeline {
                 .forEach(pt -> {
                     if (pt == pauseType) {
                         getLogger().info(() -> "Resuming message consumption for app "
-                                + pipelineManager.getModuleContext().getAppName()
+                                + pipelineManager.getModuleContext().getApplicationName()
                                 + " after pause for " + pauseType.name());
                     }
                 });
@@ -425,9 +568,13 @@ public class TLMessagePipeline {
             }
         });
 
-        return areConsumersPaused
-                ? Completable.complete()
-                : Completable.mergeDelayError(mpfKafkaConsumers.stream()
+        if (areConsumersPaused) {
+            return Completable.complete();
+        } else if (Objects.nonNull(workQueueManager)) {
+            workQueueManager.resumeWorkQueues();
+        }
+
+        return Completable.mergeDelayError(mpfKafkaConsumers.stream()
                 .map(TLKafkaConsumer::resumeMessageConsumption)
                 .collect(Collectors.toList()));
     }
@@ -528,6 +675,28 @@ public class TLMessagePipeline {
         return config;
     }
 
+    public MPFKafkaConfig getMpfKafkaConfig() {
+        return consumerConfig;
+    }
+
+    /**
+     * Get the max wait cycles. This will either come from the pipeline configuration if parallel consumer is enabled,
+     * the mpf configuration settings inside the module context, or a default value of 4 will be used.
+     *
+     * @return The max number of cycles to wait when memory throttling for the app.
+     */
+    public int getMaxWaitCycles() {
+        if (BooleanUtils.isTrue(config.getIsParallelConsumerEnabled())) {
+            return Optional.ofNullable(config.getParallelConsumer()).map(ParallelConsumer::getMaxWaitCycles)
+                    .orElse(DEFAULT_MAX_WAIT_CYCLES);
+        } else {
+            return Optional.ofNullable(pipelineManager.getModuleContext().getKernelConfiguration())
+                    .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)
+                    .map(MpfConfigurationSettingTypeDefinition::getMaxWaitCycles)
+                    .orElse(DEFAULT_MAX_WAIT_CYCLES);
+        }
+    }
+
     /**
      * Get the TlMessagePipelineManager that owns this pipeline.
      *
@@ -553,7 +722,7 @@ public class TLMessagePipeline {
      * ONLY FOR USE IN UNIT TESTS.
      */
     void clearDeploymentPause() {
-        activePauseTypes.remove(PauseType.START);
+        activePauseTypes.remove(PauseType.DEPLOYMENT);
         activePauseTypes.remove(PauseType.SQS_POLL);
         areConsumersPaused = !activePauseTypes.isEmpty();
     }
@@ -561,7 +730,6 @@ public class TLMessagePipeline {
     enum PauseType {
         HEALTH_CHECK,
         DEPLOYMENT,
-        START,
         SQS_POLL
     }
 }

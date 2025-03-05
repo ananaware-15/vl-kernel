@@ -1,13 +1,13 @@
 package com.tracelink.dnp.sdk.models;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @JsClass(displayName = "object")
-public class GenericTLObject extends HashMap<String, Object> implements TLObject {
+public class GenericTLObject extends LinkedHashMap<String, Object> implements TLObject {
 
     public GenericTLObject() {
     }

@@ -20,14 +20,13 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wv.utils.util.Guid;
 import io.micrometer.core.instrument.Counter;
+import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.mockito.ArgumentMatchers;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -35,6 +34,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static com.tracelink.dnp.sdk.context.ContextTestHelper.mockFeatureToggleClient;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
@@ -47,9 +49,12 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
@@ -92,7 +97,7 @@ public class MPFMessagePipelineManagerRegistryTest {
         MetricRegistry metricRegistry = PowerMockito.mock(MetricRegistry.class);
 
         when(metricRegistry.counter(anyString(), anyList())).thenReturn(counter);
-        when(metricRegistry.counter(anyString(), ArgumentMatchers.<Pair<String, String>>any())).thenReturn(counter);
+        when(metricRegistry.counter(anyString(), anyMap())).thenReturn(counter);
         whenNew(MetricRegistry.class).withAnyArguments().thenReturn(metricRegistry);
     }
 
@@ -138,7 +143,7 @@ public class MPFMessagePipelineManagerRegistryTest {
         }
 
         ModuleContext moduleContext = mock(ModuleContext.class);
-        when(moduleContext.getAppName()).thenReturn(appName);
+        when(moduleContext.getApplicationName()).thenReturn(appName);
         MPFMessagePipelineManagerRegistry.getInstance().addPipelineManagerForApp(moduleContext,
                 mock(ContextLogger.class), mock(Vertx.class), mock(TLMessageHandlerRegistry.class));
 
@@ -202,7 +207,7 @@ public class MPFMessagePipelineManagerRegistryTest {
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
 
         // Mock the fetching of runtime memory total
-        final long maxMemory = 1000l;
+        final long maxMemory = 1000L;
         final int defaultPercent = MPFMessagePipelineManagerRegistry.DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
 
         PowerMockito.mockStatic(Runtime.class);
@@ -239,14 +244,14 @@ public class MPFMessagePipelineManagerRegistryTest {
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
         ModuleContext originalModuleContext = mock(ModuleContext.class);
         String manifestId = Guid.type1();
-        when(originalModuleContext.getAppName()).thenReturn(appName);
+        when(originalModuleContext.getApplicationName()).thenReturn(appName);
         when(originalModuleContext.getManifestId()).thenReturn(manifestId);
 
         registry.addPipelineManagerForApp(originalModuleContext, mock(ContextLogger.class), mock(Vertx.class),
                 mock(TLMessageHandlerRegistry.class));
 
         ModuleContext newModuleContext = mock(ModuleContext.class);
-        when(newModuleContext.getAppName()).thenReturn(appName);
+        when(newModuleContext.getApplicationName()).thenReturn(appName);
         String newManifestId = Guid.type1();
         when(newModuleContext.getManifestId()).thenReturn(newManifestId);
 
@@ -262,14 +267,14 @@ public class MPFMessagePipelineManagerRegistryTest {
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
         ModuleContext originalModuleContext = mock(ModuleContext.class);
         String manifestId = Guid.type1();
-        when(originalModuleContext.getAppName()).thenReturn(appName);
+        when(originalModuleContext.getApplicationName()).thenReturn(appName);
         when(originalModuleContext.getManifestId()).thenReturn(manifestId);
 
         registry.addPipelineManagerForApp(originalModuleContext, mock(ContextLogger.class), mock(Vertx.class),
                 mock(TLMessageHandlerRegistry.class));
 
         ModuleContext newModuleContext = mock(ModuleContext.class);
-        when(newModuleContext.getAppName()).thenReturn(appName);
+        when(newModuleContext.getApplicationName()).thenReturn(appName);
         String newManifestId = Guid.type1();
         when(newModuleContext.getManifestId()).thenReturn(newManifestId);
 
@@ -285,14 +290,14 @@ public class MPFMessagePipelineManagerRegistryTest {
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
         ModuleContext originalModuleContext = mock(ModuleContext.class);
         String manifestId = Guid.type1();
-        when(originalModuleContext.getAppName()).thenReturn(appName);
+        when(originalModuleContext.getApplicationName()).thenReturn(appName);
         when(originalModuleContext.getManifestId()).thenReturn(manifestId);
 
         registry.addPipelineManagerForApp(originalModuleContext, mock(ContextLogger.class), mock(Vertx.class),
                 mock(TLMessageHandlerRegistry.class));
 
         ModuleContext newModuleContext = mock(ModuleContext.class);
-        when(newModuleContext.getAppName()).thenReturn(APP_NAME);
+        when(newModuleContext.getApplicationName()).thenReturn(APP_NAME);
         String newManifestId = Guid.type1();
         when(newModuleContext.getManifestId()).thenReturn(newManifestId);
 
@@ -300,5 +305,29 @@ public class MPFMessagePipelineManagerRegistryTest {
         TLMessagePipelineManager manager = registry.getTlMessagePipelineManager(appName);
         assertTrue(manager.isModuleContextStale());
         assertEquals(manifestId, manager.getModuleContext().getManifestId());
+    }
+
+    @Test
+    public void testDeploymentFinishedInError() {
+        Set<String> appNames = Set.of("app1", "app2");
+        MPFMessagePipelineManagerRegistry testRegistry = MPFMessagePipelineManagerRegistry.getInstance();
+        Map<String, TLMessagePipelineManager> oldMap = Whitebox.getInternalState(testRegistry, "tlMessagePipelineManagers");
+        TLMessagePipelineManager pipelineManager1 = mock(TLMessagePipelineManager.class);
+        when(pipelineManager1.disable()).thenReturn(Completable.complete());
+        TLMessagePipelineManager pipelineManager3 = mock(TLMessagePipelineManager.class);
+        when(pipelineManager3.disable()).thenReturn(Completable.complete());
+        ContextLogger logger = mock(ContextLogger.class);
+        when(pipelineManager1.getContextLogger()).thenReturn(logger);
+        Map<String, TLMessagePipelineManager> pipelineManagerMap = new ConcurrentHashMap<>();
+        pipelineManagerMap.put("app1", pipelineManager1);
+        pipelineManagerMap.put("app3", pipelineManager3);
+        Whitebox.setInternalState(testRegistry, "tlMessagePipelineManagers", pipelineManagerMap);
+
+        testRegistry.handleDeploymentFinishedInError(appNames, new Exception()).blockingAwait();
+
+        verify(pipelineManager1).disable();
+        verify(pipelineManager1).setDeploymentErrorShutdown();
+        verify(pipelineManager3, never()).disable();
+        Whitebox.setInternalState(testRegistry, "tlMessagePipelineManagers", oldMap);
     }
 }

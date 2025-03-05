@@ -7,9 +7,10 @@
 package com.tracelink.dnp.sdk.mpf.sqs;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -44,8 +45,8 @@ import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequestEntry;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchResponse;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
-import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 import software.amazon.awssdk.services.sqs.model.ListQueuesRequest;
+import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
@@ -73,6 +74,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEA
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.trimLicensePlateIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
@@ -177,6 +179,7 @@ public class MPFSqsClient {
         }
         return Observable.fromIterable(kafkaConsumerRecords)
                 .map(MPFSqsMessage::new)
+                .flatMapSingle(this::trimMessageForSqs)
                 .map(Json::encode)
                 .flatMapSingle(Try::toSingle)
                 .map(messageBody -> SendMessageBatchRequestEntry.builder()
@@ -207,6 +210,21 @@ public class MPFSqsClient {
                     return Completable.error(convertErrorEntriesToThrowable(failures));
                 })
                 .doOnError(err -> getLogger().error("Failed to publish messages to SQS", err));
+    }
+
+    /**
+     * Trim the message's license plate if needed before sending to SQS.
+     *
+     * @param sqsMessage Message to trim
+     * @return Sing of trimmed message
+     */
+    private Single<MPFSqsMessage> trimMessageForSqs(MPFSqsMessage sqsMessage) {
+        return Json.decodeValueRelaxed(sqsMessage.getValue(), Message.class).toSingle()
+                .map(message ->
+                        trimLicensePlateIfNeeded(message, tlMessagePipelineManager.getModuleContext(), getLogger()))
+                .map(Json::encode)
+                .flatMap(Try::toSingle)
+                .map(sqsMessage::withValue);
     }
 
     /**
@@ -434,6 +452,7 @@ public class MPFSqsClient {
                     nextToken.set(response.nextToken());
                     return response.queueUrls();
                 }).repeatUntil(() -> StringUtils.isEmpty(nextToken.get()))
+                .doOnError(err -> getLogger().error("Failed to retrieve SQS queue URLs", err))
                 .collectInto(new ArrayList<>(), List::addAll);
     }
 
@@ -466,7 +485,9 @@ public class MPFSqsClient {
             return RxUtils.fromFuture(sqsClient.createQueue(createQueueRequest))
                     .map(CreateQueueResponse::queueUrl)
                     .doOnSuccess(sqsDlqUrl -> getLogger().info("Created MPF SQS DLQ for app {} with url {}",
-                            getAppName(), sqsDlqUrl));
+                            getAppName(), sqsDlqUrl))
+                    .doOnError(err -> getLogger().error(String.format(
+                            "Failed to create MPF SQS DLQ for app %s with name %s", getAppName(), sqsDlqName), err));
         }
     }
 
@@ -668,7 +689,8 @@ public class MPFSqsClient {
                 .map(TLMessagePipeline::getConfig)
                 .collect(Collectors.toList());
         if (CollectionUtils.isEmpty(messagePipelineConfigs)) {
-            getLogger().warn("No message pipeline is defined for {}, so default SQS configs will be used");
+            getLogger().warn("No message pipeline is defined for {}, so default SQS configs will be used",
+                    getAppName());
             return new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                     .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
                             .withMpfSqsRetries(MPF_SQS_RETRIES_DEFAULT)
@@ -817,6 +839,6 @@ public class MPFSqsClient {
      * @return App name
      */
     private String getAppName() {
-        return tlMessagePipelineManager.getModuleContext().getAppName();
+        return tlMessagePipelineManager.getModuleContext().getApplicationName();
     }
 }

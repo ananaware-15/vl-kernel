@@ -2,7 +2,6 @@
  * Handle message.
  *
  * @param {*} context - DNP context
- * @param (*) mpfContext - MPF context
  * @param {*} tlObject - Incoming message
  */
 function handleMessage(context, singleMessage) {
@@ -15,7 +14,7 @@ function handleMessage(context, singleMessage) {
             "name": requestPayload.name
         }
         const response = {
-            "messageType": singleMessage.getPayloadWrapper().getMessageType(),
+            "messageType": 'app-name:activity-response:v1',
             "responsePayload": responsePayload
         };
 

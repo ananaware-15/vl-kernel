@@ -10,6 +10,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
+import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -67,7 +68,7 @@ public class Utils {
      * @param ownerId       - Owner logger is in context for
      * @param className     - Class logger is for
      * @param licensePlate  - License plate to create with logger
-     * @param moduleContext - Module context
+     * @param context       - Module context
      * @return Logger
      */
     public static ContextLogger createLogger(String dataspace,
@@ -75,9 +76,9 @@ public class Utils {
                                              String ownerId,
                                              Class<?> className,
                                              String licensePlate,
-                                             ModuleContext moduleContext) {
+                                             ModuleContext context) {
 
-        return createBuilder(dataspace, eventName, moduleContext.getAppName(), ownerId, licensePlate, moduleContext)
+        return createBuilder(dataspace, eventName, context.getApplicationName(), ownerId, licensePlate, context)
                 .createLogger(className);
     }
 
@@ -89,7 +90,7 @@ public class Utils {
      * @param ownerId       - Owner logger is in context for
      * @param loggerName    - Logger name
      * @param licensePlate  - License plate to create with logger
-     * @param moduleContext - Module context
+     * @param context       - Module context
      * @return Logger
      */
     public static ContextLogger createLogger(String dataspace,
@@ -97,9 +98,9 @@ public class Utils {
                                              String ownerId,
                                              String loggerName,
                                              String licensePlate,
-                                             ModuleContext moduleContext) {
+                                             ModuleContext context) {
 
-        return createBuilder(dataspace, eventName, moduleContext.getAppName(), ownerId, licensePlate, moduleContext)
+        return createBuilder(dataspace, eventName, context.getApplicationName(), ownerId, licensePlate, context)
                 .createLogger(loggerName);
     }
 
@@ -130,7 +131,7 @@ public class Utils {
         String eventName = STARTUP_EVENTNAME;
         String ownerId = PROMETHEUS_OWNER_ID;
         String callingAppName = Objects.isNull(moduleContext)
-                ? StringUtils.EMPTY : moduleContext.getAppName();
+                ? StringUtils.EMPTY : moduleContext.getApplicationName();
 
         return getLoggingConfiguration(moduleContext)
                 .map(loggingConfiguration ->
@@ -168,7 +169,7 @@ public class Utils {
         String eventName = STARTUP_EVENTNAME;
         String ownerId = PROMETHEUS_OWNER_ID;
         String callingAppName = Objects.isNull(moduleContext)
-                ? StringUtils.EMPTY : moduleContext.getAppName();
+                ? StringUtils.EMPTY : moduleContext.getApplicationName();
 
         return getLoggingConfiguration(moduleContext)
                 .map(loggingConfiguration ->
@@ -197,7 +198,8 @@ public class Utils {
                 headers.getLicensePlate(),
                 moduleContext)
                 .withContextualOwner(headers.getContextualOwner())
-                .withProcessNetworkId(headers.getProcessNetworkId());
+                .withProcessNetworkId(headers.getProcessNetworkId())
+                .withPartnerNetworkNodeId(headers.getPartnerNetworkNodeId());
     }
 
     private static DnpLoggerFactory.Builder createBuilder(String dataspace,
@@ -216,7 +218,7 @@ public class Utils {
 
         Try.ofNullable(moduleContext).onSuccess(c ->
                 logBuilder.withModuleName(c.getModuleName())
-                        .withApplication(c.getAppName())
+                        .withApplication(c.getApplicationName())
                         .withProviderId(c.getProvider())
                         .withManifestId(c.getManifestId())
                         .withModuleVersion(c.getBuildName()));
@@ -246,4 +248,23 @@ public class Utils {
         return result;
     }
 
+    /**
+     * Returns true if a field is found, false if not.
+     * @param obj       object to check
+     * @param fieldName field name to check for
+     * @return boolean true if found, false if not.
+     */
+    public static boolean hasField(com.tracelink.dnp.utils.parser.JsonObject obj, String fieldName) {
+        if (obj == null) {
+            return false;
+        }
+
+        Class<?> clazz = obj.getClass();
+        try {
+            Field field = clazz.getDeclaredField(fieldName);
+            return field != null;
+        } catch (NoSuchFieldException err) {
+            return false;
+        }
+    }
 }

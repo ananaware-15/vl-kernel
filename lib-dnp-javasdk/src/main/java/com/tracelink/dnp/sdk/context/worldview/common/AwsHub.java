@@ -2,9 +2,12 @@ package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.factory.CoreClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.InternalElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -12,26 +15,30 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
-import io.vertx.reactivex.core.Vertx;
-import software.amazon.awssdk.regions.Region;
 import com.tracelink.wv.utils.common.schema.SchemaType;
+import io.reactivex.Completable;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
+import software.amazon.awssdk.regions.Region;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_MAPPINGS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_SCHEMAS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
-import static com.tracelink.dnp.sdk.context.SchemasRepo.ES_MAPPINGS_KEY;
 
 public class AwsHub implements SchemaRepoObserver {
 
-    private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
+    private static final Map<Integer, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private static final Map<SchemaType,
             ClientSchemaManager> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
     private static final AtomicBoolean SKIP_BOOTSTRAP_ELASTICSEARCH_INDEX =  new AtomicBoolean(false);
@@ -39,6 +46,9 @@ public class AwsHub implements SchemaRepoObserver {
     private final CoreClientsCache clientsCache;
     private final ContextLogger logger;
     private final Vertx vertx;
+    private DnpContextRx dnpContextRx;
+
+    private ModuleContext moduleContext;
 
     // supported client classes
     private static final List<Class<?>> SUPPORTED_CLASSES = Arrays.asList(
@@ -59,17 +69,41 @@ public class AwsHub implements SchemaRepoObserver {
         this.clientsCache = new CoreClientsCache(50, 45, TimeUnit.MINUTES, SUPPORTED_CLASSES, contextLogger);
         this.logger = contextLogger;
         this.vertx = vertx;
+        this.moduleContext = moduleContext;
+        contextLogger.debug("AwsHub instance has been created old");
+    }
+
+    /**
+     * AwsHub Constructor
+     *
+     * @param vertx         Vertx vertx
+     * @param moduleContext Module context
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     * @param dnpContextRx Shared Logger {@link ContextLogger}
+     */
+    private AwsHub(Vertx vertx,
+                   ModuleContext moduleContext,
+                   ContextLogger contextLogger,
+                   DnpContextRx dnpContextRx) {
+        this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+        // (cache size: 50, time to live: 45 mins, need to be below the default expiry of AWS security token of 60 mins)
+        this.clientsCache = new CoreClientsCache(50, 45, TimeUnit.MINUTES, SUPPORTED_CLASSES, contextLogger);
+        this.logger = contextLogger;
+        this.vertx = vertx;
+        this.moduleContext = moduleContext;
+        this.dnpContextRx = dnpContextRx;
+        contextLogger.debug("AwsHub instance has been created new");
     }
 
     /**
      * Initialization method to pass self in as a SchemasRepo listener after construction.
      */
-    private AwsHub initialize(ModuleContext moduleContext) {
+    private AwsHub initialize() {
         SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, logger);
         logger.debug("Adding AwsHub schema listener...");
         schemasRepo.addListener(this);
         logger.debug("Adding schemas to ClientSchemaManager...");
-        refreshSchemas(schemasRepo, moduleContext.getAppName());
+        refreshSchemas(schemasRepo, this.moduleContext.getApplicationName());
         return this;
     }
 
@@ -82,9 +116,27 @@ public class AwsHub implements SchemaRepoObserver {
      * @return AwsHub. This is just a control container to manage AWS clients.
      */
     public static AwsHub getInstance(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
-        String module = moduleContext.getModuleName();
-        return CONCURRENT_HUBMAP.computeIfAbsent(module, name ->
-                new AwsHub(vertx, moduleContext, contextLogger).initialize(moduleContext));
+        contextLogger.debug("AwsHub getInstance called old");
+        return CONCURRENT_HUBMAP.computeIfAbsent(moduleContext.moduleHash(), context ->
+                new AwsHub(vertx, moduleContext, contextLogger).initialize());
+    }
+
+    /**
+     * Static Factory for AwsHub.
+     *
+     * @param vertx         Vertx instance
+     * @param moduleContext Module context
+     * @param contextLogger context logger {@link ContextLogger}
+     * @param dnpContextRx dnpContextRx {@link DnpContextRx}
+     * @return AwsHub. This is just a control container to manage AWS clients.
+     */
+    public static AwsHub getInstance(Vertx vertx,
+                                     ModuleContext moduleContext,
+                                     ContextLogger contextLogger,
+                                     DnpContextRx dnpContextRx) {
+        contextLogger.debug("AwsHub getInstance called new");
+        return CONCURRENT_HUBMAP.computeIfAbsent(moduleContext.moduleHash(), context ->
+                new AwsHub(vertx, moduleContext, contextLogger, dnpContextRx).initialize());
     }
 
     /**
@@ -209,35 +261,106 @@ public class AwsHub implements SchemaRepoObserver {
         return genericClient;
     }
 
-    @Override
-    public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
-        logger.debug("New schemas detected, refreshing ClientSchemaManager...");
-        loadNewSchemas(newItems);
-        var newEsMappings = newItems.entrySet().stream()
-                .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
-                .map(Map.Entry::getValue)
-                .map(SchemasRepo::removeTopLevelFields)
-                .collect(Collectors.toList());
-        loadElasticsearchMappings(newEsMappings);
+    public ModuleContext getModuleContext() {
+        return moduleContext;
     }
 
     @Override
-    public void remove(SchemasRepo repo, String appName) {
+    public Completable update(SchemasRepo repo,
+                              String appNameFrmSchemaRepo,
+                              Map<String, String> newItems,
+                              ModuleContext moduleCtxFrmSchemaRepo) {
+        return Completable.fromAction(() -> {
+            final String uuid = UUID.randomUUID().toString();
+            logger.debug(() -> "TESTING UPDATE METHOD BEFORE uuid: " + uuid
+                    + ", moduleCtxFrmSchemaRepo.getModuleName(): "
+                    + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getModuleName() : "null")
+                    + ", this.getModuleContext().getModuleName(): "
+                    + this.getModuleContext().getModuleName()
+                    + ", moduleCtxFrmSchemaRepo.getManifestId(): "
+                    + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getManifestId() : "null")
+                    + ", this.getModuleContext().getManifestId(): "
+                    + this.getModuleContext().getManifestId()
+                    + ", moduleCtxFrmSchemaRepo.getApplicationName(): "
+                    + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getApplicationName() : "null")
+                    + ", this.getModuleContext().getApplicationName(): "
+                    + this.getModuleContext().getApplicationName()
+                    + ", appNameFrmSchemaRepo: " + appNameFrmSchemaRepo
+                    + ", moduleCtxFrmSchemaRepo.moduleHash: "
+                    + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.moduleHash() : "null")
+                    + ", this.getModuleContext().moduleHash: " + this.getModuleContext().moduleHash());
+            if ((moduleCtxFrmSchemaRepo != null
+                    && moduleCtxFrmSchemaRepo.moduleHash() == this.getModuleContext().moduleHash())
+                    || (moduleCtxFrmSchemaRepo == null
+                    && appNameFrmSchemaRepo.equals(this.getModuleContext().getApplicationName()))) {
+                logger.debug(() -> "TESTING UPDATE METHOD AFTER uuid: " + uuid
+                        + ", moduleCtxFrmSchemaRepo.getModuleName(): "
+                        + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getModuleName() : "null")
+                        + ", this.getModuleContext().getModuleName(): "
+                        + this.getModuleContext().getModuleName()
+                        + ", moduleCtxFrmSchemaRepo.getManifestId(): "
+                        + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getManifestId() : "null")
+                        + ", this.getModuleContext().getManifestId(): "
+                        + this.getModuleContext().getManifestId()
+                        + ", moduleCtxFrmSchemaRepo.getApplicationName(): "
+                        + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.getApplicationName() : "null")
+                        + ", this.getModuleContext().getApplicationName(): "
+                        + this.getModuleContext().getApplicationName()
+                        + ", appNameFrmSchemaRepo: " + appNameFrmSchemaRepo
+                        + ", moduleCtxFrmSchemaRepo.moduleHash: "
+                        + (moduleCtxFrmSchemaRepo != null ? moduleCtxFrmSchemaRepo.moduleHash() : "null")
+                        + ", this.getModuleContext().moduleHash: "
+                        + this.getModuleContext().moduleHash());
+                logger.debug("uuid: {}, New schemas detected, refreshing ClientSchemaManager...", uuid);
+                loadNewSchemas(newItems);
+                var newEsMappings = newItems.entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
+                        .map(Map.Entry::getValue)
+                        .map(SchemasRepo::removeTopLevelFields)
+                        .collect(Collectors.toList());
+                logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager..."
+                        + "newEsMappings.size: {}", uuid, newEsMappings.size());
+                logger.debug("uuid:{}, New schemas detected, refreshing ClientSchemaManager ESMapping..."
+                        + "newEsMappings: {}", uuid, newEsMappings);
+                if (this.dnpContextRx != null) {
+                    loadElasticsearchMappings(newEsMappings, this.dnpContextRx, uuid);
+                } else {
+                    logger.warn("uuid:{}, this.dnpContextRx found as null", uuid);
+                }
+            } else {
+                logger.debug("uuid:{}, update ELSE executed", uuid);
+            }
+        });
+    }
+
+    @Override
+    public Completable remove(SchemasRepo repo, String appName) {
+        return Completable.complete();
     }
 
     /**
      * Loads mappings to Es
      * @param newEsMappings es mappings
      */
-    private void loadElasticsearchMappings(List<String> newEsMappings) {
+    private void loadElasticsearchMappings(List<String> newEsMappings, DnpContextRx dnpContextRx, String uuid)
+            throws InternalServerErrorException, InterruptedException {
 
-        var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
-        if (awsHubMapIterator.hasNext() && newEsMappings.size() > 0) {
-            // User whatever key of the first instance AwsHub cached in the map
-            var moduleName = awsHubMapIterator.next();
+        if (newEsMappings != null && !newEsMappings.isEmpty()) {
             var client = new InternalElasticsearchClientFactory(logger, vertx,
-                    ModuleContext.builder().withModuleName(moduleName).build()).getClient();
-            ElasticsearchUtils.loadElasticsearchMapping(client, logger, newEsMappings);
+                    ModuleContext
+                            .builder()
+                            .withModuleName(this.moduleContext.getModuleName())
+                            .build())
+                    .getClient();
+            if (((DnpContextRxImpl) dnpContextRx).getRedisClient() != null) {
+                logger.debug("uuid:{}, calling pushESMappingForModuleWithLock",
+                        uuid);
+                ElasticsearchUtils.pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, client,
+                        ((DnpContextRxImpl) dnpContextRx).getRedisClient(), logger);
+            } else {
+                logger.warn("uuid:{}, ((DnpContextRxImpl)dnpContextRx).getRedisClient() found as null",
+                        uuid);
+            }
         }
     }
 
@@ -293,22 +416,23 @@ public class AwsHub implements SchemaRepoObserver {
      */
     private void refreshSchemasHelper(ClientSchemaManager clientSchemaManager, List<String> schemas) {
 
-        if (schemas.size() > 0) {
-            List<String> finalSchemas = schemas;
+        if (CollectionUtils.isEmpty(schemas)) {
+            logger.warn("No app schemas found to validate. Skipping registry.");
+        } else {
             clientSchemaManager.toRegistryInfoList(schemas)
                     .flatMap((schemasInfo -> Try.run(() -> clientSchemaManager.loadSchema(schemasInfo))))
                     .onSuccess(() -> {
-                        logger.info("Loaded schemas into ClientSchemaManager : " + finalSchemas.size());
-                        clientSchemaManager.getAllSchemas()
-                                .forEach(schema -> logger.info("id:" + schema.getSchemaId()
-                                        + ", version:" + schema.getSchemaVersion()));
+                        var formattedSchemas = clientSchemaManager.getAllSchemas().stream()
+                                .map(schema -> String.format("id: %s, version: %s",
+                                        schema.getSchemaId(), schema.getSchemaVersion()))
+                                .collect(Collectors.toList());
+                        logger.info("Loaded schemas into ClientSchemaManager: Size {}, Schemas: {}",
+                                schemas.size(), formattedSchemas);
                     })
                     .onFailure(throwable -> logger.error("Failed to initialize ClientSchemaManager", throwable))
                     .get();
             //Calling the get at the end to propagate the failure of the Try if the above logic fails.
             //Normally is should be chained with other Trys.
-        } else {
-            logger.warn("No app schemas found to validate. Skipping registry.");
         }
     }
 

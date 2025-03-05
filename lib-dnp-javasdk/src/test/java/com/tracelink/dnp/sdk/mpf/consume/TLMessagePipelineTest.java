@@ -16,8 +16,13 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ApplicationManagerFetchAppMessageInfoResponseV4;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ApplicationManagerFetchAppMessageInfoResponseV6;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ParallelConsumer;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
@@ -41,12 +46,17 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.OffsetManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.RebalanceNotifier;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -94,6 +104,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.BATCH_CONSUMER_MAX_POLL_RECORDS_KEY;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.DEFAULT_MAX_WAIT_CYCLES;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_MAX_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
@@ -105,13 +116,15 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NOTATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.NUMBER_OF_CONSUMERS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SEPARATE_CONSUMERS_PER_TOPIC;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -129,6 +142,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.verifyStatic;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 import static org.testcontainers.shaded.org.bouncycastle.asn1.ASN1Boolean.TRUE;
 
 /**
@@ -233,11 +247,13 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Vertx vertx = VERTX;
 
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV4.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV6.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
-        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader)
+                .withKernelConfiguration(new KernelConfigurationSettingsTypeDefinition()
+                        .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition())).build();
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
 
         JsonObject moduleConfig = JsonObject.of(moduleContext.getConfigMap());
@@ -253,7 +269,9 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance()).thenReturn(vertxUtils);
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
-        VerticleMessenger messenger = new VerticleMessenger(VERTX, moduleContext);
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
+
+        VerticleMessenger messenger = new VerticleMessenger(VERTX, moduleContext, contextLogger);
         healthCheckMonitor = spy(new CircuitBreakerTransitionMonitor());
         Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(true);
 
@@ -282,8 +300,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
-
-        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
         PrefixLookupManager prefixLookupManager = mock(PrefixLookupManager.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
@@ -401,6 +417,23 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testGetMaxWaitCycles() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        assertEquals(DEFAULT_MAX_WAIT_CYCLES, pipeline.getMaxWaitCycles());
+        pipelineManager.getModuleContext().getKernelConfiguration().getMpfConfigurationSetting().setMaxWaitCycles(3);
+        assertEquals(3, pipeline.getMaxWaitCycles());
+        pipeline.getConfig().setParallelConsumer(new ParallelConsumer().withMaxWaitCycles(5));
+        assertEquals(3, pipeline.getMaxWaitCycles());
+        pipeline.getConfig().setIsParallelConsumerEnabled(true);
+        assertEquals(5, pipeline.getMaxWaitCycles());
+        pipeline.getConfig().setParallelConsumer(new ParallelConsumer());
+        assertEquals(DEFAULT_MAX_WAIT_CYCLES, pipeline.getMaxWaitCycles());
+        pipeline.getConfig().setParallelConsumer(null);
+        assertEquals(DEFAULT_MAX_WAIT_CYCLES, pipeline.getMaxWaitCycles());
+    }
+
+    @Test
     public void testStartPipeline() {
         mockStatic(MPFKafkaConsumer.class);
         when(MPFKafkaConsumer.createConsumer(any(TLMessagePipeline.class), any(MPFKafkaConfig.class),
@@ -423,6 +456,139 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         assertPipelineConfig(messagePipelineConfig, 7, 70);
     }
 
+    @Test
+    public void testStartPipelineParallelConsumer() throws Exception{
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        messagePipelineConfig.setIsParallelConsumerEnabled(true);
+        int partitionQueueSize = 20;
+        ParallelConsumer parallelConsumerConfig = new ParallelConsumer()
+                .withPartitionQueueSize(partitionQueueSize)
+                .withPartitionQueueResumePercentage(50)
+                .withDefaultNumberOfProcessors(25)
+                .withWorkQueuePollingDelayMs(500)
+                .withProcessorPollingDelayMs(500)
+                .withWaitCycleInterval(5000);
+        messagePipelineConfig.setParallelConsumer(parallelConsumerConfig);
+
+        PartitionQueueManager partitionQueueManager = mock(PartitionQueueManager.class);
+        whenNew(PartitionQueueManager.class).withAnyArguments()
+                .thenReturn(partitionQueueManager);
+        SimpleWorkQueueManager workQueueManager = mock(SimpleWorkQueueManager.class);
+        whenNew(SimpleWorkQueueManager.class)
+                .withAnyArguments()
+                .thenReturn(workQueueManager);
+        OffsetManager offsetManager = mock(OffsetManager.class);
+        when(offsetManager.shutdown()).thenReturn(Completable.complete());
+        whenNew(OffsetManager.class)
+                .withAnyArguments()
+                .thenReturn(offsetManager);
+        ProcessingManager processingManager = mock(ProcessingManager.class);
+        whenNew(ProcessingManager.class)
+                .withAnyArguments()
+                .thenReturn(processingManager);
+        ParallelKafkaConsumer parallelKafkaConsumer = mock(ParallelKafkaConsumer.class);
+        when(parallelKafkaConsumer.stopPoll()).thenReturn(Completable.complete());
+        when(parallelKafkaConsumer.init()).thenReturn(Completable.complete());
+        whenNew(ParallelKafkaConsumer.class)
+                .withAnyArguments()
+                .thenReturn(parallelKafkaConsumer);
+        RebalanceNotifier rebalanceNotifier = mock(RebalanceNotifier.class);
+        whenNew(RebalanceNotifier.class)
+                .withArguments(eq(partitionQueueManager), eq(workQueueManager), eq(processingManager), eq(offsetManager),
+                        eq(parallelKafkaConsumer))
+                .thenReturn(rebalanceNotifier);
+
+        TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+         pipeline.start().test().awaitCount(1).assertNoErrors();
+
+        verify(parallelKafkaConsumer).init();
+        verify(offsetManager).init(any(Runnable.class));
+        verify(processingManager, never()).shutdown();
+        verify(workQueueManager, never()).clearQueues();
+        verify(partitionQueueManager, never()).clearQueues();
+        verify(offsetManager, never()).shutdown();
+        verify(parallelKafkaConsumer, never()).stopPoll();
+
+        pipeline.shutdown()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        verify(processingManager).shutdown();
+        verify(workQueueManager).clearQueues();
+        verify(partitionQueueManager).clearQueues();
+        verify(offsetManager).shutdown();
+        verify(parallelKafkaConsumer).stopPoll();
+    }
+
+    @Test
+    public void testStartPipelineSeparateConsumerConfig() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        messagePipelineConfig.getAdditionalProperties().put(SEPARATE_CONSUMERS_PER_TOPIC, true);
+        messagePipelineConfig.getTopicsToPoll().add(MPF_TEST_TOPIC2);
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef.setNumberPartitions(3);
+        mpfTestTopicTypeDef.setMessageTopicFqn(MPF_TEST_TOPIC);
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC))
+                .thenReturn(Single.just(mpfTestTopicTypeDef));
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef2 = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef2.setNumberPartitions(3);
+        mpfTestTopicTypeDef2.setMessageTopicFqn(MPF_TEST_TOPIC2);
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC2))
+                .thenReturn(Single.just(mpfTestTopicTypeDef2));
+
+        mockStatic(MPFKafkaConsumer.class);
+        when(MPFKafkaConsumer.createConsumer(any(TLMessagePipeline.class), any(MPFKafkaConfig.class),
+                any(MPFController.class), anyInt(), anyString())).thenReturn(mpfKafkaConsumer);
+
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, CONSUMER_MAX_POLL_RECORDS,
+                CONSUMER_MAX_POLL_RECORDS * BATCH_MAX_SIZE, 4);
+
+        pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, 3);
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3,
+                3 * BATCH_MAX_SIZE, 4);
+
+        pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY, 50);
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3,
+                50, 4);
+
+        messagePipelineConfig.setBatchConsumerMaxPollRecords(70);
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 3,
+                70, 4);
+
+        messagePipelineConfig.setBatchConsumerMaxConcurrentMessages(7);
+        messagePipelineConfig.setNumberOfConsumers(4);
+        numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();
+        assertPipelineConfigSeparateConsumerConfig(messagePipelineConfig, 7, 70, 6);
+    }
+
+    @Test
+    public void testStartPipelineSeparateConsumerConfigNull() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        messagePipelineConfig.getAdditionalProperties().put(SEPARATE_CONSUMERS_PER_TOPIC, null);
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef.setNumberPartitions(3);
+        mpfTestTopicTypeDef.setMessageTopicFqn(MPF_TEST_TOPIC);
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC))
+                .thenReturn(Single.just(mpfTestTopicTypeDef));
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef2 = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef2.setNumberPartitions(3);
+        mpfTestTopicTypeDef2.setMessageTopicFqn(MPF_TEST_TOPIC2);
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC2))
+                .thenReturn(Single.just(mpfTestTopicTypeDef2));
+
+        mockStatic(MPFKafkaConsumer.class);
+        when(MPFKafkaConsumer.createConsumer(any(TLMessagePipeline.class), any(MPFKafkaConfig.class),
+                any(MPFController.class), anyInt())).thenReturn(mpfKafkaConsumer);
+
+        assertPipelineConfig(messagePipelineConfig, CONSUMER_MAX_POLL_RECORDS,
+                CONSUMER_MAX_POLL_RECORDS * BATCH_MAX_SIZE);
+
+    }
+
     /**
      * Assert that starting the pipeline with the given config will create consumers with the expected config values.
      *
@@ -438,6 +604,26 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         pipeline.start().test().awaitCount(1).assertResult();
         verifyStatic(MPFKafkaConsumer.class, times(messagePipelineConfig.getNumberOfConsumers()));
         MPFKafkaConsumer.createConsumer(eq(pipeline), configCaptor.capture(), any(MPFController.class), anyInt());
+        MPFKafkaConfig capturedConfig = configCaptor.getValue();
+        assertEquals(expectedMaxConcurrentMessages, capturedConfig.getBatchConsumerMaxConcurrentMessages());
+        assertEquals(expectedBatchMaxPollRecords, capturedConfig.getBatchConsumerMaxPollRecords());
+    }
+
+    /**
+     * Assert that starting the pipeline with the given config will create consumers with the expected config values.
+     *
+     * @param messagePipelineConfig         Config of message pipeline to start
+     * @param expectedMaxConcurrentMessages Expected value for batchConsumerMaxConcurrentMessages config
+     * @param expectedBatchMaxPollRecords   Expected value for batchConsumerMaxPollRecords config
+     */
+    private void assertPipelineConfigSeparateConsumerConfig(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig,
+                                      int expectedMaxConcurrentMessages, int expectedBatchMaxPollRecords, int numberOfConsumers) {
+        ArgumentCaptor<MPFKafkaConfig> configCaptor = ArgumentCaptor.forClass(MPFKafkaConfig.class);
+
+        TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        pipeline.start().test().awaitCount(1).assertResult();
+        verifyStatic(MPFKafkaConsumer.class, times(numberOfConsumers));
+        MPFKafkaConsumer.createConsumer(eq(pipeline), configCaptor.capture(), any(MPFController.class), anyInt(), anyString());
         MPFKafkaConfig capturedConfig = configCaptor.getValue();
         assertEquals(expectedMaxConcurrentMessages, capturedConfig.getBatchConsumerMaxConcurrentMessages());
         assertEquals(expectedBatchMaxPollRecords, capturedConfig.getBatchConsumerMaxPollRecords());
@@ -486,7 +672,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         VerticleMessenger messenger = Try.of(() ->
                 Whitebox.getInternalState(ResourceCircuitBreakerMonitor.getInstance(), VerticleMessenger.class)).get();
-        messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        messenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
         Thread.sleep(1000); // Publish happens on its own thread so wait for the message to propagate
 
         spiedMessagePipeline.start().subscribe();
@@ -499,7 +685,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 TLCircuitBreakerType.RESOURCE,
                 CircuitBreaker.State.OPEN,
                 CircuitBreaker.State.CLOSED);
-        messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        messenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
         Thread.sleep(1000); // Publish happens on its own thread so wait for the message to propagate
 
         // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
@@ -594,7 +780,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
 
-        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START).subscribe();
+        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
         spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL).subscribe();
         spiedMessagePipeline.shutdown().subscribe();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();

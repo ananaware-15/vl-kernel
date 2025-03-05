@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import software.amazon.awssdk.services.s3.model.CommonPrefix;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 
@@ -57,6 +57,7 @@ public class JsListObjectsResponse {
         return isTruncated;
     }
 
+    @JsonProperty("isTruncated")
     public void setTruncated(Boolean truncated) {
         isTruncated = truncated;
     }

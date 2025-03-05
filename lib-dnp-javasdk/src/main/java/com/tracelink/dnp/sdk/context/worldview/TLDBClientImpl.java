@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -18,6 +19,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyresponsev1.NetworkAdministrationGetTracelinkIdByCompanyResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.gettracelinkidbycompanyv1.NetworkAdministrationGetTracelinkIdByCompanyV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
@@ -147,8 +150,10 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(modifiedJson))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.insertOne(modifiedJson, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -191,19 +196,22 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
-                .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext(writeContext), primaryKeyContextualOwnerIdMap)));
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
+                .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext(writeContext), primaryKeyContextualOwnerIdMap,
+                        idToOperationMap)));
     }
 
     @Override
     public Try<DeleteResult> deleteOne(String key, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.DELETE, List.of(key))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.deleteOne(key, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -213,9 +221,10 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, modifiedJsons)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.insertMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -225,9 +234,10 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
                 .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap)));
     }
 
@@ -235,10 +245,12 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     public Try<DeleteResult> deleteMany(List<String> keys, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.DELETE, keys)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
-                .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap)));
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap,
+                        idToOperationMap))
+                .flatMap(ctx -> dbRx.deleteMany(keys, packContext, primaryKeyContextualOwnerIdMap,
+                        getMaxDeleteLimit())));
     }
 
     @Override
@@ -247,12 +259,13 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
-
+        Map<String,String> idToOperationMap = new HashMap<>();
         return blockingTry(
                 Single.just(packContext)
                         .flatMap(map -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx,
-                                primaryKeyContextualOwnerIdMap))
-                        .flatMap(ctx -> dbRx.batchWrite(batch, packContext, primaryKeyContextualOwnerIdMap)));
+                                primaryKeyContextualOwnerIdMap,idToOperationMap))
+                        .flatMap(ctx -> dbRx.batchWrite(batch, packContext, primaryKeyContextualOwnerIdMap,
+                                getMaxDeleteLimit())));
     }
 
     @Override
@@ -391,6 +404,11 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     }
 
     @Override
+    protected ConfigurationClient getConfigurationClient() {
+        return dnpContext != null ? dnpContext.configuration() : null;
+    }
+
+    @Override
     protected Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>>
                             getCustomization(String solutionId, List<Pair<String, String>> schemaIds,
                                              ContextLogger contextLogger) {
@@ -433,7 +451,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                     if (result.isSuccess()) {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                 .TOTAL_SUCCESS_FACT_MESSAGE).increment();
-                                        contextPack.getContextLogger().info("DATA_MESH_PUBLISH: TLDBClientImpl: "
+                                        contextPack.getContextLogger().debug("DATA_MESH_PUBLISH: TLDBClientImpl: "
                                                 + "Successfully published fact message, factId: " + factId);
                                     } else {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
@@ -452,5 +470,13 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                         })
                         .toList()
                         .map(list -> contextPack));
+    }
+
+    protected NetworkAdministrationGetTracelinkIdByCompanyResponseV1 getTLID(
+            NetworkAdministrationGetTracelinkIdByCompanyV1 request) {
+        return dnpContext.transport().events().send("network-administration:get-tracelink-id-by-company:v1",
+                "network-administration",
+                request,
+                NetworkAdministrationGetTracelinkIdByCompanyResponseV1.class).orElseThrow(RuntimeException::new);
     }
 }

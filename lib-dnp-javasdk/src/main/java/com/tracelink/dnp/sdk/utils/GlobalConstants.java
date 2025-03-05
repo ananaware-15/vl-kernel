@@ -27,13 +27,16 @@ public class GlobalConstants {
     public static final String INITIAL_LP = null;
     public static final String DNP_RUNTIME_APP_NAME = "opus";
     public static final String DNP_RUNTIME_MODULE_NAME = "runtime";
+    public static final String DEFAULT_AUTHZ_TOKEN = "Authz";
 
     public static final String ENV_MANAGER_APP_NAME = "environment-manager";
     public static final String MESSAGE_TYPE_CONFIG_TABLE = "MESSAGE_TYPES_TABLE";
+    public static final String MESSAGE_TOPICS_TABLE = "MESSAGE_TOPICS_TABLE";
     public static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
     public static final String DEFAULT_TRANSACTION_SERVICE = "*";
     public static final String DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE = "*";
     public static final String TRANSACTION_WORKFLOW_MESSAGE_SERVICE = "workflow-manager:TwrTransitionDecider";
+    public static final String TRANSACTION_WORKFLOW_PAUSE_TYPE = "workflow-manager:transaction-workflow-is-pausing:v1";
     public static final String TL_902_DISABLE_MPFMESSAGE_THROTTLING = "TL_902_DisableMPFMessageThrottling";
     public static final String TL_4717_OPENSEARCH_BATCH_PROCESSING = "TL_4717_Opensearch_Batch_Processing";
     public static final String TL_44514_MPFDLQ_MANAGER_SUPPORT = "TL_44514_MPFDLQManagerSupport";
@@ -41,6 +44,8 @@ public class GlobalConstants {
     public static final String TL_13854_NEW_MPF_S3_PREFIX = "TL_13854_NewMpfS3Prefix";
     public static final boolean DEFAULT_MPFDLQ_MANAGER_SUPPORT = false;
     public static final String TL_28356_REDIS_READ_WRITE_MESSAGE_STATE = "TL_28356_RedisReadWriteMessageState";
+    public static final String TL_39147_MESSAGE_TIMER_SERVICE_ID_SUPPORT = "TL_39147_Message_Timer_Service_ID_Support";
+    public static final int DEFAULT_MPF_MESSAGE_STATE_EXPIRY = 720;
     public static final String MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY = "messageType or payload is empty";
     public static final String MESSAGE_CLASS_MISSING = "messageType %s is missing messageClass";
     public static final String INVALID_DESTINATION_REGION = "destinationRegion [%s] is not a valid TL region";
@@ -51,10 +56,14 @@ public class GlobalConstants {
     public static final String FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE =
             "forwarding:outbound-request-messageService";
     public static final String DEFAULT_PARTITION_GROUP = "DEFAULT_PARTITION_GROUP";
+    public static final String ERROR_RETRY_PARTITION_GROUP = "ERROR_RETRY_PARTITION_GROUP";
     public static final String PARTITIONER_CLASS = "partitioner.class";
     public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT = 5;
     public static final String EXPECTED_TIMEOUT_ERROR_MESSAGE = "Timeout executing %s:handleMessage";
     public static final String POLYGLOT_CODE_SOURCE_NAME = "TL_POLY_SOURCE_CODE";
+    public static final String SEPARATE_CONSUMERS_PER_TOPIC = "separateConsumerPerTopic";
+    public static final boolean SEPARATE_CONSUMERS_PER_TOPIC_DEFAULT = false;
+    public static final String TL_23634_STRIP_OFF_NON_INDEXED_FIELDS = "TL_23634_strip_off_non_indexed_fields";
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),
@@ -85,6 +94,6 @@ public class GlobalConstants {
         }
     }
 
-    public static final String TIMER_MESSAGE_TYPE_V4 = "message-service-manager:submit-message-timer:v4";
+    public static final String TIMER_MESSAGE_TYPE_V6 = "message-service-manager:submit-message-timer:v6";
     public static final String TIMER_MESSAGE_TYPE_V5 = "message-service-manager:submit-message-timer:v5";
 }

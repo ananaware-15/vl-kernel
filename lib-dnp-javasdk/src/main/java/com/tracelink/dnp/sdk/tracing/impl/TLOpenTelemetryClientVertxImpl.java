@@ -1,0 +1,308 @@
+package com.tracelink.dnp.sdk.tracing.impl;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.tracing.TLOpenTelemetryClient;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.SendEventOperationInformation;
+import com.tracelink.dnp.utils.functional.Try;
+import io.vertx.core.impl.VertxImpl;
+import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.impl.VertxThread;
+import io.vertx.core.spi.tracing.SpanKind;
+import io.vertx.core.spi.tracing.TagExtractor;
+import io.vertx.core.spi.tracing.VertxTracer;
+import io.vertx.core.tracing.TracingPolicy;
+import io.vertx.core.MultiMap;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.tracing.opentelemetry.TLOperation;
+
+public class TLOpenTelemetryClientVertxImpl implements TLOpenTelemetryClient {
+
+    private static final ProcessEventOperationTagExtractor PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE
+            = new ProcessEventOperationTagExtractor();
+    private static final SendEventOperationTagExtractor SEND_EVENT_TAG_EXTRACTOR_INSTANCE
+            = new SendEventOperationTagExtractor();
+
+    private final Vertx vertx;
+    private final VertxTracer<TLOperation, TLOperation> tracer;
+    private final ContextLogger logger;
+
+    /**
+     * Create a TLOpenTelemetryClientVertxImpl.
+     *
+     * @param vertx  - Vert.x instance
+     * @param logger - context logger
+     */
+    @SuppressWarnings("unchecked")
+    public TLOpenTelemetryClientVertxImpl(Vertx vertx, ContextLogger logger) {
+        this.vertx = vertx;
+        this.tracer = ((VertxInternal) vertx.getDelegate()).tracer();
+        this.logger = logger;
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that a request has been received and is being processed.
+     * Under the hood, this triggers the creation of a Span in OpenTelemetry.
+     *
+     * @param operationInformation - the Process Event operation info
+     * @param tracingPolicy        - the Tracing Policy
+     * @return Try containing an object (TLOperation) representing the operation
+     */
+    public Try<TLOperation> receiveRequest(ProcessEventOperationInformation operationInformation,
+                                           TracingPolicy tracingPolicy) {
+        if (tracer != null) {
+            logger.debug(formatLog("TLOpenTelemetryClientVertxImpl: Receiving request...", operationInformation));
+            return Try.of(() ->
+                            tracer.receiveRequest(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    SpanKind.RPC,
+                                    tracingPolicy,
+                                    operationInformation,
+                                    operationInformation.getOperationIdentifier(),
+                                    operationInformation.getVertxHeaders(),
+                                    PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to initiate span for event processing", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not initiating span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that a previously received request has been processed, thus ending the span.
+     * If the event processing failed, the exception can be passed in to be included in the span.
+     *
+     * @param operation             - the operation object, previously returned by <code>receiveRequest()</code>,
+     *                                containing the span
+     * @param operationInformation  - the Process Event operation info
+     * @param failure               - optional throwable if the operation failed
+     * @return Try containing the success value of the operation
+     */
+    public Try<Void> sendResponse(TLOperation operation,
+                                  ProcessEventOperationInformation operationInformation,
+                                  Throwable failure) {
+        if (tracer != null) {
+            logger.debug(formatLog("Sending response...", operationInformation));
+            return Try.run(() ->
+                            tracer.sendResponse(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    operationInformation,
+                                    operation,
+                                    failure,
+                                    PROCESS_EVENT_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to end span for event processing", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not ending span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that a request has been sent and is being processed.
+     *
+     * @param operationInformation - the Send Event operation info
+     * @param tracingPolicy        - the Tracing Policy
+     * @return Try containing an object (TLOperation) representing the operation
+     */
+    public Try<TLOperation> sendRequest(SendEventOperationInformation operationInformation,
+                                        TracingPolicy tracingPolicy) {
+        if (tracer != null) {
+            logger.debug(formatLog("Sending request...", operationInformation));
+            MultiMap headers = (MultiMap) operationInformation.getVertxHeaders();
+            return Try.of(() ->
+                            tracer.sendRequest(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    SpanKind.RPC,
+                                    tracingPolicy,
+                                    operationInformation,
+                                    operationInformation.getOperationIdentifier(),
+                                    headers::set,
+                                    SEND_EVENT_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to initiate span for event sending", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not initiating span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    /**
+     * Notify OpenTelemetry via Vert.x that a response has been returned for a previously sent request,
+     * thus ending the span. If the event processing failed, the exception can be passed in to be included in the span.
+     *
+     * @param operation             - the operation object, previously returned by <code>receiveRequest()</code>,
+     *                                containing the span
+     * @param operationInformation  - the Process Event operation info
+     * @param failure               - optional throwable if the operation failed
+     * @return Try containing the success value of the operation
+     */
+    public Try<Void> receiveResponse(TLOperation operation,
+                                     SendEventOperationInformation operationInformation,
+                                     Throwable failure) {
+        if (tracer != null) {
+            logger.debug(formatLog("Receiving response...", operationInformation));
+            return Try.run(() ->
+                            tracer.receiveResponse(
+                                    vertx.getDelegate().getOrCreateContext(),
+                                    operationInformation,
+                                    operation,
+                                    failure,
+                                    SEND_EVENT_TAG_EXTRACTOR_INSTANCE))
+                    .onFailure(ex -> logger.warn(
+                            formatLog("Failed to end span for event processing", operationInformation), ex));
+        } else {
+            logger.warn(formatLog("Tracer is null, not ending span.", operationInformation));
+            return Try.success(null);
+        }
+    }
+
+    private String formatLog(String log, OperationInformation operationInfo) {
+        return String.format("TLOpenTelemetryClientVertxImpl: [OID=%s, LP=%s] %s",
+                operationInfo.getOperationIdentifier(),
+                operationInfo.getLicensePlate(),
+                log);
+    }
+
+    /**
+     * Process Event Operation custom tag extractor
+     */
+    public static class ProcessEventOperationTagExtractor implements TagExtractor<ProcessEventOperationInformation> {
+        @Override
+        public int len(ProcessEventOperationInformation operation) {
+            return 10;
+        }
+
+        @Override
+        public String name(ProcessEventOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return "spanOperationType";
+                case 1:
+                    return "operationIdentifier";
+                case 2:
+                    return "processingIdentifier";
+                case 3:
+                    return "moduleName";
+                case 4:
+                    return "applicationName";
+                case 5:
+                    return "applicationId";
+                case 6:
+                    return "manifestId";
+                case 7:
+                    return "ownerId";
+                case 8:
+                    return "contextualOwnerId";
+                case 9:
+                    return "licensePlate";
+                case 10:
+                    return "eventTopic";
+                default:
+                    throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+
+        @Override
+        public String value(ProcessEventOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return operation.getSpanOperationType().toString();
+                case 1:
+                    return operation.getOperationIdentifier();
+                case 2:
+                    return operation.getProcessingIdentifier();
+                case 3:
+                    return operation.getModuleName();
+                case 4:
+                    return operation.getApplicationName();
+                case 5:
+                    return operation.getApplicationId();
+                case 6:
+                    return operation.getManifestId();
+                case 7:
+                    return operation.getOwnerId();
+                case 8:
+                    return operation.getContextualOwnerId();
+                case 9:
+                    return operation.getLicensePlate();
+                case 10:
+                    return operation.getEventTopic();
+                default:
+                    throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+    }
+
+    /**
+     * Send Event Operation custom tag extractor
+     */
+    public static class SendEventOperationTagExtractor implements TagExtractor<SendEventOperationInformation> {
+        @Override
+        public int len(SendEventOperationInformation operation) {
+            return 10;
+        }
+
+        @Override
+        public String name(SendEventOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return "spanOperationType";
+                case 1:
+                    return "operationIdentifier";
+                case 2:
+                    return "processingIdentifier";
+                case 3:
+                    return "moduleName";
+                case 4:
+                    return "applicationName";
+                case 5:
+                    return "applicationId";
+                case 6:
+                    return "manifestId";
+                case 7:
+                    return "ownerId";
+                case 8:
+                    return "contextualOwnerId";
+                case 9:
+                    return "licensePlate";
+                case 10:
+                    return "targetEventPrefix";
+                default:
+                    throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+
+        @Override
+        public String value(SendEventOperationInformation operation, int index) {
+            switch (index) {
+                case 0:
+                    return operation.getSpanOperationType().toString();
+                case 1:
+                    return operation.getOperationIdentifier();
+                case 2:
+                    return operation.getProcessingIdentifier();
+                case 3:
+                    return operation.getModuleName();
+                case 4:
+                    return operation.getApplicationName();
+                case 5:
+                    return operation.getApplicationId();
+                case 6:
+                    return operation.getManifestId();
+                case 7:
+                    return operation.getOwnerId();
+                case 8:
+                    return operation.getContextualOwnerId();
+                case 9:
+                    return operation.getLicensePlate();
+                case 10:
+                    return operation.getTargetEventPrefix();
+                default:
+                    throw new IndexOutOfBoundsException("Invalid tag index " + index);
+            }
+        }
+    }
+}

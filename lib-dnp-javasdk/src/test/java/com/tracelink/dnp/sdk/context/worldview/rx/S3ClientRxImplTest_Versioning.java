@@ -47,6 +47,7 @@ import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.rx.impl.MemCacheKey;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+import io.jsonwebtoken.lang.Maps;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -65,8 +66,15 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import org.testcontainers.utility.DockerImageName;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.core.async.AsyncRequestBody;
+import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeletedObject;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
@@ -83,6 +91,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Tests for the S3ClientRxImpl class
@@ -292,6 +303,354 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         mockGetLatestCustomizationFromRedis(s3ClientRxWithCacheUnderTest, schemas);
         mockGetLatestCustomizationFromRedis(unauthorizedS3ClientRxWithCacheUnderTest, schemas);
         mockGetLatestCustomizationFromRedis(s3ClientRxWithUnreachableCacheUnderTest, schemas);
+    }
+
+    @Test
+    public void testCopyObjectUnversionedBucketFileContentAndMetadata() {
+        S3TypeEnum sourceType = S3TypeEnum.DYNAMIC;
+        S3TypeEnum destinationType = S3TypeEnum.DYNAMIC;
+        String sourceKeyRelative = "TEST-DATA/unmodeledObject/Object1";
+        String destinationKeyRelative = "TEST-DATA/unmodeledObject/copiedTo/Object2";
+        byte[] unModeledObjectBytes = getTestUnmodeledObject();
+
+
+        //1. Put the object to S3 first:
+        s3ClientRxUnderTest
+                .putUnmodeledObjectAsBytes(sourceType,
+                        sourceKeyRelative,
+                        unModeledObjectBytes)
+                .flatMap(putUnModeledObjectResponse ->
+                        //2. Copy object from source to destination.
+                        s3ClientRxUnderTest
+                        .copyObject(sourceType, sourceKeyRelative,
+                        destinationType, destinationKeyRelative))
+                .flatMap(copyResponse ->
+                        //3. Get the object from the destination now.
+                        s3ClientRxUnderTest
+                        .getUnmodeledObjectAsBytes(destinationType, destinationKeyRelative)
+                        .toSingle())
+                .flatMap(unModeledObjectResponse -> {
+                    //4. Test if the copied destination object and the source object is the same.
+                    assertArrayEquals(unModeledObjectBytes, unModeledObjectResponse);
+                    return Single.just(unModeledObjectResponse);})
+                .flatMap(s -> s3ClientRxUnderTest
+                        .getMetadata(destinationType,
+                                destinationKeyRelative)
+                        .toSingle())
+                .map(destinationMetadata ->
+                        //5. Ensure the source file and destination file metadata matches exactly.
+                        s3ClientRxUnderTest
+                        .getMetadata(sourceType, sourceKeyRelative)
+                        .map(sourceMetadata -> {
+                            assertEquals(sourceMetadata.size(), destinationMetadata.size());
+                            for (Map.Entry<String, String> sourceEntry : sourceMetadata.entrySet()) {
+                                assertTrue(destinationMetadata.containsKey(sourceEntry.getKey()));
+                                assertEquals(destinationMetadata.get(sourceEntry.getKey()),
+                                        sourceEntry.getValue());
+                            }
+                            return sourceMetadata;
+                        })).blockingGet();
+    }
+
+    @Test
+    public void testCopyObjectVersionedBucketForFileContentAndMetadataWhenVersionIdNotSpecified() {
+        S3TypeEnum sourceType = S3TypeEnum.STATIC;
+        S3TypeEnum destinationType = S3TypeEnum.STATIC;
+        String sourceKeyRelative = "TEST-DATA/unmodeledObject/Object1";
+        String destinationKeyRelative = "TEST-DATA/unmodeledObject/copiedTo/Object2";
+        byte[] unModeledObjectBytes = getTestUnmodeledObject();
+
+
+        //1. Put the object to S3 first:
+        s3ClientRxUnderTest
+                .putUnmodeledObjectAsBytes(sourceType,
+                        sourceKeyRelative,
+                        unModeledObjectBytes)
+                .flatMap(putUnModeledObjectResponse ->
+                        //2. Copy object from source to destination.
+                        s3ClientRxUnderTest
+                                .copyObject(sourceType, sourceKeyRelative,
+                                        destinationType, destinationKeyRelative))
+                .flatMap(copyResponse ->
+                        //3. Get the object from the destination now.
+                        s3ClientRxUnderTest
+                                .getUnmodeledObjectAsBytes(destinationType, destinationKeyRelative)
+                                .toSingle())
+                .flatMap(unModeledObjectResponse -> {
+                    //4. Test if the copied destination object and the source object is the same.
+                    assertArrayEquals(unModeledObjectBytes, unModeledObjectResponse);
+                    return Single.just(unModeledObjectResponse);})
+                .flatMap(s -> s3ClientRxUnderTest
+                        .getMetadata(destinationType,
+                                destinationKeyRelative)
+                        .toSingle())
+                .map(destinationMetadata ->
+                        //5. Ensure the source file and destination file metadata matches exactly.
+                        s3ClientRxUnderTest
+                                .getMetadata(sourceType, sourceKeyRelative)
+                                .map(sourceMetadata -> {
+                                    assertEquals(sourceMetadata.size(), destinationMetadata.size());
+                                    for (Map.Entry<String, String> sourceEntry : sourceMetadata.entrySet()) {
+                                        assertTrue(destinationMetadata.containsKey(sourceEntry.getKey()));
+                                        assertEquals(destinationMetadata.get(sourceEntry.getKey()),
+                                                sourceEntry.getValue());
+                                    }
+                                    return sourceMetadata;
+                                })).blockingGet();
+    }
+
+    @Test
+    public void testCopyObjectFromVersionedBucketToUnversionedBucket() {
+        S3TypeEnum sourceType = S3TypeEnum.STATIC;
+        S3TypeEnum destinationType = S3TypeEnum.DYNAMIC;
+        String sourceKeyRelative = "TEST-DATA/unmodeledObject/Object3";
+        String destinationKeyRelative = "TEST-DATA/unmodeledObject/copiedTo/Object4";
+        byte[] unModeledObjectBytes1 = getTestUnmodeledObject();
+        byte[] unModeledObjectBytes2 = getTestUnmodeledObject2();
+        AtomicReference<String> firstVersionId = new AtomicReference<>();
+
+        //1. Put the object to S3 (Version 1):
+        s3ClientRxUnderTest
+                .putUnmodeledObjectAsBytes(sourceType,
+                        sourceKeyRelative,
+                        unModeledObjectBytes1)
+                .flatMap(putUnmodeledObjectResponse -> {
+                    firstVersionId.set(putUnmodeledObjectResponse.versionId());
+                    //1. Put the object to S3 (Version 2):
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(sourceType,
+                            sourceKeyRelative,
+                            unModeledObjectBytes2);
+                })
+                .flatMap(putUnModeledObjectResponse ->
+                        //2. Copy Version 1 from source to destination.
+                        s3ClientRxUnderTest
+                                .copyObject(sourceType, sourceKeyRelative,
+                                        destinationType, destinationKeyRelative,
+                                        S3Options.builder()
+                                                .withVersionId(firstVersionId.get())
+                                                .build()))
+                .flatMap(copyResponse ->
+                        //3. Get the object from the destination now.
+                        s3ClientRxUnderTest
+                                .getUnmodeledObjectAsBytes(destinationType, destinationKeyRelative)
+                                .toSingle())
+                .flatMap(unModeledObjectResponse -> {
+                    //4. Test if the copied destination object and the source object is the same.
+                    assertArrayEquals(unModeledObjectBytes1, unModeledObjectResponse);
+                    return Single.just(unModeledObjectResponse);})
+                .flatMap(s -> s3ClientRxUnderTest
+                        .getMetadata(destinationType,
+                                destinationKeyRelative)
+                        .toSingle())
+                .map(destinationMetadata ->
+                        //5. Ensure the source file and destination file metadata matches exactly.
+                        s3ClientRxUnderTest
+                                .getMetadata(sourceType, sourceKeyRelative,
+                                        S3Options.builder()
+                                                .withVersionId(firstVersionId.get())
+                                                .build())
+                                .map(sourceMetadata -> {
+                                    assertEquals(sourceMetadata.size(),
+                                            destinationMetadata.size());
+                                    for (Map.Entry<String, String> sourceEntry : sourceMetadata.entrySet()) {
+                                        assertTrue(destinationMetadata
+                                                .containsKey(sourceEntry.getKey()));
+                                        assertEquals(destinationMetadata
+                                                        .get(sourceEntry.getKey()),
+                                                sourceEntry.getValue());
+                                    }
+                                    return sourceMetadata;
+                                })).blockingGet();
+    }
+
+    @Test
+    public void testCopyFromOldPathAndWriteToNewPath() {
+        S3TypeEnum sourceType = S3TypeEnum.DYNAMIC;
+        String sourceBucketName = "devkubvir-devtest03-dnp-dynamic";
+        String destinationBucketName = "devkubvir-devtest03-dnp-static";
+
+        S3TypeEnum destinationType = S3TypeEnum.STATIC;
+        String sourceKeyRelative = "TEST-DATA/unmodeledObject/ARandomObject";
+        String destinationKeyRelative = "TEST-DATA/unmodeledObject/ARandomObject";
+        String unmodeledObjectAsString = getTestUnmodeledObjectAsString();
+
+
+        //1. Put the object to S3 first:
+        putUnmodeledObjectOnOldPath(sourceBucketName,
+                sourceKeyRelative,
+                unmodeledObjectAsString);
+
+        //2. Copy object from source to destination.
+        s3ClientRxUnderTest
+                .copyObject(sourceType, sourceKeyRelative,
+                        destinationType, destinationKeyRelative)
+                .flatMap(copyResponse ->
+                        //3. Get the object from the destination now.
+                        Single.just(getUnmodeledObjectFromNewPath(destinationBucketName, destinationType, destinationKeyRelative)))
+                .flatMap(unModeledObjectResponse -> {
+                    //4. Test if the copied destination object and the source object is the same.
+                    assertArrayEquals(unmodeledObjectAsString.getBytes(), unModeledObjectResponse);
+                    return Single.just(unModeledObjectResponse);
+                })
+                .flatMap(s -> s3ClientRxUnderTest
+                        .getMetadata(destinationType,
+                                destinationKeyRelative)
+                        .toSingle())
+                .map(destinationMetadata ->
+                        //5. Ensure the source file and destination file metadata matches exactly.
+                        s3ClientRxUnderTest
+                                .getMetadata(sourceType, sourceKeyRelative)
+                                .map(sourceMetadata -> {
+                                    assertEquals(sourceMetadata.size(), destinationMetadata.size());
+                                    for (Map.Entry<String, String> sourceEntry : sourceMetadata.entrySet()) {
+                                        assertTrue(destinationMetadata.containsKey(sourceEntry.getKey()));
+                                        assertEquals(destinationMetadata.get(sourceEntry.getKey()),
+                                                sourceEntry.getValue());
+                                    }
+                                    return sourceMetadata;
+                                })).blockingGet();
+    }
+
+    @Test
+    public void testPutTagsForS3UnModeledObjectWithoutVersioning() {
+        S3TypeEnum sourceType = S3TypeEnum.STATIC;
+        String sourceKeyRelative = "TEST-DATA/unmodeledObject/Object1";
+
+        //1. Put the object to S3 first:
+        s3ClientRxUnderTest
+                .putUnmodeledObjectAsBytes(sourceType,
+                        sourceKeyRelative,
+                        getTestUnmodeledObject())
+                .flatMap(s -> {
+                    return s3ClientRxUnderTest
+                            .putTags(sourceType,
+                                    sourceKeyRelative,
+                                    new JsonObject().put("staged", "object"),
+                                    null);
+                })
+                .flatMap(putTagsResponse -> {
+
+                    return s3ClientRxUnderTest.getTags(sourceType,
+                                        sourceKeyRelative, null)
+                                .toSingle();
+                })
+                .map(tags -> {
+                    Assert.assertEquals(Set.of(Map.entry("staged", "object")),
+                            tags.entrySet());
+                    return tags;
+                }).blockingGet();
+    }
+
+    @Test
+    public void testPutTagsForS3UnModeledObjectWithVersioning() {
+        S3TypeEnum sourceType = S3TypeEnum.STATIC;
+        String sourceKeyRelative = "TEST-DATA/unmodeledObject/Object200";
+
+        AtomicReference<String> versionNumber1 = new AtomicReference<>("");
+        AtomicReference<String> versionNumber2 = new AtomicReference<>("");
+        //1. Put the object to S3 first:
+        //persist first object.
+        s3ClientRxUnderTest
+                .putUnmodeledObjectAsBytes(sourceType,
+                        sourceKeyRelative,
+                        getTestUnmodeledObject())
+                .flatMap(s -> {
+                    versionNumber1.set(s.versionId());
+                    //persist tag for version 1.
+                    return s3ClientRxUnderTest
+                            .putTags(sourceType,
+                                    sourceKeyRelative,
+                                    new JsonObject().put("staged-version1", "object-version1"),
+                                    S3Options.builder().withVersionId(s.versionId()).build());
+                })
+                .flatMap(putTags1 -> {
+                    //persist object version 2.
+                    return s3ClientRxUnderTest
+                            .updateUnmodeledObjectAsBytes(sourceType,
+                                    sourceKeyRelative,
+                                    getTestUnmodeledObject2());
+                })
+                .flatMap(s -> {
+                    versionNumber2.set(s.versionId());
+                    //persist tags for version 2.
+                    return s3ClientRxUnderTest
+                            .putTags(sourceType,
+                                    sourceKeyRelative,
+                                    new JsonObject().put("staged-version2", "object-version2"),
+                                    S3Options.builder().withVersionId(s.versionId()).build())
+                            .map(putTags -> s);
+                })
+                .flatMap(putObjectResponse -> {
+                    //get tags for version 1.
+                    return s3ClientRxUnderTest.getTags(sourceType,
+                                    sourceKeyRelative, S3Options
+                                            .builder()
+                                            .withVersionId(versionNumber1.get())
+                                            .build())
+                            .toSingle();
+                })
+                .map(tags -> {
+                    //verify the tags for version 1 match.
+                    Assert.assertEquals(Set.of(Map.entry("staged-version1", "object-version1")),
+                            tags.entrySet());
+                    return tags;
+                }).blockingGet();
+    }
+    
+    /**
+     * To put unmodeled s3 object on old path (without ownerId) for testing purpose
+     *
+     * @param bucket : S3 bucket to be used
+     * @param keyRelative : S3 relative key
+     */
+    private void putUnmodeledObjectOnOldPath(String bucket, String keyRelative, String data) {
+        String fullKey = String.join("/",
+                S3TypeEnum.DYNAMIC.toString().toLowerCase(),
+                dataspace,
+                appName,
+                keyRelative
+        );
+
+        PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .contentLength((long) data.getBytes().length)
+                .contentEncoding("application/octet-stream");
+
+        try {
+            // build and execute the request
+            PutObjectRequest request = builderRequest.build();
+            PutObjectResponse putObjectResponse = awsAsyncS3Client.putObject(request,
+                    AsyncRequestBody.fromBytes(data.getBytes())).get();
+
+        } catch (Exception e) {
+            Assert.fail("Failed to put tags to testObject in testGetTags");
+        }
+    }
+
+
+    private byte[] getUnmodeledObjectFromNewPath(String bucket, S3TypeEnum typeEnum, String keyRelative) {
+        String fullKey = String.join("/",
+                typeEnum.toString().toLowerCase(),
+                dataspace,
+                appName,
+                BaseS3Client.PARTITION_BY_OWNER_ID + ownerId,
+                keyRelative
+        );
+
+        GetObjectRequest.Builder builderRequest = GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey);
+
+        try {
+            // build and execute the request
+            GetObjectRequest request = builderRequest.build();
+            ResponseBytes<GetObjectResponse> getObjectResponse = awsAsyncS3Client.getObject(request, AsyncResponseTransformer.toBytes()).get();
+            return getObjectResponse.asByteArray();
+        } catch (Exception e) {
+            Assert.fail("Failed to get object from new path");
+        }
+        return null;
     }
 
     @Test
@@ -1790,6 +2149,10 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     public static byte[] getTestUnmodeledObject() {
         return "Hello World!".getBytes();
+    }
+
+    public static String getTestUnmodeledObjectAsString() {
+        return "Hello World!";
     }
 
     public static byte[] getTestUnmodeledObject2() {

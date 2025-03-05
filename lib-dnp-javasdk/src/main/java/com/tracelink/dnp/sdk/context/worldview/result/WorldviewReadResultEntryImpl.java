@@ -4,10 +4,10 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.utils.serializers.json.OptionalObjectSerializer;
 import com.tracelink.dnp.sdk.utils.serializers.json.OptionalStringSerializer;
 import org.graalvm.polyglot.HostAccess;
@@ -38,6 +38,25 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
         if (entry.getMetadata().isPresent()) {
             this.metadata = new WorldviewMetadataImpl(entry.getMetadata().get());
         }
+    }
+
+    /**
+     * Constructs a new instance of WorldviewReadResultEntryImpl based on the provided
+     * com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry.
+     *
+     * @param entry The source ReadResultEntry from which to construct the new instance.
+     */
+    public WorldviewReadResultEntryImpl(com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry entry) {
+        this.primaryKey = entry.primaryKey().orElse(null);
+        this.payload = entry.payload().orElse(null);
+        if (entry.metadata().isPresent()) {
+            this.metadata = new WorldviewMetadataImpl(entry.metadata().get());
+        }
+    }
+
+    public WorldviewReadResultEntryImpl setPayload(String payload) {
+        this.payload = payload;
+        return this;
     }
 
     @JsProperty(type = String.class,

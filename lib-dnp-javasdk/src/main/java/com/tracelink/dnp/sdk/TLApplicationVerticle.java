@@ -4,6 +4,9 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.CachedFileSystem;
+import com.tracelink.dnp.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
@@ -25,9 +28,6 @@ import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
-import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -161,7 +161,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .withVertx(vertx)
                 .withMessenger(getMessenger())
                 .withMetricRegistry(getMetricRegistry())
-                .withModuleContext(moduleContext)
+                .withModuleInfo(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(baseLogger)
                 .build()
@@ -230,14 +230,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public Completable rxUnRegisterConsumers() {
         return Single.just(moduleContext)
                 .doOnSuccess(mdCtx -> baseLogger.info("Shutting down app {}, releasing resources ... ",
-                        mdCtx.getAppName()))
+                        mdCtx.getApplicationName()))
                 //removing schemas
                 //TODO remove schemas per module as an enhancement
                 // JIRA -> https://tracelink.jira.com/browse/TLNK-14144
 //                .peek(mdCtx ->
 //                        Try.run(() -> SchemasRepo.getInstance(baseLogger).removeSchemasForApp(mdCtx.getAppName())))
                 .doOnSuccess(mdCtx -> baseLogger.info("Application {} successfully removed schemas ... ",
-                        mdCtx.getAppName()))
+                        mdCtx.getApplicationName()))
                 .flatMapObservable(moduleContext -> Observable.fromIterable(internalDelegates))
                 .flatMapCompletable(InternalDelegate::rxUnRegisterConsumers);
     }
@@ -335,7 +335,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable loadSdkSchemasToCacheRepo() {
-        return copySdkSchemasToTempDir(moduleContext.getAppName())
+        return copySdkSchemasToTempDir(moduleContext.getApplicationName())
                 .flatMap(this::loadSdkSchemas)
                 .flatMapCompletable(moduleCtx -> Completable.fromAction(() ->
                         FileUtils.deleteQuietly(new File(moduleCtx.getDeployedAt()))));
@@ -357,7 +357,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .loadJsSchemasToCacheRepo(moduleContext)
                 .doOnSuccess(schemasForApp ->
                         baseLogger.info("{} schemas loaded for app:{} from SDK",
-                                schemasForApp.size(), moduleContext.getAppName()))
+                                schemasForApp.size(), moduleContext.getApplicationName()))
                 .flatMapSingle(ign -> Single.just(moduleContext))
                 .onErrorResumeNext(ex -> Single.just(moduleContext));
     }
@@ -389,10 +389,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return pair.getKey().registerConsumers(moduleContext, pair.getValue())
                 .toSingleDefault(pair)
-                .onErrorResumeNext(ex -> {
-                    baseLogger.error("Failed to register consumers", ex);
-                    return Single.just(pair);
-                })
+                .doOnError(ex -> baseLogger.error("Failed to register consumers", ex))
                 .flatMap(p -> p.getKey()
                         .startMessagePipelineManager(moduleContext, p.getValue())
                         .toSingleDefault(p));
@@ -408,13 +405,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable logSchemasForApp() {
         TitleBanner.logSection(baseLogger, "APPLICATION SCHEMAS");
-        String appName = moduleContext.getAppName();
+        String appName = moduleContext.getApplicationName();
         return SchemasRepo.getInstance(vertx, baseLogger)
                 .getSchemasForApp(appName)
                 .map(Map::keySet)
                 .doOnSuccess(schemas -> {
                     baseLogger.info("Loaded {} schemas for application '{}'", schemas.size(), appName);
-                    schemas.forEach(name -> baseLogger.info("-- Schema name : {}", name));
+                    baseLogger.info("-- Schema names : {}", schemas);
                 })
                 .doOnError(ex -> baseLogger.error("Failed to find schemas for application '" + appName + "'", ex))
                 .ignoreElement()

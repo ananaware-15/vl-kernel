@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -21,14 +22,18 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
@@ -38,7 +43,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
+@SuppressWarnings("Junit4RunWithInspection")
 @RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 public class EventClientJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/transport/eventClientTest.js";
@@ -159,6 +167,7 @@ public class EventClientJsTest extends JsTestBase {
                 .withModuleContext(moduleContext)
                 .withPrefixLookupManager(prefixLookupManager)
                 .withVertx(vertx)
+                .withApplicationCoordinator(applicationCoordinator)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withPolicyVerifier(mock(PolicyVerifier.class));
@@ -173,6 +182,42 @@ public class EventClientJsTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertError(ex -> StringUtils.startsWith(ex.getMessage(), PREFIX_ERROR));
+    }
+
+    @Test
+    public  void testHandleBroadcastSuccess() {
+        mockEventBusForResponseSuccess("myapp");
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        jsEntity = createEntity("handleBroadcast");
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+                    complete.set(true);
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public  void testHandleBroadcastFailure() {
+        mockEventBusForFailure(new RuntimeException("Error in event bus"));
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        jsEntity = createEntity("handleBroadcast");
+        asyncExecute(request)
+                .doOnError(ex -> {
+                    assertThat(ex, is(instanceOf(InternalServerErrorException.class)));
+                    complete.set(true);
+                })
+                .test()
+                .awaitCount(1)
+                .assertError(ex -> ex instanceof InternalServerErrorException);
+        assertThat(complete.get(), is(true));
     }
 
     private Single<String> asyncExecute(HelloRequest request) {
@@ -215,5 +260,14 @@ public class EventClientJsTest extends JsTestBase {
                     PowerMockito.when(response.body()).thenReturn(io.vertx.core.json.Json.encode(helloResponse));
                     return Single.just(response);
                 });
+        PowerMockito.doAnswer(inv -> eventBus)
+                .when(eventBus).publish(anyString(), any(), any(DeliveryOptions.class));
+    }
+
+    private void mockEventBusForFailure(Throwable error) {
+        PowerMockito.doThrow(error)
+                .when(eventBus).rxRequest(anyString(), any(), any(DeliveryOptions.class));
+        PowerMockito.doThrow(error)
+                .when(eventBus).publish(anyString(), any(), any(DeliveryOptions.class));
     }
 }

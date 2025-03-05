@@ -13,21 +13,28 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.QueryWithScope;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.utils.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
 import io.micrometer.core.instrument.Timer;
@@ -36,11 +43,13 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.invocation.InvocationOnMock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -48,6 +57,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -62,7 +72,7 @@ import static org.mockito.Mockito.*;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({Schedulers.class, WorkflowUtils.class})
+@PrepareForTest({Schedulers.class, WorkflowUtils.class, SchemaUtils.class})
 public class TLDBContextTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
@@ -84,6 +94,7 @@ public class TLDBContextTest {
     private static Timer timer;
     private static InstanceCacheClient cacheClient;
     private static ContextCache cache;
+    S3ClientRxImpl s3ClientRx;
 
     @Before
     public void before() {
@@ -127,7 +138,7 @@ public class TLDBContextTest {
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
-                        any(TLDBDelegator.class), anyMap());
+                        any(TLDBDelegator.class), anyMap(),anyMap());
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
@@ -146,6 +157,28 @@ public class TLDBContextTest {
         PowerMockito.mockStatic(WorkflowUtils.class);
         when(dnpContext.instanceCache()).thenReturn(cacheClient);
         when(cacheClient.createCache()).thenReturn(cache);
+
+        PowerMockito.mockStatic(com.tracelink.wv.utils.common.util.schema.SchemaUtils.class);
+        WorldviewClientRx worldviewClient = PowerMockito.mock(WorldviewClientRxImpl.class);
+        when(dnpContext.worldview()).thenReturn(worldviewClient);
+        s3ClientRx = PowerMockito.mock(S3ClientRxImpl.class);
+        when(((WorldviewClientRxImpl)dnpContext.worldview()).getRawS3Client()).thenReturn(s3ClientRx);
+        when(com.tracelink.wv.utils.common.util.schema.SchemaUtils.getAttachmentsMap(anyString(),any(),any(),any(),any())).thenReturn(Single.just(createMockAttachmentList()));
+
+    }
+
+    private Pair<String, List<Pair<String, RftFileAttachment>>> createMockAttachmentList() {
+        // Create mock RftFileAttachment
+        RftFileAttachment mockAttachment = mock(RftFileAttachment.class);
+
+        // Create a mock Pair<String, RftFileAttachment>
+        Pair<String, RftFileAttachment> attachmentPair = Pair.of("attachmentKey", mockAttachment);
+
+        // Create a list of attachments
+        List<Pair<String, RftFileAttachment>> attachmentList = new ArrayList<>();
+
+        // Return a mock Pair with the solution ID and list of attachments
+        return Pair.of("mockSolutionId", attachmentList);
     }
 
     @After
@@ -196,7 +229,7 @@ public class TLDBContextTest {
 
         AtomicReference<com.tracelink.wv.utils.common.model.context.WriteContext> context = new AtomicReference<>();
         WorldviewBatchWriteResult writeResult = TLDatabaseRxPositiveTestImp.MOCKING_SINGLE_BATCH_WRITE_RESULT;
-        when(tlDatabaseRx.saveMany(any(), any(com.tracelink.wv.utils.common.model.context.WriteContext.class)))
+        when(tlDatabaseRx.saveMany(any(), any(com.tracelink.wv.utils.common.model.context.WriteContext.class),anyMap()))
                 .thenAnswer(
                         invocationOnMock -> {
                             context.getAndSet((invocationOnMock.getArgument(1)));

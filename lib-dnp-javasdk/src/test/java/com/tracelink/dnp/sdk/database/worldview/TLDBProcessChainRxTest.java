@@ -4,6 +4,7 @@ import com.arangodb.velocypack.VPackSlice;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
@@ -28,6 +30,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
@@ -47,11 +51,13 @@ import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.SchemaType;
 import com.tracelink.wv.utils.common.util.VPackUtils;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.rule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
@@ -63,6 +69,7 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.lang3.tuple.MutableTriple;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
 import org.junit.Before;
@@ -75,11 +82,14 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
+import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_MAX_PAYLOAD_SIZE_KB;
+import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_WARN_PAYLOAD_SIZE_KB;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteBatchResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteBatchResult;
@@ -102,7 +112,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 
-@PrepareForTest(SubTypeUtils.class)
+@PrepareForTest({SubTypeUtils.class, SchemaUtils.class})
 @RunWith(PowerMockRunner.class)
 public class TLDBProcessChainRxTest {
 
@@ -123,14 +133,18 @@ public class TLDBProcessChainRxTest {
     private ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger("default");
     private SolutionClient solutionClient = spy(SolutionClient.class);
     private EventHeaders eventHeaders = mock(EventHeaders.class);
+    private ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
     private static MetricClient metric;
     private static Timer timer;
     private static InstanceCacheClient cacheClient = mock(InstanceCacheClient.class);
     private static ContextCache cache = mock(ContextCache.class);
+    S3ClientRxImpl s3ClientRx;
 
     @Before
     public void before() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new Jdk8Module());
+
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
         dbConfig = DbConfig.builder()
@@ -161,9 +175,15 @@ public class TLDBProcessChainRxTest {
         when(dnpContext.transport().messages()).thenReturn(spy(MessageClientRx.class));
         when(dnpContext.headers().event()).thenReturn(eventHeaders);
         when(dnpContext.log()).thenReturn(logger);
-        ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
-        when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
-        when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
+
+        when(configurationClient.getValue("workflowEnabled", true, Boolean.class)).thenReturn(true);
+        when(configurationClient.getValue("maxPayloadSizeInKb", DEFAULT_MAX_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(DEFAULT_MAX_PAYLOAD_SIZE_KB);
+        when(configurationClient.getValue("warnPayloadSizeInKb", DEFAULT_WARN_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(DEFAULT_WARN_PAYLOAD_SIZE_KB);
+        when(configurationClient.getValue("maxDeleteBatchSize", DEFAULT_DELETE_MANY_LIMIT, Integer.class))
+                .thenReturn(DEFAULT_DELETE_MANY_LIMIT);
+        when(dnpContext.configuration()).thenReturn(configurationClient);
 
         clientRx.initProcessorChain();
         doAnswer(invocationOnMock -> {
@@ -193,6 +213,27 @@ public class TLDBProcessChainRxTest {
         String baseSchema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
         PowerMockito.doReturn(Single.just(baseSchema))
                 .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any());
+        PowerMockito.mockStatic(com.tracelink.wv.utils.common.util.schema.SchemaUtils.class);
+        WorldviewClientRx worldviewClient = PowerMockito.mock(WorldviewClientRxImpl.class);
+        when(dnpContext.worldview()).thenReturn(worldviewClient);
+        s3ClientRx = PowerMockito.mock(S3ClientRxImpl.class);
+        when(((WorldviewClientRxImpl)dnpContext.worldview()).getRawS3Client()).thenReturn(s3ClientRx);
+        when(com.tracelink.wv.utils.common.util.schema.SchemaUtils.getAttachmentsMap(anyString(),any(),any(),any(),any())).thenReturn(Single.just(createMockAttachmentList()));
+
+    }
+
+    private Pair<String, List<Pair<String, RftFileAttachment>>> createMockAttachmentList() {
+        // Create mock RftFileAttachment
+        RftFileAttachment mockAttachment = mock(RftFileAttachment.class);
+
+        // Create a mock Pair<String, RftFileAttachment>
+        Pair<String, RftFileAttachment> attachmentPair = Pair.of("attachmentKey", mockAttachment);
+
+        // Create a list of attachments
+        List<Pair<String, RftFileAttachment>> attachmentList = new ArrayList<>();
+
+        // Return a mock Pair with the solution ID and list of attachments
+        return Pair.of("mockSolutionId", attachmentList);
     }
 
     @After

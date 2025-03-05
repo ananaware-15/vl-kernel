@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.common.pubsub.CommonTopics;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
@@ -18,8 +20,6 @@ import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.synchronize.LeaderElectCollection;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -45,12 +44,10 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Function;
 
 import static java.lang.String.format;
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
-
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
@@ -130,8 +127,17 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
                 .build();
 
+        // Create logger
+        String className;
+        if (this instanceof TLApplicationVerticle) {
+            className = "com.tracelink.startup." + getClass().getName();
+        } else {
+            className = getClass().getName();
+        }
+        baseLogger = Utils.createStartUpLogger(className, moduleContext);
+
         // Register items with the module collection
-        verticleMessenger = new VerticleMessenger(vertx, moduleContext);
+        verticleMessenger = new VerticleMessenger(vertx, moduleContext, baseLogger);
         metricRegistry = new MetricRegistry(moduleContext);
         circuitBreakerRegistry = new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger);
 
@@ -146,15 +152,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         applicationContext = ApplicationCollection.get(moduleContext);
         applicationContext.addModule(moduleContext, verticleMessenger);
-
-        // Create logger
-        String className;
-        if (this instanceof TLApplicationVerticle) {
-            className = "com.tracelink.startup." + getClass().getName();
-        } else {
-            className = getClass().getName();
-        }
-        baseLogger = Utils.createStartUpLogger(className, moduleContext);
 
         // Display Boot banner
         TitleBanner.logBanner(baseLogger, moduleContext.getModuleName(), moduleContext);
@@ -188,7 +185,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             moduleContext.setConfigMap(configMap);
             baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
 
-            verticleMessenger.publish(VerticleTopic.APP_CONFIG_CHANGE,
+            verticleMessenger.publish(CommonTopics.APP_CONFIG_CHANGE,
                     com.tracelink.dnp.utils.parser.JsonObject.of(configMap));
         });
     }
@@ -306,7 +303,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         int redisPort = RedisEnvironment.getRedisPort();
         baseLogger.info("Redis Server address: {}, port: {}", redisAddr, redisPort);
 
-        return PrefixLookupRegistry.getProvider().getManager(vertx, baseLogger, moduleContext.getConfigMap());
+        return PrefixLookupRegistry.getProvider().getManager(baseLogger, moduleContext.getConfigMap());
     }
 
 

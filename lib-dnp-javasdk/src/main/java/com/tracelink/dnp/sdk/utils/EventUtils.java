@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
@@ -46,6 +47,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.S3_SOLUTION_ID_FALLBACK;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -87,6 +89,10 @@ public class EventUtils {
         this.schemaManager = utils.schemaManager;
     }
 
+    public static String convertSchemaIdToObjectTypeName(String schemaId) {
+        return Try.of(() -> StringUtils.substringAfterLast(schemaId, ":")).orElse("");
+    }
+
     /**
      * Function for creating the headers
      *
@@ -121,7 +127,7 @@ public class EventUtils {
      */
     public static HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                                 String appName, String topic, ContextLogger logger) {
-        String authz = defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz");
+        String authz = defaultIfEmpty(existingHeader.getContext().getAuthzToken(), DEFAULT_AUTHZ_TOKEN);
         String fromEvent = defaultIfEmpty(existingHeader.getEventName(),
                 defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
                         "none"));
@@ -171,6 +177,7 @@ public class EventUtils {
                             .withPartnerNetworkNodeId(existingHeader.getPartnerNetworkNodeId())
                             .withBusinessObjectTypeId(existingHeader.getBusinessObjectTypeId())
                             .withServiceId(existingHeader.getServiceId())
+                            .withEnableTracing(existingHeader.getEnableTracing())
                             .withContext(contextV2)
                             .withIsMock(false);
                 });
@@ -247,7 +254,7 @@ public class EventUtils {
             String fromMethod) {
         // TODO Discussion to be done on handling the AUTHZ Token
         HeaderContextV2 contextV1 = new HeaderContextV2()
-                .withAuthzToken(defaultIfEmpty(authzToken, "Authz"))
+                .withAuthzToken(defaultIfEmpty(authzToken, DEFAULT_AUTHZ_TOKEN))
                 .withEventId(uuid())
                 .withOwnerId(externalHeader.getOwnerId())
                 .withAppName(externalHeader.getAppName())
@@ -483,8 +490,15 @@ public class EventUtils {
             EventClientRx eventClientRx = new EventClientRxImpl(builder);
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId,
                     dataspace, eventClientRx, logger, s3SolutionIdFallback)
-                    .onErrorResumeNext(ex ->
-                            Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
+                    .onErrorResumeNext(ex -> {
+                        String msg = String.format(
+                                "Failed to get solution ID for app [%s], ownerId [%s], processNetworkId [%s]",
+                                appName, ownerId, processNetworkId);
+                        Throwable throwable = (ex instanceof ServiceTemporaryUnavailableException)
+                                ? new ServiceTemporaryUnavailableException(msg, ex)
+                                : new SolutionIdLookupException(msg, ex);
+                        return Single.error(throwable);
+                    })
                     .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClientRx,
                             logger, s3SolutionIdFallback))
                     .toMaybe();
@@ -492,7 +506,14 @@ public class EventUtils {
             EventClient eventClient = new EventClientImpl(builder);
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, dataspace, eventClient,
                     logger, s3SolutionIdFallback)
-                    .mapException(ex -> new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex))
+                    .mapException(ex -> {
+                        String msg = String.format(
+                                "Failed to get solution ID for app [%s], ownerId [%s], processNetworkId [%s]",
+                                appName, ownerId, processNetworkId);
+                        return (ex instanceof ServiceTemporaryUnavailableException)
+                                ? new ServiceTemporaryUnavailableException(msg, ex)
+                                : new SolutionIdLookupException(msg, ex);
+                    })
                     .toMaybe()
                     .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClient,
                             logger, s3SolutionIdFallback));
@@ -599,7 +620,9 @@ public class EventUtils {
         QUERY("query"),
         BROWSE("browse"),
         BULK_READ("bulkread"),
-        IDENTITY("identity");
+        IDENTITY("identity"),
+        DOWNLOAD_ATTACHMENT("download-attachment"),
+        ADD_ATTACHMENT("add-attachment");
 
         private final String type;
         private final String prefix;
@@ -689,6 +712,14 @@ public class EventUtils {
 
                     if (part.startsWith(DataObjectEventType.IDENTITY.prefix())) {
                         return DataObjectEventType.IDENTITY;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.DOWNLOAD_ATTACHMENT.prefix())) {
+                        return DataObjectEventType.DOWNLOAD_ATTACHMENT;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.ADD_ATTACHMENT.prefix())) {
+                        return DataObjectEventType.ADD_ATTACHMENT;
                     }
 
                     throw new IllegalArgumentException("Invalid event type for event name: " + eventName);

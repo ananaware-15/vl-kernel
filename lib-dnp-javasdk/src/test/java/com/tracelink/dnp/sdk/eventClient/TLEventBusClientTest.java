@@ -11,9 +11,11 @@ import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
+import com.tracelink.dnp.routemanager.prefixlookup.impl.PrefixLookupManagerImpl;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
@@ -28,10 +30,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -59,6 +62,10 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.redisson.Redisson;
+import org.redisson.api.RedissonClient;
+import org.redisson.config.Config;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
 import java.io.IOException;
@@ -94,6 +101,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 // For unit testing ->
 // The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
 // causing unsupported operation, we might have to look for another mock redis server
+@PrepareForTest({RedisClusterManager.class})
 public class TLEventBusClientTest {
 
     private static final List<String> SYSTEM_PROPERTIES =
@@ -106,6 +114,7 @@ public class TLEventBusClientTest {
     private TLCircuitBreakerConfig tlCircuitBreakerConfig;
     private String deploymentId;
     private static RedisClient redisClient;
+    private static RedissonClient redissonClient;
 
     @BeforeClass
     public static void before() throws IOException {
@@ -127,7 +136,11 @@ public class TLEventBusClientTest {
             host = "localhost";
         }
         RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
-        ClusterManager mgr = new RedisClusterManager(redisClientConfig);
+        redisClient = mock(RedisClient.class);
+        Config config = new Config();
+        config.useSingleServer().setAddress("redis://" + host + ":" + port);
+        redissonClient = Redisson.create(config);
+        ClusterManager mgr = new RedisClusterManager(redissonClient, redisClientConfig);
 
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
@@ -199,7 +212,7 @@ public class TLEventBusClientTest {
 
         MPFConfigRetriever.getInstance().init(vertx);
 
-        prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        prefixLookupManager = PowerMockito.mock(PrefixLookupManagerImpl.class);
         when(prefixLookupManager.hasEventRoute(any(), any())).thenCallRealMethod();
         when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
@@ -223,6 +236,12 @@ public class TLEventBusClientTest {
         DeploymentOptions options = new DeploymentOptions();
         options.setConfig(new io.vertx.core.json.JsonObject(deployConfig.getMap()));
 
+        TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
+        doReturn(Single.just(tlRedisClient))
+                .when(redisClient).init();
+        Mockito.when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
+                .thenReturn(Single.just("[mockedMessageServiceFQN]"));
+
         vertx.rxDeployVerticle(BootVerticle.class.getName(), options)
                 .doOnSuccess(id -> deploymentId = id)
                 .flatMap(id -> {
@@ -234,14 +253,9 @@ public class TLEventBusClientTest {
                                 || entry.getKey().startsWith("events/foo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
                 .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger)
-                        .appendSchemasForApp("demo", map))
+                        .appendSchemasForApp("demo", map, moduleContext))
+                .doOnError(ex -> contextLogger.error("Failed to deploy test verticle", ex))
                 .test().awaitDone(10, TimeUnit.SECONDS);
-
-        TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
-        doReturn(Single.just(tlRedisClient))
-                .when(redisClient).init();
-        Mockito.when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
-                .thenReturn(Single.just("[mockedMessageServiceFQN]"));
     }
 
     @After
@@ -255,13 +269,16 @@ public class TLEventBusClientTest {
      */
     @Test
     public void testSend() {
+        MetricRegistry metricRegistry = new MetricRegistry();
+        ModuleCollection.addItems(moduleContext, metricRegistry);
+
         HelloSchema req = new HelloSchema().withMessage("I am sent using RX");
 
         String topic = "demo:hello-request:v1";
         DnpContextRx context = getContext(topic);
         sendEventSuccess(context,
                 topic,
-                req,
+                TLJsonObject.tlMapFrom(req).get(),
                 HelloResponseSchema.class,
                 resp -> {
                     contextLogger.info(">>>> testSend result: {}", resp.getMessage());
@@ -283,7 +300,7 @@ public class TLEventBusClientTest {
                 FooBarResponseSchema.class,
                 resp -> {
                     String expectedStack = String.format("Stack[0]: [ app: %s, eventTopic: %s ]",
-                            moduleContext.getAppName(), topic);
+                            moduleContext.getApplicationName(), topic);
                     assertThat(resp.getMessage(), startsWith("Hello: " + req.getMessage()));
                     assertThat(resp.getMessage(), endsWith(expectedStack));
                 });
@@ -325,6 +342,8 @@ public class TLEventBusClientTest {
         req = new HelloSchema().withMessage(msg);
         sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {
         });
+
+        TestUtils.sleep(100);
 
         // Next event should fail
         System.out.println(">>> Sending event while CB is open");
@@ -407,6 +426,11 @@ public class TLEventBusClientTest {
                 .awaitCount(1)
                 .assertError(ex -> {
                     assertThat(ex.getMessage(), not(containsString(exceptionClass.getName())));
+                    if (!exceptionClass.isInstance(ex)) {
+                        String msg = String.format("Unexpected exception [%s]; should be [%s]",
+                                ex.getClass().getName(), exceptionClass.getName());
+                        context.log().error(msg, ex);
+                    }
                     return exceptionClass.isInstance(ex);
                 })
                 .assertNoTimeout();

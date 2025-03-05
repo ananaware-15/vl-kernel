@@ -27,6 +27,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -174,59 +177,73 @@ public class SchemasRepoTest {
     }
 
     @Test
-    public void testNotify() {
-        TestObserver observer = new TestObserver(logger, 0);
+    public void testNotify() throws InterruptedException {
+        CountDownLatch latch = new CountDownLatch(1);
+        TestObserver observer = new TestObserver(logger, 0, latch);
         schemasRepo.addListener(observer);
 
         Map<String, String> schemas = generateSchemas(0);
-        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas, null)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
 
         // Notify should have received all schemas
+        assertTrue(latch.await(10, TimeUnit.SECONDS));
         assertThat(observer.getNotifyCount(), is(1));
         Map<String, String> lastNotify = observer.getLastNotify();
         assertThat(lastNotify, is(schemas));
+
+        // Reset count down latch
+        latch = new CountDownLatch(1);
+        observer.setLatch(latch);
 
         // Add one new schema to the list
         String newSchemaName = "1:1:test";
         String newSchemaValue = uuid();
         schemas.put(newSchemaName, newSchemaValue);
-        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas, null)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
 
         // Notify should only have the new schema
+        assertTrue(latch.await(10, TimeUnit.SECONDS));
         assertThat(observer.getNotifyCount(), is(2));
         lastNotify = observer.getLastNotify();
         assertThat(lastNotify.size(), is(1));
         assertThat(lastNotify.containsKey(newSchemaName), is(true));
         assertThat(lastNotify.get(newSchemaName), is(newSchemaValue));
 
+        // Reset count down latch
+        latch = new CountDownLatch(1);
+        observer.setLatch(latch);
+
         // Send the same schema list again
-        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas, null)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
 
         // Observer should not have been notified
         assertThat(observer.getNotifyCount(), is(2));
+        assertThat(latch.getCount(), is(1L));
     }
 
     @Test
-    public void testNotifyAfterAppend() {
+    public void testNotifyAfterAppend() throws InterruptedException {
         // Add the schemas to the repo
         Map<String, String> schemas = generateSchemas(0);
-        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas, null)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
 
         // Add new observer
-        TestObserver observer = new TestObserver(logger, 0);
+        CountDownLatch latch = new CountDownLatch(1);
+        TestObserver observer = new TestObserver(logger, 0, latch);
         schemasRepo.addListener(observer);
+        assertTrue(latch.await(10, TimeUnit.SECONDS));
 
         // Observer should have been notified of existing schemas
         assertThat(observer.getNotifyCount(), is(1));
@@ -258,6 +275,38 @@ public class SchemasRepoTest {
         schemasRepo.getESMappingsForApp(APPNAME1);
     }
 
+    @Test
+    public void testGetESMappingsForAppWithSchemaVersion() {
+        // At first its empty
+        schemasRepo.getSchemasForApp(APPNAME1)
+                .doOnSuccess(map -> assertThat(map, is(notNullValue())))
+                .doOnSuccess(map -> assertThat(map.size(), is(0)))
+                .test()
+                .assertNoErrors();
+
+        // Load schemas
+        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTestNew").getPath());
+
+        io.reactivex.observers.TestObserver<Integer> test = schemasRepo.getSchemasFromDirPath(testSchemaPath)
+                .flatMapCompletable(schemas -> schemasRepo.putSchemasForApp(APPNAME1, schemas))
+                .andThen(schemasRepo.getSchemasForApp(APPNAME1))
+                .map(Map::size)
+                .doOnSuccess(size -> assertThat(size, is(6)))
+                .test()
+                .assertNoErrors();
+        test.dispose();
+
+        schemasRepo.getESMappingsWithSchemaInfo(APPNAME1).stream().forEach(schemaInfo -> {
+            if(schemaInfo.getLeft().equals("tlqe-jswvtestapp:tlqeESDnpTest")) {
+                assertTrue(schemaInfo.getMiddle().equals(4));
+            } else if (schemaInfo.getLeft().equals("tlqe-jswvtestapp:tlqeESJSDnpHike")) {
+                assertTrue(schemaInfo.getMiddle().equals(4));
+            } else if (schemaInfo.getLeft().equals("tlqe-jswvtestapp:tlqeESJSDnpUser")) {
+                assertTrue(schemaInfo.getMiddle().equals(3));
+            }
+        });
+    }
+
     private Map<String, String> generateSchemas(int idx) {
         return IntStream.range(0, 10)
                 .mapToObj(i -> String.format("%d:%d:test", idx, i))
@@ -269,7 +318,7 @@ public class SchemasRepoTest {
         Map<String, String> schemasMap = generateSchemas(idx);
 
         TestUtils.sleep(RandomUtils.nextInt(10, 500));
-        return schemasRepo.appendSchemasForApp(appName, schemasMap)
+        return schemasRepo.appendSchemasForApp(appName, schemasMap, null)
                 .andThen(Completable.fromAction(() -> schemasRepo.addListener(new TestObserver(logger, idx))));
     }
 
@@ -288,10 +337,16 @@ public class SchemasRepoTest {
         private final int idx;
         private final Map<String, String> updateNotify;
         private final AtomicInteger notifyCount = new AtomicInteger();
+        private CountDownLatch latch;
 
         TestObserver(ContextLogger logger, int idx) {
+            this(logger, idx, new CountDownLatch(1));
+        }
+
+        TestObserver(ContextLogger logger, int idx, CountDownLatch latch) {
             this.logger = logger;
             this.idx = idx;
+            this.latch = latch;
             this.updateNotify = Maps.newHashMap();
         }
 
@@ -303,17 +358,27 @@ public class SchemasRepoTest {
             return notifyCount.get();
         }
 
-        @Override
-        public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
-            logger.debug("UPDATE {} for idx {} = {}", appName, idx, newItems);
-            updateNotify.clear();
-            updateNotify.putAll(newItems);
-            notifyCount.incrementAndGet();
+        public void setLatch(CountDownLatch latch) {
+            this.latch = latch;
         }
 
         @Override
-        public void remove(SchemasRepo repo, String appName) {
-            logger.debug("REMOVE {} for idx {}", appName, idx);
+        public Completable update(SchemasRepo repo,
+                                  String appName,
+                                  Map<String, String> newItems,
+                                  ModuleContext moduleContext) {
+            return Completable.fromAction(() -> {
+                logger.debug("UPDATE {} for idx {} = {}", appName, idx, newItems);
+                updateNotify.clear();
+                updateNotify.putAll(newItems);
+                notifyCount.incrementAndGet();
+                latch.countDown();
+            });
+        }
+
+        @Override
+        public Completable remove(SchemasRepo repo, String appName) {
+            return Completable.fromAction(() -> logger.debug("REMOVE {} for idx {}", appName, idx));
         }
     }
 }

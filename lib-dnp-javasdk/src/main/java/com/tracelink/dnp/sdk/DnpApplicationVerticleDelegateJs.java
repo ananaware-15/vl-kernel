@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.polyglot.ApplicationEntitySet;
+import com.tracelink.dnp.polyglot.config.js.JavaScriptOptions;
 import com.tracelink.dnp.sdk.appregister.ConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
@@ -26,7 +28,6 @@ import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntitySet;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -45,6 +46,10 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     private final ApplicationEntitySet appEntities = new ApplicationEntitySet();
     private HotReloadControllerImpl hotReloadController = null;
     private DebugControllerImpl debugController = null;
+
+    static {
+        JavaScriptOptions.setAllDefaults();
+    }
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
@@ -97,7 +102,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                 .doOnError(error -> defaultLogger.error("Failed to load " + getType() + " schemas", error))
                 .doOnSuccess(schemasForApp ->
                         defaultLogger.info("{} schemas loaded for app:{} from {} module:{}",
-                                schemasForApp.size(), moduleContext.getAppName(),
+                                schemasForApp.size(), moduleContext.getApplicationName(),
                                 getType(), moduleContext.getModuleName()))
                 .ignoreElement();
     }
@@ -179,7 +184,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                         .withScanRecord(scanRecord)
                         .withApplicationCoordinator(parent.getApplicationCoordinator())
                         .withPipelineManager(parent.getPipelineManagerRegistry()
-                                .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
+                                .getTlMessagePipelineManager(parent.moduleContext.getApplicationName()))
                         .buildJs())
                 .doOnSuccess(proc -> appEntities.add(((DnpMessageProcessorJsBase) proc).getApplicationEntity()));
     }

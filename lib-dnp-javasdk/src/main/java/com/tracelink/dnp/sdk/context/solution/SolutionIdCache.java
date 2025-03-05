@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -214,15 +215,11 @@ public class SolutionIdCache {
         if (PropertiesUtils.isLocal()) {
             return Try.success(PropertiesUtils.getLocalSolutionId());
         } else {
-            try {
-                return Try.ofNullable(checkCacheForEntry(serviceId, appName, ownerId, processNetworkId))
-                        .recoverWith(ex -> ScheduledRxUtils.tryFromSingle(
-                                getSolutionIdInternal(logger, eventClient, dataspace, serviceId,
-                                        processNetworkId, appName, ownerId, s3SolutionIdFallback)
-                        ));
-            } catch (BadRequestException e) {
-                return Try.failure(new SolutionIdLookupException(e.getMessage(), e));
-            }
+            return Try.ofNullable(() -> checkCacheForEntry(serviceId, appName, ownerId, processNetworkId))
+                    .recoverWith(ex -> ScheduledRxUtils.tryFromSingle(
+                            getSolutionIdInternal(logger, eventClient, dataspace, serviceId,
+                                    processNetworkId, appName, ownerId, s3SolutionIdFallback)
+                    ));
         }
     }
 
@@ -514,9 +511,12 @@ public class SolutionIdCache {
                                 return solutionIdUtils
                                         .getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
                             } else {
-                                logger.error("Failed to get solutionId by processNetworkId", err);
-                                return Single.error(new SolutionIdLookupException(
-                                        "Failed to get solutionId by processNetworkId", err));
+                                String msg = "Failed to get solutionId by processNetworkId";
+                                logger.error(msg, err);
+                                Throwable throwable = (err instanceof ServiceTemporaryUnavailableException)
+                                        ? new ServiceTemporaryUnavailableException(msg, err)
+                                        : new SolutionIdLookupException(msg, err);
+                                return Single.error(throwable);
                             }
                         });
             } else if (StringUtils.isNotEmpty(serviceId)) {

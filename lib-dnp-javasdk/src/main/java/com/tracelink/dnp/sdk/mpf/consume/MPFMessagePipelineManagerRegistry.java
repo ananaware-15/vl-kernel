@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
+import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
@@ -26,7 +27,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_DISABLE_MPFMESSAGE_THROTTLING;
 
@@ -35,9 +35,9 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_DISABLE_MPFMESS
  * one application can only have one TLMessagePipelineManager
  */
 public class MPFMessagePipelineManagerRegistry {
-    private Map<String, TLMessagePipelineManager> tlMessagePipelineManagers = new ConcurrentHashMap<>();
-    private AtomicBoolean appStartupComplete = new AtomicBoolean(false);
-    private Map<String, Long> messageToMemoryConsumed = new ConcurrentHashMap<>();
+    private final Map<String, TLMessagePipelineManager> tlMessagePipelineManagers = new ConcurrentHashMap<>();
+    private final Map<String, Long> messageToMemoryConsumed = new ConcurrentHashMap<>();
+    private final Set<String> failedDeployments = new ConcurrentHashSet<>();
     private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
     private MpfConfigurationSettingTypeDefinition mpfConfig;
     private boolean messageConsumptionEnabled = true;
@@ -60,7 +60,7 @@ public class MPFMessagePipelineManagerRegistry {
                 .andThen(Completable.defer(() -> {
                     boolean enableMessageConsumption = Optional.ofNullable(mpfConfig)
                             .map(MpfConfigurationSettingTypeDefinition::getEnableMessageConsumption)
-                            .orElseGet(() -> true);
+                            .orElse(true);
                     if (messageConsumptionEnabled && !enableMessageConsumption) {
                         messageConsumptionEnabled = false;
                         return disableMessageConsumption();
@@ -69,15 +69,6 @@ public class MPFMessagePipelineManagerRegistry {
                     }
                     return Completable.complete();
                 }));
-    }
-
-    /**
-     * Indicate if app startup has completed.
-     *
-     * @return true if app startup is complete, else false
-     */
-    public boolean isAppStartUpComplete() {
-        return appStartupComplete.get();
     }
 
     /**
@@ -120,13 +111,13 @@ public class MPFMessagePipelineManagerRegistry {
     public void updateModuleContexts(List<ModuleContext> currentDeployment) {
         tlMessagePipelineManagers.forEach((appName, manager) -> {
             String manifestId = manager.getModuleContext().getManifestId();
-            if (currentDeployment.stream().anyMatch(moduleContext -> appName.equals(moduleContext.getAppName())
+            if (currentDeployment.stream().anyMatch(moduleContext -> appName.equals(moduleContext.getApplicationName())
                     && manifestId.equals(moduleContext.getManifestId()))) {
                 manager.getContextLogger().info("Manifest {}, which is associated with the TLMessagePipelineManager "
                         + "for app {}, is still active", manifestId, appName);
             } else {
                 Optional<ModuleContext> newModuleContext = currentDeployment.stream()
-                        .filter(mc -> appName.equals(mc.getAppName())).findFirst();
+                        .filter(mc -> appName.equals(mc.getApplicationName())).findFirst();
                 if (newModuleContext.isPresent()) {
                     manager.getContextLogger().info("Manifest {}, which is associated with the "
                             + "TLMessagePipelineManager for app {}, is no longer active. The moduleContext will be "
@@ -152,8 +143,8 @@ public class MPFMessagePipelineManagerRegistry {
      */
     public synchronized void addPipelineManagerForApp(ModuleContext moduleContext, ContextLogger contextLogger,
                                                       Vertx vertx, TLMessageHandlerRegistry messageHandlerRegistry) {
-        tlMessagePipelineManagers.computeIfAbsent(moduleContext.getAppName(), name -> {
-            contextLogger.info("Creating TLMessagePipelineManager for app [{}]", moduleContext.getAppName());
+        tlMessagePipelineManagers.computeIfAbsent(moduleContext.getApplicationName(), name -> {
+            contextLogger.info("Creating TLMessagePipelineManager for app [{}]", moduleContext.getApplicationName());
             return new TLMessagePipelineManager(moduleContext, vertx, messageHandlerRegistry);
         });
         contextLogger.info("MPFMessagePipelineManagerRegistry's tlMessagePipelineManagers map is now size {}",
@@ -183,51 +174,57 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
-     * Inform the pipeline manager registry that a manifest deployment has finished
+     * Inform the pipeline manager registry that a manifest deployment has finished.
      *
-     * @param appNames List of appNames for which deployment has finished
+     * @param appName appName for which deployment has finished
      * @return Completable
      */
-    public Completable deploymentFinished(Set<String> appNames) {
-        return Observable.fromIterable(appNames).flatMapCompletable(this::resumePipelinesAfterDeployment);
+    public Completable deploymentFinished(String appName) {
+        return resumePipelinesAfterDeployment(appName);
+    }
+
+    /**
+     * Inform the pipeline manager registry that a manifest deployment finished in error
+     *
+     * @param appNames  Affected applications
+     * @param err       Error in module deployment
+     * @return Completable
+     */
+    public Completable handleDeploymentFinishedInError(Set<String> appNames, Throwable err) {
+        return Observable.fromIterable(appNames)
+                .flatMapCompletable(appName -> handleDeploymentFinishedInError(appName, err));
+    }
+
+    /**
+     * Inform the pipeline manager registry that a manifest deployment finished in error
+     *
+     * @param appName Affected application
+     * @param err     Error in module deployment
+     * @return Completable
+     */
+    public Completable handleDeploymentFinishedInError(String appName, Throwable err) {
+        return Optional.ofNullable(tlMessagePipelineManagers.get(appName))
+                .map(pipelineManager -> {
+                    pipelineManager.getContextLogger().error(String.format("Error encountered during "
+                            + "deployment of application: %s. Message consumption "
+                            + "will be stopped for this pod until there is a successful deployment "
+                            + "of the failed application and module", appName), err);
+                    failedDeployments.add(appName);
+                    pipelineManager.setDeploymentErrorShutdown();
+                    return pipelineManager.disable();
+                }).orElse(Completable.complete());
     }
 
     /**
      * Signal the pipeline manager to resume pipelines after deployment if the manager exists
      *
-     * @param appName App name to resume manager for
+     * @param appName app name to resume manager for
      * @return Completable
      */
     private Completable resumePipelinesAfterDeployment(String appName) {
         return Optional.ofNullable(tlMessagePipelineManagers.get(appName))
-                .map(manager -> manager.resumePipelinesAfterDeployment(appStartupComplete.get()))
+                .map(TLMessagePipelineManager::resumePipelinesAfterDeployment)
                 .orElse(Completable.complete());
-    }
-
-    /**
-     * Inform the pipeline manager registry that app startup has started
-     *
-     * @return Completable
-     */
-    public Completable startupStarted() {
-        return Completable.defer(() -> {
-            appStartupComplete.set(false);
-            return Observable.fromIterable(tlMessagePipelineManagers.values())
-                    .flatMapCompletable(TLMessagePipelineManager::pausePipelinesForStartup);
-        });
-    }
-
-    /**
-     * Inform the pipeline manager registry that app startup has finished
-     *
-     * @return Completable
-     */
-    public Completable startupFinished() {
-        return Completable.defer(() -> {
-            appStartupComplete.set(true);
-            return Observable.fromIterable(tlMessagePipelineManagers.values())
-                    .flatMapCompletable(TLMessagePipelineManager::resumePipelinesAfterStartup);
-        });
     }
 
     /**

@@ -7,15 +7,20 @@ import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import io.reactivex.Single;
+import io.vertx.core.DeploymentOptions;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,12 +30,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.verifyNew;
 
+
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({VerticleDeployer.class, TLMessageHandlerRegistry.class})
+@PrepareForTest({VerticleDeployer.class, TLMessageHandlerRegistry.class, MessageRegistries.class})
 public class VerticleDeployerTest {
 
     @Mock
@@ -42,8 +50,10 @@ public class VerticleDeployerTest {
     @Mock
     private TLLoaderManager loaderManager;
 
-    private VerticleDeployer deployer;
     private ContextLogger logger;
+
+    private VerticleDeployer deployer;
+
 
     @Before
     public void beforeEach() {
@@ -85,5 +95,50 @@ public class VerticleDeployerTest {
                 .withModuleName(getClass().getSimpleName())
                 .withManifestId(uuid())
                 .build();
+    }
+
+    @Test
+    public void testInvokeDeploy_Success() throws Exception {
+        DeploymentData deploymentData = new DeploymentData().withModuleContext(genModuleContext());
+        ContextLogger mockLogger = Mockito.mock(ContextLogger.class);
+        VerticleDeployer spyDeployer = PowerMockito.spy(deployer);
+
+        Whitebox.setInternalState(spyDeployer, "logger", mockLogger);
+
+        DeploymentOptions mockDeploymentOptions = new DeploymentOptions();
+        deploymentData.withDeploymentOptions(mockDeploymentOptions);
+        PowerMockito.doReturn(deploymentData)
+                .when(spyDeployer, "createDeploymentOptions", anyString(), any(DeploymentData.class));
+
+        String mockDeploymentId = "mockDeploymentId";
+        DeploymentData successfulDeploymentData = deploymentData.withDeploymentId(mockDeploymentId);
+        PowerMockito.doReturn(Single.just(successfulDeploymentData))
+                .when(spyDeployer, "vertxDeployVerticle", any(DeploymentData.class));
+
+        Single<Pair<DeploymentData, String>> result = Whitebox.invokeMethod(spyDeployer, "invokeDeploy", successfulDeploymentData);
+        result.test()
+                .assertNoErrors()
+                .assertValue(pair -> pair.getLeft().equals(successfulDeploymentData) && pair.getRight() != null);
+    }
+
+    @Test
+    public void testInvokeDeploy_Error() throws Exception {
+        DeploymentData deploymentData = new DeploymentData().withModuleContext(genModuleContext());
+        ContextLogger mockLogger = Mockito.mock(ContextLogger.class);
+        VerticleDeployer spyDeployer = PowerMockito.spy(deployer);
+
+        Whitebox.setInternalState(spyDeployer, "logger", mockLogger);
+
+        DeploymentOptions mockDeploymentOptions = new DeploymentOptions();
+        deploymentData.withDeploymentOptions(mockDeploymentOptions);
+        PowerMockito.doReturn(deploymentData)
+                .when(spyDeployer, "createDeploymentOptions", anyString(), any(DeploymentData.class));
+
+        Throwable deployError = new RuntimeException("Deploy error");
+        PowerMockito.doReturn(Single.error(deployError))
+                .when(spyDeployer, "vertxDeployVerticle", any(DeploymentData.class));
+
+        Single<Pair<DeploymentData, String>> result = Whitebox.invokeMethod(spyDeployer, "invokeDeploy", deploymentData);
+        result.test().assertError(deployError);
     }
 }

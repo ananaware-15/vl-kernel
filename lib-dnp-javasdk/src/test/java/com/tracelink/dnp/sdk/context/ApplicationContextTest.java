@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import org.junit.Test;
 import org.mockito.Mockito;
 
@@ -18,7 +18,7 @@ public class ApplicationContextTest {
         ModuleContext moduleContext = genModuleContext();
         ApplicationContext applicationContext = new ApplicationContext(moduleContext);
         assertThat(applicationContext.getApplicationId(), is(moduleContext.getApplicationId()));
-        assertThat(applicationContext.getApplicationName(), is(moduleContext.getAppName()));
+        assertThat(applicationContext.getApplicationName(), is(moduleContext.getApplicationName()));
         assertThat(applicationContext.getHealthCheckMonitor(), is(notNullValue()));
         assertThat(applicationContext.getStartupMonitor(), is(notNullValue()));
     }

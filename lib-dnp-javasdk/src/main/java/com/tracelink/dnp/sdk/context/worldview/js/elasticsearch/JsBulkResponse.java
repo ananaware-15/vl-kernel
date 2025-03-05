@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 
@@ -58,7 +58,7 @@ public class JsBulkResponse {
     }
 
     public JsBulkResponse withIngestTookInMillis(Long ingestTookInMillis) {
-        this.tookInMillis = ingestTookInMillis;
+        this.ingestTookInMillis = ingestTookInMillis;
         return this;
     }
 
@@ -69,6 +69,7 @@ public class JsBulkResponse {
         return jsBulkItemResponses;
     }
 
+    @JsonProperty("jsBulkItemResponses")
     public void setItems(JsBulkItemResponse[] jsBulkItemResponses) {
         this.jsBulkItemResponses = jsBulkItemResponses;
     }
@@ -92,8 +93,8 @@ public class JsBulkResponse {
         return hasFailures;
     }
 
-    public void setHasFailures(JsBulkItemResponse[] jsBulkItemResponses) {
-        this.jsBulkItemResponses = jsBulkItemResponses;
+    public void setHasFailures(boolean hasFailures) {
+        this.hasFailures = hasFailures;
     }
 
     public JsBulkResponse withHasFailures(boolean hasFailures) {

@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Data;
@@ -62,7 +63,7 @@ import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
 import static com.tracelink.dnp.sdk.context.solution.SolutionIdCache.getSolutionId;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
-import static org.apache.logging.log4j.util.Strings.EMPTY;
+import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
@@ -537,6 +538,20 @@ public class SolutionIdCacheTest {
                 .test()
                 .awaitCount(1)
                 .assertError(SolutionIdLookupException.class);
+        verify(solutionIdUtils, times(1))
+                .getSolutionIdFromProcessNetworkId(any(), anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    public void redisResolveProcessNetworkIdFailureServiceUnavailableRx() {
+        Exception cause = new ServiceTemporaryUnavailableException("Error");
+        updateRedisMockAndProcessNetworkMock(true, true, cause);
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
+                .test()
+                .awaitCount(1)
+                .assertError(ServiceTemporaryUnavailableException.class)
+                .assertError(ex -> ex.getMessage().equals("Failed to get solutionId by processNetworkId"))
+                .assertError(ex -> ex.getCause().equals(cause));
         verify(solutionIdUtils, times(1))
                 .getSolutionIdFromProcessNetworkId(any(), anyString(), anyString(), anyString(), anyString());
     }

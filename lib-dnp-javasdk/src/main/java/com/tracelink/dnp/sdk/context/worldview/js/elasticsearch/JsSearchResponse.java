@@ -2,8 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.SearchHits;
@@ -69,6 +69,7 @@ public class JsSearchResponse {
         return jsSearchHits;
     }
 
+    @JsonProperty("jsSearchHits")
     public void setSearchHits(JsSearchHits jsSearchHits) {
         this.jsSearchHits = jsSearchHits;
     }
@@ -85,6 +86,7 @@ public class JsSearchResponse {
         return jsAggregations;
     }
 
+    @JsonProperty("jsAggregations")
     public void setAggregations(JsAggregations jsAggregations) {
         this.jsAggregations = jsAggregations;
     }

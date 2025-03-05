@@ -1,11 +1,12 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.mpf.TimerJsonData;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -21,10 +22,10 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ThrottlingOptOutTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
@@ -32,7 +33,7 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.MessageServiceManagerTimerMessagePayloadV5;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
@@ -48,6 +49,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Single;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -72,11 +74,13 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.context.MPFTestBaseHelper.MOCK_TRANSACTION_SERVICE_FQN;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.S3_THROTTLING_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
@@ -132,8 +136,8 @@ public class MPFBaseUtil {
 
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE =
             "message-service-manager:submit-message-timer:v1";
-    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V4 =
-            "message-service-manager:submit-message-timer:v4";
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6 =
+            "message-service-manager:submit-message-timer:v6";
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5 =
             "message-service-manager:submit-message-timer:v5";
 
@@ -154,6 +158,10 @@ public class MPFBaseUtil {
     public static final String PUBLISHER = "publisher";
     public static final String EVENT_ID = "eventId";
     public static final String PAYLOAD_URI = "payloadUri";
+    public static final String MESSAGE_PAYLOAD_ID = "messageId";
+    public static final String RESPONSE_PAYLOAD_ID = "responseId";
+    public static final String PARENT_PAYLOAD_ID = "parentId";
+    public static final String PARENT_RESPONSE_PAYLOAD_ID = "parentResponseId";
     public static final long TIMESTAMP = 1000L;
     public static final String EVENT_NAME = "eventName";
     public static final String CORRELATION_ID = "correlationId";
@@ -167,6 +175,9 @@ public class MPFBaseUtil {
     public static final String PARTITION_KEY2 = "partitionKey2";
     public static final String PARENT_PARTITION_GROUP_NAME = "parentPartitionGroupName";
     public static final String PARENT_PARTITION_KEY = "parentPartitionKey";
+    public static final String PARENT_RESPONSE_PARTITION_GROUP_NAME = "parentResponsePartitionGroupName";
+    public static final String PARENT_RESPONSE_PARTITION_KEY = "parentResponsePartitionKey";
+    public static final boolean MOCK_FAIL_INVALID_PG = true;
     public static final String CURRENT_AWS_REGION = Region.US_EAST_1.id();
     public static final boolean IS_MOCK = true;
     public static final String DEAD_LETTER_QUEUE = "deadLetterQueue";
@@ -200,13 +211,14 @@ public class MPFBaseUtil {
     public static final String MPF_DELIMITER = ":";
     public static final String MPF_DEFAULT_DECIDER_NOTATION = ":*";
     public static final String ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD = "environment-manager:mpfErrorPayload:v1";
-    public static final String PUBLISH_DATE = "20220324";
     public static String messageProcessingId = "123456789";
     public static final String PARENT_PROCESSING_ID = "parentProcessingId-" + Guid.type1();
     public static final String STACK_ENTRY_MP_ID = "stackEntryId-" + Guid.type1();
 
     public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
     public static final String EXPECTED_ERROR_MESSAGE = "expected error";
+    public static final String MPF_TEST_TOPIC = "mpf-test:default-topic";
+    public static final String MPF_TEST_TOPIC2 = "mpf-test:default-topic2";
 
     /**************
      * Helper methods
@@ -234,11 +246,11 @@ public class MPFBaseUtil {
 
     public static RecordMetadata getMockRecordMetadata() {
         RecordMetadata recordMetadata = new RecordMetadata();
-        recordMetadata.setPartition(0);
+        recordMetadata.setPartition(PARTITION);
         recordMetadata.setOffset(0);
         recordMetadata.setTopic(TOPIC);
         recordMetadata.setTimestamp(0);
-        recordMetadata.setChecksum(0);
+        //recordMetadata.setChecksum(0);
         return recordMetadata;
     }
 
@@ -264,10 +276,10 @@ public class MPFBaseUtil {
                 .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v1.json");
     }
 
-    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV4() {
+    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV6() {
         return getMockMessageType()
-                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V4)
-                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v3.json")
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V6)
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v5.json")
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
@@ -392,6 +404,18 @@ public class MPFBaseUtil {
                 .withMessageServiceType("decider");
     }
 
+    public static ActionFetchMessageServiceMessageServiceTypeDef getTransactionWorkflowMessageService() {
+        return getMockMessageService()
+                .withMessageServiceFqn(TRANSACTION_WORKFLOW_MESSAGE_SERVICE)
+                .withMessageServiceType("decider");
+    }
+
+    public static ActionFetchMessageServiceMessageServiceTypeDef getMockTransactionWorkflowMessageService() {
+        return getMockMessageService()
+                .withMessageServiceFqn(MOCK_TRANSACTION_SERVICE_FQN)
+                .withMessageServiceType("decider");
+    }
+
     public static ActionFetchMessageServiceMessageServiceTypeDef getMockMessageService() {
         return new ActionFetchMessageServiceMessageServiceTypeDef()
                 .withMessagePipeLineFqn(MESSAGE_PIPELINE_NAME)
@@ -446,7 +470,8 @@ public class MPFBaseUtil {
                 .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC)
                 .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
                         .withMpfSqsPollIntervalInMs(1000L)
-                        .withMpfSqsResumeAfterEmptyPolls(3));
+                        .withMpfSqsResumeAfterEmptyPolls(3))
+                .withIsParallelConsumerEnabled(false);
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
@@ -476,7 +501,7 @@ public class MPFBaseUtil {
         return S3Exception.builder()
                 .statusCode(503)
                 .awsErrorDetails(AwsErrorDetails.builder()
-                        .errorCode("SlowDown")
+                        .errorCode(S3_THROTTLING_ERROR_CODE)
                         .build())
                 .build();
     }
@@ -548,7 +573,7 @@ public class MPFBaseUtil {
                                 .withMessageProcessingStartedTime(Instant.now().getEpochSecond())
                                 .withMessageProcessingId(message.getMessageProcessingId())
                                 .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
-                                .withCurrentRetryCount(3)
+                                .withCurrentRetryCount(1)
                                 .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get())
                 .withRetrialConfiguration(new MessageRetrialConfiguration()
                         .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds())
@@ -665,7 +690,7 @@ public class MPFBaseUtil {
                                                          boolean shouldRemoveLastStackEntry) {
         int endStackIndex = childMessage.getStack().size() - (shouldRemoveLastStackEntry ? 2 : 1);
         MessageStackEntry parentStackEntry = childMessage.getStack().get(endStackIndex);
-        Message parentMessage = createMockDeciderMessage(logger, new MessagePayload())
+        Message parentMessage = createMockDeciderMessage(logger, new MessagePayload().withId(PARENT_PAYLOAD_ID))
                 .withS3MessageFile(parentStackEntry.getMessageProcessingId())
                 .withStack(new ArrayList<>(childMessage.getStack().subList(0, endStackIndex)))
                 .withMessageProcessingId(parentStackEntry.getMessageProcessingId())
@@ -675,7 +700,9 @@ public class MPFBaseUtil {
                 .withMessagePublishedTime(parentStackEntry.getMessagePublishedTime())
                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                         .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)
-                        .withPartitionKey(PARENT_PARTITION_KEY));
+                        .withPartitionKey(PARENT_PARTITION_KEY)
+                        .withResponsePartitionGroupName(PARENT_RESPONSE_PARTITION_GROUP_NAME)
+                        .withResponsePartitionKey(PARENT_RESPONSE_PARTITION_KEY));
         parentMessage.getS3Details().getChildList().add(MessageChildListEntry
                 .convertToChildListEntry(childMessage).withContextVariables(new HashMap<>()));
         parentMessage.getContext().getHeaders().withDataspace(parentStackEntry.getDataspace())
@@ -685,7 +712,7 @@ public class MPFBaseUtil {
 
     public static Message createMockParentDeciderResponseMessage(ContextLogger logger, Message childMessage) {
         MessageStackEntry parentStackEntry = childMessage.getStack().get(childMessage.getStack().size() - 1);
-        Message parentMessage = createMockDeciderResponseMessage(logger, new MessagePayload())
+        Message parentMessage = createMockDeciderResponseMessage(logger, new MessagePayload().withId(PARENT_RESPONSE_PAYLOAD_ID))
                 .withS3MessageFile(parentStackEntry.getMessageProcessingId())
                 .withStack(new ArrayList<>(childMessage.getStack()))
                 .withMessageProcessingId(parentStackEntry.getMessageProcessingId())
@@ -701,7 +728,7 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger) {
-        return createMockDeciderMessage(logger, new MessagePayload());
+        return createMockDeciderMessage(logger, new MessagePayload().withId(MESSAGE_PAYLOAD_ID));
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger, TLObject messagePayload) {
@@ -736,7 +763,8 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger) {
-        return createMockDeciderResponseMessage(logger, new MessagePayload());
+        return createMockDeciderResponseMessage(logger, new MessagePayload()
+                .withId(RESPONSE_PAYLOAD_ID));
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger, TLObject messagePayload) {
@@ -804,7 +832,7 @@ public class MPFBaseUtil {
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
                 new MessageOptions(), null, false,
-                stack.get(stack.size() - 1).getMessageProcessingId()).blockingGet();
+                stack.get(0).getMessageProcessingId()).blockingGet();
     }
 
     public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
@@ -921,6 +949,15 @@ public class MPFBaseUtil {
         return legacyMessage;
     }
 
+    public static PartitionGroupConfiguration createMockPartitionGroupConfiguration() {
+        return new PartitionGroupConfiguration()
+                .withPartitionGroupName(PARTITION_GROUP_NAME)
+                .withPartitionKey(PARTITION_KEY)
+                .withResponsePartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                .withResponsePartitionKey(PARENT_PARTITION_KEY)
+                .withFailOnInvalidPartitionGroup(MOCK_FAIL_INVALID_PG);
+    }
+
     public static TLDeciderReturnV2 createMockReturnWithDeciderResponse() {
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
@@ -944,7 +981,20 @@ public class MPFBaseUtil {
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID)
-                .withServiceId(SERVICE_ID);
+                .withServiceId(SERVICE_ID)
+                .withStack(Map.ofEntries(Map.entry("0","header|Stack|Entry|0"),
+                        Map.entry("1", "header|Stack|Entry|1"),
+                        Map.entry("2", "header|Stack|Entry|2"),
+                        Map.entry("3", "header|Stack|Entry|3"),
+                        Map.entry("4", "header|Stack|Entry|4"),
+                        Map.entry("5", "header|Stack|Entry|5"),
+                        Map.entry("6", "header|Stack|Entry|6"),
+                        Map.entry("7", "header|Stack|Entry|7"),
+                        Map.entry("8", "header|Stack|Entry|8"),
+                        Map.entry("9", "header|Stack|Entry|9"),
+                        Map.entry("10", "header|Stack|Entry|10"),
+                        Map.entry("11", "header|Stack|Entry|11"),
+                        Map.entry("12", "header|Stack|Entry|12")));
     }
 
     public static MPFIntermediateMessageV2 updateIntermediateMessageHeadersForDecoupled(MPFIntermediateMessageV2 message) {
@@ -1092,12 +1142,16 @@ public class MPFBaseUtil {
                         .withPresignedS3MessageFile(transferMessageUri));
     }
 
-    public static MessageServiceManagerTimerMessagePayloadV3 decodeSubmitTimerPayloadV3(String encodedTimerPayload) {
-        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV3.class).get();
+    public static MessageServiceManagerTimerMessagePayloadV5 decodeSubmitTimerPayloadV5(String encodedTimerPayload) {
+        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV5.class).get();
     }
 
-    public static MessageServiceManagerTimerMessagePayloadV3 decodeSubmitTimerPayloadV3(Message message) {
-        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class).get();
+    public static MessageServiceManagerTimerMessagePayloadV5 decodeSubmitTimerPayloadV5(Message message) {
+        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV5.class).get();
+    }
+
+    public static TimerJsonData decodeTimerJsonBlob(String encodedJson) {
+        return Json.decodeValueRelaxed(encodedJson, TimerJsonData.class).get();
     }
 
     public static ForwardingOutboundMpfMessageV1 decodeOutboundPayload(String encodedOutboundPayload) {
@@ -1114,7 +1168,15 @@ public class MPFBaseUtil {
     }
 
     public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecords(ContextLogger logger) {
-        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withLicensePlate("licensePlate");
+        return getMockKafkaConsumerRecords(logger, null, null, null);
+    }
+
+    public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecords(ContextLogger logger, String apiKey,
+                                                                                        String apiSecret, String authZToken) {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withLicensePlate("licensePlate")
+                .withApiTokenKey(apiKey)
+                .withApiTokenSecret(apiSecret)
+                .withContext(new HeaderContextV2().withAuthzToken(authZToken));
         MessageContext messageContext = new MessageContext().withHeaders(headers);
         String key = io.vertx.core.json.Json.encode(new PartitionGroupConfiguration());
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, key,
@@ -1142,9 +1204,110 @@ public class MPFBaseUtil {
                 }).collect(Collectors.toList());
     }
 
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition) {
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, 0L, "{}", "{}");
+        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
+        return new KafkaConsumerRecord<>(kc);
+    }
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition, long offset) {
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
+        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
+        return new KafkaConsumerRecord<>(kc);
+    }
+
     public static Try<JsonObject> getTransactionWorkflowObject() {
         return JsonObject.fromJson(TWR_TEST_JSON);
     }
+
+    public static final String TRANSACTION_SCHEMA = "{\n" +
+            "  \"$schema\" : \"http://json-schema.org/draft-04/schema#\",\n" +
+            "  \"type\" : \"object\",\n" +
+            "  \"schemaType\" : \"TLDB\",\n" +
+            "  \"typeOfSchema\" : \"type\",\n" +
+            "  \"id\" : \"test-workflow-js:testDocumentJs\",\n" +
+            "  \"schemaId\" : \"masterSchema\",\n" +
+            "  \"schemaVersion\" : 1,\n" +
+            "  \"dataVersion\" : 1,\n" +
+            "  \"objectTypeSchemaVersion\" : 1,\n" +
+            "  \"objectTypeSchemaSubversion\" : 1730472478430,\n" +
+            "  \"objectType\" : \"test-workflow:tlqeStaticBaseTransactionDocument\",\n" +
+            "  \"javaInterfaces\" : [ \"com.tracelink.dnp.api.TLObject\" ],\n" +
+            "  \"display\" : {\n" +
+            "    \"name\" : \"TLQE Static Base Transaction Workflow Test Document\",\n" +
+            "    \"description\" : \"TLQE Static Base Transaction Workflow Test Document\",\n" +
+            "    \"icon\" : \"\"\n" +
+            "  },\n" +
+            "  \"definitions\" : {\n" +
+            "    \"dateTimeType\" : {\n" +
+            "      \"$id\" : \"#dateTimeType\",\n" +
+            "      \"type\" : \"integer\",\n" +
+            "      \"format\" : \"utc-millisec\",\n" +
+            "      \"description\" : \"date created in Epoch time format\"\n" +
+            "    },\n" +
+            "    \"displayAttributesType\" : {\n" +
+            "      \"$id\" : \"#displayAttributesType\",\n" +
+            "      \"javaType\" : \"com.tracelink.metadata.model.TLDisplayAttributesV1\",\n" +
+            "      \"type\" : \"object\",\n" +
+            "      \"properties\" : {\n" +
+            "        \"name\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"description\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"icon\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        }\n" +
+            "      },\n" +
+            "      \"required\" : [ \"name\" ],\n" +
+            "      \"additionalProperties\" : false\n" +
+            "    },\n" +
+            "    \"transactionDetails\" : {\n" +
+            "      \"type\" : \"object\",\n" +
+            "      \"properties\" : {\n" +
+            "        \"processStatus\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"pausedMessageProcessingId\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"messageService\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"baseTransitionPostAction\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"customTransitionPostAction\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"transitionPostActionStatus\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"errorMessage\" : {\n" +
+            "          \"type\" : \"string\"\n" +
+            "        },\n" +
+            "        \"isResponseSent\" : {\n" +
+            "          \"type\" : \"boolean\"\n" +
+            "        }\n" +
+            "      },\n" +
+            "      \"required\" : [ \"processStatus\" ],\n" +
+            "      \"additionalProperties\" : false\n" +
+            "    },\n" +
+            "    \"data\" : {\n" +
+            "      \"type\" : \"object\",\n" +
+            "      \"properties\" : {},\n" +
+            "      \"required\" : []\n" +
+            "    },\n" +
+            "    \"testPersonTypeDefinition\" : {},\n" +
+            "    \"tlqeqaworkflowtestpersonTypeDefinition\" : {},\n" +
+            "    \"testFieldTypeDefinition\" : {},\n" +
+            "    \"tlqeqaworkflowtestapproverTypeDefinition\" : {}\n" +
+            "  },\n" +
+            "  \"properties\" : {},\n" +
+            "  \"required\" : [],\n" +
+            "  \"indexes\" : []\n" +
+            "}";
 
     public static final String TWR_TEST_JSON = "{    \n" +
             "\t\t\"id\": \"eff65b36-4d15-4b1f-ad35-fc6e0948fdf9\",\n" +

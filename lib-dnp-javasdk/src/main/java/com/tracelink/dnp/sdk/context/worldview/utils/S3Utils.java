@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -7,18 +9,35 @@ import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.wv.utils.security.AccessControlHelper;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import org.slf4j.helpers.MessageFormatter;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CONTEXTUAL_OWNER_ID;
@@ -31,6 +50,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.LAST_U
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.LAST_UPDATED_DATE_TIME;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_IDS;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
@@ -45,6 +65,8 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  * Created by jlamendola on 04Jun2024
  */
 public class S3Utils {
+    protected static ObjectMapper objectMapper = Json.IMPL.getMapper();
+
     /**
      * Converts a response form S3 into a proper JsonObject.
      *
@@ -88,7 +110,6 @@ public class S3Utils {
             ContextLogger contextLogger, Map<String, String> metadata, String jsonStr) {
         // construct the json object
         JsonObject jsonObject = new JsonObject();
-
         // add metadata
         metadata.keySet().forEach(key -> {
             // schema-defined attributes will have "schema" prefix, need to strip it off
@@ -96,9 +117,11 @@ public class S3Utils {
             key = key.startsWith(SCHEMA_PREFIX) ? key.substring(SCHEMA_PREFIX.length()) : key;
             switch (key) {
                 case PARTNER_NETWORK_NODE_ID:
+                case PARTNER_NETWORK_NODE_IDS:
                 case CURRENT_STATE:
                 case PROCESS_NETWORK_ID: {
-                    // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID and CURRENT_STATE
+                    // do not add PARTNER_NETWORK_NODE_ID, PARTNER_NETWORK_NODE_IDs,
+                    // PROCESS_NETWORK_ID and CURRENT_STATE
                     // they are not part of standard metadata
                     break;
                 }
@@ -128,6 +151,11 @@ public class S3Utils {
         if (jsonFromStore.containsKey(JsonAttributes.TRANSACTION_DETAILS)) {
             jsonObject.put(JsonAttributes.TRANSACTION_DETAILS,
                     jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
+            if (jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).containsKey("errorMessage")) {
+                jsonObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .put("errorMessage", jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                .getString("errorMessage"));
+            }
         }
         if (jsonFromStore.containsKey(DATA_NODE) && jsonFromStore.containsKey(SCHEMA_ID)) {
             jsonObject.put(JsonAttributes.DATA, jsonFromStore.getJsonObject(DATA_NODE));
@@ -169,6 +197,18 @@ public class S3Utils {
                             && StringUtils.isBlank(partnerNodeId))) {
                         metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
                     }
+
+                    JsonArray partnerNetworkNodeIds = dataNode.getJsonArray(PARTNER_NETWORK_NODE_IDS);
+                    if (partnerNetworkNodeIds != null
+                            && !partnerNetworkNodeIds.getList().isEmpty()) {
+                        try {
+                            String fkPartnerNodeIds = Json.IMPL.getMapper()
+                                    .writeValueAsString(partnerNetworkNodeIds.getList());
+                            metadata.put(PARTNER_NETWORK_NODE_IDS, fkPartnerNodeIds);
+                        } catch (JsonProcessingException e) {
+                            throw new RuntimeException(e);
+                        }
+                    }
                 }
             } else if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
                 // add to metadata if it is not supposed to be populated internally
@@ -176,6 +216,30 @@ public class S3Utils {
                 metadata.put(SCHEMA_PREFIX + key, String.valueOf(jsonObject.getMap().get(key)));
             }
         });
+        return metadata;
+    }
+
+    /***
+     * This method will remove fkPartnerNetworkNodeId/fkPartnerNetworkNodeIds
+     * if the schema doesn't contain the above 2 fields respectively.
+     * @param metadata metadata to be persisted to s3.
+     * @param schema schema fetched from client schema manager.
+     * @return filtered metadata.
+     */
+    public static Map<String, String> filterPartnerNetworkFieldsFromMetadata(Map<String, String> metadata,
+                                                                             Schema schema) {
+        if (schema.getDataNode().get("properties") != null
+                && schema.getDataNode().get("properties").get(PARTNER_NETWORK_NODE_ID) == null) {
+            if (metadata.containsKey(PARTNER_NETWORK_NODE_ID)) {
+                metadata.remove(PARTNER_NETWORK_NODE_ID);
+            }
+        }
+        if (schema.getDataNode().get("properties") != null
+                && schema.getDataNode().get("properties").get(PARTNER_NETWORK_NODE_IDS) == null) {
+            if (metadata.containsKey(PARTNER_NETWORK_NODE_IDS)) {
+                metadata.remove(PARTNER_NETWORK_NODE_IDS);
+            }
+        }
         return metadata;
     }
 
@@ -297,6 +361,148 @@ public class S3Utils {
         for (Pair<String, Object> pair : pairs) {
             metaData.put(pair.getLeft(), pair.getRight().toString());
             jsonObject.put(pair.getLeft(), pair.getRight());
+        }
+    }
+
+    /**
+     * This function retrieves an error code based on the provided HTTP status code.
+     *
+     * @param statusCode The HTTP status code for which the corresponding error code is needed.
+     * @return A string representing the error code corresponding to the provided HTTP status code.
+     *         If the status code is not recognized, the function returns "Unknown".
+     */
+    public static String getErrorCode(Integer statusCode) {
+        String errorCode;
+        switch (statusCode) {
+            case 500:
+                errorCode = "InternalServerError";
+                break;
+            case 501:
+                errorCode = "NotImplemented";
+                break;
+            case 502:
+                errorCode = "BadGateway";
+                break;
+            case 503:
+                errorCode = "SlowDown";
+                break;
+            case 504:
+                errorCode = "GatewayTimeout";
+                break;
+            case 505:
+                errorCode = "HTTPVersionNotSupported";
+                break;
+            default:
+                errorCode = "Unknown";
+                break;
+        }
+        return errorCode;
+    }
+
+    public enum Direction {
+        PUT,
+        GET,
+        PUT_AND_ENCRYPT
+    }
+
+    /***
+     * Utility function to get a presigned url for either GET or PUT
+     * @param context DnpContextRx
+     * @param bucket S3TTypeEnum
+     * @param relativeKey application-relative path
+     * @param direction PUT|GET
+     * @param expirationInMinutes expiration time for pre-signed URL
+     * @return Single string representation of the URL
+     */
+    public static Single<String> getPresignedUrl(DnpContextRx context, S3TypeEnum bucket,
+                                                 String relativeKey, Direction direction, int expirationInMinutes) {
+
+        Single<String> request;
+
+        if (Direction.PUT.equals(direction)) {
+            request = Try.of(() -> S3PresignedToPutRequest.builder()
+                            .withS3Type(bucket)
+                            .withKeyRelative(relativeKey)
+                            .withSignatureValidityInMins(expirationInMinutes)
+                            .build())
+                    .toSingle()
+                    .cast(S3PresignedRequest.class)
+                    .flatMap(req -> context.worldview().s3().generatePresignedUrl(req));
+        } else if (Direction.PUT_AND_ENCRYPT.equals(direction)) {
+            request = Try.of(() -> S3PresignedToPutRequest.builder()
+                            .withS3Type(bucket)
+                            .withKeyRelative(relativeKey)
+                            .withSignatureValidityInMins(expirationInMinutes)
+                            .build())
+                    .toSingle()
+                    .cast(S3PresignedRequest.class)
+                    .flatMap(req -> context.worldview().s3().generatePresignedUrlV2(req));
+        } else {
+            request = Try.of(() -> S3PresignedToGetRequest.builder()
+                            .withS3Type(bucket)
+                            .withKeyRelative(relativeKey)
+                            .withSignatureValidityInMins(expirationInMinutes)
+                            .build())
+                    .toSingle()
+                    .cast(S3PresignedRequest.class)
+                    .flatMap(req -> context.worldview().s3().generatePresignedUrlV2(req));
+
+        }
+        return request
+                .doOnError(ex -> context.log().error("Error getting S3 URL for {}//{} {}",
+                        bucket.name(),
+                        relativeKey,
+                        ex.getMessage()));
+    }
+
+    /**
+     * Returns a Map of object tags for a given S3 object
+     *
+     * @param context     DnpContextRx
+     * @param typeEnum    bucket identifier
+     * @param relativeKey key relative to the application
+     * @return map of key/value pairs
+     */
+
+    public static Single<Map<String, String>> getObjectTags(DnpContextRx context,
+                                                            S3TypeEnum typeEnum, String relativeKey) {
+        return context.worldview().s3().getTags(typeEnum, relativeKey)
+                .switchIfEmpty(Maybe.defer(() -> {
+                    String errMsg = String.format("Failed to get tags for %s//%s", typeEnum, relativeKey);
+                    return Maybe.error(new NotFoundException(errMsg));
+                }))
+                .toSingle();
+    }
+
+    /***
+     * Get the content size from the S3 object
+     * @param context DnpContextRx
+     * @param type S3Bucket enumeration
+     * @param relativeKey path from application's area
+     * @return Single of Long
+     */
+    public static Single<Long> getObjectSize(DnpContextRx context, S3TypeEnum type, String relativeKey) {
+        return context.worldview().s3().headObject(type, relativeKey)
+                .toSingle()
+                .doOnError(ex -> context.log().error("Could not get headObject from S3 object {}/{}: {}",
+                        type, relativeKey, ex.getMessage()))
+                .map(HeadObjectResponse::contentLength);
+    }
+
+    /**
+     * Converts a JSON object to its string representation.
+     *
+     * @param jsonNode The object to be converted to a JSON string. This can be any
+     *                 object that the ObjectMapper can serialize to JSON.
+     * @return A string representation of the input object in JSON format.
+     * @throws RuntimeException If there's an error during the JSON processing,
+     *                          wrapping the original JsonProcessingException.
+     */
+    public static String getStringifiedJson(Object jsonNode) {
+        try {
+            return objectMapper.writeValueAsString(jsonNode);
+        } catch (JsonProcessingException e) {
+            throw new InternalException("Failed to parse json " + jsonNode, e);
         }
     }
 }

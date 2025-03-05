@@ -12,7 +12,6 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.region.RegionUtils;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -32,8 +31,9 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -41,6 +41,8 @@ import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.Meta
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.CachedFileSystem;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
@@ -67,13 +69,11 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.common.util.AwsUtils;
 import com.tracelink.wvcache.utils.RedisWrapper;
@@ -115,8 +115,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_TEST_TOPIC2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -161,6 +164,7 @@ public class MPFTestBaseHelper {
     private static final String MSG_SERVICE = "app-name:activity-service:v1";
     private static final String MSG_TYPE = "app-name:activity:v1";
     private static final String DATASPACE = "default";
+    public static final String MOCK_TRANSACTION_SERVICE_FQN = "[mockedMessageServiceFQN]";
     private static final Boolean ignoreSolutionIdLookupException = true;
 
     private static final String MPF_DECIDER_ERROR_MESSAGE_TYPE_VERSIONED = MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1";
@@ -410,8 +414,8 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV1()));
 
-        when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV4()));
+        when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V6_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV6()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV5()));
@@ -427,6 +431,12 @@ public class MPFTestBaseHelper {
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageServiceOne()));
+
+        when(mpfConfigRetriever.getConfigForMessageService(TRANSACTION_WORKFLOW_MESSAGE_SERVICE))
+                .thenReturn(Single.just(MPFBaseUtil.getTransactionWorkflowMessageService()));
+
+        when(mpfConfigRetriever.getConfigForMessageService(MOCK_TRANSACTION_SERVICE_FQN))
+                .thenReturn(Single.just(MPFBaseUtil.getMockTransactionWorkflowMessageService()));
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
@@ -453,9 +463,24 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageType()));
         when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(true);
         when(mpfConfigRetriever.useMessageStateInRedis()).thenReturn(true);
+        when(mpfConfigRetriever.useServiceIdInTimers()).thenReturn(true);
 
-        when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V4))
-                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV4()));
+        when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V6))
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV6()));
+
+        ActionFetchMessageTopicMessageTopicTypeDef mpfTestTopicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
+        mpfTestTopicTypeDef.setNumberPartitions(3);
+        mpfTestTopicTypeDef.setMessageTopicFqn(MPF_TEST_TOPIC);
+
+        when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC))
+                .thenReturn(Single.just(mpfTestTopicTypeDef));
+
+        mpfTestTopicTypeDef.setMessageTopicFqn(MPF_TEST_TOPIC2);
+        when(mpfConfigRetriever.getConfigForMessageTopic(MPF_TEST_TOPIC2))
+                .thenReturn(Single.just(mpfTestTopicTypeDef));
+
+        when(mpfConfigRetriever.getConfigForTransactionWorkflowMessageServices(any()))
+                .thenReturn(Single.just(MOCK_TRANSACTION_SERVICE_FQN));
 
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
         mockStatic(MPFConfigRetriever.class);
@@ -492,13 +517,14 @@ public class MPFTestBaseHelper {
         Mockito.when(prefixLookupManager.getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyString())).thenReturn(Single.just(Pair.of("prefix", "ownerId")));
 
+        var logger = UnitTestUtils.createUnitTestLogger(MPFTestBaseHelper.class);
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(mock(Vertx.class))
-                .withMessenger(new VerticleMessenger(VERTX, moduleContext))
+                .withMessenger(new VerticleMessenger(VERTX, moduleContext, logger))
                 .withMetricRegistry(new MetricRegistry(moduleContext))
-                .withModuleContext(moduleContext)
+                .withModuleInfo(moduleContext)
                 .withFileSystem(mock(CachedFileSystem.class))
-                .withLogger(UnitTestUtils.createUnitTestLogger(MPFTestBaseHelper.class))
+                .withLogger(logger)
                 .build()
                 .get();
 

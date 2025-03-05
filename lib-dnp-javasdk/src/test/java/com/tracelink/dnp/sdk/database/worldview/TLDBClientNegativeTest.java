@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.database.worldview;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -27,12 +28,16 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
+import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_MAX_PAYLOAD_SIZE_KB;
+import static com.tracelink.dnp.sdk.context.worldview.utils.WvUtils.DEFAULT_WARN_PAYLOAD_SIZE_KB;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
 import static org.junit.Assert.assertTrue;
@@ -41,6 +46,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 // TODO: add test case for getOneAfterTransaction() after it got implemented
 // TODO: add test case for getManyAfterTransaction() after it got implemented
@@ -73,6 +79,7 @@ public class TLDBClientNegativeTest {
     private ModuleContext moduleContext;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxNegativeTestImp();
     private DnpContext dnpContext = spy(DnpContext.class);
+    private ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
     private SolutionClient solutionClient = spy(SolutionClient.class);
 
     @Before
@@ -106,11 +113,19 @@ public class TLDBClientNegativeTest {
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(client)
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
-                        any(TLDBDelegator.class), anyMap());
+                        any(TLDBDelegator.class), anyMap(),anyMap());
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
 
+        when(configurationClient.getValue("workflowEnabled", true, Boolean.class)).thenReturn(true);
+        when(configurationClient.getValue("maxPayloadSizeInKb", DEFAULT_MAX_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(DEFAULT_MAX_PAYLOAD_SIZE_KB);
+        when(configurationClient.getValue("warnPayloadSizeInKb", DEFAULT_WARN_PAYLOAD_SIZE_KB, Long.class))
+                .thenReturn(DEFAULT_WARN_PAYLOAD_SIZE_KB);
+        when(configurationClient.getValue("maxDeleteBatchSize", DEFAULT_DELETE_MANY_LIMIT, Integer.class))
+                .thenReturn(DEFAULT_DELETE_MANY_LIMIT);
+        when(dnpContext.configuration()).thenReturn(configurationClient);
         TestUtils.setupThreading();
     }
 

@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
+import com.tracelink.dnp.common.pubsub.CommonTopics;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
@@ -8,8 +10,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -40,8 +41,8 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
         this.configurationHelper = new HandlerConfigurationHelper(moduleContext);
         this.kernelConfigRegistrationId = KernelConfigMonitor.register(this::handleKernelConfigChange);
 
-        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::onBreakerTransition);
-        verticleMessenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onAppConfigChange);
+        verticleMessenger.subscribe(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, this::onBreakerTransition);
+        verticleMessenger.subscribe(CommonTopics.APP_CONFIG_CHANGE, this::onAppConfigChange);
     }
 
     /**
@@ -85,14 +86,14 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
             });
         }
 
-        TLCircuitBreakerConfig config = configurationHelper.getConfig(breakerType, name);
+        TLCircuitBreakerConfig config = configurationHelper.getConfigForCustomCB(breakerType, name);
         TLCircuitBreaker breaker = getCircuitBreaker(name, circuitBreakerClassType, config, breakerType);
         return circuitBreakerClassType.cast(breaker);
     }
 
     @Override
     protected void publishMessage(CircuitBreakerTransitionMessage message) {
-        verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        verticleMessenger.publish(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT, message, logger);
     }
 
     private Completable onAppConfigChange(JsonObject data) {

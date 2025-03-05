@@ -1,22 +1,39 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.carrotsearch.hppc.procedures.ObjectProcedure;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.synchronize.Uniqueness;
+import com.tracelink.dnp.api.context.synchronize.rx.LockClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingParsingException;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
+import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.admin.indices.settings.get.GetSettingsRequest;
 import org.elasticsearch.action.admin.indices.settings.get.GetSettingsResponse;
 import org.elasticsearch.action.admin.indices.settings.put.UpdateSettingsRequest;
@@ -33,18 +50,28 @@ import org.elasticsearch.cluster.metadata.AliasMetadata;
 import org.elasticsearch.common.settings.Settings;
 import org.elasticsearch.common.xcontent.XContentFactory;
 import org.elasticsearch.common.xcontent.XContentType;
+import org.elasticsearch.rest.RestStatus;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.EnumSet;
+import java.util.UUID;
+import java.util.Iterator;
+import java.util.HashSet;
+import java.util.Collections;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
@@ -54,8 +81,35 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.QUERY_ALL_REGEX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_23634_STRIP_OFF_NON_INDEXED_FIELDS;
 
 public class ElasticsearchUtils {
+
+    private static final String LOCK_NAME = "push-es-mapping-lock";
+
+    /**
+     * Stripping off null from the Java Map recursively
+     *
+     * @param object Return value need to be object for handling recursive call
+     * @return a Map without null values, or object as-is if it is not a Map
+     */
+    public static Object stripOffNullFromMap(Object object) {
+        if (object instanceof Map) {
+            Map<String, Object> map = (Map<String, Object>) object;
+            return map.entrySet()
+                    .stream()
+                    .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
+                    .map(entry -> new AbstractMap.SimpleEntry<>(entry.getKey(),
+                            stripOffNullFromMap(entry.getValue())))
+                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        } else if (object instanceof List) {
+            List<Object> list = (List<Object>) object;
+            return list.stream().filter(Objects::nonNull).map(ElasticsearchUtils::stripOffNullFromMap)
+                    .collect(Collectors.toList());
+        } else {
+            return object;
+        }
+    }
 
     /**
      * Load Elasticsearch mapping using Esmapping input
@@ -63,16 +117,20 @@ public class ElasticsearchUtils {
      * @param restHighLevelClient   Elasticsearch Java REST High Level Client
      * @param contextLogger         contextLogger
      * @param newEsMappings         Esmapping to load
+     * @param enableStripOffNonIndexedFields           enableStripOffNonIndexedFields
      * @return Responses for mapping loading operations {@code List<{@link AcknowledgedResponse}>}
      */
     public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
                                                                       ContextLogger contextLogger,
-                                                                      List<String> newEsMappings) {
-
+                                                                      List<String> newEsMappings,
+                                                                      Boolean enableStripOffNonIndexedFields) {
         return newEsMappings.stream()
                 .flatMap(mapping -> {
+                    var parsedESMapping = ElasticsearchUtils
+                            .parseESMapping(mapping, contextLogger, enableStripOffNonIndexedFields);
                     return Arrays.stream(ESIndexTypeEnum.values()).distinct()
-                            .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger));
+                            .map(type -> makeMappingRequest(type, parsedESMapping.getMiddle(), restHighLevelClient,
+                                    contextLogger));
                 })
                 .collect(Collectors.toList());
     }
@@ -99,25 +157,234 @@ public class ElasticsearchUtils {
      *
      * @param appName       The Name of the application
      * @param baseSchemaId  schemaId sent in the request
+     * @param schemaVersion schemaversion in the request
      * @param solutionId    solutionId from the application running on this kernel
      * @param subTypeName   Subtype sent in the request
      * @param contextLogger Instance to log messages
      * @param rcl Redis Client to query SMDM Customization Table
      * @param indexType The index type for which this ES request is being processed.
      * @param restHighLevelClient ES client to later push the mapping to opensearch.
+     * @param dnpContextRx dnpContextRx
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
      */
     public static Maybe<Set<Pair<String, Boolean>>> getESMappingFieldSet(String appName, String baseSchemaId,
+                                                                Integer schemaVersion,
                                                                 String subTypeName, String solutionId,
                                                                 ContextLogger contextLogger,
                                                                 Single<TLRedisClient> rcl,
                                                                 ESIndexTypeEnum indexType,
-                                                                RestHighLevelClient restHighLevelClient) {
-        return ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
-                subTypeName, solutionId, contextLogger, rcl, indexType, restHighLevelClient)
+                                                                RestHighLevelClient restHighLevelClient,
+                                                                DnpContextRx dnpContextRx) {
+        return ElasticsearchCustomizationCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
+                        schemaVersion, subTypeName, solutionId,
+                        contextLogger, rcl, indexType, restHighLevelClient, dnpContextRx)
                 .map(localCacheEntry -> localCacheEntry.getMappingFieldsSet());
     }
 
+    /**
+     * Retrieves the Elasticsearch mapping stored field set for a given schema Id, subTypeName and application name.
+     * Additionally also provides details about the providerName set for a given subtype in redis.
+     *
+     * @param appName       The Name of the application
+     * @param baseSchemaId  schemaId sent in the request
+     * @param schemaVersion schema version of the request.
+     * @param solutionId    solutionId from the application running on this kernel
+     * @param subTypeName   Subtype sent in the request
+     * @param cl Instance to log messages
+     * @param rl Redis Client to query SMDM Customization Table
+     * @param index The index type for which this ES request is being processed.
+     * @param es ES client to later push the mapping to opensearch.
+     * @param ctx dnpContextRx
+     * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
+     */
+    public static
+            Maybe<ElasticsearchCustomizationCache
+            .ElasticsearchCustomizationCacheBundledEntry> getElasticsearchCustomizationCacheEntry(String appName,
+                                                                                              String baseSchemaId,
+                                                                                              Integer schemaVersion,
+                                                                                              String subTypeName,
+                                                                                              String solutionId,
+                                                                                              ContextLogger cl,
+                                                                                              Single<TLRedisClient> rl,
+                                                                                              ESIndexTypeEnum index,
+                                                                                              RestHighLevelClient es,
+                                                                                              DnpContextRx ctx) {
+        return ElasticsearchCustomizationCache
+                .getElasticsearchCustomizationEntry(appName, baseSchemaId, schemaVersion, subTypeName,
+                solutionId, cl, rl, index, es, ctx);
+    }
+
+    /**
+     * Pushes the OpenSearch mapping for the specific module, ensuring proper locking
+     * If the mapping has already been pushed by another instance, it avoids redundant processing.
+     *
+     * @param dnpContextRx        The DnpContextRx instance for distributed locking and synchronization.
+     * @param newEsMappings       The list of OpenSearch mappings to be pushed.
+     * @param restHighLevelClient The OpenSearch client used to make the request.
+     * @param redisClient         The Redis client used to check for pre-existing success entries.
+     * @param contextLogger       The logger used to log execution details.
+     * @return An AcknowledgedResponse indicating the success of the operation.
+     * @throws InternalServerErrorException If an error occurs during the push or lock acquisition.
+     * @throws InterruptedException If the thread is interrupted during the process.
+     */
+    public static AcknowledgedResponse pushESMappingForModuleWithLock(
+            DnpContextRx dnpContextRx,
+            List<String> newEsMappings,
+            RestHighLevelClient restHighLevelClient,
+            RedisClient redisClient,
+            ContextLogger contextLogger) throws InternalServerErrorException, InterruptedException {
+        final String uuid = UUID.randomUUID().toString();
+        return pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, restHighLevelClient, redisClient, uuid,
+                contextLogger);
+    }
+
+    protected static AcknowledgedResponse pushESMappingForModuleWithLock(
+            DnpContextRx dnpContextRx,
+            List<String> newEsMappings,
+            RestHighLevelClient restHighLevelClient,
+            RedisClient redisClient,
+            String uuid,
+            ContextLogger contextLogger) throws InternalServerErrorException, InterruptedException {
+        boolean enableStripOffNonIndexedFields = FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS, false,
+                dnpContextRx) && FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS + "_"
+                        + dnpContextRx.headers().event().appName(),
+                true, dnpContextRx);
+        contextLogger.debug("TL-64582 push mapping at startup enableStripOffNonIndexedFields: {}",
+                enableStripOffNonIndexedFields);
+
+        final String LOCK_NAME = "push-es-mapping-lock";
+        contextLogger.debug("Attempting to push mapping for UUID: {}", uuid);
+
+        // Create a lock-client To get lock at Module and Manifest level
+        final var esMappingPushLockClient = dnpContextRx.synchronization().lock(LOCK_NAME,
+                EnumSet.of(Uniqueness.MODULE, Uniqueness.MANIFEST));
+
+        String lockKey = generateLockName(dnpContextRx, LOCK_NAME);
+        contextLogger.debug("Generated lock key: {} for UUID: {}", lockKey, uuid);
+
+        try {
+            return checkRedisForSuccessEntry(redisClient, lockKey, contextLogger)
+                    .flatMap(redisResult -> {
+                        if ("success".equals(redisResult)) {
+                            contextLogger.debug("Mapping already pushed by another pod, skipping further steps "
+                                    + "for lock:{} & UUID: {}", lockKey, uuid);
+                            return Single.just(new AcknowledgedResponse(true));
+                        }
+                        return acquireLock(esMappingPushLockClient, lockKey, contextLogger, uuid)
+                                .flatMap(lockAcquired -> {
+                                    if (lockAcquired == null) {
+                                        throw new InternalServerErrorException("lockAcquired is null for lock:"
+                                                + lockKey + " & UUID:{}" + uuid);
+                                    }
+                                    return performMappingUpdate(restHighLevelClient, redisClient, newEsMappings,
+                                            lockKey, lockAcquired, contextLogger, uuid, enableStripOffNonIndexedFields);
+                                });
+                    })
+                    .blockingGet();
+        } catch (Exception e) {
+            handleException(e, dnpContextRx, newEsMappings, restHighLevelClient, redisClient, contextLogger, uuid,
+                    lockKey);
+        }
+
+        return new AcknowledgedResponse(false); // Default fallback response
+    }
+
+    protected static String generateLockName(DnpContextRx dnpContextRx, String lockName) {
+        ModuleContext moduleContext = ((DnpContextRxImpl) dnpContextRx).getModuleContext();
+        return moduleContext.getApplicationName()
+                + "." + moduleContext.getManifestId()
+                + "." + moduleContext.getModuleName()
+                + "." + lockName;
+    }
+
+    protected static Single<String> checkRedisForSuccessEntry(RedisClient redisClient, String lockKey,
+                                                            ContextLogger contextLogger) {
+        return redisClient.rxGetKey(lockKey, contextLogger)
+                .doOnSuccess(value -> contextLogger.debug("Redis check result for {}: {}", lockKey,
+                        value))
+                .onErrorReturnItem(""); // Default to empty string on error
+    }
+
+    protected static Single<LockClientRx> acquireLock(LockClientRx esMappingPushLockClient, String actualLockName,
+                                                    ContextLogger contextLogger, String uuid) {
+        return esMappingPushLockClient.tryAcquire(0, 180000, TimeUnit.MILLISECONDS)
+                .doOnSuccess(lock -> {
+                    if (lock != null) {
+                        contextLogger.debug("Lock acquired with lockName: {}, UUID: {}", actualLockName, uuid);
+                    }
+                })
+                .onErrorResumeNext(error -> {
+                    contextLogger.error("Error acquiring lock with UUID: {}, : Error: {}", uuid, error.getMessage());
+                    return Single.error(error);
+                });
+    }
+
+    private static Single<AcknowledgedResponse> performMappingUpdate(
+            RestHighLevelClient restHighLevelClient,
+            RedisClient redisClient,
+            List<String> newEsMappings,
+            String lockKey,
+            LockClientRx lockAcquired,
+            ContextLogger contextLogger,
+            String uuid,
+            Boolean enableStripOffNonIndexedFields) {
+        return Single.fromCallable(() -> {
+            try {
+                // Load the Elasticsearch mapping
+                loadElasticsearchMapping(restHighLevelClient, contextLogger,
+                        newEsMappings, enableStripOffNonIndexedFields);
+                contextLogger.info("Mapping successfully pushed for lock: {}, UUID: {}",lockKey,  uuid);
+
+                // Set the Redis key with expiry
+                // If pod crashed at this point, it's okay to not have redis entry and another instance will push
+                // mapping again by acquiring the same lock.
+                redisClient.setKeyWithExpiry(lockKey, 900, "success", contextLogger)
+                        .subscribe(
+                            result -> contextLogger.debug("Stored success with lockName: {}", lockKey),
+                            (Throwable error) -> contextLogger.debug("Failed to store success for "
+                                    + "lockName: {}, Error: {}", lockKey, error.getMessage())
+                    );
+
+                // Return the success response
+                return new AcknowledgedResponse(true);
+            } finally {
+                // Ensure lock release in the finally block
+                // If pod crashed at this point, lock entry will be removed using TTL
+                releaseLock(lockAcquired, lockKey, contextLogger, uuid);
+            }
+        });
+    }
+
+
+    private static void releaseLock(LockClientRx lockAcquired, String actualLockName, ContextLogger contextLogger,
+                                    String uuid) {
+        lockAcquired.release().subscribe(
+                () -> contextLogger.debug("Lock released for lock: {}, UUID: {}", actualLockName, uuid),
+                err -> contextLogger.error("Error releasing for lock: {}, UUID: {}, Message: {}", actualLockName,
+                        uuid, err.getMessage())
+        );
+    }
+
+    protected static void handleException(
+            Exception exception,
+            DnpContextRx dnpContextRx,
+            List<String> newEsMappings,
+            RestHighLevelClient restHighLevelClient,
+            RedisClient redisClient,
+            ContextLogger contextLogger,
+            String uuid,
+            String actualLockName) throws InterruptedException, InternalServerErrorException {
+        if (exception.getCause() instanceof TimeoutException) {
+            Thread.sleep(3000);
+            contextLogger.debug("Retry on TimeoutException while acquiring lock: {}, UUID: {}, Message: {}",
+                    actualLockName, uuid, exception.getMessage());
+            pushESMappingForModuleWithLock(dnpContextRx, newEsMappings, restHighLevelClient, redisClient, uuid,
+                    contextLogger);
+        } else {
+            contextLogger.error("Error in pushing ES mapping for UUID: {}, Message: {}", uuid, exception.getMessage());
+            throw new InternalServerErrorException("Error while pushing ES mapping", exception);
+        }
+    }
 
     /***
      * This method will push the mapping to the specified indextype in opensearch. Then check if template exists
@@ -132,6 +399,7 @@ public class ElasticsearchUtils {
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {
+        contextLogger.debug("makeMappingRequest for type:{}, mapping:{}", type, mapping);
         AtomicReference<Map<String, Object>> mappingFromServer = new AtomicReference<>(new HashMap<>());
         return Try.of(() -> {
             PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient
@@ -243,11 +511,21 @@ public class ElasticsearchUtils {
                         contextLogger, false);
             } else {
                 contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
-                throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
+                throw ex;
             }
         }).getOrElseGet(exc -> {
-            contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
-            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", exc);
+            String exceptionMessage = exc.getCause() != null ? exc.getCause().getMessage() : ex.getMessage();
+            contextLogger.debug("Error when writing elasticsearch mapping: " + exceptionMessage);
+            if (exc.getCause() != null && exceptionMessage.contains("The security token included in the "
+                    + "request is expired")) {
+                contextLogger.error("The security token included in the request is expired. "
+                        + "Please refresh your access token.");
+                throw new ElasticsearchStatusException("The security token included in the request is expired",
+                        RestStatus.fromCode(403), exc.getCause());
+            } else {
+                contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
+                throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", exc);
+            }
         });
     }
 
@@ -373,31 +651,102 @@ public class ElasticsearchUtils {
     /**
      * This will remove the prefix like PN_ext_subTypeNAme from custom attributes provided in queryObject
      * from the provided source from search response
-     *
+     * Case 1: "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_subTypeA_ext_CustAttrInt": "12345"
+     * Case 2: "ext_TLID_subTypeA#ext_TLID_CustAttrInt": "12345"
+     * Case 3: "ext_TLID_subTypeA#standardAttributeFromCustomTypeDef": "12345"
      * @param source source String from search response
      * @return modified source string
      */
     public static String revertCustomAttributeSubstitution(String source) {
-        String regex = "\"((?:\\w|-)+_)(ext_+[\\w-]+)\"\\s*:";
+        /***
+         * Regex Explanation(Goal is to match the custom attribute field and not any value):
+         * a. "          This is one of the differentiators which allows us to judge a "key" vs a "value"
+         *               from the Opensearch response - goal being not to redact anything from the value.
+         * b. (?:\w|-)+  Matches the PN_Subtype for Traditional SubType Queries or Subtype for Gen 2.
+         * c. [_#]{1}    Matches separator preceeding the custom attribute.
+         * d. (ext_)*    Custom attribute can start with a ext_ or
+         *               can also not(see case 3 - std attribute under custom typedef in Gen 2)
+         * e. [\w-]+     The actual attribute name.
+         * f. \"         This is one of the differentiators which allows us to judge a "key" vs a "value"
+         *               from the Opensearch response - goal being not to redact anything from the value.
+         * g. \s*:       The colon at the end is VERY IMPORTANT to differentiate a key from a value in
+         *               the opensearch response. (Again, we don't want to touch the value of a field)
+         * */
+        String regex = "\"((?:\\w|-)+[_#]{1})((ext_)*[\\w-]+)\"\\s*:";
         Pattern pattern = Pattern.compile(regex);
         Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {
-            source = source.replace(matcher.group(),"\"" + matcher.group()
-                    .substring(matcher.group().lastIndexOf("ext_")));
+            String matchedFieldName = matcher.group();
+            int indexOfCustomAttribute = getIndexOfCustomAttribute(matchedFieldName);
+            if (indexOfCustomAttribute != -1) {
+                source = source.replace(matchedFieldName,"\"" + matchedFieldName
+                        .substring(indexOfCustomAttribute));
+            }
         }
         return source;
     }
 
+    private static int getIndexOfCustomAttribute(String matchedField) {
+        /***
+         * At the time of implementation:
+         * MDM allows only for ^[a-zA-Z0-9_]*$ regex in objectType/attribute names.
+         * So we can be fairly certain to depend on # to be our seperator.
+         */
+        if (matchedField.contains("#")) {
+            return matchedField.lastIndexOf("#") + 1;
+        }
+        return matchedField.lastIndexOf("ext_");
+    }
+
+    private static String getLastDotAndFollowingTokenFromQuery(String query) {
+        /***
+         * QsQ, Nested, Aggregation, Sorting allow a trailing .keyword or .normalized to be sent.
+         * But in this regex we want to capture the last "field" or "attribute" that is:
+         * a. Prefixed by a Dot (.)
+         * b. And may or may not be suffixed with a keyword/normalized.
+         * c. And delimiters at : or ".
+         *
+         * For example:
+         * Input is: app:baseType.ext_TL_customTypeDef.standardTypeDef.zipCode:
+         * Output is: .zipCode:
+         *
+         * Input is: app:baseType.ext_TL_customTypeDef.standardTypeDef.zipCode.keyword:
+         * Output is: .zipCode.keyword:
+         *
+         * Input is: app:baseType.ext_TL_customTypeDef.standardTypeDef.zipCode.normalized:
+         * Output is: .zipCode.normalized:
+         *
+         */
+        String regex = "\\.{1}(?!keyword|normalized)[\\d\\w]+(\\.keyword|\\.normalized)?[:\"\\s]*($)?";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(query);
+
+        String lastMatch = null;
+        while (matcher.find()) {
+            lastMatch = matcher.group();
+        }
+
+        return lastMatch.substring(1, lastMatch.length());
+
+    }
+
     /**
-     * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
+     * isProviderNameSet = false:
+     *     Adds PN_ext_subTYpe_ prefix to leaf custom attribute provided in queryObject
+     * OR
+     *
+     * isProviderNameSet = true:
+     *     Adds ext_TLID_subTypeName# prefix to leaf custom attribute in queryObject
      *
      * @param logger The logger to record any errors or important information.
      * @param customAttributeRegex When a regex, include-exclude currently sends a *
      *                             While QsQ/Nested sends \\* instead.
-     * @param   pnToSubstitute PN to substitute
-     * @param   subTypeNameToSubstitute subType to substitute
+     * @param  pnToSubstitute PN to substitute
+     * @param  subTypeNameToSubstitute subType to substitute
      * @param  query query
-     * @param  isRegexSupported Currently Sorting and Aggregation does not accept regex.
+     * @param  isRegexSupported Traditional Subtype Queries allows for regexed subtype searches,
+     *                          for all parts of the query other than sorting/aggregation.
+     * @param  isProviderNameSet Identifies a Gen1 vs Gen2 attribute.
      * @return updatedQuery Query content after its transformed to include PN+Sub for custom attr.
      * @throws BadRequestException If there is an internal server error.
      */
@@ -406,36 +755,61 @@ public class ElasticsearchUtils {
                                                                   String pnToSubstitute,
                                                                   String subTypeNameToSubstitute,
                                                                   String query,
-                                                                  boolean isRegexSupported) throws BadRequestException {
+                                                                  Boolean isRegexSupported,
+                                                                  Boolean isProviderNameSet)
+            throws BadRequestException {
 
         logger.debug("OS_SUBTYPE: Query - Before Substitution {}", query);
         Pattern pattern = Pattern.compile(customAttributeRegex);
         Matcher matcher = pattern.matcher(query);
 
         while (matcher.find()) {
+            /***
+             * The regex for Traditional custom attributes differ from Gen 2 custom attributes.
+             * When subTypeNameToSubstitute is QUERY_ALL_REGEX -> We set isProviderNameSet to true(defaulting to Gen2)
+             * Which means we are throwing this error below only for Gen 2 custom attributes.
+             * Not for Traditional custom attributes.
+             */
             if (!isRegexSupported
                     && subTypeNameToSubstitute.equals(QUERY_ALL_REGEX)) {
                 throw new BadRequestException("A single valid subtype is expected to be specified"
-                        + " when a custom attribute"
-                        + " is part of sorting or aggregation query.");
+                        + " when a custom attribute is part of sorting or aggregation query.");
             }
-
             String matchedString = matcher.group();
-            String prefixDotRemovedMatch = matchedString.substring(1);
 
+            if (isProviderNameSet) {
+                String leafFieldWithoutPrefixDot =
+                        getLastDotAndFollowingTokenFromQuery(matchedString);
 
-            String attributeToSubstitute = pnToSubstitute
-                    + "_"
-                    + subTypeNameToSubstitute.replace("\"", "")
-                    + "_"
-                    + prefixDotRemovedMatch;
+                String leafFieldWithSubTypeWithoutPrefixDot = subTypeNameToSubstitute
+                        .replace("\"", "")
+                        + "#"
+                        + leafFieldWithoutPrefixDot;
 
-            /***
-             * The query.replace is done on 'matchedString' (not on prefixDotRemovedMatch), since
-             * the dot (.) at start of 'matchedString' protects us from scenario where we'd have
-             * ext_custAttr:34 OR ext_custAttr:35 in Query String Query.
-             */
-            query = query.replace(matchedString, "." + attributeToSubstitute);
+                String pathBeforeLeafWithSuffixDot = matchedString
+                        .substring(0, matchedString
+                                .lastIndexOf(leafFieldWithoutPrefixDot));
+
+                query = query.replace(matchedString,
+                        pathBeforeLeafWithSuffixDot
+                                + leafFieldWithSubTypeWithoutPrefixDot);
+            } else {
+                String prefixDotRemovedMatch = matchedString.substring(1);
+                //Traditional subtype
+                String attributeToSubstitute = pnToSubstitute
+                        + "_"
+                        + subTypeNameToSubstitute
+                        .replace("\"", "")
+                        + "_"
+                        + prefixDotRemovedMatch;
+
+                /***
+                 * The query.replace is done on 'matchedString' (not on prefixDotRemovedMatch), since
+                 * the dot (.) at start of 'matchedString' protects us from scenario where we'd have
+                 * ext_custAttr:34 OR ext_custAttr:35 in Query String Query.
+                 */
+                query = query.replace(matchedString, "." + attributeToSubstitute);
+            }
         }
 
         logger.debug("OS_SUBTYPE: Query - After Substitution {}", query);
@@ -521,4 +895,141 @@ public class ElasticsearchUtils {
         }
         return QUERY_ALL_REGEX;
     }
+
+    /**
+     * Parses the given Elasticsearch mapping JSON string and extracts relevant ES Mapping details.
+     * <p>
+     * This method processes the mapping to:
+     * <ul>
+     *     <li>Extract the schema name.</li>
+     *     <li>Identify and store fields with their index/store properties.</li>
+     *     <li>Remove fields that are neither indexed nor stored.</li>
+     *     <li>Return an updated Elasticsearch mapping JSON with non-indexed/non-stored fields removed.</li>
+     * </ul>
+     * </p>
+     *
+     * @param esMapping     The Elasticsearch mapping JSON as a string.
+     * @param contextLogger The logger used to capture processing details.
+     * @param isStrpOffNonIndxdFld isStrpOffNonIndxdFld
+     * @return A {@link Triple} containing:
+     *         <ul>
+     *             <li>Schema name.</li>
+     *             <li>Updated Elasticsearch mapping JSON.</li>
+     *             <li>Set of field names with their index/store properties.</li>
+     *         </ul>
+     */
+    public static Triple<String, String, Set<Pair<String, Boolean>>> parseESMapping(String esMapping,
+                                                                                    ContextLogger contextLogger,
+                                                                                    Boolean isStrpOffNonIndxdFld) {
+        try {
+            if (esMapping == null || esMapping.isBlank()) {
+                throw new ElasticsearchMappingParsingException("ES Mapping input is null or empty");
+            }
+
+            ObjectMapper mapper = Json.IMPL.getMapper();
+            JsonNode root = mapper.readTree(esMapping);
+
+            if (root == null || !root.has("properties") || !(root.get("properties") instanceof ObjectNode)) {
+                System.out.println(root);
+                throw new ElasticsearchMappingParsingException("Invalid ES Mapping: Missing 'properties' field");
+            }
+
+            ObjectNode properties = (ObjectNode) root.get("properties");
+
+            String schemaName = null;
+            Set<Pair<String, Boolean>> mappingFields = new HashSet<>();
+            Set<String> removedFields = new HashSet<>();
+
+            Iterator<Map.Entry<String, JsonNode>> fieldIterator = properties.fields();
+
+            while (fieldIterator.hasNext()) {
+                Map.Entry<String, JsonNode> entry = fieldIterator.next();
+                String fieldName = entry.getKey();
+                JsonNode fieldProps = entry.getValue();
+
+                if (fieldProps.has("properties")) {
+                    schemaName = fieldName;
+                    processNestedField(fieldName, fieldProps, mappingFields,
+                            fieldIterator, removedFields, isStrpOffNonIndxdFld);
+                } else {
+                    // For Top level fields
+                    boolean isIndexed = !fieldProps.has("index") || fieldProps.get("index").asBoolean();
+                    boolean isStored = fieldProps.has("store") && fieldProps.get("store").asBoolean();
+
+                    if (isStrpOffNonIndxdFld && (!isIndexed && !isStored)) {
+                        removedFields.add(fieldName);
+                        fieldIterator.remove();
+                    }
+
+                    if (isStrpOffNonIndxdFld) {
+                        if (isIndexed || isStored) {
+                            mappingFields.add(Pair.of(fieldName, true));
+                        }
+                    } else {
+                        mappingFields.add(Pair.of(fieldName, isStored || isIndexed));
+                    }
+                }
+            }
+
+            // Serialize updated JSON back to string
+            String updatedEsMapping = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(root);
+
+            contextLogger.debug("parseESMapping schemaName: {}", schemaName);
+            contextLogger.debug("parseESMapping Mapping Fields: {}", mappingFields);
+            contextLogger.debug("parseESMapping Mapping Fields total: {}", mappingFields.size());
+            contextLogger.debug("parseESMapping Updated ES Mapping: {}", updatedEsMapping);
+
+            return Triple.of(schemaName, updatedEsMapping, Collections.unmodifiableSet(mappingFields));
+        } catch (JsonProcessingException | ElasticsearchMappingParsingException e) {
+            throw new ElasticsearchMappingParsingException("Error while parsing the ES Mapping", e);
+        }
+    }
+
+    private static void processNestedField(String parentFieldName, JsonNode parentFieldProps,
+                                           Set<Pair<String, Boolean>> mappingFields,
+                                           Iterator<Map.Entry<String, JsonNode>> parentIterator,
+                                           Set<String> removedFields,
+                                           Boolean enableStripOffNonIndexedFields) {
+        if (!parentFieldProps.has("properties")
+                || !(parentFieldProps.get("properties") instanceof ObjectNode)) {
+            return;
+        }
+
+        ObjectNode nestedProps = (ObjectNode) parentFieldProps.get("properties");
+        Iterator<Map.Entry<String, JsonNode>> nestedFieldIterator = nestedProps.fields();
+
+        while (nestedFieldIterator.hasNext()) {
+            Map.Entry<String, JsonNode> nestedEntry = nestedFieldIterator.next();
+            String nestedFieldName = nestedEntry.getKey();
+            JsonNode nestedFieldProps = nestedEntry.getValue();
+            String fullFieldName = parentFieldName + "." + nestedFieldName;
+
+            if (nestedFieldProps.has("properties")) {
+                processNestedField(fullFieldName, nestedFieldProps, mappingFields,
+                        nestedFieldIterator, removedFields, enableStripOffNonIndexedFields);
+            } else {
+                boolean isIndexed = !nestedFieldProps.has("index") || nestedFieldProps.get("index").asBoolean();
+                boolean isStored = nestedFieldProps.has("store") && nestedFieldProps.get("store").asBoolean();
+
+                if (enableStripOffNonIndexedFields && (!isIndexed && !isStored)) {
+                    removedFields.add(fullFieldName);
+                    nestedFieldIterator.remove();
+                }
+
+                if (enableStripOffNonIndexedFields) {
+                    if (isIndexed || isStored) {
+                        mappingFields.add(Pair.of(fullFieldName, true));
+                    }
+                } else {
+                    mappingFields.add(Pair.of(fullFieldName, isStored || isIndexed));
+                }
+            }
+        }
+
+        // Remove the parent field if all nested fields are removed
+        if (nestedProps.isEmpty() && parentIterator != null) {
+            parentIterator.remove();
+        }
+    }
+
 }

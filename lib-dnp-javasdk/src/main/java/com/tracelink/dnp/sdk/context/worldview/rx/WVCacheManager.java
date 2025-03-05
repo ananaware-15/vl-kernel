@@ -1,13 +1,16 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.WVCacheCompartment;
 import com.tracelink.wvcache.prefix.WVCachePrefixManager;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.collections4.CollectionUtils;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class WVCacheManager {
 
@@ -43,5 +46,38 @@ public class WVCacheManager {
                 }
                 return numNotified;
             }));
+    }
+
+    /**
+     * get the compartment prefix for the compartment specified.
+     *
+     * @param logger the logger to use
+     * @param compartment the compartment to reload
+     * @param delegates the list of MemcachedClientDelegates to notify of reload
+     * @param reloadAndGet boolean flag true meaning reload before getting the prefix
+     * @return the list of MemcachedClientDelegates prefixes
+     */
+    public static Single<List<String>> getCompartmentPrefix(ContextLogger logger, WVCacheCompartment compartment,
+                                            List<MemcachedClientDelegate> delegates, boolean reloadAndGet) {
+        if (CollectionUtils.isEmpty(delegates)) {
+            logger.info("0 memcachedDelegates found");
+            return Single.just(Collections.EMPTY_LIST);
+        }
+        var memcachedClientDelegates = delegates.stream()
+                .filter(mcd -> mcd.getWVCacheCompartment().equals(compartment))
+                .map(mcd -> {
+                    if (reloadAndGet) {
+                        mcd.setReloadCachePrefix(true);
+                    }
+                    return mcd;
+                })
+                .collect(Collectors.toList());
+        if (CollectionUtils.isEmpty(memcachedClientDelegates)) {
+            logger.info("getCachePrefix: 0 matching memcachedDelegates found");
+            return Single.just(Collections.EMPTY_LIST);
+        }
+        return Observable.fromIterable(memcachedClientDelegates)
+                .flatMapSingle(mcd -> mcd.reInitialize(logger))
+                .toList();
     }
 }

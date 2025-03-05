@@ -4,7 +4,13 @@ import com.google.common.collect.Lists;
 import com.google.common.reflect.TypeToken;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.ApplicationEntity;
+import com.tracelink.dnp.polyglot.ApplicationEntityProvider;
+import com.tracelink.dnp.polyglot.config.js.JavaScriptOptions;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -14,13 +20,10 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntityProvider;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
+import com.tracelink.dnp.utils.cfg.FeatureFlagCache;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -117,14 +120,15 @@ public class DnpEventProcessorJs
                 .withApplicationCoordinator(coordinator)
                 .withHandlerDisableLinking(isHandlerDisableLinking());
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);
-        return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build();
+        return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build()
+                .doOnSuccess(this::setConfigurationOptionsByFeatureFlags);
     }
 
     @Override
     protected Single<DnpIntermediateRequest<GenericTLObject>> handleEvent(DnpIntermediateRequest<String> input,
                                                                           GenericTLObject request,
                                                                           String topic) {
-        return verifyPolicy(input, request)
+        return verifyPolicy(input)
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> input.startTimer()
                         .flatMap(in -> processEvent(ctx, request))
@@ -157,19 +161,30 @@ public class DnpEventProcessorJs
                 HANDLER_FUNC, context, request);
     }
 
-    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, GenericTLObject request) {
-        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
+    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input) {
         if (handlerEnforcement) {
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().nativeClient()
-                            .verify(PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic()),
-                                    payload))
+                            .verify(PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic())))
                     .doOnError(ex -> input.context().log().error("Policy verify failed ["
                             + input.context().headers().event().eventTopic() + "]", ex))
                     .flatMap(this::toForbiddenExceptionIfDenied);
         } else {
             return Single.just(true);
         }
+    }
+
+    private void setConfigurationOptionsByFeatureFlags(TLContext context) {
+        DnpContextRx contextRx = ((DnpContextJs) context).contextRx();
+
+        JavaScriptOptions.getAllFeatureFlags().forEach(flag -> {
+            boolean check = FeatureToggleClient.check(flag.name(), flag.isEnabled(), contextRx);
+            boolean exist = FeatureFlagCache.checkFlag(flag);
+            if (check != exist) {
+                context.log().info("{} feature flag enabled: {}", flag.name(), check);
+                FeatureFlagCache.setFlag(flag.name(), check);
+            }
+        });
     }
 
     private static String getHandlerClassNameFromTopic(String topic) {

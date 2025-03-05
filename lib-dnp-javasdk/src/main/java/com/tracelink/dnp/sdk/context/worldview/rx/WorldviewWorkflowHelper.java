@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -10,9 +10,12 @@ import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
+import com.tracelink.dnp.adminutils.workflow.TransitionPostActionStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
@@ -32,11 +35,6 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.Wo
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.ActionGetTransitionActionsRequestData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.GetTransitionConditionsData;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionFromStateTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionToStateTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
@@ -44,6 +42,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
 
@@ -72,13 +71,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_RESUBMIT_REQUEST_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 
 public class WorldviewWorkflowHelper {
     private static final String KEY = "id";
     private static final String SCHEMA_ID = "schemaId";
-    private static final String SCHEMA_CONNECTOR = "#";
+    public static final String SCHEMA_CONNECTOR = "#";
     public static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
     public static final String TRANSITION_MESSAGE_V2 = "workflow-manager:workflow-transition:v2";
     private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE =
@@ -93,6 +94,7 @@ public class WorldviewWorkflowHelper {
             "workflow-manager:rebuildWorkflowDataCacheMessage:v2";
     public static final String BEGIN_STATE = "Begin";
     public static final String END_STATE = "End";
+    public static final String NULL_SUB_STATE = "null";
     private static final String WORKFLOW_MANAGER_APP_NAME = "workflow-manager";
     private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v2";
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
@@ -113,17 +115,19 @@ public class WorldviewWorkflowHelper {
             + "Please provide desired state to transition to.";
     public static final String NO_DEFAULT_TRANSITIONS_NONE_PROVIDED = "There are no default states to transition "
             + "to and no state was specified.";
-    public static final String TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED = "Workflow States are only mutable "
-            + "when process status is PENDING_START.";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED = "Workflow States cannot change "
+            + "when process status is ACTIVE or SUBMITTED, or while unpausing or re-submitting.";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL = "Cannot update when process status is ACTIVE";
-    public static final String TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL = "Cannot update when process status "
-            + "is SUBMITTED";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL = "Cannot update header fields when "
+            + "process status is SUBMITTED";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ERROR_RETRYABLE_FAIL = "Cannot update when process status "
             + "is RETRYING";
     public static final String TRANSACTION_WORKFLOW_UPDATE_SUCCESS_FAIL = "Cannot update header fields when process "
             + "status is DONE";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL = "Cannot update header fields when "
             + "process status is ERROR";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_PAUSED_FAIL = "Cannot update header fields when "
+            + "process status is PAUSED";
     public static final String TRANSACTION_WORKFLOW_UPDATE_PENDING_START_STATE_FAILED = "PENDING_START process status "
             + "can only be updated to SUBMITTED";
     public static final String TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED = "PAUSED process status can only "
@@ -139,7 +143,6 @@ public class WorldviewWorkflowHelper {
         CREATE,
         UPDATE
     }
-
 
     /**
      * Determine if workflows needs to be processed, and handle the conditions if applicable.
@@ -196,7 +199,8 @@ public class WorldviewWorkflowHelper {
                                     }));
                         })
                         .onErrorResumeNext(x -> {
-                            helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID) + ":" + x.getMessage());
+                            helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID) + ":"
+                                    + x.getMessage());
                             return Completable.complete();
                         }))
                 .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
@@ -474,52 +478,75 @@ public class WorldviewWorkflowHelper {
     /**
      * Checks if the transition for an object is valid.
      *
-     * @param dnpContextRx write context
-     * @param newObject    json representation of the object.
-     * @param condition    Condition request to be populated
-     * @param wvClient     Worldview client for existing object read
-     * @param redisClient  redis client
-     * @param subWorkflowId  subWorkflowId
-     * @param workflowVersionId  workflow version guid
-     * @param objectIdentifier ID for the object e.g. primary key for TLDB, key relative for s3
-     * @param workflowData workflow data blob
+     * @param context           write context
+     * @param newObject         json representation of the object.
+     * @param condition         Condition request to be populated
+     * @param wvClient          Worldview client for existing object read
+     * @param redisClient       redis client
+     * @param subWorkflowId     subWorkflowId
+     * @param workflowVersionId workflow version guid
+     * @param objectIdentifier  ID for the object e.g. primary key for TLDB, key relative for s3
+     * @param workflowData      workflow data blob
      * @return Completable indicating if the transition is valid
      */
-    protected static Completable isValidTransition(DnpContextRx dnpContextRx, JsonObject newObject,
-                                                   CommonConditionV1 condition, WorkflowWorldviewAdapter wvClient,
-                                                   RedisClient redisClient, String subWorkflowId,
-                                                   String workflowVersionId, String objectIdentifier,
-                                                   WorkflowData workflowData) {
-
+    protected static Completable isValidTransition(
+            DnpContextRx context, JsonObject newObject, CommonConditionV1 condition, WorkflowWorldviewAdapter wvClient,
+            RedisClient redisClient, String subWorkflowId, String workflowVersionId, String objectIdentifier,
+            WorkflowData workflowData) {
         return wvClient.readWorkflowObject(objectIdentifier)
-                .flatMap(jsonString -> {
-                    return JsonObject.fromJson(jsonString).toSingle();
-                })
+                .flatMap(jsonString -> JsonObject.fromJson(jsonString).toSingle())
                 .flatMapCompletable(existingObject -> {
                     Completable result = Completable.complete();
                     if (isWorkflowStateChanged(newObject, existingObject)) {
-
                         WorkflowState nextState = new WorkflowState()
                                 .withBaseState(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                 .withSubState(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
-
                         WorkflowState currentState = new WorkflowState()
                                 .withBaseState(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                 .withSubState(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
 
-                        result = validateTransition(dnpContextRx, newObject, existingObject, redisClient,
-                                subWorkflowId, workflowVersionId, workflowData)
-                                .andThen(Completable.defer(() ->
-                                        invokeConditionHandler(dnpContextRx, newObject, existingObject, condition,
-                                                redisClient)
-                                                .andThen(executeConditionJavaScript(WorldviewWorkflowHelper
-                                                                .getObjectTypeFromJson(dnpContextRx, newObject),
-                                                        nextState, currentState, condition, dnpContextRx,
-                                                        workflowData))));
+                        result = validateWorkflowTransition(context, newObject, condition, redisClient, subWorkflowId,
+                                workflowVersionId, workflowData, existingObject, nextState, currentState);
                     }
-
                     return result;
                 });
+    }
+
+    /**
+     * Checks that a workflow transition is valid because: There is a workflow transition from the current state
+     * to the next state, and the base state condition event handler succeeds, and all custom transition condition
+     * snippets succeed.
+     *
+     * @param context           write context
+     * @param newObject         json representation of the object.
+     * @param condition         Condition request to be populated
+     * @param redisClient       redis client
+     * @param subWorkflowId     subWorkflowId
+     * @param workflowVersionId workflow version guid
+     * @param workflowData      workflow data blob
+     * @param nextState         Workflow state being transitioned to
+     * @param currentState      Workflow state being transitioned from
+     * @return Completable if valid; otherwise "invalid transition" error
+     */
+    private static Completable validateWorkflowTransition(
+            DnpContextRx context, JsonObject newObject, CommonConditionV1 condition, RedisClient redisClient,
+            String subWorkflowId, String workflowVersionId, WorkflowData workflowData, JsonObject existingObject,
+            WorkflowState nextState, WorkflowState currentState) {
+        return validateTransition(
+                context, newObject, existingObject, redisClient, subWorkflowId, workflowVersionId, workflowData)
+                .andThen(Completable.defer(() -> invokeConditionHandler(
+                        context, newObject, existingObject, condition, redisClient)
+                        .andThen(executeConditionJavaScript(
+                                WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject), nextState,
+                                currentState, condition, context, workflowData))))
+                //If this is a transaction object that isn't PENDING_START or being SUBMITTED for the first time,
+                //Update the BTPA/CTPA fields as well as tpaStatus for the next time the transaction gets submitted.
+                .andThen(Completable.defer(() -> isTransactionWorkflow(newObject)
+                        && !isUnsubmittedTransactionWorkflow((JsonObject) condition.getAdditionalProperties()
+                        .get(JsonAttributes.TRANSACTION_DETAILS))
+                        ? findPerformedTransition(context, condition, workflowData, newObject)
+                        .flatMapCompletable(ign -> Completable.complete())
+                        : Completable.complete()));
     }
 
     /**
@@ -661,59 +688,92 @@ public class WorldviewWorkflowHelper {
      * @param redisClient              redis client
      * @param subWorkflowObjectType    Base object type if there is no sub object type
      * @param workflowData             workflow data blob
+     * @param s3ClientOwner            Changes object workflow operations slightly
      * @return Status of the transition and write result
      */
-    public static Single<Boolean> processTransition(
+    public static Single<JsonObject> processTransition(
             CommonConditionV1 condition, boolean bypassWorkflow, DnpContextRx context,
             WorkflowWorldviewAdapter workflowWorldviewAdapter, RedisClient redisClient, String subWorkflowObjectType,
-            WorkflowData workflowData) {
+            WorkflowData workflowData, S3ClientOwner s3ClientOwner) {
         boolean skipWorkflow = !shouldProcessTransition(condition, bypassWorkflow);
-        context.log().debug("TRANSACTION WORKFLOW: Should process transition: " + !skipWorkflow);
-        if (skipWorkflow && Objects.nonNull(condition)) {
-            Completable unpause = Objects.nonNull(condition.getAdditionalProperties()
-                    .get(JsonAttributes.TRANSACTION_DETAILS))
-                    ? unpauseTransactionWorkflowIfSubmitted(context, condition, workflowWorldviewAdapter)
-                    : Completable.complete();
-            return unpause.andThen(Single.defer(() -> Single.just(false)));
+        context.log().debug("WORKFLOW: Should process transition: " + !skipWorkflow);
+        if (skipWorkflow && Objects.nonNull(condition) && Objects.nonNull(
+                condition.getAdditionalProperties().get(JsonAttributes.TRANSACTION_DETAILS))) {
+            return JsonObject.fromJson(workflowWorldviewAdapter.getWrittenPayload(condition)).toSingle()
+                    .flatMapCompletable(jsonPayload -> handlePotentialTransactionWorkflow(
+                            condition, context, jsonPayload))
+                    .andThen(Single.defer(() -> Single.just(new JsonObject())));
         } else if (!skipWorkflow) {
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
             return startTransition(condition, context, redisClient, subWorkflowObjectType,
-                    GlobalConstants.WorkflowType.INTERACTIVE.toString(), workflowData);
+                    GlobalConstants.WorkflowType.INTERACTIVE.toString(), workflowData, s3ClientOwner,
+                    workflowWorldviewAdapter)
+                    .flatMap(updatedObject ->
+                            handlePotentialTransactionWorkflow(condition, context, updatedObject)
+                                    .andThen(Single.defer(() -> Single.just(updatedObject))));
         } else {
-            return Single.just(false);
+            return Single.just(new JsonObject());
         }
+    }
+
+    /**
+     * If the object has a transaction workflow, there is a possibility it is being resubmitted after either
+     * an object workflow operation or a basic data update and that message should be published automatically.
+     *
+     * @param condition     Workflow state information
+     * @param context       DNP Context
+     * @param updatedObject Object information that could've been altered by CTPA
+     * @return Completable once successful
+     */
+    private static Completable handlePotentialTransactionWorkflow(
+            CommonConditionV1 condition, DnpContextRx context, JsonObject updatedObject) {
+        return Objects.nonNull(condition.getAdditionalProperties().get(JsonAttributes.TRANSACTION_DETAILS))
+                ? unpauseOrResubmitTransactionWorkflowIfSubmittedStatus(context, condition, updatedObject)
+                : Completable.complete();
     }
 
     /**
      * Checks if a transaction object was PAUSED or PAUSED_WITH_ERROR, and is being updated to SUBMITTED. If so,
      * send an unpause message for the transaction.
+     * Alternatively, if the transaction was DONE or ERROR and set to submitted, send a new TransactionRequest
+     * with the updated payload in a manner that doesn't reply to the original caller when the transaction is completed.
      *
-     * @param context   DNP Context
-     * @param condition Status information
-     * @param adapter   Object information
+     * @param context       DNP Context
+     * @param condition     Status information
+     * @param updatedObject Object information that could've been altered by CTPA
      * @return Completable if successful
      */
-    protected static Completable unpauseTransactionWorkflowIfSubmitted(
-            DnpContextRx context, CommonConditionV1 condition, WorkflowWorldviewAdapter adapter) {
+    protected static Completable unpauseOrResubmitTransactionWorkflowIfSubmittedStatus(
+            DnpContextRx context, CommonConditionV1 condition, JsonObject updatedObject) {
+        context.log().debug("Will try to resubmit the transaction if the processStatus has changed");
         JsonObject originalDetails = (JsonObject) condition.getAdditionalProperties()
                 .get(JsonAttributes.TRANSACTION_DETAILS);
         TransactionProcessStatus originalStatus = Objects.nonNull(originalDetails)
                 ? TransactionProcessStatus.fromValue(originalDetails.getString(JsonAttributes.PROCESS_STATUS)) : null;
-
-        return JsonObject.fromJson(adapter.getWrittenPayload(condition)).toSingle()
+        return Single.just(updatedObject)
                 .flatMapCompletable(jsonPayload -> {
                     JsonObject newDetails = jsonPayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
                     TransactionProcessStatus newStatus = Objects.nonNull(newDetails)
                             ? TransactionProcessStatus.fromValue(newDetails.getString(JsonAttributes.PROCESS_STATUS))
                             : null;
                     Completable unpause = Completable.complete();
+                    TLJsonObject payload = TLJsonObject.of(jsonPayload.getMap());
+                    context.log().debug("Resubmit - old status: {}, new status: {}", originalStatus, newStatus);
                     if (isStatusPaused(originalStatus) && (newStatus.equals(TransactionProcessStatus.SUBMITTED)
                             || newStatus.equals(TransactionProcessStatus.DONE))) {
+                        context.log().debug("Resubmitting paused transaction: {}",
+                                payload.getString(JsonAttributes.ID));
                         String messageProcessingId = newDetails.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
-                        TLJsonObject payload = TLJsonObject.of(jsonPayload.getMap());
                         String owner = payload.getString(JsonAttributes.CONTEXTUAL_OWNER_ID);
                         unpause = ((MessageClientRxImpl) context.transport().messages())
                                 .unpauseTransactionWorkflowInternal(payload, messageProcessingId, owner);
+                    } else if (isStatusCompleted(originalStatus)
+                            && (newStatus.equals(TransactionProcessStatus.SUBMITTED))) {
+                        context.log().debug("Resubmitting finished transaction: {}",
+                                payload.getString(JsonAttributes.ID));
+                        unpause = context.transport().messages().sendRequest(
+                                MPF_TRANSACTION_WORKFLOW_RESUBMIT_REQUEST_TYPE,
+                                originalDetails.getString(JsonAttributes.MESSAGE_SERVICE), payload);
                     }
                     return unpause;
                 });
@@ -739,12 +799,12 @@ public class WorldviewWorkflowHelper {
                                                             .getString(JsonAttributes.ID)),
                                             bulkOperationHelper.isBypassWorkflow(),
                                             context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient(),
-                                            objectType, bulkOperationHelper.getWorkflowDataMap().get(objectType))
+                                            objectType, bulkOperationHelper.getWorkflowDataMap().get(objectType), null)
                                     .onErrorResumeNext(err -> {
                                         bulkOperationHelper.getErrorList()
                                                 .add(JsonObject.fromJson(modifiedJson).get()
                                                         .getString(JsonAttributes.ID) + ": " + err.getMessage());
-                                        return Single.just(false);
+                                        return Single.just(new JsonObject());
                                     });
                         }
                 ))
@@ -795,21 +855,32 @@ public class WorldviewWorkflowHelper {
     /**
      * Publishes the transition message and then invokes the transition handler
      *
-     * @param condition              Condition request to be populated
-     * @param context                write context
-     * @param redisClient            redis client
-     * @param subWorkflowObjectType  Base object type if there is no sub object type
-     * @param workflowProcessingType workflow processing type (Interactive or message flow)
-     * @param workflowData workflow data blob
+     * @param condition                Condition request to be populated
+     * @param context                  write context
+     * @param redisClient              redis client
+     * @param subWorkflowObjectType    Base object type if there is no sub object type
+     * @param workflowProcessingType   workflow processing type (Interactive or message flow)
+     * @param workflowData             workflow data blob
+     * @param s3ClientOwner            Changes object workflow operations slightly
+     * @param adapter                  Holds workflow object payload information
      * @return Status of the transition and write result
      */
-    public static Single<Boolean> startTransition(
+    public static Single<JsonObject> startTransition(
             CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType,
-            String workflowProcessingType, WorkflowData workflowData) {
+            String workflowProcessingType, WorkflowData workflowData, S3ClientOwner s3ClientOwner,
+            WorkflowWorldviewAdapter adapter) {
         Timer.Sample timerMeasure = Timer.start();
-        return invokeTransitionMessage(condition, context)
-                .andThen(executeTransitionActionJavaScript(condition, context, subWorkflowObjectType, workflowData))
-                .andThen(invokeTransitionHandler(condition, context, redisClient))
+        return JsonObject.fromJson(adapter.getWrittenPayload(condition)).toSingle()
+                .flatMap(requestObject -> {
+                    boolean isTransactionSubmitting = isSubmittedTransaction(condition, requestObject);
+                    return invokeTransitionMessage(condition, context)
+                            .andThen(S3ClientOwner.TRACELINK_TWF.equals(s3ClientOwner) || isTransactionSubmitting
+                                    ? Single.just(requestObject)
+                                    : executeTransitionActionJavaScript(condition, context, subWorkflowObjectType,
+                                            workflowData, requestObject));
+                })
+                .flatMap(updatedObject -> invokeTransitionHandler(condition, context, redisClient)
+                        .map(result -> updatedObject))
                 .doOnEvent((response, potentialError) -> {
                     incrementWorkflowProcessCounter(context, condition.getData().getObjectType(),
                             Objects.isNull(potentialError), potentialError, workflowProcessingType);
@@ -820,6 +891,30 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Checks if a transaction is being resubmitted. If so, it will skip CTPA processing since that will happen in TWR.
+     *
+     * @param condition contains original status
+     * @param json contains new status if updated
+     * @return true if original status is PAUSED/PAUSED_WITH_ERROR, DONE, ERROR and new status is SUBMITTED
+     */
+    private static boolean isSubmittedTransaction(CommonConditionV1 condition, JsonObject json) {
+        JsonObject originalDetails = (JsonObject) condition.getAdditionalProperties()
+                .get(JsonAttributes.TRANSACTION_DETAILS);
+        TransactionProcessStatus originalStatus = Objects.nonNull(originalDetails)
+                ? TransactionProcessStatus.fromValue(originalDetails.getString(
+                        JsonAttributes.PROCESS_STATUS))
+                : TransactionProcessStatus.PENDING_START;
+        JsonObject newDetails = json.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+        TransactionProcessStatus newStatus = Objects.nonNull(newDetails)
+                ? TransactionProcessStatus.fromValue(newDetails.getString(
+                        JsonAttributes.PROCESS_STATUS))
+                : TransactionProcessStatus.PENDING_START;
+        return (isStatusPaused(originalStatus) || TransactionProcessStatus.DONE.equals(originalStatus)
+                || TransactionProcessStatus.ERROR.equals(originalStatus))
+                && newStatus.equals(TransactionProcessStatus.SUBMITTED);
+    }
+
+    /**
      * Publish the transition message notification to the transition topic
      *
      * @param context   write context
@@ -827,7 +922,7 @@ public class WorldviewWorkflowHelper {
      * @return Completable Status of publishing the transition
      */
     public static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
-        context.log().debug("TRANSACTION WORKFLOW: Got to invokeTransitionMessage");
+        context.log().debug("WORKFLOW: Got to invokeTransitionMessage");
         WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
                         .withTransitionDateTimeMillis(Instant.now().toEpochMilli())
@@ -1277,6 +1372,7 @@ public class WorldviewWorkflowHelper {
      */
     private static void populateConditionAndObject(JsonObject newObject, CommonConditionV1 condition,
                                                    WorkflowUtils.WorkflowState startingState) {
+        condition.setId(newObject.getString(JsonAttributes.ID));
         condition.getData().withToState(new WorkflowState()
                 .withBaseState(startingState.getBaseState())
                 .withSubState(startingState.getSubState()));
@@ -1632,31 +1728,6 @@ public class WorldviewWorkflowHelper {
      * @param currentState     - current workflow state
      * @param condition        - common condition
      * @param context          - dnp context
-     * @return completable
-     */
-    public static Completable executeConditionJavaScript(String objectType,
-                                                         WorkflowState nextState,
-                                                         WorkflowState currentState,
-                                                         CommonConditionV1 condition,
-                                                         DnpContextRx context) {
-        context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Condition JS Execution.");
-        return isSubStateChanged(nextState.getSubState(), currentState.getSubState())
-                ? getConditionJavascriptSnippet(objectType, nextState, currentState, context)
-                .flatMapCompletable(response -> Completable.merge(response.getData()
-                        .getCustomTransitionConditionSnippets().stream().map(snippet ->
-                                evaluateJavascriptCondition(cloneConditionObj(condition, objectType),
-                                        context, snippet)).collect(Collectors.toList())))
-                : Completable.complete();
-    }
-
-    /**
-     * Executes the condition java script snippet for custom transition.
-     *
-     * @param objectType       - object type
-     * @param nextState        - next workflow state
-     * @param currentState     - current workflow state
-     * @param condition        - common condition
-     * @param context          - dnp context
      * @param workflowData - workflow data blob
      * @return completable
      */
@@ -1755,17 +1826,19 @@ public class WorldviewWorkflowHelper {
      * @param condition             - common condition
      * @param context               - dnp context
      * @param subWorkflowObjectType - Base object type if there is no sub object type
-     * @param workflowData - workflow data blob
-     * @return completable
+     * @param workflowData          - workflow data blob
+     * @param requestObject         - original object being updated
+     * @return updated object, if applicable
      */
-    private static Completable executeTransitionActionJavaScript(CommonConditionV1 condition, DnpContextRx context,
-                                                                 String subWorkflowObjectType,
-                                                                 WorkflowData workflowData) {
+    private static Single<JsonObject> executeTransitionActionJavaScript(
+            CommonConditionV1 condition, DnpContextRx context, String subWorkflowObjectType,
+            WorkflowData workflowData, JsonObject requestObject) {
         context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Action JS Execution.");
         String fromBaseState = condition.getData().getFromState().getBaseState();
         String fromSubState = condition.getData().getFromState().getSubState();
         String toBaseState = condition.getData().getToState().getBaseState();
         String toSubState = condition.getData().getToState().getSubState();
+
         CommonTransitionV1 transition = new CommonTransitionV1()
                 .withId(condition.getId())
                 .withData(new com.tracelink.dnp.pojos.common.transitionv1.Data()
@@ -1780,78 +1853,88 @@ public class WorldviewWorkflowHelper {
         context.log().debug("Condition Info: fromBaseState-{}, fromSubState-{}, toBaseState-{}, toSubState-{}",
                 fromBaseState, fromSubState, toBaseState, toSubState);
         context.log().debug("WorkflowData blob for post transition actions: {}", workflowData);
-        return isSubStateChanged(condition.getData().getFromState().getSubState(),
-                condition.getData().getToState().getSubState())
-                ? getTransitionJavascriptSnippet(context, condition, subWorkflowObjectType, workflowData,
-                new WorkflowState().withBaseState(fromBaseState).withSubState(fromSubState),
-                new WorkflowState().withBaseState(toBaseState).withSubState(toSubState))
-                .flatMapCompletable(codeSnippits -> Completable.merge(codeSnippits.stream()
-                        .map(snippet -> executeJavaScriptTransitionAction(context, transition, snippet))
-                        .collect(Collectors.toList())))
-                : Completable.complete();
+        if (!isSubStateChanged(condition.getData().getFromState().getSubState(),
+                condition.getData().getToState().getSubState())) {
+            return Single.just(requestObject);
+        } else {
+            JsonObject potentiallyUpdatedObject = JsonObject.of(requestObject.getMap());
+            return getTransitionJavascriptSnippet(context, condition, subWorkflowObjectType, workflowData,
+                    new WorkflowState().withBaseState(fromBaseState).withSubState(fromSubState),
+                    new WorkflowState().withBaseState(toBaseState).withSubState(toSubState))
+                    .flatMapObservable(Observable::fromIterable)
+                    .concatMapSingle(snippet -> executeJavaScriptTransitionAction(
+                            context, potentiallyUpdatedObject, transition, snippet)
+                            .flatMap(updatedObject -> {
+                                if (Objects.nonNull(requestObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS))) {
+                                    if (WorldviewWorkflowHelper.isTransactionWorkflowHeaderChangeInvalid(
+                                            updatedObject, requestObject, null)) {
+                                        return Single.error(new ValidationException(
+                                                "CTPA Cannot update header fields on transaction object except "
+                                                        + "'processStatus' to SUBMITTED or DONE"));
+                                    }
+                                    potentiallyUpdatedObject.getMap().clear();
+                                    potentiallyUpdatedObject.getMap().putAll(updatedObject.getMap());
+                                }
+                                return Single.just(potentiallyUpdatedObject);
+                            }))
+                    .defaultIfEmpty(requestObject)
+                    .lastOrError();
+        }
     }
 
     /**
      * Checks that the result of a javascript post transition succeeds.
      *
-     * @param context    DNP Context
-     * @param transition object being evaluated
-     * @param snippet    snippet to invoke
+     * @param context       DNP Context
+     * @param transition    object being evaluated
+     * @param snippet       snippet to invoke
      * @return Complete if "true", if "false" notifies the user that the event was updated in db but post action failed
      */
-    private static Completable executeJavaScriptTransitionAction(
-            DnpContextRx context, CommonTransitionV1 transition,
+    private static Single<JsonObject> executeJavaScriptTransitionAction(
+            DnpContextRx context, JsonObject requestPayload, CommonTransitionV1 transition,
             SubWorkflowData.CodeSnippit snippet) {
+        boolean isTransaction = Objects.nonNull(requestPayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
         if (!StringUtils.isEmpty(snippet.snippit)) {
-            return Completable.fromSingle(context.javaScript().execute(snippet.snippit, "triggerTransition",
-                            context, transition)
+            return context.javaScript().execute(
+                            snippet.snippit, "triggerTransition", context, isTransaction ? requestPayload : transition)
+                    .flatMap(updatedObjectJson -> isTransaction
+                            ? JsonObject.fromJson(updatedObjectJson).toSingle()
+                            : Single.just(requestPayload))
                     .onErrorResumeNext(err -> {
                         context.log().error("Error while executing js snippet", err);
                         return Single.error(new BadRequestException("The event saved changes to "
                                 + "your object and transitioned, but "
                                 + "transition snippet execution failed: " + err.getMessage(), err));
-                    }));
+                    });
         } else {
-            return Completable.complete();
+            return Single.just(requestPayload);
         }
     }
 
     /**
-     * Gets the condition javascript snippet.
+     * Executes the CTPA for a transaction subworkflow.
      *
-     * @param context        - dnp context
-     * @return Single of WorkflowManagerGetTransitionConditionsResponseV1
+     * @param context context
+     * @param transaction transaction
+     * @param snippet snippet
+     * @return TLJsonObject
      */
-    private static Single<WorkflowManagerGetTransitionConditionsResponseV1> getConditionJavascriptSnippet(
-                                                                    String objectType, WorkflowState nextState,
-                                                                    WorkflowState currentState, DnpContextRx context) {
-        WorkflowManagerGetTransitionConditionsV2 request = new WorkflowManagerGetTransitionConditionsV2()
-                .withData(new GetTransitionConditionsData()
-                        .withObjectTypeFqn(objectType)
-                        .withFromState(new TransitionFromStateTypeDefinition()
-                                .withBaseStateName(currentState.getBaseState()))
-                        .withToState(new TransitionToStateTypeDefinition()
-                                .withBaseStateName(nextState.getBaseState())));
-        String solutionId = context.solution().id();
-        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
-            request.getData().setSolutionId(solutionId);
+    public static Single<TLJsonObject> executeCustomTransitionPostAction(
+            DnpContextRx context, TLJsonObject transaction, SubWorkflowData.CodeSnippit snippet) {
+        if (!StringUtils.isEmpty(snippet.snippit)) {
+            return context.javaScript().execute(
+                    snippet.snippit, "triggerTransition", context, transaction.toString())
+                    .flatMap(jsonString -> TLJsonObject.tlFromJson(jsonString).toSingle()
+                            .flatMap(jsonObject -> TLJsonObject.tlMapFrom(jsonObject).toSingle())
+                    .onErrorResumeNext(err -> {
+                        context.log().error("Error while executing js snippet for transaction workflow for document"
+                                + ": " + transaction.getString(JsonAttributes.ID), err);
+                        return Single.error(new BadRequestException("Transaction Workflow encountered error executing "
+                                + "CTPA js snippet for document: " + transaction.getString(JsonAttributes.ID), err));
+                    }));
+        } else {
+            return Single.just(transaction);
         }
-        if (StringUtils.isNotBlank(currentState.getSubState())) {
-            request.getData().getFromState()
-                    .setSubStateName(currentState.getSubState());
-        }
-        if (StringUtils.isNotBlank(nextState.getSubState())) {
-            request.getData().getToState().setSubStateName(nextState.getSubState());
-        }
-
-        context.log().debug("TLDBWorkflowHelper: Retrieving Condition JS Snippets.");
-        return context.transport().events()
-                .send(GET_CONDITION_JS, WORKFLOW_MANAGER_APP_NAME,
-                        request, WorkflowManagerGetTransitionConditionsResponseV1.class)
-                .onErrorResumeNext(ex -> {
-                    context.log().error("Unable to retrieve condition js snippet", ex);
-                    return Single.error(ex);
-                });
     }
 
     /**
@@ -1908,7 +1991,7 @@ public class WorldviewWorkflowHelper {
      * @param nextState             - next state
      * @return Single of WorkflowManagerGetTransitionActionsResponseV0
      */
-    private static Single<List<SubWorkflowData.CodeSnippit>> getTransitionJavascriptSnippet(
+    public static Single<List<SubWorkflowData.CodeSnippit>> getTransitionJavascriptSnippet(
             DnpContextRx contextRx, CommonConditionV1 condition, String subWorkflowObjectType,
             WorkflowData workflowData, WorkflowState currentState, WorkflowState nextState) {
         if  (StringUtils.isEmpty(workflowData.getBaseWorkflowId())) {
@@ -1985,7 +2068,6 @@ public class WorldviewWorkflowHelper {
         Boolean alreadyTriggeredRebuild = (Boolean) context.instanceCache().getCache()
                 .get(RECENTLY_SENT_REBUILD);
         return !Objects.isNull(alreadyTriggeredRebuild) && alreadyTriggeredRebuild;
-
     }
 
     /**
@@ -2341,6 +2423,13 @@ public class WorldviewWorkflowHelper {
             delegator.updateCreateJsonsWithWorkflowStates(batch,
                     workflowProcessedJsonMap.get(FactGenerator.Action.CREATE));
         }
+
+        if (workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE) != null
+                && !workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE).isEmpty()) {
+            context.log().debug("Updating write batch update data with workflow states");
+            delegator.updateUpdateJsonsWithWorkflowStates(batch,
+                    workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE));
+        }
         return Single.just(batch);
     }
 
@@ -2388,14 +2477,15 @@ public class WorldviewWorkflowHelper {
      * @param jsonFromStore           - transaction workflow json from the db
      * @param operation               - type of s3 operation
      * @param keyRelative             - s3 key relative
+     * @param contextLogger           - logger
      * @return something
      */
     public static Single<JsonObject> validateTransactionWorkflow(JsonObject transactionWorkflowJson,
                                                                  JsonObject jsonFromStore,
-                                                                 WorldviewWorkflowHelper.S3WriteOperation operation,
-                                                                 String keyRelative) {
+                                                                 S3WriteOperation operation,
+                                                                 String keyRelative, ContextLogger contextLogger) {
         if (operation == S3WriteOperation.UPDATE) {
-            return validateTransactionWorkflowUpdate(transactionWorkflowJson, jsonFromStore);
+            return validateTransactionWorkflowUpdate(transactionWorkflowJson, jsonFromStore, contextLogger);
         } else if (operation == S3WriteOperation.CREATE) {
             return validateNewTransactionWorkflow(transactionWorkflowJson);
         } else {
@@ -2426,55 +2516,62 @@ public class WorldviewWorkflowHelper {
      * Validation of a transaction workflow update.
      *
      * @param transactionWorkflowJson - transaction workflow json
-     * @param jsonFromStore - transaction workflow json from db
+     * @param jsonFromStore           - transaction workflow json from db
+     * @param contextLogger           - logger
      * @return validated json
      */
     private static Single<JsonObject> validateTransactionWorkflowUpdate(JsonObject transactionWorkflowJson,
-                                                                        JsonObject jsonFromStore) {
+                                                                        JsonObject jsonFromStore,
+                                                                        ContextLogger contextLogger) {
+        contextLogger.debug("Validate transaction, json from store: " + jsonFromStore);
+        contextLogger.debug("Validate transaction, new json: " + transactionWorkflowJson);
+
         TransactionProcessStatus processStatusFromStore = TransactionProcessStatus
                 .fromValue(jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                         .getString(JsonAttributes.PROCESS_STATUS));
-        TransactionProcessStatus processStatus = TransactionProcessStatus
+        TransactionProcessStatus newProcessStatus = TransactionProcessStatus
                 .fromValue(transactionWorkflowJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                         .getString(JsonAttributes.PROCESS_STATUS));
 
         if (processStatusFromStore == TransactionProcessStatus.PENDING_START
-                && (processStatus != TransactionProcessStatus.PENDING_START
-                && processStatus != TransactionProcessStatus.SUBMITTED)) {
+                && (newProcessStatus != TransactionProcessStatus.PENDING_START
+                && newProcessStatus != TransactionProcessStatus.SUBMITTED)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_PENDING_START_STATE_FAILED));
-        } else if ((processStatusFromStore != TransactionProcessStatus.PENDING_START)
+        } else if ((isStatusPaused(processStatusFromStore) && isStatusCompleted(newProcessStatus))
                 && isWorkflowStateChanged(transactionWorkflowJson, jsonFromStore)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED));
         } else if (processStatusFromStore == TransactionProcessStatus.ACTIVE) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL));
-        } else if (processStatusFromStore == TransactionProcessStatus.SUBMITTED) {
+        } else if (processStatusFromStore == TransactionProcessStatus.SUBMITTED
+                && ((newProcessStatus != TransactionProcessStatus.PENDING_START
+                && newProcessStatus != TransactionProcessStatus.ERROR)
+                || isTransactionWorkflowHeaderChangeInvalid(transactionWorkflowJson, jsonFromStore, null))) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_SUBMITTED_FAIL));
         } else if (processStatusFromStore == TransactionProcessStatus.RETRYING) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ERROR_RETRYABLE_FAIL));
         } else if (processStatusFromStore == TransactionProcessStatus.DONE
-                && isTransactionWorkflowHeaderChanged(transactionWorkflowJson, jsonFromStore)) {
+                && isTransactionWorkflowHeaderChangeInvalid(transactionWorkflowJson, jsonFromStore, null)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_SUCCESS_FAIL));
         } else if (processStatusFromStore == TransactionProcessStatus.ERROR
-                && isTransactionWorkflowHeaderChanged(transactionWorkflowJson, jsonFromStore)) {
+                && isTransactionWorkflowHeaderChangeInvalid(transactionWorkflowJson, jsonFromStore, null)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL));
-        } else if ((processStatusFromStore == TransactionProcessStatus.PAUSED
-                        || processStatusFromStore == TransactionProcessStatus.PAUSED_WTH_ERROR)
-                && (processStatus != TransactionProcessStatus.DONE
-                && processStatus != TransactionProcessStatus.SUBMITTED
-                && processStatus != TransactionProcessStatus.PAUSED)) {
+        } else if (checkPausedStatusChangeInvalid(processStatusFromStore, newProcessStatus)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED));
+        } else if (isStatusPaused(processStatusFromStore)
+                && isTransactionWorkflowHeaderChangeInvalid(transactionWorkflowJson, jsonFromStore, null)) {
+            return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_PAUSED_FAIL));
         } else if (StringUtils.isNotBlank(jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))
                 && StringUtils.isBlank(transactionWorkflowJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))
-                && (processStatus != TransactionProcessStatus.PAUSED
+                && (newProcessStatus != TransactionProcessStatus.PAUSED
                 || processStatusFromStore != TransactionProcessStatus.PAUSED)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_BTPA_FAILED));
         } else if (StringUtils.isNotBlank(jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION))
                 && StringUtils.isBlank(transactionWorkflowJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION))
-                && (processStatus != TransactionProcessStatus.PAUSED
+                && (newProcessStatus != TransactionProcessStatus.PAUSED
                 || processStatusFromStore != TransactionProcessStatus.PAUSED)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_CTPA_FAILED));
         } else {
@@ -2483,15 +2580,51 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Makes sure a paused transaction has a valid status change if applicable.
+     *
+     * @param processStatusFromStore Original process status
+     * @param processStatus change to process status
+     * @return true if invalid; false if valid
+     */
+    private static boolean checkPausedStatusChangeInvalid(
+            TransactionProcessStatus processStatusFromStore, TransactionProcessStatus processStatus) {
+        return (processStatusFromStore == TransactionProcessStatus.PAUSED
+                && (processStatus != TransactionProcessStatus.DONE
+                && processStatus != TransactionProcessStatus.SUBMITTED
+                && processStatus != TransactionProcessStatus.PAUSED))
+                || (processStatusFromStore == TransactionProcessStatus.PAUSED_WTH_ERROR
+                && (processStatus != TransactionProcessStatus.DONE
+                && processStatus != TransactionProcessStatus.SUBMITTED
+                && processStatus != TransactionProcessStatus.PAUSED_WTH_ERROR));
+    }
+
+    /**
      * Checks if the headers from the json are different from the json in the database.
      *
      * @param transactionWorkflowJson - workflow json object
      * @param jsonFromStore - workflow json object from the database
+     * @param s3Owner - Caller for update. TWR follows different rules if it's the owner.
      * @return isTransactionWorkflowHeaderChanged boolean
      */
-    public static boolean isTransactionWorkflowHeaderChanged(JsonObject transactionWorkflowJson,
-                                                              JsonObject jsonFromStore) {
-        if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.ID),
+    public static boolean isTransactionWorkflowHeaderChangeInvalid(
+            JsonObject transactionWorkflowJson, JsonObject jsonFromStore, S3ClientOwner s3Owner) {
+        JsonObject newDetails = transactionWorkflowJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+        JsonObject detailsFromStore = jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+        if (StringUtils.equals(detailsFromStore.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.DONE.value())
+                && !(StringUtils.equals(newDetails.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.DONE.value())
+                || StringUtils.equals(newDetails.getString(JsonAttributes.PROCESS_STATUS),
+                        TransactionProcessStatus.SUBMITTED.value()))) {
+            return true;
+        } else if (StringUtils.equals(detailsFromStore.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.ERROR.value())
+                && !(StringUtils.equals(newDetails.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.ERROR.value())
+                || StringUtils.equals(newDetails.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.SUBMITTED.value()))) {
+            return true;
+        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.ID),
                 transactionWorkflowJson.getString(JsonAttributes.ID))) {
             return true;
         } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.SCHEMA_ID),
@@ -2524,17 +2657,59 @@ public class WorldviewWorkflowHelper {
         } else if (!jsonFromStore.getLong(JsonAttributes.LAST_UPDATE_DATE)
                 .equals(transactionWorkflowJson.getLong(JsonAttributes.LAST_UPDATE_DATE))) {
             return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                transactionWorkflowJson.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
+        } else if (hasInvalidCurrentProcessStatus(detailsFromStore, newDetails, s3Owner)) {
             return true;
-        } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.WORKFLOW_SUB_STATE),
-                transactionWorkflowJson.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+        } else if (!StringUtils.equals(detailsFromStore.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID),
+                newDetails.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID))) {
             return true;
-        } else if (!jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                .equals(transactionWorkflowJson.getJsonObject(JsonAttributes.TRANSACTION_DETAILS))) {
+        } else if (!StringUtils.equals(detailsFromStore.getString(JsonAttributes.BASE_TRANSITION_POST_ACTION),
+                newDetails.getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))) {
             return true;
+        } else if (!StringUtils.equals(detailsFromStore.getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION),
+                newDetails.getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION))) {
+            return true;
+        } else if (!StringUtils.equals(detailsFromStore.getString(JsonAttributes.MESSAGE_SERVICE),
+                newDetails.getString(JsonAttributes.MESSAGE_SERVICE))) {
+            return true;
+        } else if (StringUtils.equals(detailsFromStore.getString(JsonAttributes.PROCESS_STATUS),
+                TransactionProcessStatus.SUBMITTED.value())) {
+            if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                    transactionWorkflowJson.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
+                return true;
+            } else if (!StringUtils.equals(jsonFromStore.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                    transactionWorkflowJson.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+                return true;
+            } else {
+                return false;
+            }
         } else {
             return false;
+        }
+    }
+
+    private static boolean hasInvalidCurrentProcessStatus(JsonObject detailsFromStore,
+                                                          JsonObject newDetails, S3ClientOwner s3Owner) {
+        String newStatus = newDetails.getString(JsonAttributes.PROCESS_STATUS);
+        TransactionProcessStatus statusFromStore = TransactionProcessStatus.fromValue(
+                detailsFromStore.getString(JsonAttributes.PROCESS_STATUS));
+        if (S3ClientOwner.TRACELINK_TWF.equals(s3Owner)) {
+            return !(newStatus.equals(TransactionProcessStatus.ACTIVE.value())
+                    || newStatus.equals(TransactionProcessStatus.DONE.value())
+                    || newStatus.equals(TransactionProcessStatus.PAUSED.value())
+                    || newStatus.equals(TransactionProcessStatus.PAUSED_WTH_ERROR.value())
+                    || (TransactionProcessStatus.SUBMITTED.equals(statusFromStore)
+                    && StringUtils.equals(TransactionProcessStatus.SUBMITTED.value(), newStatus)));
+        } else {
+            if (isStatusPaused(statusFromStore)) {
+                return !(isStatusPaused(TransactionProcessStatus.fromValue(newStatus))
+                        || newStatus.equals(TransactionProcessStatus.SUBMITTED.value())
+                        || newStatus.equals(TransactionProcessStatus.DONE.value()));
+            } else {
+                return !(newStatus.equals(TransactionProcessStatus.SUBMITTED.value())
+                        || newStatus.equals(TransactionProcessStatus.DONE.value())
+                        || newStatus.equals(TransactionProcessStatus.PENDING_START.value())
+                        || newStatus.equals(TransactionProcessStatus.ERROR.value()));
+            }
         }
     }
 
@@ -2546,6 +2721,19 @@ public class WorldviewWorkflowHelper {
      */
     public static boolean isTransactionWorkflow(JsonObject jsonObject) {
         return jsonObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS) != null;
+    }
+
+    /**
+     * Checks if transaction status is unsubmitted.
+     *
+     * @param transactionDetails - from transaction object
+     * @return flag if unsubmitted transaction
+     */
+    public static boolean isUnsubmittedTransactionWorkflow(JsonObject transactionDetails) {
+        return Objects.isNull(transactionDetails)
+                || StringUtils.isEmpty(transactionDetails.getString(JsonAttributes.PROCESS_STATUS))
+                || StringUtils.equals(TransactionProcessStatus.PENDING_START.value(),
+                transactionDetails.getString(JsonAttributes.PROCESS_STATUS));
     }
 
     /**
@@ -2591,6 +2779,28 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Checks if a transaction process status is for a completed transaction.
+     *
+     * @param status status for transaction
+     * @return true if one of the completed statuses
+     */
+    public static boolean isStatusCompleted(TransactionProcessStatus status) {
+        return TransactionProcessStatus.DONE.equals(status) || TransactionProcessStatus.ERROR.equals(status);
+    }
+
+    /**
+     * Checks if a TPA Status should enable BTPA operations.
+     *
+     * @param status TPA Status of transaction
+     * @return True for PENDING, PERSISTS_AND_REPEAT, PERSIST_AND_REPEAT_BREAK
+     */
+    public static boolean isBtpaOperationStatus(TransitionPostActionStatus status) {
+        return TransitionPostActionStatus.PENDING.equals(status)
+                || TransitionPostActionStatus.BTPA_PERSIST_AND_REPEAT.equals(status)
+                || TransitionPostActionStatus.BTPA_PERSIST_AND_REPEAT_BREAK.equals(status);
+    }
+
+    /**
      * Formats an invalid transition error.
      *
      * @param fromBase from base state
@@ -2609,5 +2819,223 @@ public class WorldviewWorkflowHelper {
             toBase += "," + toSub;
         }
         return INVALID_TRANSITION + "from [" + fromBase + "] to [" + toBase + "] for object: " + objectType;
+    }
+
+    /**
+     * Generates a guid and creates the identifier for the transaction.
+     *
+     * @param objectType - object type
+     * @return transaction identifier for s3
+     */
+    public static String generateTransactionS3Id(String objectType) {
+        String guid = DnpUtils.uuid();
+        String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(guid, objectType);
+        return S3TypeEnum.STATIC + SCHEMA_CONNECTOR + keyRelative;
+    }
+
+    /**
+     * Gets the key relative from the transaction identifier.
+     *
+     * @param transactionId - transaction identifier
+     * @return key relative
+     */
+    public static String getKeyRelativeFromTransaction(String transactionId) {
+        String[] array = StringUtils.split(transactionId, SCHEMA_CONNECTOR);
+        return array[1];
+    }
+
+    /**
+     * Take the transition that was made for the object and find the whole transition object in the workflow.
+     *
+     * @param context   context
+     * @param condition From and To state
+     * @param workflow  Whole workflow
+     * @param transaction  Transaction details
+     * @return Transition object for the workflow
+     */
+    public static Single<Pair<WorkflowData.Transition, JsonObject>> findPerformedTransition(
+            DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow, JsonObject transaction) {
+        return findBaseStateTransition(context, condition, workflow, transaction)
+                .flatMap(transition -> findSubStateTransition(context, condition, workflow, transaction, transition));
+    }
+
+    /**
+     * Take the transition that was made for the object and try to find the whole substate transition
+     * object in the sub workflow if it exists.
+     * If a Base transition post action (BTPA) exists, populate it on the Transaction so
+     * the main handler can send that request after this handler returns a response to it.
+     *
+     * @param context             DNP Context
+     * @param condition           From and To state
+     * @param workflow            Whole workflow
+     * @param transaction         current state information
+     * @param baseStateTransition base state transition
+     * @return Substate transition object if it exists. If not, returns the base transition that was passed in.
+     */
+    private static Single<Pair<WorkflowData.Transition, JsonObject>> findSubStateTransition(
+            DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow, JsonObject transaction,
+            WorkflowData.Transition baseStateTransition) {
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                .remove(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION);
+        if ((Objects.nonNull(workflow.getSubWorkflow())
+                && Objects.nonNull(workflow.getSubWorkflow().getCustomTransitions()))
+                || Objects.isNull(baseStateTransition)) {
+            context.log().debug(" We're attempting to find the sub state transition. logging "
+                    + "condition again: {}", condition);
+            return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
+                            .filter(subStateTransition -> {
+                                boolean found = StringUtils.equals(condition.getData().getFromState().getBaseState(),
+                                        subStateTransition.fromBaseState)
+                                        && StringUtils.equals(
+                                        condition.getData().getToState().getBaseState(),
+                                        subStateTransition.toBaseState)
+                                        && StringUtils.equals(
+                                        condition.getData().getFromState().getSubState(),
+                                        subStateTransition.fromSubState)
+                                        && StringUtils.equals(
+                                        condition.getData().getToState().getSubState(),
+                                        subStateTransition.toSubState);
+                                context.log().debug(" did we find something in [{}]: {}",
+                                        subStateTransition, found);
+                                return found;
+                            })
+                            .findAny())
+                    .flatMap(optionalCustomTransition -> {
+                        transaction.getJsonObject(JsonAttributes.DATA)
+                                .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                        TransitionPostActionStatus.PENDING.value());
+                        String btpa = getMessageSentForBstpaString(
+                                baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
+                        if (StringUtils.isNotEmpty(btpa)) {
+                            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                    .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
+                            transaction.getJsonObject(JsonAttributes.DATA)
+                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                            TransitionPostActionStatus.PENDING.value());
+                        } else if (!StringUtils.equals(condition.getData().getFromState().getBaseState(),
+                                condition.getData().getToState().getBaseState())) {
+                            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                    .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
+                            transaction.getJsonObject(JsonAttributes.DATA)
+                                    .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                            TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+                        }
+                        if (optionalCustomTransition.isPresent()) {
+                            context.log().debug(" Found, setting CTPA if snippets exist");
+                            if (!optionalCustomTransition.get().customTransitionActions.isEmpty()) {
+                                String ctpa = optionalCustomTransition.get().fromBaseState + ","
+                                        + optionalCustomTransition.get().fromSubState + ":"
+                                        + optionalCustomTransition.get().toBaseState + ","
+                                        + optionalCustomTransition.get().toSubState;
+                                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                        .put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION, ctpa);
+                                if (StringUtils.isEmpty(btpa)) {
+                                    transaction.getJsonObject(JsonAttributes.DATA)
+                                            .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                                    TransitionPostActionStatus.BTPA_COMPLETED.value());
+                                }
+                            } else if (StringUtils.isEmpty(btpa)) {
+                                transaction.getJsonObject(JsonAttributes.DATA)
+                                        .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                                TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+                            }
+                            context.log().debug(" Going to return custom transition: {}",
+                                    optionalCustomTransition.get());
+                            return Single.just(Pair.of(
+                                    optionalCustomTransition.get()
+                                            .withMessageTypeFqn(baseStateTransition.messageTypeFqn)
+                                            .withMessageService(baseStateTransition.messageService), transaction));
+                        } else {
+                            context.log().debug(" Nope not found, just BTPA");
+                            return Single.just(Pair.of(baseStateTransition, transaction));
+                        }
+                    });
+        } else {
+            context.log().debug(" No custom transition attempted whatsoever");
+            String btpa = getMessageSentForBstpaString(
+                    baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
+            if (StringUtils.isEmpty(btpa)) {
+                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
+                transaction.getJsonObject(JsonAttributes.DATA)
+                        .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                TransitionPostActionStatus.BTPA_AND_CTPA_COMPLETED.value());
+            } else {
+                transaction.getJsonObject(JsonAttributes.DATA)
+                        .put(JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                TransitionPostActionStatus.PENDING.value());
+            }
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
+            context.log().debug(" Going to return base transition: {}", baseStateTransition);
+            return Single.just(Pair.of(baseStateTransition, transaction));
+        }
+    }
+
+
+    /**
+     * Take the transition that was made for the object and find the whole transition object in the base workflow.
+     *
+     * @param context     context
+     * @param condition   From and To state
+     * @param workflow    Whole workflow
+     * @param transaction OBject to update if a base state transition occurs while paused
+     * @return Single transition object. Returns a new object if a matching one was not found.
+     */
+    private static Single<WorkflowData.Transition> findBaseStateTransition(
+            DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow, JsonObject transaction) {
+        return Single.fromCallable(() -> workflow.getTransitions().stream().filter(transition ->
+                                StringUtils.equals(condition.getData().getFromState().getBaseState(),
+                                        transition.fromBaseState)
+                                        && StringUtils.equals(
+                                        condition.getData().getToState().getBaseState(), transition.toBaseState))
+                        .findAny())
+                .map(transition -> {
+                    if (transition.isEmpty()) {
+                        context.log().debug("No base state transition found. Checking for sub state transition");
+                        return new WorkflowData.Transition();
+                    } else {
+                        context.log().debug("Found a base state transition: {}", transition.get());
+                        if (isStatusPaused(TransactionProcessStatus.fromValue(
+                                transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                        .getString(JsonAttributes.PROCESS_STATUS)))) {
+                            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(
+                                    JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+                            transaction.getJsonObject(JsonAttributes.DATA).put(
+                                    JsonAttributes.TRANSITION_POST_ACTION_STATUS,
+                                    TransitionPostActionStatus.PENDING.value());
+                        }
+                        return transition.get();
+                    }
+                });
+    }
+
+    /**
+     * Standardizes the construction of the string populated for messageSentForBstpa.
+     *
+     * @param messageService MessageService to send to
+     * @param messageType MessageType to send to
+     * @return messageService|messageType, can be null
+     */
+    private static String getMessageSentForBstpaString(String messageService, String messageType) {
+        return (StringUtils.isNotEmpty(messageService) && StringUtils.isNotEmpty(messageType)
+                && !StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE, messageType))
+                ? String.join("|", messageService, messageType)
+                : null;
+    }
+
+    /**
+     * Converts the guid into a s3 identifier.
+     *
+     * @param id - guid
+     * @param objectType - object type
+     * @return s3 identifier
+     */
+    public static String convertGuidToS3Identifier(String id, String objectType) {
+        if (!StringUtils.contains(id, SCHEMA_CONNECTOR)) {
+            String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(id, objectType);
+            id = S3TypeEnum.STATIC + SCHEMA_CONNECTOR + keyRelative;
+        }
+        return id;
     }
 }

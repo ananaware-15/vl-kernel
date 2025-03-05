@@ -1,21 +1,21 @@
 package com.tracelink.dnp.sdk.context.metric.js;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Clock;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Timer;
-import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -43,7 +43,7 @@ public class MetricClientJs {
     public MetricClientJs(ModuleContext moduleContext, PolyglotInterop interop) {
         this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.interop = interop;
-        this.moduleName = String.join(".", moduleContext.getAppName(), moduleContext.getModuleName());
+        this.moduleName = String.join(".", moduleContext.getApplicationName(), moduleContext.getModuleName());
     }
 
     /**
@@ -83,7 +83,7 @@ public class MetricClientJs {
             returnType = @JsReturnType(type = CounterJs.class,
                     description = "A new or existing counter metric"))
     @HostAccess.Export
-    public CounterJs counter(String name, JsonObject tags) {
+    public CounterJs counter(String name, TLJsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
         Counter counter = metricRegistry.counter(moduleName, name, tagsList);
         return new CounterJs(counter, interop);
@@ -145,7 +145,7 @@ public class MetricClientJs {
             returnType = @JsReturnType(type = FunctionCounterJs.class,
                     description = "A new or existing function counter"))
     @HostAccess.Export
-    public FunctionCounterJs counter(String name, Value obj, ToDoubleFunction<Value> countFunction, JsonObject tags) {
+    public FunctionCounterJs counter(String name, Value obj, ToDoubleFunction<Value> countFunction, TLJsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
         FunctionCounter counter = metricRegistry.counter(moduleName, name, obj, countFunction, tagsList);
         return new FunctionCounterJs(counter, interop);
@@ -190,7 +190,7 @@ public class MetricClientJs {
      * @return The object that was passed in so the registration can be done as part of an assignment statement
      */
     // @HostAccess.Export - Temporarily removing from exported interface
-    public Value gauge(String name, Value obj, ToDoubleFunction<Value> valueFunction, JsonObject tags) {
+    public Value gauge(String name, Value obj, ToDoubleFunction<Value> valueFunction, TLJsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
         return metricRegistry.gauge(moduleName, name, obj, valueFunction, tagsList);
     }
@@ -233,7 +233,7 @@ public class MetricClientJs {
             returnType = @JsReturnType(type = DistributionSummaryJs.class,
                     description = "A new or existing distribution summary counter"))
     @HostAccess.Export
-    public DistributionSummaryJs summary(String name, JsonObject tags) {
+    public DistributionSummaryJs summary(String name, TLJsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
         DistributionSummary summary = metricRegistry.summary(moduleName, name, tagsList);
         return new DistributionSummaryJs(summary, interop);
@@ -277,7 +277,7 @@ public class MetricClientJs {
             returnType = @JsReturnType(type = TimerJs.class,
                     description = "A new or existing timer"))
     @HostAccess.Export
-    public TimerJs timer(String name, JsonObject tags) {
+    public TimerJs timer(String name, TLJsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
         Timer timer = metricRegistry.timer(moduleName, name, tagsList);
         return new TimerJs(timer, interop);
@@ -297,7 +297,7 @@ public class MetricClientJs {
         return new TimerSampleJs(Timer.start());
     }
 
-    private List<Pair<String, String>> getTags(JsonObject tags) {
+    private List<Pair<String, String>> getTags(TLJsonObject tags) {
         return Try.ofNullable(tags)
                 .map(jo -> jo.stream()
                         .filter(MetricClientJs::entryNoneNull)

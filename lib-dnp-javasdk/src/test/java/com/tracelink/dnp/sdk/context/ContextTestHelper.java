@@ -16,11 +16,15 @@ import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.polyglot.CachedFileSystem;
+import com.tracelink.dnp.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
@@ -50,10 +54,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
-import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -176,6 +176,7 @@ public class ContextTestHelper {
 
     protected ScheduledExecutorService timerClientExecutorService;
     private final AtomicBoolean messageConsumerRegistered = new AtomicBoolean();
+    private static boolean manualAwsMocks = false;
 
     @BeforeClass
     public static void beforeTestClass() {
@@ -242,7 +243,8 @@ public class ContextTestHelper {
         MPFTestBaseHelper.initMocks();
 
         verticleMessengerCountDown.reset();
-        var verticleMessenger = new VerticleMessenger(vertx, moduleContext, verticleMessengerCountDown::countDown);
+        var altLogger = UnitTestUtils.createUnitTestLogger(getClass());
+        var verticleMessenger = new VerticleMessenger(vertx, moduleContext, altLogger, verticleMessengerCountDown::countDown);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
@@ -257,9 +259,9 @@ public class ContextTestHelper {
                 .withVertx(vertx)
                 .withMessenger(verticleMessenger)
                 .withMetricRegistry(metricRegistry)
-                .withModuleContext(moduleContext)
+                .withModuleInfo(moduleContext)
                 .withFileSystem(fileSystem)
-                .withLogger(contextLogger)
+                .withLogger(altLogger)
                 .build()
                 .get();
     }
@@ -278,6 +280,7 @@ public class ContextTestHelper {
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
         ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(messenger);
         ModuleCollection.removeAll(moduleContext);
+        manualAwsMocks = false;
     }
 
     public static void mockAWSClient() {
@@ -323,14 +326,17 @@ public class ContextTestHelper {
     }
 
     public static void mockAWSClientRx() {
-        mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
-                PowerMockito.mock(ElasticsearchClientRx.class),
-                PowerMockito.mock(MemcachedClientRxImpl.class));
+        if (!manualAwsMocks) {
+            mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
+                    PowerMockito.mock(ElasticsearchClientRx.class),
+                    PowerMockito.mock(MemcachedClientRxImpl.class));
+        }
     }
 
     public static void mockAWSClientRx(S3ClientRx s3ClientRx,
                                        ElasticsearchClientRx elasticsearchClientRx,
                                        MemcachedClientRxImpl memcachedClientRxImpl) {
+        manualAwsMocks = true;
         PowerMockito.spy(DnpContextRxImpl.class);
         Try.run(() -> {
             PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,

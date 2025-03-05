@@ -9,15 +9,20 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev4.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev6.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -27,6 +32,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -56,10 +62,12 @@ public class TLMessagePipelineManager {
     private String deadletterQueueTopicName = "";
     private final AtomicBoolean started = new AtomicBoolean(false);
     protected static final long CONFIG_CHECK_INTERVAL_MS = 30000;
-    private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
+    private final AtomicBoolean deploymentInProgress = new AtomicBoolean(true);
     private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);
     private final AtomicInteger consecutiveEmptyPollResponses = new AtomicInteger(0);
     private final AtomicBoolean sqsBackoffInProgress = new AtomicBoolean(true);
+    private final AtomicBoolean deploymentErrorShutdown = new AtomicBoolean(false);
+    private final AtomicBoolean isStartupComplete = new AtomicBoolean(false);
     public static final int DEFAULT_SQS_INITIAL_DELAY_IN_SECONDS = 10;
     public static final int DEFAULT_SQS_RETRIES = 3;
     public static final long DEFAULT_SQS_POLL_INTERVAL_IN_MS = 10000L;
@@ -71,6 +79,7 @@ public class TLMessagePipelineManager {
             .withMpfSqsRetries(DEFAULT_SQS_RETRIES)
             .withMpfSqsPollIntervalInMs(DEFAULT_SQS_POLL_INTERVAL_IN_MS)
             .withMpfSqsResumeAfterEmptyPolls(DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS);
+    private boolean isParallelConsumerEnabled = false;
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -105,7 +114,7 @@ public class TLMessagePipelineManager {
         this.moduleContext = moduleContext;
         contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         contextLogger.info("Updated moduleContext for TLMessagePipelineManager for app: {}",
-                moduleContext.getAppName());
+                moduleContext.getApplicationName());
         moduleContextIsStale.set(false);
         if (this.mpfSqsClient != null) {
             this.mpfSqsClient.handleUpdateModuleContext(moduleContext);
@@ -119,7 +128,7 @@ public class TLMessagePipelineManager {
         moduleContextIsStale.set(true);
     }
 
-    public boolean hasMessagePipelines() {
+    protected boolean hasMessagePipelines() {
         return !messagePipelines.isEmpty();
     }
 
@@ -150,7 +159,7 @@ public class TLMessagePipelineManager {
                                             + "app {}. The pipeline manager will continue polling for data", appName);
                                     return Maybe.empty();
                                 }))
-                                .flatMap(messagePipelineConfigs -> mpfSqsClient.defineSqsQueues(messagePipelineConfigs)
+                                .flatMap(messagePipelineConfigs -> defineSqsQueues(messagePipelineConfigs)
                                         .andThen(Maybe.defer(() -> Maybe.just(messagePipelineConfigs))))
                                 .flatMapObservable(Observable::fromIterable)
                                 .map(messagePipeline ->
@@ -161,7 +170,7 @@ public class TLMessagePipelineManager {
                                         return startAndStoreMessagePipeline(pipeline)
                                                 .doOnError(err -> {
                                                     started.set(false);
-                                                    contextLogger.error("Fail to start message pipeline", err);
+                                                    contextLogger.error("Failed to start message pipeline", err);
                                                 });
                                     } else {
                                         contextLogger.info("Consumption is paused. Not starting pipeline");
@@ -171,14 +180,18 @@ public class TLMessagePipelineManager {
                                 .doOnComplete(() -> {
                                     vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                                             checkAndConfigChange(appName)
-                                                    .doOnError(err -> contextLogger.error("Fail to check and apply "
-                                                            + "pipeline config for " + appName, err))
+                                                    .doOnError(err -> contextLogger.error("Failed to check and "
+                                                            + "apply pipeline config for " + appName, err))
                                                     .subscribeOn(Schedulers.io())
                                                     .subscribe());
                                     contextLogger.info("Successfully started message pipeline manager for "
                                             + "app {}", appName);
                                     mpfSqsConfig = mpfSqsConfig == null ? DEFAULT_MPF_SQS_CONFIGURATION : mpfSqsConfig;
                                     vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
+                                })
+                                .doOnError(err -> {
+                                    started.set(false);
+                                    contextLogger.error("Failed to start message pipeline manager", err);
                                 });
                     } else {
                         return Completable.complete();
@@ -186,7 +199,33 @@ public class TLMessagePipelineManager {
                 });
     }
 
+    /**
+     * Define SQS queues (if needed) for the app on startup.
+     * If failure occurs will retry (default 5 times), setting liveness to false once retries are exceeded.
+     *
+     * @param messagePipelineConfigs Message pipeline configs containing SQS configs for queues to define.
+     * @return Completable
+     */
+    private Completable defineSqsQueues(
+            List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelineConfigs) {
+        long maxRetryCount = EnvironmentUtils.getDefaultAppConfigExceptionRetryCount();
+        ExponentialRetryRx backoff = ExponentialRetryRx.builder()
+                .withExponentialDelay(
+                        EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
+                .withMaximumRetryCount(maxRetryCount)
+                .withDoOnError((ex, retryCount) ->
+                        contextLogger.warn(String.format("Failed to define SQS queues for app [%s], retry %d/%d",
+                                moduleContext.getApplicationName(), retryCount, maxRetryCount), ex))
+                .build();
+        return Completable.defer(() -> mpfSqsClient.defineSqsQueues(messagePipelineConfigs))
+                .retryWhen(backoff)
+                .doOnError(err -> LivenessManager.getInstance().setAliveStatusFalse(
+                        String.format("Failed to define SQS queues for app %s on startup",
+                                moduleContext.getApplicationName())));
+    }
+
     protected void pollSqs() {
+        //TODO : TL-59795
         Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
         if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
             pollSqsAndResume(pipeline.get())
@@ -238,7 +277,7 @@ public class TLMessagePipelineManager {
      *
      * @return Completable
      */
-    public Completable disable() {
+    protected Completable disable() {
         return Observable.fromIterable(messagePipelines.values())
                 .doOnSubscribe(disposable -> contextLogger.info("Disabling Message Pipeline"))
                 .doOnComplete(() -> contextLogger.info("Completed Message Pipeline disabling"))
@@ -252,7 +291,7 @@ public class TLMessagePipelineManager {
                 .doOnError(err -> contextLogger.error("App name is empty", err))
                 .flatMapMaybe(mpfConfigRetriever::getConfigForAppMessageInfo)
                 .doOnSuccess(appMessageInfo -> contextLogger.debug("appMessageInfo is {}", appMessageInfo))
-                .doOnError(err -> contextLogger.error("Fail to get app message info", err))
+                .doOnError(err -> contextLogger.error("Failed to get app message info", err))
                 .map(appMessageInfo -> {
                     deadletterQueueTopicName = appMessageInfo.getDeadLetterQueue();
                     return appMessageInfo;
@@ -267,6 +306,8 @@ public class TLMessagePipelineManager {
             ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline, String deadletterQueueTopicName) {
         mpfSqsConfig = messagePipeline.getMpfSqsConfiguration() == null
                 ? DEFAULT_MPF_SQS_CONFIGURATION : messagePipeline.getMpfSqsConfiguration();
+        isParallelConsumerEnabled = Objects.nonNull(messagePipeline.getIsParallelConsumerEnabled())
+                && messagePipeline.getIsParallelConsumerEnabled();
         return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName, mpfSqsClient);
     }
 
@@ -281,8 +322,8 @@ public class TLMessagePipelineManager {
      */
     private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.start()
-                .doOnError(err -> contextLogger.error("Fail to start message pipeline {}",
-                        tlMessagePipeline.getName()))
+                .doOnError(err -> contextLogger.error("Failed to start message pipeline {}",
+                        tlMessagePipeline.getName(), err))
                 .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
     }
 
@@ -293,19 +334,15 @@ public class TLMessagePipelineManager {
      * needed.
      *
      * @param tlMessagePipeline     Pipeline to start and store
-     * @param appStartupComplete    Is app startup complete?
      * @return Completable
      */
-    private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline,
-                                                                 boolean appStartupComplete) {
+    private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
         return startAndStoreMessagePipeline(tlMessagePipeline)
                 .andThen(Completable.defer(() -> deploymentInProgress.get()
                         ? tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
-                        : Completable.complete()))
+                        : Completable.fromAction(() ->
+                        tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.DEPLOYMENT))))
                 .doOnComplete(() -> {
-                    if (appStartupComplete) {
-                        tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);
-                    }
                     if (!sqsBackoffInProgress.get()) {
                         tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
                     }
@@ -314,7 +351,7 @@ public class TLMessagePipelineManager {
 
     private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.shutdown()
-                .doOnError(err -> contextLogger.error("Fail to shutdown message pipeline {}",
+                .doOnError(err -> contextLogger.error("Failed to shutdown message pipeline {}",
                         tlMessagePipeline.getName()))
                 .doFinally(() -> messagePipelines.remove(tlMessagePipeline.getName()));
     }
@@ -324,7 +361,7 @@ public class TLMessagePipelineManager {
      *
      * @return Completable
      */
-    Completable pausePipelinesForDeployment() {
+    protected Completable pausePipelinesForDeployment() {
         return Completable.fromAction(() -> deploymentInProgress.set(true))
                 .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
                         .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
@@ -334,48 +371,25 @@ public class TLMessagePipelineManager {
     /**
      * Resumes all message pipeline message consumption after a deployment.
      *
-     * @param   isAppStarted        Flag to indicate whether the app has finished startup or not
      * @return Completable
      */
-    Completable resumePipelinesAfterDeployment(boolean isAppStarted) {
+    protected Completable resumePipelinesAfterDeployment() {
         return Completable.fromAction(() -> {
             deploymentInProgress.set(false);
         }).andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
-                        .andThen(isAppStarted
-                                ? pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START)
-                                : Completable.complete())).collect(Collectors.toList())));
-    }
-
-    /**
-     * Pauses all message pipelines from consuming messages, due to app startup
-     *
-     * @return Completable
-     */
-    Completable pausePipelinesForStartup() {
-        return Completable.fromAction(() -> {
-            contextLogger.debug(() -> "Pausing " + messagePipelines.size() + " pipelines for startup");
-        })
-        .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
-                .collect(Collectors.toList())));
-    }
-
-    /**
-     * Resumes all message pipeline message consumption after app startup completes.
-     *
-     * @return Completable
-     */
-    Completable resumePipelinesAfterStartup() {
-        return Completable.fromAction(() -> {
-            contextLogger.debug(() -> "Resuming " + messagePipelines.size() + " pipelines after startup");
-        })
-        .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
-                .collect(Collectors.toList()))).doOnComplete(() ->
+                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                .collect(Collectors.toList())))
+                .doOnComplete(() -> {
+                    if (isStartupComplete.compareAndSet(false, true)) {
                         consecutiveEmptyPollResponses.set(Objects.nonNull(mpfSqsConfig)
                                 ? mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()
-                                : DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS));
+                                : DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS);
+                    }
+                });
+    }
+
+    void setDeploymentErrorShutdown() {
+        deploymentErrorShutdown.set(true);
     }
 
     /**
@@ -383,77 +397,137 @@ public class TLMessagePipelineManager {
      * comparing what is currently in Redis and what is stored in messagePipelines member variable. If changes in
      * configuration are found, it will perform the creates / deletes / updates to bring the consumers into alignment
      * with configuration.  This method becomes a no-op if message consumption is globally disabled or if this pipeline
-     * manager has a stale module context (signalling no manifests are deployed).
+     * manager has a stale module context (signalling no manifests are deployed) or there was an error in deployment.
      *
      * @param appName the name of the app to check pipeline configuration changes for
      * @return Completable
      */
     protected Completable checkAndConfigChange(String appName) {
         return Single.fromCallable(() -> MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled()
-                && ! isModuleContextStale())
-                .flatMapCompletable(messageConsumptionEnabled -> messageConsumptionEnabled
-                        ? getMessagePipelineConfigs(appName)
-                        .flatMapCompletable(messagePipeConfigs -> {
-
-                            Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs =
-                                    new HashMap<>();
-                            for (ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline : messagePipeConfigs) {
-                                latestConfigs.put(messagePipeline.getMessagePipelineName(), messagePipeline);
-                            }
-
-                            List<TLMessagePipeline> toBeCreate = new ArrayList<>();
-                            List<TLMessagePipeline> toBeDelete = new ArrayList<>();
-                            List<TLMessagePipeline> toBeUpdate = new ArrayList<>();
-                            // Check for delete
-                            for (TLMessagePipeline tlMessagePipeline : this.messagePipelines.values()) {
-                                if (!latestConfigs.containsKey(tlMessagePipeline.getName())) {
-                                    toBeDelete.add(tlMessagePipeline);
-                                }
-                            }
-                            // Check for create
-                            for (ActionFetchAppMessageInfoMessagePipelineTypeDef newConfig : latestConfigs.values()) {
-                                String pipelineName = newConfig.getMessagePipelineName();
-                                if (!this.messagePipelines.containsKey(pipelineName)) {
-                                    TLMessagePipeline messagePipelineToBeAdd = createMessagePipeline(newConfig,
-                                            deadletterQueueTopicName);
-                                    toBeCreate.add(messagePipelineToBeAdd);
-                                } else {
-                                    ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig =
-                                            messagePipelines.get(pipelineName).getConfig();
-                                    if (!oldConfig.equals(newConfig)) {
-                                        toBeUpdate.add(messagePipelines.get(pipelineName));
-                                    }
-                                }
-                            }
-
-                            Completable sqsQueueUpdateCompletable = CollectionUtils.isEmpty(toBeCreate)
-                                    ? Completable.complete()
-                                    : mpfSqsClient.defineSqsQueues(toBeCreate.stream().map(TLMessagePipeline::getConfig)
-                                    .collect(Collectors.toList()));
-
-                            Completable deleteCompletable = Observable.fromIterable(toBeDelete)
-                                    .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
-
-                            Completable createCompletable = Observable.fromIterable(toBeCreate)
-                                    .flatMapCompletable(pipeline -> startAndStoreMessagePipelineAfterStartup(pipeline,
-                                            MPFMessagePipelineManagerRegistry.getInstance().isAppStartUpComplete()));
-
-                            Completable updateCompletable = Observable.fromIterable(toBeUpdate)
-                                    .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
-
-                            return sqsQueueUpdateCompletable
-                                    .andThen(Completable.defer(() -> deleteCompletable
-                                            .andThen(createCompletable)
-                                            .andThen(updateCompletable)));
-
-                        })
-                        : Completable.complete())
+                && ! isModuleContextStale() && ! deploymentErrorShutdown.get())
+                .flatMapCompletable(messageConsumptionEnabled -> {
+                    if (messageConsumptionEnabled) {
+                        return getPipelineLatestConfig(appName)
+                                .flatMapCompletable(latestConfig -> {
+                                    Pair<List<TLMessagePipeline>, List<TLMessagePipeline>> toBeCreatedUpdatedPair =
+                                            getPipelinesToCreateAndUpdate(latestConfig);
+                                    return modifyPipelineConfigs(getPipelineToDelete(latestConfig),
+                                            toBeCreatedUpdatedPair.getLeft(), toBeCreatedUpdatedPair.getRight());
+                                });
+                    } else {
+                        if (deploymentErrorShutdown.get()) {
+                            DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+                            return Completable.fromAction(() -> metricRegistry.counter(TLMessagePipelineManager.class,
+                                    MetricUtils.CONSUMER_DEPLOYMENT_ERROR_SHUTDOWN_COUNTER).increment());
+                        }
+                        return Completable.complete();
+                    }
+                })
                 .doFinally(() -> vertx.setTimer(CONFIG_CHECK_INTERVAL_MS, timerId ->
                         checkAndConfigChange(appName)
-                                .doOnError(err -> contextLogger.error("Fail to check and apply "
+                                .doOnError(err -> contextLogger.error("Failed to check and apply "
                                         + "pipeline config for " + appName, err))
                                 .subscribeOn(Schedulers.io())
                                 .subscribe()));
+    }
+
+    /**
+     * Delete, create, and update pipeline configs
+     *
+     * @param toBeDeleted list of pipelines to delete
+     * @param toBeCreated list of pipelines to create
+     * @param toBeUpdated list of pipelines to updated
+     * @return Completable
+     */
+    private Completable modifyPipelineConfigs(List<TLMessagePipeline> toBeDeleted,
+                                              List<TLMessagePipeline> toBeCreated,
+                                              List<TLMessagePipeline> toBeUpdated) {
+        Completable sqsQueueUpdateCompletable = CollectionUtils.isEmpty(toBeCreated)
+                ? Completable.complete()
+                : defineSqsQueues(toBeCreated.stream().map(TLMessagePipeline::getConfig)
+                .collect(Collectors.toList()));
+
+        Completable deleteCompletable = Observable.fromIterable(toBeDeleted)
+                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+
+        Completable createCompletable = Observable.fromIterable(toBeCreated)
+                .flatMapCompletable(this::startAndStoreMessagePipelineAfterStartup);
+
+        Completable updateCompletable = Observable.fromIterable(toBeUpdated)
+                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+
+        return sqsQueueUpdateCompletable
+                .andThen(Completable.defer(() -> deleteCompletable
+                        .andThen(createCompletable)
+                        .andThen(updateCompletable)));
+    }
+
+    /**
+     * Retrieve the latest pipeline configs from REDIS
+     *
+     * @param appName app name for which to get pipeline configs
+     * @return latest pipeline configs from REDIS
+     */
+    private Single<Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef>> getPipelineLatestConfig(
+            String appName) {
+        return getMessagePipelineConfigs(appName).toSingle()
+                .map(messagePipeConfigs -> {
+                    Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs =
+                            new HashMap<>();
+                    for (ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline : messagePipeConfigs) {
+                        latestConfigs.put(messagePipeline.getMessagePipelineName(), messagePipeline);
+                    }
+                    return latestConfigs;
+                });
+    }
+
+    /**
+     * Get list of pipelines that needs to be deleted
+     *
+     * @param latestConfigs latest pipeline configs
+     * @return list of pipelines to be deleted
+     */
+    private List<TLMessagePipeline> getPipelineToDelete(
+            Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs) {
+        List<TLMessagePipeline> toBeDeleted = new ArrayList<>();
+        for (TLMessagePipeline tlMessagePipeline : this.messagePipelines.values()) {
+            if (!latestConfigs.containsKey(tlMessagePipeline.getName())) {
+                toBeDeleted.add(tlMessagePipeline);
+            }
+        }
+
+        return toBeDeleted;
+    }
+
+    /**
+     * Get list of pipelines that needs to be created or updated
+     *
+     * @param latestConfigs latest pipeline configs
+     * @return pair of list of pipelines to be created and list of pipelines to be updated
+     */
+    private Pair<List<TLMessagePipeline>, List<TLMessagePipeline>> getPipelinesToCreateAndUpdate(
+            Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs) {
+        List<TLMessagePipeline> toBeCreated = new ArrayList<>();
+        List<TLMessagePipeline> toBeUpdated = new ArrayList<>();
+
+        for (ActionFetchAppMessageInfoMessagePipelineTypeDef newConfig : latestConfigs.values()) {
+            String pipelineName = newConfig.getMessagePipelineName();
+            // Check for create
+            if (!this.messagePipelines.containsKey(pipelineName)) {
+                TLMessagePipeline messagePipelineToBeAdd = createMessagePipeline(newConfig,
+                        deadletterQueueTopicName);
+                toBeCreated.add(messagePipelineToBeAdd);
+            } else {
+                // For update
+                ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig =
+                        messagePipelines.get(pipelineName).getConfig();
+                if (!oldConfig.equals(newConfig)) {
+                    toBeUpdated.add(messagePipelines.get(pipelineName));
+                }
+            }
+        }
+
+        return Pair.of(toBeCreated, toBeUpdated);
     }
 
     /**
@@ -473,7 +547,7 @@ public class TLMessagePipelineManager {
      * @return false if app startup is complete, else true
      */
     public boolean isPausedForStartup() {
-        return !MPFMessagePipelineManagerRegistry.getInstance().isAppStartUpComplete();
+        return !isStartupComplete.get();
     }
 
     /**
@@ -563,7 +637,7 @@ public class TLMessagePipelineManager {
      *
      * @return Completable
      */
-    public Completable pausePipelinesForSqsProcessing() {
+    protected Completable pausePipelinesForSqsProcessing() {
         contextLogger.debug(() -> "Pausing " + messagePipelines.size() + " pipelines for sqs message processing");
         consecutiveEmptyPollResponses.set(0);
         return Completable.mergeDelayError(messagePipelines.values().stream()
@@ -582,7 +656,7 @@ public class TLMessagePipelineManager {
      *
      * @return Completable
      */
-    public Completable resumeKafkaPollingIfNeeded() {
+    protected Completable resumeKafkaPollingIfNeeded() {
         if (!sqsBackoffInProgress.get()) {
             return Completable.complete();
         }
@@ -599,14 +673,25 @@ public class TLMessagePipelineManager {
         }).flatMapCompletable(maxEmptyPollsExceeded -> {
             if (maxEmptyPollsExceeded) {
                 contextLogger.info("Max empty SQS poll responses exceeded. Resuming kafka message consumption");
-                return Completable.mergeDelayError(messagePipelines.values().stream()
-                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
-                        .collect(Collectors.toList()))
+                int emptyPolls = consecutiveEmptyPollResponses.get();
+                return Completable.fromAction(() -> {
+                    sqsBackoffInProgress.set(false);
+                    consecutiveEmptyPollResponses.set(0);
+                }).andThen(Completable.defer(() -> Completable.mergeDelayError(messagePipelines.values().stream()
+                                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
+                                .collect(Collectors.toList()))))
                         .doOnComplete(() -> {
-                            sqsBackoffInProgress.set(false);
-                            consecutiveEmptyPollResponses.set(0);
-                            contextLogger.info("Kafka polling resumed for all consumers");
-                        });
+                            if (!sqsBackoffInProgress.get()) {
+                                contextLogger.info("Kafka polling resumed for all consumers");
+                            } else {
+                                contextLogger.info("Kafka polling was paused while resuming");
+                            }
+                        })
+                        .doOnError(err -> {
+                            sqsBackoffInProgress.set(true);
+                            consecutiveEmptyPollResponses.set(emptyPolls);
+                            contextLogger.error("Failed to resume consumers from SQS poll: ", err);
+                        }).onErrorComplete();
             }
             return Completable.complete();
         });

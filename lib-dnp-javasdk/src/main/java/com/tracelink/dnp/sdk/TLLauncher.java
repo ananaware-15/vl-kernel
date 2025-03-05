@@ -1,26 +1,35 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
-
+import com.tracelink.dnp.adminutils.redis.RedissonClientRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
 import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
+import com.tracelink.redisclient.impl.TLRedisClientRedissonImpl;
 import com.uber.rxdogtag.RxDogTag;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
 import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.impl.logging.LoggerFactory;
 import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
+import org.redisson.api.RedissonClient;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class TLLauncher extends TLLauncherInternal {
     private static final AtomicBoolean SHUTDOWN_IN_PROGRESS = new AtomicBoolean(false);
     private RedisClusterManager clusterManager;
+    private static final Logger LOGGER = LoggerFactory.getLogger(TLLauncher.class);
 
     /**
      * Main entrypoint for program
@@ -57,8 +66,9 @@ public class TLLauncher extends TLLauncherInternal {
         /*
         We need to set the metrics factory explicitly to the one
         from micrometer library (io.vertx.micrometer.impl.VertxMetricsFactoryImpl).
-        Otherwise if there is for example an application that has the DropWizard and Micrometer libraries available
-        Vertex loads factories from both libraries and picks the first one. Which happens to be the DropWizard one.
+        Otherwise, if there is for example an application that has the DropWizard and Micrometer libraries
+        available, Vertex loads factories from both libraries and picks the first one.
+        Which happens to be the DropWizard one.
         Causing the io.vertx.micrometer.backends.BackendRegistries not loading the default registry.
         */
         VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions();
@@ -79,13 +89,31 @@ public class TLLauncher extends TLLauncherInternal {
                         .setEnabled(true);
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
-        if (PropertiesUtils.isLocal()) {
-            var redisClientConfig = RedisClientConfig.getDefaultConfig();
-            redisClientConfig.setLocal(true);
-            this.clusterManager = new RedisClusterManager(redisClientConfig);
-        } else { // run with default config
-            this.clusterManager = new RedisClusterManager();
-        }
+        // Setup backend registry to use the micrometer metrics options for Vert.x metrics.
+        // Needs to be done before creating the Redis client.
+        BackendRegistries.setupBackend(micrometerMetricsOptions);
+
+        RedissonClientRegistry.getProvider().getBlockingClient()
+                .doOnSuccess(client -> {
+                    var redisClientConfig = RedisClientConfig.getDefaultConfig();
+                    // run with default config
+                    if (PropertiesUtils.isLocal()) {
+                        redisClientConfig.setLocal(true);
+                    }
+                    RedissonClient theClient = client;
+                    try {
+                        // RedisClusterManager expects/requires a pure RedissonClient instance, not a proxy
+                        InvocationHandler handler = Proxy.getInvocationHandler(client);
+                        Field field = CircuitBreakerProxy.class.getDeclaredField("target");
+                        field.setAccessible(true);
+                        theClient = (RedissonClient) field.get(handler);
+                    } catch (NoSuchFieldException | IllegalAccessException ex) {
+                        LOGGER.warn("Failed to retrieve RedissonClient from CircuitBreakerProxy", ex);
+                    }
+                    this.clusterManager = new RedisClusterManager(theClient, redisClientConfig);
+                })
+                .subscribe(ign -> LOGGER.info("Redis Cluster Manager initialized successfully"),
+                        ex -> LOGGER.error("Failed to initialize Redis Cluster Manager: ", ex));
 
         options.setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(clusterManager)
@@ -95,6 +123,19 @@ public class TLLauncher extends TLLauncherInternal {
 
     @Override
     public void afterStartingVertx(Vertx vertx) {
-        ((VertxInternal) vertx).haManager().stop();
+        VertxInternal vertxInternal = (VertxInternal) vertx;
+        if (vertxInternal.haManager() != null) {
+            ((VertxInternal) vertx).haManager().stop();
+        }
+    }
+
+    @Override
+    public void afterStoppingVertx() {
+        RedissonClientRegistry.getProvider().getTLClient()
+                .flatMapCompletable(tlRedissonClient -> ((TLRedisClientRedissonImpl) tlRedissonClient).shutdown())
+                .doOnComplete(() -> LOGGER.info("Redis Client shut down successfully"))
+                .doOnError(ex -> LOGGER.error("Failed to shut down Redis Client: ", ex))
+                .subscribe();
+        super.afterStoppingVertx();
     }
 }

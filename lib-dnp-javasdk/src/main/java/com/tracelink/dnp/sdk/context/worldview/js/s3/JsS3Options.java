@@ -2,14 +2,14 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import io.vertx.core.json.JsonObject;
+import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @JsClass(displayName = "S3Options", description = "")
 public class JsS3Options {
@@ -20,13 +20,14 @@ public class JsS3Options {
     private List<String> versionIds;
     private String keyMarker;
     private String versionIdMarker;
+    private boolean enableOptimisticLocking = false;
 
     /**
      * @param json the jason  to be converted.
      * @return a S3Options object.
      */
-    public static S3Options toS3Options(JsonObject json) {
-        return Optional.ofNullable(json).map(obj -> obj.mapTo(S3Options.class)).orElse(null);
+    public static S3Options toS3Options(TLJsonObject json) {
+        return Try.ofNullable(json).flatMap(obj -> obj.mapTo(S3Options.class)).getOrElseGet(ex -> null);
     }
 
     @JsProperty(type = GenericTLObject.class,
@@ -117,6 +118,19 @@ public class JsS3Options {
 
     public JsS3Options withVersionIdMarker(String versionIdMarker) {
         this.versionIdMarker = versionIdMarker;
+        return this;
+    }
+
+    @JsProperty(type = Boolean.class,
+            name = "enableOptimisticLocking",
+            description = "Enabling S3 Optimistic Locking protects S3 write transactions against concurrent updates")
+    @JsonProperty("enableOptimisticLocking")
+    public boolean getEnableOptimisticLocking() {
+        return enableOptimisticLocking;
+    }
+
+    public JsS3Options withEnableOptimisticLocking(boolean enableOptimisticLocking) {
+        this.enableOptimisticLocking = enableOptimisticLocking;
         return this;
     }
 }

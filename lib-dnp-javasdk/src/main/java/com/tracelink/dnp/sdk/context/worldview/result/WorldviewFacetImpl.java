@@ -2,9 +2,9 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
-import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.polyglot.docs.annotations.JsClass;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.wv.client.result.FacetedResult;
 import org.graalvm.polyglot.HostAccess;
 
@@ -45,6 +45,26 @@ public class WorldviewFacetImpl implements Facet {
             this.childFacets = new ArrayList<>();
         }
         this.childFacetsCount = worldviewFacetedResult.getChildFacetsCount();
+    }
+
+    /**
+     * Constructs a new WorldviewFacetImpl object from a given Facet object.
+     *
+     * @param facet The Facet object to be used for constructing the new object.
+     */
+    public WorldviewFacetImpl(Facet facet) {
+        this.indexName = facet.getIndexName();
+        this.path = facet.getPath();
+        this.matchedDocsCount = facet.getMatchedDocsCount();
+
+        if (facet.getChildFacets() != null) {
+            this.childFacets = facet.getChildFacets().stream()
+                    .map(f -> new FacetedCounterImpl(f.getFacetedName(), f.getMatchedDocsCount()))
+                    .collect(Collectors.toList());
+        } else {
+            this.childFacets = new ArrayList<>();
+        }
+        this.childFacetsCount = facet.getChildFacetsCount();
     }
 
     @JsFunction(description = "Get the index name",

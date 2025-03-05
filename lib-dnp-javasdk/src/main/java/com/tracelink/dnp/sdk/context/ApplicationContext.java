@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.CircuitBreakerTransitionMonitor;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 
 import java.util.List;
 
@@ -21,7 +21,7 @@ public class ApplicationContext {
      */
     public ApplicationContext(ModuleContext moduleContext) {
         this.applicationId = moduleContext.getApplicationId();
-        this.applicationName = moduleContext.getAppName();
+        this.applicationName = moduleContext.getApplicationName();
     }
 
     public String getApplicationId() {

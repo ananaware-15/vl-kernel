@@ -13,13 +13,13 @@ import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.subjects.SingleSubject;
@@ -36,9 +36,9 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.TimeUnit;
 
 public class VerticleDeployer {
 
@@ -73,6 +73,10 @@ public class VerticleDeployer {
                 baseLogger.createChildLogger().getLicensePlate(), moduleContext);
     }
 
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
     /**
      * Get context logger for the deployer.
      *
@@ -100,12 +104,13 @@ public class VerticleDeployer {
      * @return DeploymentData and ISO group
      */
     public Single<Pair<DeploymentData, String>> deploy() {
-        return new EmMpfMetadataInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
+        return new EmMpfMetadataInitializer(vertx,
+                moduleContext.getApplicationName(),
+                moduleContext.getModuleName(),
+                logger)
                 .createEMStartupMPFMetadataIfNotExists()
                 .onErrorComplete()
-                .andThen(Single.defer(() -> invokeDeploy(deploymentData)
-                        .doOnSuccess(res -> logger.info("Deployment succeeded")))
-                        .doOnError(e -> logger.error("Error in deploying verticle", e)));
+                .andThen(Single.defer(() -> invokeDeploy(deploymentData)));
     }
 
     private Single<Pair<DeploymentData, String>> invokeDeploy(DeploymentData deploymentData) {
@@ -116,9 +121,7 @@ public class VerticleDeployer {
         return Maybe.just(deploymentData)
                 .map(dd -> createDeploymentOptions(isoGroup, dd))
                 .flatMapSingle(this::vertxDeployVerticle)
-                .map(dd -> Pair.of(dd, isoGroup))
-                .doOnSuccess(res -> logger.info("Finished deploying"))
-                .doOnError(e -> logger.error("Error in deploying verticle", e));
+                .map(dd -> Pair.of(dd, isoGroup));
     }
 
     private Single<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
@@ -163,7 +166,7 @@ public class VerticleDeployer {
                 .put("moduleType", moduleContext.getModuleType().name())
                 .put("provider", moduleContext.getProvider())
                 .put("buildName", moduleContext.getBuildName())
-                .put("appName", moduleContext.getAppName())
+                .put("appName", moduleContext.getApplicationName())
                 .put("applicationId", moduleContext.getApplicationId())
                 .put("manifestId", moduleContext.getManifestId())
                 .put("projectId", moduleContext.getProjectId())
@@ -178,7 +181,7 @@ public class VerticleDeployer {
     private Single<DeploymentData> vertxDeployVerticle(DeploymentData dd) {
         var jvf = new JavaVerticleFactory();
         jvf.init(vertx.getDelegate());
-        TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd);
+        TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd, logger);
         ClassLoader loader = holder != null ? holder.getLoader() : getCurrentClassLoader();
 
         final Promise<Callable<Verticle>> p = Promise.promise();
@@ -196,15 +199,14 @@ public class VerticleDeployer {
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(messageHandlerRegistry))
                 .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.getDeploymentOptions())
-                        .doOnSuccess(s -> dd.withDeployedVerticle(verticle)))
+                        .doOnEvent((success, exception) -> dd.withDeployedVerticle(verticle)))
                 .doOnSuccess(id -> {
                     if (holder != null) {
                         holder.setDeploymentId(id);
                     }
                 })
                 .map(dd::withDeploymentId)
-                .doOnError(err -> logger.error("Error While Deploying Verticle: [" + dd.getArtifactName() + "]", err))
-                .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
+                .doOnError(err -> logger.error("Error While Deploying Verticle: [" + dd.getArtifactName() + "]", err));
     }
 
     /**
@@ -216,9 +218,9 @@ public class VerticleDeployer {
      */
     protected synchronized TLMessageHandlerRegistry getTlMessageHandlerRegistry(
             Map<String, TLMessageHandlerRegistry> msgHandlerRegistries, ContextLogger contextLogger) {
-        return msgHandlerRegistries.computeIfAbsent(moduleContext.getAppName(), name -> {
+        return msgHandlerRegistries.computeIfAbsent(moduleContext.getApplicationName(), name -> {
             contextLogger.info("Message Handler Registry is null for app {}. Creating a new one",
-                    moduleContext.getAppName());
+                    moduleContext.getApplicationName());
             return new TLMessageHandlerRegistry();
         });
     }

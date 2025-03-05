@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.TooManyRequestsException;
+import com.tracelink.dnp.common.pubsub.VerticleMessenger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -40,12 +41,15 @@ import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.SdkTopics;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.sdk.tracing.impl.TLOpenTelemetryClientVertxImpl;
+import com.tracelink.dnp.sdk.tracing.operation.OperationInformation;
+import com.tracelink.dnp.sdk.tracing.operation.impl.ProcessEventOperationInformation;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -53,6 +57,7 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.ratelimit.RateLimitClient;
@@ -74,10 +79,12 @@ import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.jackson.JacksonCodec;
+import io.vertx.core.tracing.TracingPolicy;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import io.vertx.tracing.opentelemetry.TLOperation;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -90,6 +97,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -102,8 +110,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static final String METRIC_EVENT_BUILD_CTX_PREFIX = "event.rx.buildContext.";
     private static final String METRIC_EVENT_HANDLE_PREFIX = "event.rx.handle.";
     private static final String METRIC_EVENT_RESPONSE_PREFIX = "event.rx.buildResponse.";
+    private static final String METRIC_EVENT_TOO_MANY_REQUESTS = "event.rx.ratelimit";
     private static final String FF_RATE_LIMIT = "TL_29013_EventRateLimiting";
     private static final boolean FF_RATE_LIMIT_DEFAULT = false;
+    private static final String FF_EVENT_TRACING = "TL_1902_EventTracing";
+    private static final boolean FF_EVENT_TRACING_DEFAULT = false;
     private static final boolean ENABLE_RATE_LIMITING = EnvironmentUtils.getValue("ENABLE_RATE_LIMITING", true);
 
     protected final Vertx vertx;
@@ -121,6 +132,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final String prefix;
     private final ModuleCircuitBreakerRegistry circuitBreakerRegistry;
     private final RateLimitClient rateLimitClient;
+    private final TLOpenTelemetryClientVertxImpl openTelemetryClient;
     protected final MetricRegistry metricRegistry;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
@@ -161,6 +173,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.eventUtils = new EventUtils(ctxBuilder);
 
         this.rateLimitClient = RateLimitClientRegistry.getProvider().getClient();
+        this.openTelemetryClient = new TLOpenTelemetryClientVertxImpl(vertx, defaultLogger);
         setAnnotationInformation(builder.getScanRecord());
     }
 
@@ -214,7 +227,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected Completable baseRegister() {
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
-        breakerSubId = messenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT,
+        breakerSubId = messenger.subscribe(SdkTopics.CIRCUIT_BREAKER_TRANSITION_EVENT,
                 this::onCircuitBreakerTransition);
 
         return registerEventConsumer().ignoreElement();
@@ -443,6 +456,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 request,
                                 eventTopic);
                     } else if (ex instanceof TooManyRequestsException) {
+                        // Increment the too many requests count metric,
+                        // once for the entire container and once for the app module
+                        ContainerMetricRegistry.getInstance().counter(METRIC_EVENT_TOO_MANY_REQUESTS).increment();
+                        metricRegistry.counter(METRIC_EVENT_TOO_MANY_REQUESTS).increment();
+
+                        // Create reply exception
                         replyEx = errorHandlingUtils.createDnpError(
                                 (TooManyRequestsException) ex,
                                 request,
@@ -478,17 +497,23 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 return Single.just(false);
             }
         }).flatMapCompletable(limit -> limit
-                ? rateLimitClient.tryConsume(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
+                ? rateLimitClient.tryConsumeAll(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
                 : Completable.complete());
 
         // In https://tracelink.jira.com/browse/TL-45706 change this entire method to simply be
         //return ENABLE_RATE_LIMITING
-        //        ? rateLimitClient.tryConsume(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
+        //        ? rateLimitClient.tryConsumeAll(defaultLogger, moduleContext.getApplicationId(), companyId, topic)
         //        : Completable.complete());
     }
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
         Timer.Sample sample = Timer.start();
+
+        AtomicReference<ProcessEventOperationInformation> operationInfoRef = new AtomicReference<>();
+        AtomicReference<TLOperation> operationRef = new AtomicReference<>();
+        AtomicReference<Boolean> tracingEnabledRef = new AtomicReference<>(false);
+
+        String processingId = DnpUtils.uuid();
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -496,14 +521,53 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 ? extends MaybeSource<? extends DnpIntermediateRequest<String>>>) e ->
                                 failedExtraction(request, topic, e))
                 .toSingle()
+                // Initiate event processing span immediately after the request is deserialized
+                .doOnSuccess(im -> {
+                    boolean tracingEnabledForRequest = isTracingEnabledForRequest(im);
+                    if (isTracingFFEnabled(im.context()) || tracingEnabledForRequest) {
+                        tracingEnabledRef.set(true);
+                        operationInfoRef.set(buildSpanOperationInfo(im, processingId, topic));
+                        initiateSpan(operationInfoRef.get(), tracingEnabledForRequest)
+                                .onSuccess(operationRef::set);
+                    }
+                })
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> validateRequest(im, topic))
                 .flatMap(im -> invokeHandler(im, topic, replyTopic))
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
                 .flatMapCompletable(this::replyOnSuccess)
                 .doOnEvent(ex -> {
+                    if (operationRef.get() != null) {
+                        endSpan(operationRef.get(), operationInfoRef.get(), ex);
+                    }
                     sample.stop(getEventTimer(METRIC_EVENT_PROCESS_PREFIX, topic, ex));
                 });
+    }
+
+    private boolean isTracingFFEnabled(TLContext ctx) {
+        boolean tracingEnabled = false;
+        if (ctx instanceof DnpContextRx) {
+            DnpContextRx dnpContextRx = (DnpContextRx) ctx;
+            tracingEnabled = FeatureToggleClient.check(FF_EVENT_TRACING, FF_EVENT_TRACING_DEFAULT, dnpContextRx);
+        } else if (ctx instanceof DnpContextJs) {
+            DnpContextRx dnpContextRx = ((DnpContextJs) ctx).contextRx();
+            tracingEnabled = FeatureToggleClient.check(FF_EVENT_TRACING, FF_EVENT_TRACING_DEFAULT, dnpContextRx);
+        } else if (ctx instanceof DnpContext) {
+            DnpContext dnpContext = (DnpContext) ctx;
+            tracingEnabled = FeatureToggleClient.check(FF_EVENT_TRACING, FF_EVENT_TRACING_DEFAULT, dnpContext);
+        }
+        defaultLogger.debug("Tracing Enabled: " + tracingEnabled);
+        return tracingEnabled;
+    }
+
+    private boolean isTracingEnabledForRequest(DnpIntermediateRequest<String> intermediateRequest) {
+        // Protect against potential null headers and null enableTracing value
+        HeadersInternalRequestHeaderV2 headers = intermediateRequest.headers();
+        if (headers == null) {
+            return false;
+        } else {
+            return Boolean.TRUE.equals(headers.getEnableTracing());
+        }
     }
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
@@ -566,6 +630,47 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         .withPayload(contextPayload.getRight())
                         .build())
                 .toMaybe();
+    }
+
+    private ProcessEventOperationInformation buildSpanOperationInfo(DnpIntermediateRequest<String> request,
+                                                                    String processingId,
+                                                                    String topic) {
+        HeadersInternalRequestHeaderV2 headers = request.headers();
+        return new ProcessEventOperationInformation()
+                .withSpanOperationType(OperationInformation.SpanOperationType.PROCESS_EVENT)
+                .withEventTopic(topic)
+                .withOperationIdentifier(topic)
+                .withProcessingIdentifier(processingId)
+                .withModuleName(moduleContext.getModuleName())
+                .withApplicationName(moduleContext.getApplicationName())
+                .withApplicationId(moduleContext.getApplicationId())
+                .withDeploymentId(moduleContext.getDeploymentName())
+                .withManifestId(moduleContext.getManifestId())
+                .withOwnerId(headers.getContext().getOwnerId())
+                .withContextualOwnerId(headers.getContextualOwner())
+                .withLicensePlate(headers.getLicensePlate())
+                .withVertxHeaders(request.event().headers())
+                .withInternalRequestHeaders(headers);
+    }
+
+    private Try<TLOperation> initiateSpan(ProcessEventOperationInformation processEventOperationInformation,
+                                          boolean enableTracingForRequest) {
+        var tracingPolicy = enableTracingForRequest ? TracingPolicy.ALWAYS : TracingPolicy.PROPAGATE;
+        return openTelemetryClient.receiveRequest(processEventOperationInformation, tracingPolicy)
+                .recover(ex -> {
+                    defaultLogger.warn("Failed to initiate span. Proceeding with request processing.", ex);
+                    return null;
+                });
+    }
+
+    private Try<Void> endSpan(TLOperation operation,
+                              ProcessEventOperationInformation processEventOperationInformation,
+                              Throwable exception) {
+        return openTelemetryClient.sendResponse(operation, processEventOperationInformation, exception)
+                .recover(ex -> {
+                    defaultLogger.warn("Failed to end span. Proceeding with request processing.", ex);
+                    return null;
+                });
     }
 
     protected Single<DnpIntermediateRequest<V>> buildResponse(DnpIntermediateRequest<String> input, V payload) {
@@ -800,13 +905,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private String res4jCallNotPermittedMessage(TLCircuitBreaker circuitBreaker) {
         return String.format("The %s service is unavailable at this time. "
                         + "Please try again later. Open circuit breakers %s",
-                moduleContext.getAppName(), circuitBreaker.getFailureReasons());
+                moduleContext.getApplicationName(), circuitBreaker.getFailureReasons());
     }
 
     private String res4jRequestNotPermittedMessage(TLCircuitBreaker circuitBreaker) {
         return String.format("The %s service is unavailable at this time. "
                         + "Please try again later. Rate limiters are in effect %s",
-                moduleContext.getAppName(), circuitBreaker.getFailureReasons());
+                moduleContext.getApplicationName(), circuitBreaker.getFailureReasons());
     }
 
     private Completable replyOnFailure(Message<String> event,
@@ -840,7 +945,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected Single<Boolean> toForbiddenExceptionIfDenied(boolean verificationResult) {
         return PolicyVerifyUtils.toForbiddenExceptionIfDenied(
-                verificationResult, moduleContext.getAppName(), this.getInput(), true);
+                verificationResult, moduleContext.getApplicationName(), this.getInput(), true);
     }
 
     protected Timer getEventTimer(String prefix, String topic, Throwable ex) {

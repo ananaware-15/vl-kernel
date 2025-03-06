@@ -4,15 +4,16 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.TLS3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.polyglot.docs.annotations.JsFunction;
+import com.tracelink.dnp.polyglot.docs.annotations.JsParameter;
+import com.tracelink.dnp.polyglot.docs.annotations.JsReturnType;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.JsPutObjectResponse;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Options;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Type;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
-import com.tracelink.dnp.sdk.polyglot.js.Promise;
+import com.tracelink.dnp.polyglot.PolyglotInterop;
+import com.tracelink.dnp.polyglot.js.Promise;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -73,7 +74,7 @@ public class TLS3ClientJs {
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value upsert(String s3Type, String indexType,
-                        String keyRelative, JsonObject data, JsonObject s3Options) {
+                        String keyRelative, JsonObject data, TLJsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         ESIndexTypeEnum enumIndexType = JsS3Type.convertStringIndexValueToEnum(indexType);
         //usharma make .map(JsPutObjectResponse::fromAwsResponse); to output from AWS

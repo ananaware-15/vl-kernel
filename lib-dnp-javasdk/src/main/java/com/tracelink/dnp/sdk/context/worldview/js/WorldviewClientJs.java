@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.context.worldview.js.elasticsearch.ElasticsearchCli
 import com.tracelink.dnp.sdk.context.worldview.js.s3.S3ClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.tldb.TLDBClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.tls3.TLS3ClientJs;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import org.graalvm.polyglot.HostAccess;
 
 /**

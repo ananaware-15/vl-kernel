@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -45,10 +46,13 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                                       String keyRelative,
                                       JsonObject jsonObject,
                                       S3Options s3Options) {
-        //elasticsearchClientRx.index(esIndexTypeEnum, List.of(jsonObject.toString()), ESApiVersionEnum.V1);
         S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         String id = jsonObject.getString(ID);
         return s3ClientRx.upsertModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options)
-                .map(putObjectResponse -> new WriteResult(List.of(new WriteResultEntry(id))));
+                .map(putObjectResponse -> new WriteResult(List.of(new WriteResultEntry(id))))
+                .flatMap(res -> {
+                    elasticsearchClientRx.index(esIndexTypeEnum, List.of(jsonObject.toString()), ESApiVersionEnum.V1);
+                    return Single.just(res);
+                });
     }
 }

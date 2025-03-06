@@ -508,6 +508,12 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-test-utils</artifactId>
+            <version>2.0.0</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>
             <version>4.12</version>
@@ -541,12 +547,6 @@
             <groupId>org.powermock</groupId>
             <artifactId>powermock-module-javaagent</artifactId>
             <version>${powermock.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.tracelink</groupId>
-            <artifactId>lib-test-utils</artifactId>
-            <version>1.23.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -934,7 +934,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>2.22.2</version>
+                    <version>3.2.5</version>
                     <executions>
                         <execution>
                             <id>default-test</id>
@@ -959,6 +959,13 @@
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>
+                        <argLine>
+                            --add-opens=java.base/java.lang=ALL-UNNAMED
+                            --add-opens=java.base/java.lang.reflect=ALL-UNNAMED
+                            --add-opens=java.base/java.io=ALL-UNNAMED
+                            --add-opens=java.base/java.util=ALL-UNNAMED
+                            --add-opens=java.base/java.util.concurrent=ALL-UNNAMED
+                        </argLine>
                     </configuration>
                 </plugin>
             </plugins>

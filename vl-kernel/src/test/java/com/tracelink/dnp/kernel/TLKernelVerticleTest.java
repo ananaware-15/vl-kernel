@@ -198,7 +198,8 @@ public class TLKernelVerticleTest {
         config.put("str", "value");
         config.put("int", 23);
 
-        Whitebox.setInternalState(verticle, "isShutdown", new AtomicBoolean(true));
+        AtomicBoolean isShutdown = Whitebox.getInternalState(verticle, "isShutdown", TLKernelVerticle.class);
+        isShutdown.set(true);
 
         AtomicBoolean answered = catchHandleConfigChange(config);
 

@@ -4,7 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.powermock.api.mockito.PowerMockito;
+import org.mockito.Mockito;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.retry.RetryPolicyContext;
 import software.amazon.awssdk.core.retry.backoff.BackoffStrategy;
@@ -39,9 +39,9 @@ public class TLKafkaBackoffStrategyTest {
         URI uri = new URI("https://localhost:9000");
         String encodedPath = "/foo/bar";
 
-        SdkHttpFullRequest request = PowerMockito.mock(SdkHttpFullRequest.class);
-        PowerMockito.when(request.getUri()).thenReturn(uri);
-        PowerMockito.when(request.encodedPath()).thenReturn(encodedPath);
+        SdkHttpFullRequest request = Mockito.mock(SdkHttpFullRequest.class);
+        Mockito.when(request.getUri()).thenReturn(uri);
+        Mockito.when(request.encodedPath()).thenReturn(encodedPath);
 
         SdkException ex = SdkException.builder().message("Test exception").cause(new IllegalStateException()).build();
 

@@ -9,10 +9,10 @@ import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.pojos.kernel.ModuleConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.powermock.api.mockito.PowerMockito;
 
 import java.util.List;
 import java.util.Map;
@@ -30,7 +30,7 @@ public class ConfigParseTest {
 
     @BeforeAll
     public static void beforeAll() {
-        ContextLogger logger = PowerMockito.mock(ContextLogger.class);
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(ConfigParseTest.class);
         DeployConfigUtil.setLogger(logger);
     }
 

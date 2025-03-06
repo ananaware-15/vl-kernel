@@ -4,7 +4,7 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.powermock.api.mockito.PowerMockito;
+import org.mockito.Mockito;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -81,9 +81,9 @@ public class TLKafkaRetryConditionTest {
         URI uri = Try.of(() -> new URI("https://localhost:9000")).orElseThrow(RuntimeException::new);
         String encodedPath = "/foo/bar";
 
-        SdkHttpFullRequest request = PowerMockito.mock(SdkHttpFullRequest.class);
-        PowerMockito.when(request.getUri()).thenReturn(uri);
-        PowerMockito.when(request.encodedPath()).thenReturn(encodedPath);
+        SdkHttpFullRequest request = Mockito.mock(SdkHttpFullRequest.class);
+        Mockito.when(request.getUri()).thenReturn(uri);
+        Mockito.when(request.encodedPath()).thenReturn(encodedPath);
 
         return RetryPolicyContext.builder()
                 .request(request)

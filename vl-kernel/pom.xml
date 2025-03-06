@@ -16,12 +16,12 @@
         <moduleType>image</moduleType>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
-        <checkstyle.maven.version>2.17</checkstyle.maven.version>
+        <checkstyle.maven.version>3.6.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
         <powermock.version>2.0.0</powermock.version>
         <shadedServerJarName>${project.artifactId}-${project.version}</shadedServerJarName>
         <docker.repositoryName>tracelink</docker.repositoryName>
-        <docker.baseImage>amazoncorretto:11-alpine</docker.baseImage>
+        <docker.baseImage>amazoncorretto:21-alpine</docker.baseImage>
         <docker.entryPoint/>
         <docker.cmd>
             JVM_MAX_HEAP_PERCENT="${JVM_MAX_HEAP_PERCENT:=50.0}"; \
@@ -33,7 +33,7 @@
             -XX:G1HeapRegionSize=2m -XX:+UseStringDeduplication -XX:MaxGCPauseMillis=400 \
             -XX:G1ReservePercent=10 -XX:CompressedClassSpaceSize=256m \
             -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI -XX:+UseJVMCICompiler \
-            --module-path=$COMPILER_HOME/graal-sdk.jar:$COMPILER_HOME/truffle-api.jar \
+            --module-path=$COMPILER_HOME/polyglot.jar:$COMPILER_HOME/truffle-api.jar \
             --upgrade-module-path=$COMPILER_HOME/compiler.jar:$COMPILER_HOME/compiler-management.jar \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
@@ -178,7 +178,7 @@
                                                 <outputDirectory>${docker.compiler.home}/</outputDirectory>
                                             </file>
                                             <file>
-                                                <source>${compiler.dir}/graal-sdk.jar</source>
+                                                <source>${compiler.dir}/polyglot.jar</source>
                                                 <outputDirectory>${docker.compiler.home}/</outputDirectory>
                                             </file>
                                         </files>
@@ -217,9 +217,7 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.8.0</version>
                 <configuration>
-                    <source>11</source>
-                    <target>11</target>
-                    <release>11</release>
+                    <release>21</release>
                 </configuration>
             </plugin>
             <plugin>
@@ -316,12 +314,12 @@
                                     <destFileName>truffle-api.jar</destFileName>
                                 </artifactItem>
                                 <artifactItem>
-                                    <groupId>org.graalvm.sdk</groupId>
-                                    <artifactId>graal-sdk</artifactId>
+                                    <groupId>org.graalvm.polyglot</groupId>
+                                    <artifactId>polyglot</artifactId>
                                     <version>${graalvm.version}</version>
                                     <type>jar</type>
                                     <overWrite>true</overWrite>
-                                    <destFileName>graal-sdk.jar</destFileName>
+                                    <destFileName>polyglot.jar</destFileName>
                                 </artifactItem>
                             </artifactItems>
                             <outputDirectory>${compiler.dir}</outputDirectory>

@@ -347,7 +347,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         timerMessagePayload,
                         header,
                         disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),
-                        new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
+                            new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
                                 .withParkBackOffInSeconds(parkBackOffInSeconds), parentProcessingID));
 
     }

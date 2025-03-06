@@ -2,8 +2,8 @@ package com.tracelink.dnp.kernel.awskafkalistcluster;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.powermock.api.mockito.PowerMockito;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.retry.RetryPolicyContext;
@@ -15,9 +15,9 @@ import java.net.URISyntaxException;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.junit.Assert.assertThat;
 
 public class TLKafkaBackoffStrategyTest {
 
@@ -26,7 +26,7 @@ public class TLKafkaBackoffStrategyTest {
     private Duration maxBackoff;
     private ContextLogger logger;
 
-    @Before
+    @BeforeEach
     public void beforeEach() {
         baseDelay = Duration.of(1, ChronoUnit.SECONDS);
         throttledBaseDelay = Duration.of(2, ChronoUnit.SECONDS);

@@ -2,8 +2,8 @@ package com.tracelink.dnp.kernel.awskafkalistcluster;
 
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.powermock.api.mockito.PowerMockito;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
@@ -17,14 +17,14 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.NoSuchElementException;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.assertThat;
 
 public class TLKafkaRetryConditionTest {
 
     private TLKafkaRetryCondition retryCondition;
 
-    @Before
+    @BeforeEach
     public void beforeEach() {
         retryCondition = new TLKafkaRetryCondition(UnitTestUtils.createUnitTestLogger(getClass()));
     }

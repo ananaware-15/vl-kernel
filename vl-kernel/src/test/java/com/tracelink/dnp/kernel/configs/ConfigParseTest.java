@@ -10,9 +10,8 @@ import com.tracelink.dnp.pojos.kernel.ModuleConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import io.vertx.core.json.JsonObject;
-import org.junit.Assert;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.List;
@@ -21,14 +20,15 @@ import java.util.Map;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.nullValue;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 public class ConfigParseTest {
 
-    @BeforeClass
+    @BeforeAll
     public static void beforeAll() {
         ContextLogger logger = PowerMockito.mock(ContextLogger.class);
         DeployConfigUtil.setLogger(logger);
@@ -47,19 +47,19 @@ public class ConfigParseTest {
         AppsConfig appsConfig = deploymentConfig.getAppsConfig();
 
 
-        assertEquals(deploymentConfig.getDeploymentName(), "dep1");
-        assertEquals(deploymentConfig.getDeploymentTag(), "tag1");
-        assertEquals(appsConfig.getApps().size(), 1);
+        assertEquals("dep1", deploymentConfig.getDeploymentName());
+        assertEquals("tag1", deploymentConfig.getDeploymentTag());
+        assertEquals(1, appsConfig.getApps().size());
 
         ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
-        assertEquals(applicationConfig.getName(), "app1");
-        assertEquals(applicationConfig.getManifests().get(0).getModules().size(), 1);
+        assertEquals("app1", applicationConfig.getName());
+        assertEquals(1, applicationConfig.getManifests().get(0).getModules().size());
 
         ModuleConfig moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
-        assertEquals(moduleConfig.getName(), "module1");
-        assertEquals(moduleConfig.getBuildName(), "build1");
-        assertEquals(moduleConfig.getJarfile(), "jar1");
-        assertEquals(moduleConfig.getProvider(), "tl");
+        assertEquals("module1", moduleConfig.getName());
+        assertEquals("build1", moduleConfig.getBuildName());
+        assertEquals("jar1", moduleConfig.getJarfile());
+        assertEquals("tl", moduleConfig.getProvider());
     }
 
     @Test
@@ -75,20 +75,20 @@ public class ConfigParseTest {
         AppsConfig appsConfig = deploymentConfig.getAppsConfig();
 
 
-        assertEquals(deploymentConfig.getDeploymentName(), "dep1");
-        assertEquals(deploymentConfig.getDeploymentTag(), "tag1");
-        assertEquals(appsConfig.getApps().size(), 1);
+        assertEquals("dep1", deploymentConfig.getDeploymentName());
+        assertEquals("tag1", deploymentConfig.getDeploymentTag());
+        assertEquals(1, appsConfig.getApps().size());
 
         ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
-        assertEquals(applicationConfig.getName(), "app1");
-        assertEquals(applicationConfig.getManifests().get(0).getModules().size(), 1);
+        assertEquals("app1", applicationConfig.getName());
+        assertEquals(1, applicationConfig.getManifests().get(0).getModules().size());
 
         ModuleConfig moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
-        assertEquals(moduleConfig.getName(), "module1");
-        assertEquals(moduleConfig.getModuleType(), "javascript");
-        assertEquals(moduleConfig.getBuildName(), "build1");
-        assertEquals(moduleConfig.getJsFile(), "js1.zip");
-        assertEquals(moduleConfig.getProvider(), "tl");
+        assertEquals("module1", moduleConfig.getName());
+        assertEquals("javascript", moduleConfig.getModuleType());
+        assertEquals("build1", moduleConfig.getBuildName());
+        assertEquals("js1.zip", moduleConfig.getJsFile());
+        assertEquals("tl", moduleConfig.getProvider());
     }
 
     @Test
@@ -107,27 +107,27 @@ public class ConfigParseTest {
         AppsConfig appsConfig = deploymentConfig.getAppsConfig();
 
 
-        assertEquals(deploymentConfig.getDeploymentName(), "dep1");
-        assertEquals(deploymentConfig.getDeploymentTag(), "tag1");
-        assertEquals(appsConfig.getApps().size(), 1);
+        assertEquals("dep1", deploymentConfig.getDeploymentName());
+        assertEquals("tag1", deploymentConfig.getDeploymentTag());
+        assertEquals(1, appsConfig.getApps().size());
 
         ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
-        assertEquals(applicationConfig.getName(), "app1");
-        assertEquals(applicationConfig.getManifests().get(0).getModules().size(), 2);
+        assertEquals("app1", applicationConfig.getName());
+        assertEquals(2, applicationConfig.getManifests().get(0).getModules().size());
 
         ModuleConfig moduleConfig1 = applicationConfig.getManifests().get(0).getModules().get(0);
-        assertEquals(moduleConfig1.getName(), "module1");
-        assertEquals(moduleConfig1.getModuleType(), "javascript");
-        assertEquals(moduleConfig1.getBuildName(), "build1");
-        assertEquals(moduleConfig1.getJsFile(), "js1.zip");
-        assertEquals(moduleConfig1.getProvider(), "tl");
+        assertEquals("module1", moduleConfig1.getName());
+        assertEquals("javascript", moduleConfig1.getModuleType());
+        assertEquals("build1", moduleConfig1.getBuildName());
+        assertEquals("js1.zip", moduleConfig1.getJsFile());
+        assertEquals("tl", moduleConfig1.getProvider());
 
         ModuleConfig moduleConfig2 = applicationConfig.getManifests().get(0).getModules().get(1);
-        assertEquals(moduleConfig2.getModuleType(), "java");
-        assertEquals(moduleConfig2.getName(), "module2");
-        assertEquals(moduleConfig2.getBuildName(), "build2");
-        assertEquals(moduleConfig2.getJarfile(), "jar1");
-        assertEquals(moduleConfig2.getProvider(), "tl");
+        assertEquals("java", moduleConfig2.getModuleType());
+        assertEquals("module2", moduleConfig2.getName());
+        assertEquals("build2", moduleConfig2.getBuildName());
+        assertEquals("jar1", moduleConfig2.getJarfile());
+        assertEquals("tl", moduleConfig2.getProvider());
     }
 
     @Test
@@ -146,27 +146,27 @@ public class ConfigParseTest {
         AppsConfig appsConfig = deploymentConfig.getAppsConfig();
 
 
-        assertEquals(deploymentConfig.getDeploymentName(), "dep1");
-        assertEquals(deploymentConfig.getDeploymentTag(), "tag1");
-        assertEquals(appsConfig.getApps().size(), 1);
+        assertEquals("dep1", deploymentConfig.getDeploymentName());
+        assertEquals("tag1", deploymentConfig.getDeploymentTag());
+        assertEquals(1, appsConfig.getApps().size());
 
         ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
-        assertEquals(applicationConfig.getName(), "app1");
-        assertEquals(applicationConfig.getManifests().get(0).getModules().size(), 2);
+        assertEquals("app1", applicationConfig.getName());
+        assertEquals(2, applicationConfig.getManifests().get(0).getModules().size());
 
         ModuleConfig moduleConfig1 = applicationConfig.getManifests().get(0).getModules().get(0);
-        assertEquals(moduleConfig1.getName(), "module1");
-        assertEquals(moduleConfig1.getModuleType(), "javascript");
-        assertEquals(moduleConfig1.getBuildName(), "build1");
-        assertEquals(moduleConfig1.getJsFile(), "js1.zip");
-        assertEquals(moduleConfig1.getProvider(), "tl");
+        assertEquals("module1", moduleConfig1.getName());
+        assertEquals("javascript", moduleConfig1.getModuleType());
+        assertEquals("build1", moduleConfig1.getBuildName());
+        assertEquals("js1.zip", moduleConfig1.getJsFile());
+        assertEquals("tl", moduleConfig1.getProvider());
 
         ModuleConfig moduleConfig2 = applicationConfig.getManifests().get(0).getModules().get(1);
-        assertEquals(moduleConfig1.getModuleType(), "javascript");
-        assertEquals(moduleConfig2.getName(), "module2");
-        assertEquals(moduleConfig2.getBuildName(), "build2");
-        assertEquals(moduleConfig2.getJsFile(), "js2.zip");
-        assertEquals(moduleConfig2.getProvider(), "tl");
+        assertEquals("javascript", moduleConfig1.getModuleType());
+        assertEquals("module2", moduleConfig2.getName());
+        assertEquals("build2", moduleConfig2.getBuildName());
+        assertEquals("js2.zip", moduleConfig2.getJsFile());
+        assertEquals("tl", moduleConfig2.getProvider());
     }
 
     @Test
@@ -183,37 +183,37 @@ public class ConfigParseTest {
         AppsConfig appsConfig = deploymentConfig.getAppsConfig();
 
 
-        assertEquals(deploymentConfig.getDeploymentName(), "dep1");
-        assertEquals(deploymentConfig.getDeploymentTag(), "tag1");
-        assertEquals(appsConfig.getApps().size(), 2);
+        assertEquals("dep1", deploymentConfig.getDeploymentName());
+        assertEquals("tag1", deploymentConfig.getDeploymentTag());
+        assertEquals(2, appsConfig.getApps().size());
 
         ApplicationConfig applicationConfig1 = appsConfig.getApps().get(0);
-        assertEquals(applicationConfig1.getName(), "app1");
-        assertEquals(applicationConfig1.getManifests().size(), 1);
-        assertEquals(applicationConfig1.getManifests().get(0).getManifestIdentifier(), "mid1");
-        assertEquals(applicationConfig1.getManifests().get(0).getModules().size(), 2);
+        assertEquals("app1", applicationConfig1.getName());
+        assertEquals(1, applicationConfig1.getManifests().size());
+        assertEquals("mid1", applicationConfig1.getManifests().get(0).getManifestIdentifier());
+        assertEquals(2, applicationConfig1.getManifests().get(0).getModules().size());
 
         ModuleConfig moduleConfig1 = applicationConfig1.getManifests().get(0).getModules().get(0);
-        assertEquals(moduleConfig1.getName(), "module1");
-        assertEquals(moduleConfig1.getBuildName(), "build1");
-        assertEquals(moduleConfig1.getJarfile(), "jar1");
-        assertEquals(moduleConfig1.getProvider(), "tl");
+        assertEquals("module1", moduleConfig1.getName());
+        assertEquals("build1", moduleConfig1.getBuildName());
+        assertEquals("jar1", moduleConfig1.getJarfile());
+        assertEquals("tl", moduleConfig1.getProvider());
 
         ModuleConfig moduleConfig2 = applicationConfig1.getManifests().get(0).getModules().get(1);
-        assertEquals(moduleConfig2.getName(), "module2");
-        assertEquals(moduleConfig2.getBuildName(), "build2");
-        assertEquals(moduleConfig2.getJarfile(), "jar2");
-        assertEquals(moduleConfig2.getProvider(), "tl");
+        assertEquals("module2", moduleConfig2.getName());
+        assertEquals("build2", moduleConfig2.getBuildName());
+        assertEquals("jar2", moduleConfig2.getJarfile());
+        assertEquals("tl", moduleConfig2.getProvider());
 
         ApplicationConfig applicationConfig2 = appsConfig.getApps().get(1);
-        assertEquals(applicationConfig2.getName(), "app2");
-        assertEquals(applicationConfig2.getManifests().get(0).getModules().size(), 1);
+        assertEquals("app2", applicationConfig2.getName());
+        assertEquals(1, applicationConfig2.getManifests().get(0).getModules().size());
 
         ModuleConfig moduleConfig3 = applicationConfig2.getManifests().get(0).getModules().get(0);
-        assertEquals(moduleConfig3.getName(), "module3");
-        assertEquals(moduleConfig3.getBuildName(), "build3");
-        assertEquals(moduleConfig3.getJarfile(), "jar3");
-        assertEquals(moduleConfig3.getProvider(), "pfizer");
+        assertEquals("module3", moduleConfig3.getName());
+        assertEquals("build3", moduleConfig3.getBuildName());
+        assertEquals("jar3", moduleConfig3.getJarfile());
+        assertEquals("pfizer", moduleConfig3.getProvider());
     }
 
     @Test
@@ -232,36 +232,36 @@ public class ConfigParseTest {
         AppsConfig appsConfig = deploymentConfig.getAppsConfig();
 
 
-        assertEquals(deploymentConfig.getDeploymentName(), "dep1");
-        assertEquals(deploymentConfig.getDeploymentTag(), "tag1");
-        assertEquals(appsConfig.getApps().size(), 2);
+        assertEquals("dep1", deploymentConfig.getDeploymentName());
+        assertEquals("tag1", deploymentConfig.getDeploymentTag());
+        assertEquals(2, appsConfig.getApps().size());
 
         ApplicationConfig applicationConfig1 = appsConfig.getApps().get(0);
-        assertEquals(applicationConfig1.getName(), "app1");
-        assertEquals(applicationConfig1.getManifests().get(0).getModules().size(), 2);
+        assertEquals("app1", applicationConfig1.getName());
+        assertEquals(2, applicationConfig1.getManifests().get(0).getModules().size());
 
         ModuleConfig moduleConfig1 = applicationConfig1.getManifests().get(0).getModules().get(0);
-        assertEquals(moduleConfig1.getName(), "module1");
-        assertEquals(moduleConfig1.getModuleType(), "javascript");
-        assertEquals(moduleConfig1.getBuildName(), "build1");
-        assertEquals(moduleConfig1.getJsFile(), "js1.zip");
-        assertEquals(moduleConfig1.getProvider(), "tl");
+        assertEquals("module1", moduleConfig1.getName());
+        assertEquals("javascript", moduleConfig1.getModuleType());
+        assertEquals("build1", moduleConfig1.getBuildName());
+        assertEquals("js1.zip", moduleConfig1.getJsFile());
+        assertEquals("tl", moduleConfig1.getProvider());
 
         ModuleConfig moduleConfig2 = applicationConfig1.getManifests().get(0).getModules().get(1);
-        assertEquals(moduleConfig2.getName(), "module2");
-        assertEquals(moduleConfig2.getBuildName(), "build2");
-        assertEquals(moduleConfig2.getJarfile(), "jar2");
-        assertEquals(moduleConfig2.getProvider(), "tl");
+        assertEquals("module2", moduleConfig2.getName());
+        assertEquals("build2", moduleConfig2.getBuildName());
+        assertEquals("jar2", moduleConfig2.getJarfile());
+        assertEquals("tl", moduleConfig2.getProvider());
 
         ApplicationConfig applicationConfig2 = appsConfig.getApps().get(1);
-        assertEquals(applicationConfig2.getName(), "app2");
-        assertEquals(applicationConfig2.getManifests().get(0).getModules().size(), 1);
+        assertEquals("app2", applicationConfig2.getName());
+        assertEquals(1, applicationConfig2.getManifests().get(0).getModules().size());
 
         ModuleConfig moduleConfig3 = applicationConfig2.getManifests().get(0).getModules().get(0);
-        assertEquals(moduleConfig3.getName(), "module3");
-        assertEquals(moduleConfig3.getBuildName(), "build3");
-        assertEquals(moduleConfig3.getJarfile(), "jar3");
-        assertEquals(moduleConfig3.getProvider(), "pfizer");
+        assertEquals("module3", moduleConfig3.getName());
+        assertEquals("build3", moduleConfig3.getBuildName());
+        assertEquals("jar3", moduleConfig3.getJarfile());
+        assertEquals("pfizer", moduleConfig3.getProvider());
     }
 
     @Test
@@ -373,7 +373,7 @@ public class ConfigParseTest {
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
         ModuleConfig moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
         assertTrue(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
-        assertEquals(moduleConfig.getJarfile(), "");
+        assertEquals("", moduleConfig.getJarfile());
     }
 
     @Test
@@ -389,7 +389,7 @@ public class ConfigParseTest {
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
         ModuleConfig moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
         assertTrue(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
-        assertEquals(moduleConfig.getJsFile(), "");
+        assertEquals("", moduleConfig.getJsFile());
     }
 
     @Test
@@ -407,12 +407,12 @@ public class ConfigParseTest {
                 deploymentConfig.getDeploymentName());
         ModuleContext moduleContext = moduleContexts.get(0);
 
-        assertEquals(moduleContext.getDeploymentName(), "dep1");
-        assertEquals(moduleContext.getApplicationName(), "app1");
-        assertEquals(moduleContext.getBuildName(), "build1");
-        assertEquals(moduleContext.getModuleName(), "module1");
-        assertEquals(moduleContext.getProvider(), "tl");
-        assertEquals(moduleContext.getJar(), "jar1");
+        assertEquals("dep1", moduleContext.getDeploymentName());
+        assertEquals("app1", moduleContext.getApplicationName());
+        assertEquals("build1", moduleContext.getBuildName());
+        assertEquals("module1", moduleContext.getModuleName());
+        assertEquals("tl", moduleContext.getProvider());
+        assertEquals("jar1", moduleContext.getJar());
     }
 
     @Test
@@ -430,13 +430,13 @@ public class ConfigParseTest {
                 deploymentConfig.getDeploymentName());
         ModuleContext moduleContext = moduleContexts.get(0);
 
-        assertEquals(moduleContext.getDeploymentName(), "dep1");
-        assertEquals(moduleContext.getApplicationName(), "app1");
-        assertEquals(moduleContext.getBuildName(), "build1");
-        assertEquals(moduleContext.getModuleName(), "module1");
-        assertEquals(moduleContext.getModuleType(), ModuleType.JAVASCRIPT);
-        assertEquals(moduleContext.getProvider(), "tl");
-        assertEquals(moduleContext.getJsFile(), "js1.zip");
+        assertEquals("dep1", moduleContext.getDeploymentName());
+        assertEquals("app1", moduleContext.getApplicationName());
+        assertEquals("build1", moduleContext.getBuildName());
+        assertEquals("module1", moduleContext.getModuleName());
+        assertEquals(ModuleType.JAVASCRIPT, moduleContext.getModuleType());
+        assertEquals("tl", moduleContext.getProvider());
+        assertEquals("js1.zip", moduleContext.getJsFile());
     }
 
     @Test
@@ -455,12 +455,12 @@ public class ConfigParseTest {
                 deploymentConfig.getDeploymentName());
         ModuleContext moduleContext = moduleContexts.get(0);
 
-        assertEquals(moduleContext.getDeploymentName(), "dep1");
-        assertEquals(moduleContext.getApplicationName(), "app1");
-        assertEquals(moduleContext.getBuildName(), "build1");
-        assertEquals(moduleContext.getModuleName(), "module1");
-        assertEquals(moduleContext.getProvider(), "tl");
-        assertEquals(moduleContext.getJar(), "jar1");
+        assertEquals("dep1", moduleContext.getDeploymentName());
+        assertEquals("app1", moduleContext.getApplicationName());
+        assertEquals("build1", moduleContext.getBuildName());
+        assertEquals("module1", moduleContext.getModuleName());
+        assertEquals("tl", moduleContext.getProvider());
+        assertEquals("jar1", moduleContext.getJar());
     }
 
     @Test
@@ -483,7 +483,7 @@ public class ConfigParseTest {
                 deploymentConfig.getDeploymentName());
         ModuleContext moduleContext = moduleContexts.get(0);
 
-        assertEquals(moduleContext.getDeploymentName(), "andydep");
+        assertEquals("andydep", moduleContext.getDeploymentName());
         assertThat(moduleContext.getApplicationName(), is("app1"));
         assertThat(moduleContext.getBuildName(), is("build1"));
         assertThat(moduleContext.getModuleName(), is("module1"));
@@ -503,7 +503,7 @@ public class ConfigParseTest {
                     assertThat(c.getValue(), is("v3"));
                     break;
                 default:
-                    Assert.fail("Unknown config: " + c.getName() + "=" + c.getValue());
+                    fail("Unknown config: " + c.getName() + "=" + c.getValue());
                     break;
             }
         });
@@ -536,7 +536,7 @@ public class ConfigParseTest {
                     assertThat(rule.getExpression(), is("$.data.message"));
                     break;
                 default:
-                    Assert.fail("Unknown rule: " + rule.getName() + "=" + rule.getExpression());
+                    fail("Unknown rule: " + rule.getName() + "=" + rule.getExpression());
                     break;
             }
         });

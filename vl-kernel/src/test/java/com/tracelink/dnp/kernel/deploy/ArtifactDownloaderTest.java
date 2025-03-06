@@ -8,9 +8,9 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -27,7 +27,7 @@ import static com.tracelink.dnp.kernel.deploy.ArtifactDownloader.CURRENT_DIR;
 import static com.tracelink.dnp.kernel.deploy.ArtifactDownloader.MAX_DOWNLOAD_ATTEMPTS;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.CoreMatchers.is;
-import static org.junit.Assert.assertThat;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
 @SuppressWarnings("unchecked")
@@ -39,7 +39,7 @@ public class ArtifactDownloaderTest {
     private ArtifactDownloader artifactDownloader;
     private S3AsyncClient s3Client;
 
-    @BeforeClass
+    @BeforeAll
     public static void beforeAll() {
         VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions().setEnabled(true);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions()
@@ -51,7 +51,7 @@ public class ArtifactDownloaderTest {
         BackendRegistries.setupBackend(options);
     }
 
-    @Before
+    @BeforeEach
     public void beforeEach() {
         logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         moduleContext = ModuleContext.builder()

@@ -48,19 +48,20 @@ public class WorldviewDocumentManager {
                                        String s3ObjectKeyRelative) {
         contextLogger.debug("Processing document: " + s3DocumentKeyRelative);
 
-        return getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative)
+        return getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative) // step 10, 11
                 .doOnSuccess(doc -> contextLogger.debug("Retrieved document from S3: " + s3DocumentKeyRelative))
                 .toSingle()
-                .flatMap(this::extractSearchTerms)
+                .flatMap(this::extractSearchTerms) // Step 12, 13
                 .doOnSuccess(terms -> contextLogger.debug("Extracted search terms: " + terms))
-                .flatMap(searchTerms -> storeSearchTermsInS3(s3TypeEnum, s3DocumentKeyRelative, searchTerms)
+                .flatMap(searchTerms -> storeSearchTermsInS3(s3TypeEnum, s3DocumentKeyRelative, searchTerms) // Step 14
                         .doOnComplete(() -> contextLogger.debug("Stored search terms for: " + s3DocumentKeyRelative))
                         .andThen(Single.just(searchTerms)))
-                .flatMap(searchTerms -> updateBusinessObject(s3TypeEnum, s3ObjectKeyRelative)
-                        .doOnSuccess(json -> contextLogger.debug("Updated business object for: " + s3ObjectKeyRelative))
-                        .flatMap(businessJson -> indexIntoOpenSearch(businessJson, searchTerms)))
+                .flatMap(searchTerms -> updateBusinessObjectInS3(s3TypeEnum, s3ObjectKeyRelative) // Step 15, 16, 17
+                        .doOnSuccess(json -> contextLogger.debug("Updated business object in S3 for: "
+                                + s3ObjectKeyRelative))
+                        .flatMap(businessJson -> indexIntoOpenSearch(businessJson, searchTerms)))// Step 18, 19
                 .ignoreElement() // Convert Single to Completable
-                .onErrorResumeNext(error -> handleFailure(s3TypeEnum, s3ObjectKeyRelative, error));
+                .onErrorResumeNext(error -> handleFailure(s3TypeEnum, s3ObjectKeyRelative, error)); // Step 22, 23
     }
 
     /**
@@ -118,21 +119,21 @@ public class WorldviewDocumentManager {
      * @param s3ObjectKeyRelative The object key.
      * @return Single containing updated business object JSON.
      */
-    private Single<JsonObject> updateBusinessObject(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative) {
+    private Single<JsonObject> updateBusinessObjectInS3(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative) {
         // getModeledObject is not expected to be failed since this doc processing will be done post successfully
         // storage to S3
         return dnpContextRx.worldview().s3()
-                .getModeledObject(s3TypeEnum, s3ObjectKeyRelative)
+                .getModeledObject(s3TypeEnum, s3ObjectKeyRelative)// Step 15
                 .toSingle()
                 .subscribeOn(Schedulers.io())
                 .flatMap(jsonObject -> {
                     JsonObject data = jsonObject.getJsonObject("data");
                     JsonObject documentDetails = data.getJsonObject("documentDetails");
-                    documentDetails.put("contentIndexStatus", "COMPLETED");
+                    documentDetails.put("contentIndexStatus", "COMPLETED"); // Step 17.1
 
                     // Below operation could fail, Should we retry it 3 times than handling Failure directly?
                     // Sheetal & Yogi
-                    return dnpContextRx.worldview().s3()
+                    return dnpContextRx.worldview().s3()// Step 17.2
                             .putModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
                             .ignoreElement()
                             .andThen(Single.just(jsonObject));
@@ -150,15 +151,17 @@ public class WorldviewDocumentManager {
      * @return Single containing the indexing response.
      */
     private Single<BulkResponse> indexIntoOpenSearch(JsonObject businessJsonObject, String searchTerms) {
-        // Need to change the data to schema name as it's index to OS. Sheetal & Yogi
+        // Need to change the data to schema-name as it's index to OS. Sheetal & Yogi
         businessJsonObject.getJsonObject("data")
                 .getJsonObject("documentDetails")
-                .put("searchTerms", searchTerms);
+                .put("searchTerms", searchTerms); // Step 18
+
+        contextLogger.debug("Updated business object on Open-search for: " + businessJsonObject);
 
         List<String> indexDocuments = Collections.singletonList(businessJsonObject.toString());
 
         return dnpContextRx.worldview().elasticsearch()
-                .index(ESIndexTypeEnum.MUTABLE, indexDocuments)
+                .index(ESIndexTypeEnum.MUTABLE, indexDocuments) // Step 19
                 .subscribeOn(Schedulers.io())
                 .doOnSuccess(response -> contextLogger.debug("Indexed document into OpenSearch"))
                 .onErrorResumeNext(error -> Single.error(new RuntimeException("Failed to index into OpenSearch",
@@ -181,7 +184,7 @@ public class WorldviewDocumentManager {
                 .flatMapCompletable(jsonObject -> {
                     JsonObject data = jsonObject.getJsonObject("data");
                     JsonObject documentDetails = data.getJsonObject("documentDetails");
-                    documentDetails.put("contentIndexStatus", "FAILED");
+                    documentDetails.put("contentIndexStatus", "FAILED"); // Step 22
                     documentDetails.put("contentIndexErrorDetails", error.getMessage());
 
                     return dnpContextRx.worldview().s3()
@@ -202,7 +205,7 @@ public class WorldviewDocumentManager {
         // Need to change the data to schema-name in jsonObject as it's index to OS. Sheetal & Yogi
         List<String> payload = Collections.singletonList(String.valueOf(jsonObject.encode()));
         return dnpContextRx.worldview().elasticsearch()
-                .update(ESIndexTypeEnum.MUTABLE, payload)
+                .update(ESIndexTypeEnum.MUTABLE, payload)// Step 23
                 .ignoreElement();
     }
 

@@ -79,6 +79,13 @@ public class WorldviewDocumentManagerTest {
         TestObserver<Void> testObserver = manager.processDocument(s3Type, docKey, objKey).test();
         testObserver.awaitTerminalEvent();
         testObserver.assertComplete();
+
+        // Verifications
+        verify(s3, times(1)).getUnmodeledObjectAsBase64Encoded(s3Type, docKey);
+        verify(s3, times(1)).putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms));
+        verify(s3, times(1)).getModeledObject(s3Type, objKey);
+        verify(s3, times(1)).putModeledObject(any(), any(), any());
+        verify(elasticsearch, times(1)).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
     }
 
     /**
@@ -113,6 +120,8 @@ public class WorldviewDocumentManagerTest {
         verify(s3, times(1)).getUnmodeledObjectAsBase64Encoded(s3Type, docKey);
         verify(s3, never()).putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms));
         verify(elasticsearch, never()).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+
+        // Error handling flow verifications
         verify(s3, times(1)).getModeledObject(s3Type, objKey);
         verify(s3, times(1)).putModeledObject(any(), any(), any());
         verify(elasticsearch, times(1)).update(eq(ESIndexTypeEnum.MUTABLE), anyList());
@@ -152,6 +161,8 @@ public class WorldviewDocumentManagerTest {
         verify(s3, times(1)).getUnmodeledObjectAsBase64Encoded(s3Type, docKey);
         verify(s3, times(1)).putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms));
         verify(elasticsearch, never()).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
+
+        // Error handling flow verifications
         verify(s3, times(1)).getModeledObject(s3Type, objKey);
         verify(s3, times(1)).putModeledObject(any(), any(), any());
         verify(elasticsearch, times(1)).update(eq(ESIndexTypeEnum.MUTABLE), anyList());
@@ -191,9 +202,9 @@ public class WorldviewDocumentManagerTest {
         verify(s3, times(1)).getUnmodeledObjectAsBase64Encoded(s3Type, docKey);
         verify(s3, times(1)).putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms));
         verify(elasticsearch, times(1)).index(eq(ESIndexTypeEnum.MUTABLE), anyList());
-        verify(s3, times(2)).getModeledObject(s3Type, objKey);
-        verify(s3, times(2)).putModeledObject(any(), any(), any());
-        verify(elasticsearch, times(1)).update(eq(ESIndexTypeEnum.MUTABLE), anyList());
+        verify(s3, times(2)).getModeledObject(s3Type, objKey); // One for success and one for failure
+        verify(s3, times(2)).putModeledObject(any(), any(), any()); // One for success and one for failure
+        verify(elasticsearch, times(1)).update(eq(ESIndexTypeEnum.MUTABLE), anyList()); // Only for failure
     }
 
 }

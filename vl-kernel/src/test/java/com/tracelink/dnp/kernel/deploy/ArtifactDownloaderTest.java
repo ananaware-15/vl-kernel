@@ -26,8 +26,8 @@ import java.util.function.Consumer;
 import static com.tracelink.dnp.kernel.deploy.ArtifactDownloader.CURRENT_DIR;
 import static com.tracelink.dnp.kernel.deploy.ArtifactDownloader.MAX_DOWNLOAD_ATTEMPTS;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 
 @SuppressWarnings("unchecked")
@@ -60,7 +60,7 @@ public class ArtifactDownloaderTest {
                 .build();
 
         artifactDownloader = new ArtifactDownloader(ARTIFACT_BUCKET, logger, moduleContext);
-        s3Client = Mockito.spy(Mockito.mock(S3AsyncClient.class));
+        s3Client = Mockito.mock(S3AsyncClient.class);
     }
 
     @Test

@@ -10,7 +10,6 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedConstruction;
 import org.mockito.Mockito;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -33,22 +32,22 @@ public class TLKafkaListClusterSetRedisTest {
 
             registryMock.when(TLRedisClientRegistry::getProvider).thenReturn(provider);
 
-            try (MockedConstruction<AWSKafkaUtil> awsKafkaUtilMockedConstruction =
-                         Mockito.mockConstruction(AWSKafkaUtil.class, (mock, mockContext) -> {
-                             Mockito.when(mock.refreshBootstrapServerAddresses()).thenReturn(Single.just("bootstrapAddress"));
-                         })) {
-                Vertx vertx = Mockito.mock(Vertx.class);
-                Mockito.when(vertx.setPeriodic(anyLong(), any())).thenReturn(0L);
-                ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+            MockUtils.runWithMockedConstructor(AWSKafkaUtil.class,
+                    (mock, mockContext) ->
+                            Mockito.when(mock.refreshBootstrapServerAddresses()).thenReturn(Single.just("bootstrapAddress")),
+                    awsKafkaUtilMockedConstruction -> {
+                        Vertx vertx = Mockito.mock(Vertx.class);
+                        Mockito.when(vertx.setPeriodic(anyLong(), any())).thenReturn(0L);
+                        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
 
-                TLKafkaListClusterSetRedis clusterSetRedis = new TLKafkaListClusterSetRedis();
-                clusterSetRedis.startKafkaListClusterPoller(vertx, logger);
+                        TLKafkaListClusterSetRedis clusterSetRedis = new TLKafkaListClusterSetRedis();
+                        clusterSetRedis.startKafkaListClusterPoller(vertx, logger);
 
-                assertThat(awsKafkaUtilMockedConstruction.constructed().size(), is(1));
-                Mockito.verify(vertx).setPeriodic(anyLong(), any());
-                Mockito.verify(awsKafkaUtilMockedConstruction.constructed().get(0), Mockito.atLeastOnce()).refreshBootstrapServerAddresses();
-                Mockito.verify(client, Mockito.atLeastOnce()).rxSetHashWithKeyValue(anyString(), anyString(), anyString(), any(ContextLogger.class));
-            }
+                        assertThat(awsKafkaUtilMockedConstruction.constructed().size(), is(1));
+                        Mockito.verify(vertx).setPeriodic(anyLong(), any());
+                        Mockito.verify(awsKafkaUtilMockedConstruction.constructed().get(0), Mockito.atLeastOnce()).refreshBootstrapServerAddresses();
+                        Mockito.verify(client, Mockito.atLeastOnce()).rxSetHashWithKeyValue(anyString(), anyString(), anyString(), any(ContextLogger.class));
+                    });
         });
     }
 }

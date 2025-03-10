@@ -3,8 +3,8 @@ package com.tracelink.dnp.kernel;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
@@ -19,7 +19,7 @@ public class TLLoaderManagerTest {
     private ContextLogger logger;
     private TLLoaderManager manager;
 
-    @Before
+    @BeforeEach
     public void beforeEach() {
         logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         manager = new TLLoaderManager();

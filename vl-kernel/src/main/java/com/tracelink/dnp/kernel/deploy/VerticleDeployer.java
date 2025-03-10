@@ -13,7 +13,6 @@ import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -36,9 +35,9 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.function.Supplier;
 
 public class VerticleDeployer {
 
@@ -48,6 +47,7 @@ public class VerticleDeployer {
     private final DeploymentData deploymentData;
     private final ModuleContext moduleContext;
     private final ContextLogger logger;
+    private final Supplier<TLMessageHandlerRegistry> messageHandlerRegistrySupplier;
 
     /**
      * Construct verticle deployer.
@@ -63,6 +63,16 @@ public class VerticleDeployer {
                             ContextLogger baseLogger,
                             TLLoaderManager loaderManager,
                             DeploymentData deploymentData) {
+        this(vertx, deploymentConfig, baseLogger, loaderManager, deploymentData, TLMessageHandlerRegistry::new);
+    }
+
+    VerticleDeployer(Vertx vertx,
+                     DeploymentConfig deploymentConfig,
+                     ContextLogger baseLogger,
+                     TLLoaderManager loaderManager,
+                     DeploymentData deploymentData,
+                     Supplier<TLMessageHandlerRegistry> messageHandlerRegistrySupplier) {
+
         this.vertx = vertx;
         this.deploymentConfig = deploymentConfig;
         this.loaderManager = loaderManager;
@@ -71,6 +81,7 @@ public class VerticleDeployer {
         this.logger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "deploy",
                 GlobalConstants.LOGGER_OWNER_ID, VerticleDeployer.class,
                 baseLogger.createChildLogger().getLicensePlate(), moduleContext);
+        this.messageHandlerRegistrySupplier = messageHandlerRegistrySupplier;
     }
 
     public ModuleContext getModuleContext() {
@@ -113,7 +124,7 @@ public class VerticleDeployer {
                 .andThen(Single.defer(() -> invokeDeploy(deploymentData)));
     }
 
-    private Single<Pair<DeploymentData, String>> invokeDeploy(DeploymentData deploymentData) {
+    Single<Pair<DeploymentData, String>> invokeDeploy(DeploymentData deploymentData) {
         final String isoGroup = UUID.randomUUID().toString();
         TitleBanner.logSection(logger, String.format("STARTING DEPLOY %s : %s [%s]",
                 moduleContext.getManifestId(), moduleContext.getModuleName(), deploymentData.getArtifactName()));
@@ -178,7 +189,7 @@ public class VerticleDeployer {
         return config;
     }
 
-    private Single<DeploymentData> vertxDeployVerticle(DeploymentData dd) {
+    Single<DeploymentData> vertxDeployVerticle(DeploymentData dd) {
         var jvf = new JavaVerticleFactory();
         jvf.init(vertx.getDelegate());
         TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd, logger);
@@ -221,7 +232,7 @@ public class VerticleDeployer {
         return msgHandlerRegistries.computeIfAbsent(moduleContext.getApplicationName(), name -> {
             contextLogger.info("Message Handler Registry is null for app {}. Creating a new one",
                     moduleContext.getApplicationName());
-            return new TLMessageHandlerRegistry();
+            return messageHandlerRegistrySupplier.get();
         });
     }
 

@@ -20,10 +20,12 @@
         <tracelink.coverage>0.20</tracelink.coverage>
         <powermock.version>2.0.0</powermock.version>
         <shadedServerJarName>${project.artifactId}-${project.version}</shadedServerJarName>
+        <jdk.java.options>--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.nio.charset=ALL-UNNAMED --add-opens=java.base/java.nio.file=ALL-UNNAMED --add-opens=java.base/java.security=ALL-UNNAMED --add-opens=java.base/java.text=ALL-UNNAMED --add-opens=java.base/java.time=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.base/java.util.function=ALL-UNNAMED --add-opens=java.base/java.util.regex=ALL-UNNAMED --add-opens=java.base/java.util.stream=ALL-UNNAMED --add-opens=java.base/sun.nio.fs=ALL-UNNAMED --add-opens=java.base/sun.reflect.generics.reflectiveObjects=ALL-UNNAMED --add-opens=java.base/sun.security.x509=ALL-UNNAMED --add-opens=jdk.crypto.ec/sun.security.ec=ALL-UNNAMED</jdk.java.options>
         <docker.repositoryName>tracelink</docker.repositoryName>
         <docker.baseImage>amazoncorretto:21-alpine</docker.baseImage>
         <docker.entryPoint/>
         <docker.cmd>
+            JDK_JAVA_OPTIONS=${jdk.java.options}; \
             JVM_MAX_HEAP_PERCENT="${JVM_MAX_HEAP_PERCENT:=50.0}"; \
             java -Djava.net.preferIPv4Stack=true $JAVA_JVM_ARGS \
             -XX:+UseG1GC -XX:NativeMemoryTracking=summary \
@@ -107,7 +109,7 @@
             <plugin>
                 <groupId>io.fabric8</groupId>
                 <artifactId>docker-maven-plugin</artifactId>
-                <version>0.23.0</version>
+                <version>0.45.1</version>
                 <configuration>
 
                     <verbose>true</verbose>

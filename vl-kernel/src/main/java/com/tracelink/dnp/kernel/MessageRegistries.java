@@ -32,4 +32,15 @@ public class MessageRegistries {
     public static Pair<MPFMessagePipelineManagerRegistry, Map<String, TLMessageHandlerRegistry>> get() {
         return Pair.of(INSTANCE.pipelineManagerRegistry, INSTANCE.messageHandlerRegistries);
     }
+
+    /**
+     * Set the registries.  For the unit tests.
+     *
+     * @param registry    - Pipeline manager registry
+     * @param registryMap - Message handler registry map
+     */
+    static void set(MPFMessagePipelineManagerRegistry registry, Map<String, TLMessageHandlerRegistry> registryMap) {
+        INSTANCE.pipelineManagerRegistry = registry;
+        INSTANCE.messageHandlerRegistries = registryMap;
+    }
 }

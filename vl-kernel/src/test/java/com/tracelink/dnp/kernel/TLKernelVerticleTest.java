@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
-import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -25,22 +24,14 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
 
-import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -53,37 +44,28 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.hamcrest.CoreMatchers.either;
-import static org.hamcrest.CoreMatchers.endsWith;
-import static org.hamcrest.CoreMatchers.is;
-import static org.hamcrest.CoreMatchers.notNullValue;
-import static org.hamcrest.CoreMatchers.nullValue;
-import static org.hamcrest.CoreMatchers.startsWith;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.either;
+import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.times;
-import static org.powermock.api.mockito.PowerMockito.doReturn;
-import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.spy;
-import static org.powermock.api.mockito.PowerMockito.verifyStatic;
-import static org.powermock.api.mockito.PowerMockito.when;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLKernelVerticle.class, KernelConfigMonitor.class, DeployConfigUtil.class, MessageRegistries.class,
-        TitleBanner.class})
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class TLKernelVerticleTest {
 
     private TLKernelVerticle verticle;
     private ContextLogger logger;
     private Semaphore configSemaphore;
 
-    @BeforeClass
+    @BeforeAll
     public static void beforeAll() {
         // Setup Micrometer metrics
         VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions().setEnabled(true);
@@ -96,14 +78,15 @@ public class TLKernelVerticleTest {
         BackendRegistries.setupBackend(options);
     }
 
-    @Before
+    @BeforeEach
     public void beforeEach() throws Exception {
         logger = UnitTestUtils.createUnitTestLogger(getClass());
+        DeployConfigUtil.setLogger(logger);
         verticle = setupVerticle();
-        configSemaphore = Whitebox.getInternalState(verticle, Semaphore.class);
+        configSemaphore = (Semaphore) FieldUtils.readField(verticle, "configChangeSemaphore", true);
     }
 
-    @After
+    @AfterEach
     public void afterEach() {
         BackendRegistries.getDefaultNow().clear();
     }
@@ -117,9 +100,7 @@ public class TLKernelVerticleTest {
         AtomicBoolean answered = catchHandleConfigChange(config);
 
         ConfigChange configChange = new ConfigChange(null, config);
-        Try<Void> whitebox = Try.run(() ->
-                Whitebox.invokeMethod(verticle, "onConfigChange", configChange));
-        assertThat(whitebox.isSuccess(), is(true));
+        verticle.onConfigChange(configChange);
         UnitTestUtils.sleep(500);
         boolean acquire = configSemaphore.tryAcquire(10, TimeUnit.SECONDS);
         assertThat(acquire, is(true));
@@ -133,18 +114,16 @@ public class TLKernelVerticleTest {
      * overall deployment.
      */
     @Test
-    public void testPropagateKernelConfigChange() throws Exception {
-        // Spy on DeployConfigUtil.  Skip validation of DeploymentConfig object.
-        spy(DeployConfigUtil.class);
-        doReturn(true).when(DeployConfigUtil.class, "deploymentConfigCheckNull", any());
-
-        // Mock message registries.
-        mockStatic(MessageRegistries.class);
+    public void testPropagateKernelConfigChange() {
         MPFMessagePipelineManagerRegistry registry = mock(MPFMessagePipelineManagerRegistry.class);
-        when(MessageRegistries.get()).thenReturn(Pair.of(registry, new HashMap<>()));
+        MessageRegistries.set(registry, new HashMap<>());
 
         // Construct a DeploymentConfig object with some kernel configuration changes in it.
         JsonObject config = new JsonObject();
+        config.put("deploymentName", getClass().getSimpleName());
+        config.put("deploymentTag", uuid());
+        config.put("appsYaml", new JsonObject());
+        config.getJsonObject("appsYaml").put("apps", new ArrayList<>());
         config.put("kernelYaml", new JsonObject());
         config.getJsonObject("kernelYaml").put("mpfConfigurationSetting", new JsonObject());
         config.getJsonObject("kernelYaml").getJsonObject("mpfConfigurationSetting").put("maxWaitCycles", 10);
@@ -153,27 +132,19 @@ public class TLKernelVerticleTest {
         KernelConfigurationSettingsTypeDefinition kernelConfig = DeployConfigUtil.parseConfig(config).getKernelConfig();
 
         // Mock the deployment of modules.
-        doReturn(Single.just(new ArrayList<>())).when(verticle, "deployModules", any(), any());
-
-        // Mock KernelConfigMonitor but remember any values passed to notify(KernelConfigurationSettingsTypeDefinition)
-        mockStatic(KernelConfigMonitor.class);
-
-        // Mock some logging done inside DeployConfigUtil::processKernelConfig().
-        mockStatic(TitleBanner.class);
+        doReturn(Single.just(new ArrayList<>())).when(verticle).deployModules(any(), any());
 
         // Run the test by simulating a call to onConfigChange.
         ConfigChange configChange = new ConfigChange(null, config);
-        Try<Void> whitebox = Try.run(() ->
-                Whitebox.invokeMethod(verticle, "onConfigChange", configChange));
-        assertTrue(whitebox.isSuccess());
+        verticle.onConfigChange(configChange);
         UnitTestUtils.sleep(300);
-        boolean acquire = configSemaphore.tryAcquire(10, TimeUnit.SECONDS);
+        boolean acquire = Try.of(() -> configSemaphore.tryAcquire(10, TimeUnit.SECONDS))
+                .orElseThrow(RuntimeException::new);
         assertThat(acquire, is(true));
         configSemaphore.release();
 
         // Verify that the expected kernel configuration was propagated via KernelConfigMonitor
-        verifyStatic(KernelConfigMonitor.class, times(1));
-        KernelConfigMonitor.notify(eq(kernelConfig));
+        assertThat(KernelConfigMonitor.getCurrentConfig(), is(kernelConfig));
 
         // Verify that the registry was notified the list of module contexts has changed
         Mockito.verify(registry).updateModuleContexts(anyList());
@@ -186,9 +157,7 @@ public class TLKernelVerticleTest {
         AtomicBoolean answered = catchHandleConfigChange(config);
 
         ConfigChange configChange = new ConfigChange(null, null);
-        Try<Void> whitebox = Try.run(() ->
-                Whitebox.invokeMethod(verticle, "onConfigChange", configChange));
-        assertThat(whitebox.isSuccess(), is(true));
+        verticle.onConfigChange(configChange);
         assertThat(answered.get(), is(false));
     }
 
@@ -198,14 +167,12 @@ public class TLKernelVerticleTest {
         config.put("str", "value");
         config.put("int", 23);
 
-        Whitebox.setInternalState(verticle, "isShutdown", new AtomicBoolean(true));
+        FieldUtils.writeField(verticle, "isShutdown", new AtomicBoolean(true), true);
 
         AtomicBoolean answered = catchHandleConfigChange(config);
 
         ConfigChange configChange = new ConfigChange(null, config);
-        Try<Void> whitebox = Try.run(() ->
-                Whitebox.invokeMethod(verticle, "onConfigChange", configChange));
-        assertThat(whitebox.isSuccess(), is(true));
+        verticle.onConfigChange(configChange);
         assertThat(answered.get(), is(false));
     }
 
@@ -292,9 +259,9 @@ public class TLKernelVerticleTest {
     private TLKernelVerticle setupVerticle() throws Exception {
         TLKernelVerticle.ArtifactDownloaderFactory downloaderFactory = (bucket, log, ctx) -> {
             ArtifactDownloader downloader = Mockito.mock(ArtifactDownloader.class);
-            Mockito.when(downloader.getArtifactName())
+            when(downloader.getArtifactName())
                     .thenReturn(ctx.getArtifactName());
-            Mockito.when(downloader.downloadArtifactFromBucket(any()))
+            when(downloader.downloadArtifactFromBucket(any()))
                     .thenReturn(Single.just(Path.of(ctx.getModuleName())));
             return downloader;
         };
@@ -304,30 +271,26 @@ public class TLKernelVerticleTest {
             dd.withDeployedVerticle(applicationVerticle).withDeploymentId(uuid());
 
             VerticleDeployer deployer = Mockito.mock(VerticleDeployer.class);
-            Mockito.when(deployer.expandArtifactAndCreateVerticleTemplate())
+            when(deployer.expandArtifactAndCreateVerticleTemplate())
                     .thenReturn(Single.just(deployer));
-            Mockito.when(deployer.deploy()).thenAnswer(inv ->
+            when(deployer.deploy()).thenAnswer(inv ->
                     dd.getArtifactName().contains("fail")
                             ? Single.error(new RuntimeException("Expected deployment failed"))
                             : Single.just(Pair.of(dd, uuid())));
-            Mockito.when(deployer.getLogger()).thenReturn(log);
-            Mockito.when(deployer.getModuleContext()).thenReturn(dd.getModuleContext());
+            when(deployer.getLogger()).thenReturn(log);
+            when(deployer.getModuleContext()).thenReturn(dd.getModuleContext());
             return deployer;
         };
 
         TLKernelVerticle kernelVerticle = spy(new TLKernelVerticle(downloaderFactory, deployerFactory));
-        Try<Void> whitebox = Try.run(() ->
-                Whitebox.invokeMethod(kernelVerticle, "setupConfigChange"));
-        assertThat(whitebox.isSuccess(), is(true));
+        kernelVerticle.setupConfigChange();
 
-        Field field = PowerMockito.field(TLKernelVerticle.class, "kernelLogger");
-        field.set(TLKernelVerticle.class, logger);
+        FieldUtils.writeField(kernelVerticle, "kernelLogger", logger, true);
 
         DeploymentConfig deploymentConfig = new DeploymentConfig()
                 .withDeploymentName("deployment-name")
                 .withDeploymentTag("deployment-tag");
-        field = PowerMockito.field(TLKernelVerticle.class, "deploymentConfig");
-        field.set(TLKernelVerticle.class, deploymentConfig);
+        FieldUtils.writeField(kernelVerticle, "deploymentConfig", deploymentConfig, true);
 
         return kernelVerticle;
     }
@@ -335,7 +298,7 @@ public class TLKernelVerticleTest {
     private AtomicBoolean catchHandleConfigChange(JsonObject expected) throws Exception {
         AtomicBoolean answered = new AtomicBoolean(false);
 
-        PowerMockito.doAnswer(inv -> {
+        doAnswer(inv -> {
             ConfigChange cfg = inv.getArgument(0);
             assertThat(cfg, is(notNullValue()));
             logger.debug("catchHandleConfigChange: " + cfg.toJson().toString());
@@ -348,7 +311,7 @@ public class TLKernelVerticleTest {
             configSemaphore.release();
 
             return Single.just(Collections.emptyList());
-        }).when(verticle, "handleConfigChange", any(ConfigChange.class));
+        }).when(verticle).handleConfigChange(any(ConfigChange.class));
 
         return answered;
     }

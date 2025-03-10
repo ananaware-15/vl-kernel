@@ -502,6 +502,13 @@
         </dependency>
 
         <!-- Test dependencies -->
+        <!-- https://mvnrepository.com/artifact/org.javassist/javassist -->
+        <dependency>
+            <groupId>org.javassist</groupId>
+            <artifactId>javassist</artifactId>
+            <version>3.30.2-GA</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>io.vertx</groupId>
             <artifactId>vertx-unit</artifactId>
@@ -963,8 +970,22 @@
                             --add-opens=java.base/java.lang=ALL-UNNAMED
                             --add-opens=java.base/java.lang.reflect=ALL-UNNAMED
                             --add-opens=java.base/java.io=ALL-UNNAMED
+                            --add-opens=java.base/java.nio=ALL-UNNAMED
+                            --add-opens=java.base/java.nio.charset=ALL-UNNAMED
+                            --add-opens=java.base/java.nio.file=ALL-UNNAMED
+                            --add-opens=java.base/java.security=ALL-UNNAMED
+                            --add-opens=java.base/java.text=ALL-UNNAMED
+                            --add-opens=java.base/java.time=ALL-UNNAMED
                             --add-opens=java.base/java.util=ALL-UNNAMED
                             --add-opens=java.base/java.util.concurrent=ALL-UNNAMED
+                            --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED
+                            --add-opens=java.base/java.util.function=ALL-UNNAMED
+                            --add-opens=java.base/java.util.regex=ALL-UNNAMED
+                            --add-opens=java.base/java.util.stream=ALL-UNNAMED
+                            --add-opens=java.base/sun.nio.fs=ALL-UNNAMED
+                            --add-opens=java.base/sun.reflect.generics.reflectiveObjects=ALL-UNNAMED
+                            --add-opens=java.base/sun.security.x509=ALL-UNNAMED
+                            --add-opens=jdk.crypto.ec/sun.security.ec=ALL-UNNAMED
                         </argLine>
                     </configuration>
                 </plugin>

@@ -20,12 +20,10 @@
         <tracelink.coverage>0.20</tracelink.coverage>
         <powermock.version>2.0.0</powermock.version>
         <shadedServerJarName>${project.artifactId}-${project.version}</shadedServerJarName>
-        <jdk.java.options>--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.nio.charset=ALL-UNNAMED --add-opens=java.base/java.nio.file=ALL-UNNAMED --add-opens=java.base/java.security=ALL-UNNAMED --add-opens=java.base/java.text=ALL-UNNAMED --add-opens=java.base/java.time=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.base/java.util.function=ALL-UNNAMED --add-opens=java.base/java.util.regex=ALL-UNNAMED --add-opens=java.base/java.util.stream=ALL-UNNAMED --add-opens=java.base/sun.nio.fs=ALL-UNNAMED --add-opens=java.base/sun.reflect.generics.reflectiveObjects=ALL-UNNAMED --add-opens=java.base/sun.security.x509=ALL-UNNAMED --add-opens=jdk.crypto.ec/sun.security.ec=ALL-UNNAMED</jdk.java.options>
         <docker.repositoryName>tracelink</docker.repositoryName>
         <docker.baseImage>amazoncorretto:21-alpine</docker.baseImage>
         <docker.entryPoint/>
         <docker.cmd>
-            JDK_JAVA_OPTIONS=${jdk.java.options}; \
             JVM_MAX_HEAP_PERCENT="${JVM_MAX_HEAP_PERCENT:=50.0}"; \
             java -Djava.net.preferIPv4Stack=true $JAVA_JVM_ARGS \
             -XX:+UseG1GC -XX:NativeMemoryTracking=summary \
@@ -35,8 +33,8 @@
             -XX:G1HeapRegionSize=2m -XX:+UseStringDeduplication -XX:MaxGCPauseMillis=400 \
             -XX:G1ReservePercent=10 -XX:CompressedClassSpaceSize=256m \
             -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI -XX:+UseJVMCICompiler \
-            --module-path=$COMPILER_HOME/polyglot.jar:$COMPILER_HOME/truffle-api.jar \
-            --upgrade-module-path=$COMPILER_HOME/compiler.jar:$COMPILER_HOME/compiler-management.jar \
+            -XX:+EagerJVMCI -Dgraal.CompilerConfiguration=community -Dgraal.ShowConfiguration=verbose \
+            --upgrade-module-path=$COMPILER_HOME \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
         </docker.cmd>
@@ -137,15 +135,15 @@
                                                 <outputDirectory>${docker.compiler.home}/</outputDirectory>
                                             </file>
                                             <file>
-                                                <source>${compiler.dir}/compiler-management.jar</source>
+                                                <source>${compiler.dir}/truffle-compiler.jar</source>
                                                 <outputDirectory>${docker.compiler.home}/</outputDirectory>
                                             </file>
                                             <file>
-                                                <source>${compiler.dir}/truffle-api.jar</source>
+                                                <source>${compiler.dir}/collections.jar</source>
                                                 <outputDirectory>${docker.compiler.home}/</outputDirectory>
                                             </file>
                                             <file>
-                                                <source>${compiler.dir}/polyglot.jar</source>
+                                                <source>${compiler.dir}/word.jar</source>
                                                 <outputDirectory>${docker.compiler.home}/</outputDirectory>
                                             </file>
                                         </files>
@@ -265,28 +263,25 @@
                                     <destFileName>compiler.jar</destFileName>
                                 </artifactItem>
                                 <artifactItem>
-                                    <groupId>org.graalvm.compiler</groupId>
-                                    <artifactId>compiler-management</artifactId>
-                                    <version>${graalvm.version}</version>
-                                    <type>jar</type>
-                                    <overWrite>true</overWrite>
-                                    <destFileName>compiler-management.jar</destFileName>
-                                </artifactItem>
-                                <artifactItem>
                                     <groupId>org.graalvm.truffle</groupId>
-                                    <artifactId>truffle-api</artifactId>
+                                    <artifactId>truffle-compiler</artifactId>
                                     <version>${graalvm.version}</version>
                                     <type>jar</type>
-                                    <overWrite>true</overWrite>
-                                    <destFileName>truffle-api.jar</destFileName>
+                                    <destFileName>truffle-compiler.jar</destFileName>
                                 </artifactItem>
                                 <artifactItem>
-                                    <groupId>org.graalvm.polyglot</groupId>
-                                    <artifactId>polyglot</artifactId>
+                                    <groupId>org.graalvm.sdk</groupId>
+                                    <artifactId>collections</artifactId>
                                     <version>${graalvm.version}</version>
                                     <type>jar</type>
-                                    <overWrite>true</overWrite>
-                                    <destFileName>polyglot.jar</destFileName>
+                                    <destFileName>collections.jar</destFileName>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.graalvm.sdk</groupId>
+                                    <artifactId>word</artifactId>
+                                    <version>${graalvm.version}</version>
+                                    <type>jar</type>
+                                    <destFileName>word.jar</destFileName>
                                 </artifactItem>
                             </artifactItems>
                             <outputDirectory>${compiler.dir}</outputDirectory>

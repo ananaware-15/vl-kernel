@@ -210,6 +210,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      *     the index request.
      */
     public Single<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion) {
+        contextLogger.info("Received index request for indexType: {}, payload: {}", indexType, payload);
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
@@ -253,7 +254,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
-     * {@inheritDoc}
+     * {@inheritDoc}22O6MC
      */
     public Single<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
@@ -1220,7 +1221,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                DocWriteRequest.OpType opType,
                                                ESApiVersionEnum apiVersion) {
 
-        contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
+        contextLogger.info("received index request for {} with payload  {}", indexType, payload);
 
         return Observable.fromIterable(payload)
                 .flatMapSingle(jsonObj -> {

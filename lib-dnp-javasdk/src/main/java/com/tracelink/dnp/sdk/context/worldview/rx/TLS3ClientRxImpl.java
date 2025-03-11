@@ -48,9 +48,11 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                                       S3Options s3Options) {
         S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         String id = jsonObject.getString(ID);
+        contextLogger.info("Upsert request paylaod before: {}", jsonObject.toString());
         return s3ClientRx.upsertModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options)
                 .map(putObjectResponse -> new WriteResult(List.of(new WriteResultEntry(id))))
                 .flatMap(res -> {
+                    contextLogger.info("Upsert request paylaod after inserting into s3: {}", jsonObject.toString());
                     elasticsearchClientRx.index(esIndexTypeEnum, List.of(jsonObject.toString()), ESApiVersionEnum.V1);
                     return Single.just(res);
                 });

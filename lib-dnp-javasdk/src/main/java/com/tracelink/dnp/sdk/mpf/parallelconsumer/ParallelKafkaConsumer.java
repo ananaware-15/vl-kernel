@@ -135,7 +135,9 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         return Completable.fromAction(() -> {
             if ((isAppStarted || PropertiesUtils.isLocal()) && isConsumerPaused.compareAndSet(true, false)) {
                 logger.info("Beginning parallel consumer polling cycle");
-                healthCheckTimerId = vertx.setPeriodic(healthCheckPollIntervalMs, id -> checkConsumerPollingHealth());
+                healthCheckTimerId = vertx.setPeriodic(healthCheckPollIntervalMs, id -> checkConsumerPollingHealth()
+                        .subscribeOn(Schedulers.io())
+                        .subscribe());
                 poll();
             } else {
                 String skipReason =  isAppStarted
@@ -334,40 +336,52 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     }
 
     private Completable checkConsumerPollingHealth() {
-        if (isShuttingDown() || isPodShuttingDown()
+        return Single.fromCallable(this::shouldSkipHealthCheck)
+                .flatMapCompletable(skipHealthCheck -> {
+                    if (skipHealthCheck) {
+                        return Completable.complete();
+                    } else if (mpfKafkaClient.isConsumerNull()
+                            && !messagePipeline.getPipelineManager().isPausedForStartup()
+                            && !messagePipeline.getPipelineManager().isPausedForSqsProcessing()) {
+                        // TODO TL-59798 increment failed health check counter.
+                        logger.warn("Kafka consumer is null. This MPF consumer has failed its"
+                                        + " health check {} times in a row. Recreating the kafka consumer.",
+                                numConsecutiveHealthCheckFailures.incrementAndGet());
+                        return init().andThen(Completable.defer(() -> startPoll(true)));
+                    }
+                    long timeSinceLastPollMs = MessageUtils.getTimeNow() - lastPollTimeEpochMs.get();
+                    if (timeSinceLastPollMs >= healthCheckFailureThresholdMs) {
+                        // TODO TL-59798 increment failed health check counter.
+                        logger.warn("Kafka consumer has not polled kafka in {} ms. This MPF consumer has failed"
+                                        + " its health check {} times in a row. Restarting the kafka consumer.",
+                                timeSinceLastPollMs, numConsecutiveHealthCheckFailures.incrementAndGet());
+                        if (numConsecutiveHealthCheckFailures.get() > HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD) {
+                            logger.error("This MPF consumer has failed its health check more than {} times in a row. "
+                                            + "Restarting the kafka consumer by setting liveness to false.",
+                                    HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD);
+                            vertx.cancelTimer(healthCheckTimerId);
+                            LivenessManager.getInstance().setAliveStatusFalse("Message consumer has failed health "
+                                    + "check " + numConsecutiveHealthCheckFailures + " times in a row.");
+                        } else {
+                            doesConsumerNeedRestart.set(true);
+                            return closeAndRecreateConsumer();
+                        }
+                    } else {
+                        numConsecutiveHealthCheckFailures.set(0);
+                    }
+                    return Completable.complete();
+                });
+    }
+
+    /**
+     * Indicate if health check should be skipped.
+     *
+     * @return boolean indicating whether health check should be skipped or not
+     */
+    private boolean shouldSkipHealthCheck() {
+        return isShuttingDown() || isPodShuttingDown()
                 || (messagePipeline.getPipelineManager().isPausedForStartup() && !PropertiesUtils.isLocal())
-                || (messagePipeline.getPipelineManager().isPausedForSqsProcessing() && !PropertiesUtils.isLocal())) {
-            return Completable.complete();
-        }
-        if (mpfKafkaClient.isConsumerNull() && !messagePipeline.getPipelineManager().isPausedForStartup()
-                && !messagePipeline.getPipelineManager().isPausedForSqsProcessing()) {
-            // TODO TL-59798 increment failed health check counter.
-            logger.warn("Kafka consumer is null. This MPF consumer has failed its"
-                            + " health check {} times in a row. Recreating the kafka consumer.",
-                    numConsecutiveHealthCheckFailures.incrementAndGet());
-            return init().andThen(Completable.defer(() -> startPoll(true)));
-        }
-        long timeSinceLastPollMs = MessageUtils.getTimeNow() - lastPollTimeEpochMs.get();
-        if (timeSinceLastPollMs >= healthCheckFailureThresholdMs) {
-            // TODO TL-59798 increment failed health check counter.
-            logger.warn("Kafka consumer has not polled kafka in {} ms. This MPF consumer has failed its"
-                            + " health check {} times in a row. Restarting the kafka consumer.",
-                    timeSinceLastPollMs, numConsecutiveHealthCheckFailures.incrementAndGet());
-            if (numConsecutiveHealthCheckFailures.get() > HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD) {
-                logger.error("This MPF consumer has failed its health check more than {} times in a row. "
-                                + "Restarting the kafka consumer by setting liveness to false.",
-                        HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD);
-                messagePipeline.getPipelineManager().getVertx().cancelTimer(healthCheckTimerId);
-                LivenessManager.getInstance().setAliveStatusFalse("Message consumer has failed health check "
-                        + numConsecutiveHealthCheckFailures + " times in a row.");
-            } else {
-                doesConsumerNeedRestart.set(true);
-                return closeAndRecreateConsumer();
-            }
-        } else {
-            numConsecutiveHealthCheckFailures.set(0);
-        }
-        return Completable.complete();
+                || (messagePipeline.getPipelineManager().isPausedForSqsProcessing() && !PropertiesUtils.isLocal());
     }
 
     /**

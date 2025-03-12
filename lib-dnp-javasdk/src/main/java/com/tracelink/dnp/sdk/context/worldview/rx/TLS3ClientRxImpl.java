@@ -52,6 +52,9 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
         return s3ClientRx.upsertModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options)
                 .map(putObjectResponse -> new WriteResult(List.of(new WriteResultEntry(id))))
                 .flatMap(res -> {
+                    String schemaId = jsonObject.getString("schemaId");
+                    jsonObject.put(schemaId, jsonObject.getValue("data"));
+                    jsonObject.remove("data");
                     contextLogger.info("Upsert request paylaod after inserting into s3: {}", jsonObject.toString());
                     elasticsearchClientRx.index(esIndexTypeEnum, List.of(jsonObject.toString()), ESApiVersionEnum.V1);
                     return Single.just(res);

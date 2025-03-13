@@ -11,39 +11,35 @@ import com.tracelink.dnp.sdk.utils.TitleBanner;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class VaultKeyLoaderFactory {
 
-    private static VaultKeyLoader vaultKeyLoader = null;
-    private static final Object LOCK = new Object();
+    private static final Map<String, VaultKeyLoader> vaultKeyLoadersPerApp = new ConcurrentHashMap<>();
 
     /**
-     * Get the VaultKeyLoader instance.
+     * Get a VaultKeyLoader instance.
      *
      * @return VaultKeyLoader
      */
     public static Optional<VaultKeyLoader> getVaultKeyLoader() {
-        return Optional.ofNullable(vaultKeyLoader);
+        return vaultKeyLoadersPerApp.values().stream().findFirst();
     }
 
     /**
-     * Get the VaultKeyLoader instance, creating it if needed.
+     * Get the VaultKeyLoader instance corresponding to the desired application, creating it if needed.
      *
      * @param context - DNP context
      * @return VaultKeyLoader
      */
     public static Single<VaultKeyLoader> getOrCreateInstance(DnpContextRx context) {
-        if (vaultKeyLoader == null) {
-            synchronized (LOCK) {
-                if (vaultKeyLoader == null) {
-                    return createInstance(context)
-                            .doOnSuccess(loader -> vaultKeyLoader = loader);
-                }
-            }
-        }
-
-        return Single.just(vaultKeyLoader);
+        var headers = context.headers();
+        String appName = headers.event() == null ? headers.message().appName() : headers.event().appName();
+        return vaultKeyLoadersPerApp.containsKey(appName)
+                ? Single.fromCallable(() -> vaultKeyLoadersPerApp.get(appName))
+                : createInstance(context).doOnSuccess(ldr -> vaultKeyLoadersPerApp.put(appName, ldr));
     }
 
     private static Single<VaultKeyLoader> createInstance(DnpContextRx context) {

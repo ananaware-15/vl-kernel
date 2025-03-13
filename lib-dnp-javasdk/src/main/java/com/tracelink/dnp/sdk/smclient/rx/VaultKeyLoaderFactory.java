@@ -60,7 +60,8 @@ public class VaultKeyLoaderFactory {
                             .doOnSuccess(loader -> logger.info("Vault Key Loader created"))
                             .flatMap(loader -> loader.initialize().map(ign -> loader)))
                     .map(VaultKeyLoader.class::cast)
-                    .doOnSuccess(ign -> logger.info("Vault Key Loader initialized"));
+                    .doOnSuccess(ign -> logger.info("Vault Key Loader initialized"))
+                    .doOnError(ex -> logger.error("Failed to initialize Vault Key Loader", ex));
         } else {
             return Single.just(context)
                     .map(ctx -> new VaultKeyLoaderImpl(vertx, ctx))

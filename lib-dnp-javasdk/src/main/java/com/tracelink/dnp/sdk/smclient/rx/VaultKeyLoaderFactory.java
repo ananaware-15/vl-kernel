@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class VaultKeyLoaderFactory {
 
-    private static final Map<String, VaultKeyLoader> vaultKeyLoadersPerApp = new ConcurrentHashMap<>();
+    private static final Map<String, VaultKeyLoader> VAULT_KEY_LOADERS_PER_APP = new ConcurrentHashMap<>();
 
     /**
      * Get a VaultKeyLoader instance.
@@ -25,7 +25,7 @@ public class VaultKeyLoaderFactory {
      * @return VaultKeyLoader
      */
     public static Optional<VaultKeyLoader> getVaultKeyLoader() {
-        return vaultKeyLoadersPerApp.values().stream().findFirst();
+        return VAULT_KEY_LOADERS_PER_APP.values().stream().findFirst();
     }
 
     /**
@@ -37,9 +37,9 @@ public class VaultKeyLoaderFactory {
     public static Single<VaultKeyLoader> getOrCreateInstance(DnpContextRx context) {
         var headers = context.headers();
         String appName = headers.event() == null ? headers.message().appName() : headers.event().appName();
-        return vaultKeyLoadersPerApp.containsKey(appName)
-                ? Single.fromCallable(() -> vaultKeyLoadersPerApp.get(appName))
-                : createInstance(context).doOnSuccess(ldr -> vaultKeyLoadersPerApp.put(appName, ldr));
+        return VAULT_KEY_LOADERS_PER_APP.containsKey(appName)
+                ? Single.fromCallable(() -> VAULT_KEY_LOADERS_PER_APP.get(appName))
+                : createInstance(context).doOnSuccess(ldr -> VAULT_KEY_LOADERS_PER_APP.put(appName, ldr));
     }
 
     private static Single<VaultKeyLoader> createInstance(DnpContextRx context) {

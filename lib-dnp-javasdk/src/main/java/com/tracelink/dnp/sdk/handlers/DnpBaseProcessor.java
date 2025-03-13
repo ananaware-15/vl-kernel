@@ -16,9 +16,9 @@ import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -88,14 +88,18 @@ public class DnpBaseProcessor {
     protected void setBusinessContextLog(ContextLogger logger,  String topic, Object payload) {
         List<BusinessContextConfiguration.Rule> rules = getLogConfig(topic);
         if (!rules.isEmpty()) {
-            DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
+            DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload).orElseThrow(RuntimeException::new));
             Map<String, String> businessContext =
                     rules.stream()
                             .filter(rule -> StringUtils.isNoneEmpty(rule.getName(), rule.getExpression()))
                             .map(rule -> Pair.of(rule.getName(),
                                     Try.of(() -> context.read(rule.getExpression())).getOrElseGet(ex -> null)))
                             .filter(pair -> Objects.nonNull(pair.getRight()))
-                            .collect(Collectors.toMap(Pair::getLeft, pair -> pair.getRight().toString()));
+                            .collect(Collectors.toMap(Pair::getLeft,
+                                    pair -> pair.getRight().toString(),
+                                    (value1, value2) -> value1.equals(value2)
+                                            ? value1
+                                            : String.join(",", value1,value2)));
             logger.addBusinessContext(businessContext);
         }
     }

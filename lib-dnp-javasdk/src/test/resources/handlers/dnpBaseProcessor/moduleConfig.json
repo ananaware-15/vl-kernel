@@ -1,0 +1,75 @@
+{
+  "shortCacheDurationSeconds": 300,
+  "shortCacheSize": 10000,
+  "parkBackOffInSeconds": 240,
+  "linkIdentifierLessEnabled": false,
+  "logging": {
+    "loggingLevel": [
+      {
+        "packageName": "com.tracelink.b2btransactionrouter.messagehandlers",
+        "logLevel": "DEBUG"
+      }
+    ],
+    "businessContext": {
+      "b2b-transaction-processor:inbound-transaction-decider-messageService:*": [
+        {
+          "name": "b2bTransactionIdentifier",
+          "expression": "$.data.b2bTransaction.b2bTransactionIdentifier"
+        },
+        {
+          "name": "b2bTransactionTypeName",
+          "expression": "$.data.b2bTransaction.b2bTransactionTypeName"
+        },
+        {
+          "name": "sender",
+          "expression": "$.data.b2bTransaction.b2bTransactionIdentifier"
+        },
+        {
+          "name": "recipient",
+          "expression": "$.data.b2bTransaction.b2bTransactionIdentifier"
+        },
+        {
+          "name": "owner",
+          "expression": "$.data.b2bTransaction.b2bTransactionIdentifier"
+        },
+        {
+          "name": "inboundDeliveryOption",
+          "expression": "$.data.b2bTransaction.inbound.inboundDeliveryOption"
+        },
+        {
+          "name": "deliveryOption",
+          "expression": "$.data.b2bTransaction.outbound.deliveryOption"
+        },
+        {
+          "name": "processNetwork",
+          "expression": "$.data.b2bTransaction.processNetworkId"
+        },
+        {
+          "name": "deliveryOption",
+          "expression": "$.data.b2bTransaction.outbound.deliveryOption"
+        },
+        {
+          "name": "b2bConnection",
+          "expression": "$.data.b2bTransaction.inbound.b2bConnectionName"
+        },
+        {
+          "name": "b2bResultCode",
+          "expression": "$.data.b2bTransaction.b2bTransactionResponse.b2bResultCode"
+        },
+        {
+          "name": "errorCode",
+          "expression": "$.data.b2bTransaction.b2bTransactionResponse.errorResponse.errorCode"
+        },
+        {
+          "name": "fileName",
+          "expression": "$.data.b2bTransaction.inbound.fileName"
+        }
+      ]
+    }
+  },
+  "enableS3HealthCheck": true,
+  "routeToProcessNetworkDefault": true,
+  "exponentialBackOff": true,
+  "permCacheSize": 1000,
+  "maxRetryCount": 5
+}

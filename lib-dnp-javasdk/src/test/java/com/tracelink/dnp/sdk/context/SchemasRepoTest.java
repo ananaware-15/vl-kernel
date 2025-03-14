@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -272,6 +273,38 @@ public class SchemasRepoTest {
         test.dispose();
 
         schemasRepo.getESMappingsForApp(APPNAME1);
+    }
+
+    @Test
+    public void testGetESMappingsForAppWithSchemaVersion() {
+        // At first its empty
+        schemasRepo.getSchemasForApp(APPNAME1)
+                .doOnSuccess(map -> assertThat(map, is(notNullValue())))
+                .doOnSuccess(map -> assertThat(map.size(), is(0)))
+                .test()
+                .assertNoErrors();
+
+        // Load schemas
+        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTestNew").getPath());
+
+        io.reactivex.observers.TestObserver<Integer> test = schemasRepo.getSchemasFromDirPath(testSchemaPath)
+                .flatMapCompletable(schemas -> schemasRepo.putSchemasForApp(APPNAME1, schemas))
+                .andThen(schemasRepo.getSchemasForApp(APPNAME1))
+                .map(Map::size)
+                .doOnSuccess(size -> assertThat(size, is(6)))
+                .test()
+                .assertNoErrors();
+        test.dispose();
+
+        schemasRepo.getESMappingsWithSchemaInfo(APPNAME1).stream().forEach(schemaInfo -> {
+            if(schemaInfo.getLeft().equals("tlqe-jswvtestapp:tlqeESDnpTest")) {
+                assertTrue(schemaInfo.getMiddle().equals(4));
+            } else if (schemaInfo.getLeft().equals("tlqe-jswvtestapp:tlqeESJSDnpHike")) {
+                assertTrue(schemaInfo.getMiddle().equals(4));
+            } else if (schemaInfo.getLeft().equals("tlqe-jswvtestapp:tlqeESJSDnpUser")) {
+                assertTrue(schemaInfo.getMiddle().equals(3));
+            }
+        });
     }
 
     private Map<String, String> generateSchemas(int idx) {

@@ -194,7 +194,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
 
         //Sleep for 1 sec to ensure that the indexing is done
         Thread.sleep(1000);

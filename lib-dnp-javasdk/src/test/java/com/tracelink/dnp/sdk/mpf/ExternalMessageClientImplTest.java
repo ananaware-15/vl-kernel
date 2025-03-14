@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.junit.AfterClass;
@@ -152,7 +153,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
 
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
-        PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Optional.of(loader));
+        PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Maybe.just(loader));
         mockFeatureToggleClient();
 
         message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
@@ -623,7 +624,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         PrefixLookupManager prefixLookupManagerVertex = Mockito.mock(PrefixLookupManager.class);
 
         MPFContextReqsCarrier carrier = new MPFContextReqsCarrier(
-                VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
+                VaultKeyLoaderFactory.getVaultKeyLoader().blockingGet(),
                 prefixLookupManagerVertex,
                 new PolicyVerifier(vertx),
                 null);

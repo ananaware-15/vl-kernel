@@ -56,7 +56,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -190,12 +189,10 @@ public class ParallelKafkaConsumerTest {
 
         verify(mpfKafkaClient).init(configCaptor.capture(), topicsCaptor.capture());
         verify(mpfKafkaClient, never()).poll(any(Duration.class));
-        assertFalse(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "isShuttingDown",
-                ParallelKafkaConsumer.class)).get());
+        assertFalse(spiedParallelKafkaConsumer.getConsumerStates().contains(ParallelKafkaConsumer.ConsumerState.SHUTTING_DOWN));
 
         spiedParallelKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
-        assertTrue(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "isShuttingDown",
-                ParallelKafkaConsumer.class)).get());
+        assertTrue(spiedParallelKafkaConsumer.getConsumerStates().contains(ParallelKafkaConsumer.ConsumerState.SHUTTING_DOWN));
         assertTrue(parallelKafkaConsumer.isShuttingDown());
     }
 
@@ -347,7 +344,7 @@ public class ParallelKafkaConsumerTest {
     @Test
     public void testResumeConsumptionConsumerIsPaused() {
         parallelKafkaConsumer.pauseMessageConsumption().test().awaitCount(1).assertNoErrors();
-        assertTrue(((AtomicBoolean) Whitebox.getInternalState(parallelKafkaConsumer, "isConsumerPaused", ParallelKafkaConsumer.class)).get());
+        assertTrue(parallelKafkaConsumer.getConsumerStates().contains(ParallelKafkaConsumer.ConsumerState.PAUSED));
         verify(mpfKafkaClient).init(any(TLKafkaConsumerConfig.class), anySet());
 
         parallelKafkaConsumer.resumeMessageConsumption()
@@ -355,7 +352,7 @@ public class ParallelKafkaConsumerTest {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        assertFalse(((AtomicBoolean) Whitebox.getInternalState(parallelKafkaConsumer, "isConsumerPaused", ParallelKafkaConsumer.class)).get());
+        assertFalse(parallelKafkaConsumer.getConsumerStates().contains(ParallelKafkaConsumer.ConsumerState.PAUSED));
         verify(mpfKafkaClient).init(any(TLKafkaConsumerConfig.class), anySet()); // Should not have been called again
         verify(mpfKafkaClient).seekOffsetsAndResume();
 
@@ -739,7 +736,7 @@ public class ParallelKafkaConsumerTest {
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeKafkaConsumer"))
                 .test().assertNoErrors();
 
-        assertTrue(((AtomicBoolean) Whitebox.getInternalState(parallelKafkaConsumer, "isConsumerClosed")).get());
+        assertTrue(parallelKafkaConsumer.getConsumerStates().contains(ParallelKafkaConsumer.ConsumerState.CLOSED));
         verify(mpfKafkaClient).closeKafkaConsumer();
 
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeKafkaConsumer"))
@@ -755,21 +752,18 @@ public class ParallelKafkaConsumerTest {
         KafkaConsumerRecords<String, String> records = getEmptyRecords();
         when(mpfKafkaClient.poll(any(Duration.class))).thenReturn(Single.just(records));
         when(mpfKafkaClient.closeKafkaConsumer()).thenReturn(Completable.complete());
-        Whitebox.setInternalState(spiedParallelKafkaConsumer, "doesConsumerNeedRestart", new AtomicBoolean(true),
-                ParallelKafkaConsumer.class);
+        spiedParallelKafkaConsumer.markConsumerForRestart();
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeAndRecreateConsumer"))
                 .test().awaitCount(1).assertNoErrors();
 
-        assertFalse(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "isConsumerClosed")).get());
+        assertFalse(spiedParallelKafkaConsumer.getConsumerStates().contains(ParallelKafkaConsumer.ConsumerState.CLOSED));
         verify(mpfKafkaClient).closeKafkaConsumer();
         verify(mpfKafkaClient).init(any(TLKafkaConsumerConfig.class), anySet());
 
-        assertFalse(((AtomicBoolean) Whitebox.getInternalState(spiedParallelKafkaConsumer, "doesConsumerNeedRestart",
-                ParallelKafkaConsumer.class)).get());
+        assertFalse(spiedParallelKafkaConsumer.getConsumerStates().contains(ParallelKafkaConsumer.ConsumerState.NEEDS_RESTART));
 
         // Mark for restart again
-        Whitebox.setInternalState(spiedParallelKafkaConsumer, "doesConsumerNeedRestart", new AtomicBoolean(true),
-                ParallelKafkaConsumer.class);
+        spiedParallelKafkaConsumer.markConsumerForRestart();
 
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeAndRecreateConsumer"))
                 .test().awaitCount(1).assertNoErrors();
@@ -787,7 +781,7 @@ public class ParallelKafkaConsumerTest {
                 .test().assertError(RuntimeException.class);
 
         verify(vertx, times(2)).cancelTimer(anyLong());
-        assertFalse(((AtomicBoolean) Whitebox.getInternalState(parallelKafkaConsumer, "isConsumerClosed")).get());
+        assertFalse(spiedParallelKafkaConsumer.getConsumerStates().contains(ParallelKafkaConsumer.ConsumerState.CLOSED));
         verify(mpfKafkaClient).closeKafkaConsumer();
     }
 

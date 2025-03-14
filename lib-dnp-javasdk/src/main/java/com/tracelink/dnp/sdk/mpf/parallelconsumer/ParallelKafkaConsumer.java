@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -32,13 +33,15 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
@@ -56,10 +59,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     private final ParallelConsumer parallelConsumerConfig;
     private static final int DEFAULT_SESSION_TIMEOUT_MS = 45000;
     private final Vertx vertx;
-    private final AtomicBoolean isShuttingDown = new AtomicBoolean(false);
-    private final AtomicBoolean isConsumerPaused = new AtomicBoolean(true);
-    private final AtomicBoolean isConsumerClosed = new AtomicBoolean(false);
-    private final AtomicBoolean doesConsumerNeedRestart = new AtomicBoolean(false);
+    private final AtomicInteger consumerState = new AtomicInteger(0);
     private final TLMessagePipeline messagePipeline;
     private final MPFKafkaClient mpfKafkaClient;
     private final AtomicLong numConsecutiveHealthCheckFailures = new AtomicLong(0);
@@ -103,37 +103,63 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      */
     @Override
     public Completable init() {
-        return MPFConfigRetriever.getInstance().getKafkaBootstrapServerAddress()
-                .flatMapCompletable(bootstrapServerAddress -> {
-                    TLKafkaConsumerConfig kafkaConsumerConfig = TLKafkaConsumerConfig.builder()
-                            .withBootstrapServers(bootstrapServerAddress)
-                            .withEnableAutoCommit(false)
-                            .withGroupId(config.getMessagePipelineName())
-                            .withIsLocal(PropertiesUtils.isLocal())
-                            .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
-                            .withMaxPollRecords(parallelConsumerConfig.getConsumerMaxPollRecords())
-                            .withMaxPollIntervalMs(parallelConsumerConfig.getConsumerMaxPollIntervalMs())
-                            .withSessionTimeoutMs(DEFAULT_SESSION_TIMEOUT_MS)
-                            .withPartitionAssignmentStrategy(CooperativeStickyAssignor.class.getCanonicalName())
-                            .withConsumerClientId(config.getMessagePipelineName())
-                            .build();
-                    partitionFailureCount.clear();
-                    pausedPartitions.clear();
-                    Set<String> topicsToPoll = config.getTopicsToPoll().stream()
-                            .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
-                            .collect(Collectors.toSet());
-                    return mpfKafkaClient.init(kafkaConsumerConfig, topicsToPoll);
-                }).doOnComplete(() -> {
-                    logger.info("Successfully subscribed parallel kafka consumer");
-                    isConsumerPaused.set(true);
-                    isConsumerClosed.set(false);
-                });
+        return Maybe.defer(() -> {
+            if (!shouldDoInit()) {
+                logger.info(() -> "Parallel Kafka consumer is already initialized or is shutting down. "
+                        + "Current state is: " + ConsumerState.fromBitMask(consumerState.get()));
+                return Maybe.empty();
+            }
+            return MPFConfigRetriever.getInstance().getKafkaBootstrapServerAddress().toMaybe();
+        })
+        .flatMapCompletable(bootstrapServerAddress -> {
+            TLKafkaConsumerConfig kafkaConsumerConfig = TLKafkaConsumerConfig.builder()
+                    .withBootstrapServers(bootstrapServerAddress)
+                    .withEnableAutoCommit(false)
+                    .withGroupId(config.getMessagePipelineName())
+                    .withIsLocal(PropertiesUtils.isLocal())
+                    .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
+                    .withMaxPollRecords(parallelConsumerConfig.getConsumerMaxPollRecords())
+                    .withMaxPollIntervalMs(parallelConsumerConfig.getConsumerMaxPollIntervalMs())
+                    .withSessionTimeoutMs(DEFAULT_SESSION_TIMEOUT_MS)
+                    .withPartitionAssignmentStrategy(CooperativeStickyAssignor.class.getCanonicalName())
+                    .withConsumerClientId(config.getMessagePipelineName())
+                    .build();
+            partitionFailureCount.clear();
+            pausedPartitions.clear();
+            Set<String> topicsToPoll = config.getTopicsToPoll().stream()
+                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
+                    .collect(Collectors.toSet());
+            return mpfKafkaClient.init(kafkaConsumerConfig, topicsToPoll);
+        }).doOnComplete(() -> {
+            logger.info("Successfully subscribed parallel kafka consumer");
+            setInitializedState();
+        });
+    }
+
+    /**
+     * Set the state after initialization.
+     */
+    private void setInitializedState() {
+        setState(ConsumerState.PAUSED);
+        clearMultipleStates(ConsumerState.INITIALIZING, ConsumerState.RESTARTING, ConsumerState.CLOSED);
+    }
+
+    /**
+     * Indicate initialization should occur. Checks if state contains SHUTTING_DOWN and that it is not currently
+     * INITIALIZING.
+     *
+     * @return true if initialization should occur, false otherwise
+     */
+    private boolean shouldDoInit() {
+        return !isInState(ConsumerState.SHUTTING_DOWN) && compareAndSetState(ConsumerState.INITIALIZING);
     }
 
     @Override
     public Completable startPoll(boolean isAppStarted) {
         return Completable.fromAction(() -> {
-            if ((isAppStarted || PropertiesUtils.isLocal()) && isConsumerPaused.compareAndSet(true, false)) {
+            logger.info("Attempting to start polling. Current state: "
+                    + ConsumerState.fromBitMask(consumerState.get()));
+            if ((isAppStarted || PropertiesUtils.isLocal()) && compareAndClearState(ConsumerState.PAUSED)) {
                 logger.info("Beginning parallel consumer polling cycle");
                 healthCheckTimerId = vertx.setPeriodic(healthCheckPollIntervalMs, id -> checkConsumerPollingHealth()
                         .subscribeOn(Schedulers.io())
@@ -143,7 +169,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                 String skipReason =  isAppStarted
                         ? "but the consumer was not paused"
                         : "but app startup has not completed";
-                logger.debug(() -> "startPoll called on consumer " + skipReason);
+                logger.info(() -> "startPoll called on consumer " + skipReason);
             }
         });
     }
@@ -152,14 +178,14 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
     public Completable stopPoll() {
         // Consumer will be closed in the message pipeline after OffsetManager has committed the latest offsets
         return Completable.fromAction(() -> {
-            isShuttingDown.set(true);
+            setState(ConsumerState.SHUTTING_DOWN);
             logger.info("Parallel consumer polling has stopped");
         });
     }
 
     @Override
     public boolean isShuttingDown() {
-        return isShuttingDown.get();
+        return isInState(ConsumerState.SHUTTING_DOWN);
     }
 
     @Override
@@ -170,25 +196,24 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
 
     @Override
     public Completable resumeMessageConsumption() {
-        return Single.fromCallable(mpfKafkaClient::isConsumerNull)
-                .flatMapCompletable(consumerIsNull -> {
-                    if (consumerIsNull) {
-                        logger.debug(() -> "Resuming message consumption. Consumer is null and will be recreated");
-                        return init().andThen(Completable.defer(() -> startPoll(true)));
-                    } else if (isConsumerPaused.get()) {
-                        logger.debug(() -> "Resuming message consumption. Consumer will seek to the latest offset and "
-                                + "resume");
-                        return mpfKafkaClient.seekOffsetsAndResume().andThen(Completable.defer(() -> startPoll(true)));
-                    } else {
-                        logger.debug(() -> "The consumer has already resumed");
-                        return Completable.complete();
-                    }
-                });
+        return Completable.defer(() -> {
+            if (mpfKafkaClient.isConsumerNull()) {
+                logger.info(() -> "Resuming message consumption. Consumer is null and will be recreated");
+                return init().andThen(Completable.defer(() -> startPoll(true)));
+            } else if (isInState(ConsumerState.PAUSED)) {
+                logger.debug(() -> "Resuming message consumption. Consumer will seek to the latest offset and "
+                        + "resume");
+                return mpfKafkaClient.seekOffsetsAndResume().andThen(Completable.defer(() -> startPoll(true)));
+            } else {
+                logger.debug(() -> "The consumer has already resumed");
+                return Completable.complete();
+            }
+        });
     }
 
     @Override
     public Single<Boolean> isMessageConsumptionPaused() {
-        return Single.just(isConsumerPaused.get());
+        return Single.just(isInState(ConsumerState.PAUSED));
     }
 
     @Override
@@ -218,7 +243,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      * After the poll cycle, check all paused partitions and resume them if necessary.
      */
     private void poll() {
-        Single.fromCallable(isShuttingDown::get)
+        Single.fromCallable(this::isShuttingDown)
                 .flatMapCompletable(shuttingDown -> {
                     if (shuttingDown) {
                         return Completable.complete();
@@ -240,7 +265,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                                         }
                                     })).andThen(Completable.defer(this::resumePartitionsIfNeeded))
                                     .andThen(Completable.defer(() -> {
-                                        if (doesConsumerNeedRestart.get()) {
+                                        if (isInState(ConsumerState.NEEDS_RESTART)) {
                                             return closeAndRecreateConsumer();
                                         }
                                         if (records.isEmpty()) {
@@ -363,10 +388,11 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                             LivenessManager.getInstance().setAliveStatusFalse("Message consumer has failed health "
                                     + "check " + numConsecutiveHealthCheckFailures + " times in a row.");
                         } else {
-                            doesConsumerNeedRestart.set(true);
                             return closeAndRecreateConsumer();
                         }
                     } else {
+                        logger.info(() -> "Clearing numConsecutiveHealthCheckFailures, currently: "
+                                + numConsecutiveHealthCheckFailures.get());
                         numConsecutiveHealthCheckFailures.set(0);
                     }
                     return Completable.complete();
@@ -389,7 +415,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      */
     public void markConsumerForRestart() {
         logger.info("Marking consumer for restart");
-        doesConsumerNeedRestart.set(true);
+        setState(ConsumerState.NEEDS_RESTART);
     }
 
     /**
@@ -398,8 +424,15 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     private Completable closeAndRecreateConsumer() {
-        return closeKafkaConsumer()
-                .onErrorComplete()
+        return Single.fromCallable(() -> compareAndSetState(ConsumerState.RESTARTING))
+                .flatMapCompletable(doRestart -> {
+                    if (!doRestart) {
+                        return Completable.complete();
+                    }
+                    logger.info(() -> "Closing and recreating Kafka consumer");
+                    clearState(ConsumerState.NEEDS_RESTART);
+                    return closeKafkaConsumer();
+                }).onErrorComplete()
                 .andThen(Completable.defer(this::recreateKafkaConsumer))
                 .onErrorComplete();
     }
@@ -413,7 +446,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
         return Single.fromCallable(() -> {
             vertx.cancelTimer(pollTimerId);
             vertx.cancelTimer(healthCheckTimerId);
-            return isConsumerClosed.compareAndSet(false, true);
+            return compareAndSetState(ConsumerState.CLOSED);
         }).flatMapCompletable(doClose -> {
             if (!doClose) {
                 logger.info("Kafka consumer is already closed.");
@@ -423,7 +456,7 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
                         .doOnComplete(() -> logger.info("Consumer closed successfully"))
                         .doOnError(err -> {
                             logger.info("Consumer failed to close", err);
-                            isConsumerClosed.set(false);
+                            clearState(ConsumerState.CLOSED);
                         });
             }
         });
@@ -435,13 +468,10 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      * @return Completable indicating success of re-creating consumer
      */
     private Completable recreateKafkaConsumer() {
-        if (isShuttingDown.get()) {
+        if (isInState(ConsumerState.SHUTTING_DOWN)) {
             return Completable.complete();
         }
-        if (doesConsumerNeedRestart.compareAndSet(true, false)) {
-            return init().andThen(Completable.defer(() -> startPoll(true)));
-        }
-        return Completable.complete();
+        return init().andThen(Completable.defer(() -> startPoll(true)));
     }
 
     /**
@@ -451,5 +481,149 @@ public class ParallelKafkaConsumer implements TLKafkaConsumer {
      */
     private boolean isPodShuttingDown() {
         return TLLauncher.isShutdownInProgress() || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
+    }
+
+    /**
+     * Indicate if the consumer is in the given state.
+     *
+     * @param state State to compare
+     * @return True if the consumer is in the given state, else false
+     */
+    private boolean isInState(ConsumerState state) {
+        return (consumerState.get() & state.getBit()) != 0;
+    }
+
+    /**
+     * Compares current state with the new state and adds the new state if it is not already in this state.
+     *
+     * @param newState New state to set
+     * @return true if the state was updated, else false
+     */
+    private boolean compareAndSetState(ConsumerState newState) {
+        int currentState = consumerState.get();
+        int updatedState = currentState | newState.getBit();
+        if (currentState == updatedState) {
+            logger.info(() -> "Attempted to change consumer state to " + newState
+                    + " but the consumer was already in this state");
+            return false;
+        }
+        boolean changed = consumerState.compareAndSet(currentState, updatedState);
+
+        if (changed) {
+            logger.info(() -> "Consumer state updated to: " + newState);
+        } else {
+            logger.info(() -> "Failed to update consumer state to: " + newState + ". Current state: "
+                    + ConsumerState.fromBitMask(consumerState.get()));
+        }
+        return changed;
+    }
+
+    /**
+     * Clears the specified state only if it's currently set.
+     *
+     * @param state The ConsumerState to clear
+     * @return true if the state was cleared, false if it wasn't set
+     */
+    public  boolean compareAndClearState(ConsumerState state) {
+        int oldState = consumerState.getAndUpdate(currentState -> {
+            if ((currentState & state.getBit()) != 0) {
+                return currentState & ~state.getBit();
+            }
+            return currentState;
+        });
+
+        boolean wasCleared = (oldState & state.getBit()) != 0;
+        if (wasCleared) {
+            logger.info(() -> "Cleared consumer state " + state + ". Updated state is "
+                    + ConsumerState.fromBitMask(consumerState.get()) + ".");
+        }
+
+        return wasCleared;
+    }
+
+    /**
+     * Clear the given state.
+     *
+     * @param state State to clear
+     */
+    private void clearState(ConsumerState state) {
+        consumerState.updateAndGet(currentState -> currentState & ~state.getBit());
+        logger.info(() -> "Clearing consumer state  " + state + ". Updated state is "
+                + ConsumerState.fromBitMask(consumerState.get()) + ".");
+    }
+
+    /**
+     * Clear multiple states.
+     *
+     * @param states States to clear
+     */
+    private void clearMultipleStates(ConsumerState... states) {
+        int statesToClear = 0;
+        for (ConsumerState state : states) {
+            statesToClear |= state.getBit();
+        }
+        final int mask = ~statesToClear;
+
+        consumerState.updateAndGet(currentState -> currentState & mask);
+        logger.info(() -> "Cleared consumer states: " + Arrays.toString(states)
+                + ". Updated state is " + ConsumerState.fromBitMask(consumerState.get()) + ".");
+    }
+
+    /**
+     * Set the given state.
+     *
+     * @param state State to set
+     */
+    private void setState(ConsumerState state) {
+        consumerState.updateAndGet(currentState -> currentState | state.getBit());
+        logger.info(() -> "Adding consumer state:  " + state + ". Updated state is "
+                + ConsumerState.fromBitMask(consumerState.get()) + ".");
+    }
+
+    /**
+     * Return the set of current states
+     *
+     * @return Set of current states
+     */
+    protected Set<ConsumerState> getConsumerStates() {
+        return ConsumerState.fromBitMask(consumerState.get());
+    }
+
+    /**
+     * Enum holding possible values for consumer state.
+     */
+    enum ConsumerState {
+        SHUTTING_DOWN(1),
+        PAUSED(1 << 1),
+        CLOSED(1 << 2),
+        NEEDS_RESTART(1 << 3),
+        RESTARTING(1 << 4),
+        INITIALIZING(1 << 5);
+
+        private final int bit;
+
+        ConsumerState(int bit) {
+            this.bit = bit;
+        }
+
+        int getBit() {
+            return bit;
+        }
+
+        /**
+         * Return the ConsumerState(s) represented by the given bit mask.
+         *
+         * @param bitMask Bit Mask to get states from
+         * @return Set of consumerState(s) in the Bit Mask
+         */
+        static Set<ConsumerState> fromBitMask(int bitMask) {
+            Set<ConsumerState> states = EnumSet.noneOf(ConsumerState.class);
+            for (ConsumerState state : ConsumerState.values()) {
+                if ((bitMask & state.getBit()) != 0) {
+                    states.add(state);
+                }
+            }
+            return states;
+        }
     }
 }

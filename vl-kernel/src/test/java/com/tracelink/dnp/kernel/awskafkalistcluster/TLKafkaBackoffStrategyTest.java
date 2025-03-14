@@ -2,9 +2,9 @@ package com.tracelink.dnp.kernel.awskafkalistcluster;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import org.junit.Before;
-import org.junit.Test;
-import org.powermock.api.mockito.PowerMockito;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.retry.RetryPolicyContext;
 import software.amazon.awssdk.core.retry.backoff.BackoffStrategy;
@@ -15,9 +15,9 @@ import java.net.URISyntaxException;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.junit.Assert.assertThat;
 
 public class TLKafkaBackoffStrategyTest {
 
@@ -26,7 +26,7 @@ public class TLKafkaBackoffStrategyTest {
     private Duration maxBackoff;
     private ContextLogger logger;
 
-    @Before
+    @BeforeEach
     public void beforeEach() {
         baseDelay = Duration.of(1, ChronoUnit.SECONDS);
         throttledBaseDelay = Duration.of(2, ChronoUnit.SECONDS);
@@ -39,9 +39,9 @@ public class TLKafkaBackoffStrategyTest {
         URI uri = new URI("https://localhost:9000");
         String encodedPath = "/foo/bar";
 
-        SdkHttpFullRequest request = PowerMockito.mock(SdkHttpFullRequest.class);
-        PowerMockito.when(request.getUri()).thenReturn(uri);
-        PowerMockito.when(request.encodedPath()).thenReturn(encodedPath);
+        SdkHttpFullRequest request = Mockito.mock(SdkHttpFullRequest.class);
+        Mockito.when(request.getUri()).thenReturn(uri);
+        Mockito.when(request.encodedPath()).thenReturn(encodedPath);
 
         SdkException ex = SdkException.builder().message("Test exception").cause(new IllegalStateException()).build();
 

@@ -536,7 +536,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
-    private void setupConfigChange() {
+    void setupConfigChange() {
         ExecutorService configChangeExecutor = Executors.newSingleThreadExecutor();
         configChangeExecutor.submit(() -> {
             while (!this.isShutdown.get()) {
@@ -567,7 +567,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         });
     }
 
-    private void onConfigChange(ConfigChange configChange) {
+    void onConfigChange(ConfigChange configChange) {
         if (!configChange.getNewConfiguration().isEmpty() && !this.isShutdown.get()) {
             try {
                 configChangeQueue.put(configChange);
@@ -580,7 +580,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
     }
 
-    private Completable handleConfigChange(ConfigChange configChange) {
+    Completable handleConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());

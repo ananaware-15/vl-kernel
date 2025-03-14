@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -39,6 +40,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.get.MultiGetRequest;
@@ -1149,18 +1151,23 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected Single<String> validatePayloadAgainstESMapping(String payload,
                                                              ESIndexTypeEnum indexType,
                                                              ESApiVersionEnum apiVersion,
-                                                             RestHighLevelClient restHighLevelClient) {
+                                                             RestHighLevelClient restHighLevelClient,
+                                                             DnpContextRx dnpContextRx) {
         contextLogger.debug("WV ES API version : {}", apiVersion.toString());
         return Single.fromCallable(() -> {
             JsonObject payloadJson = JsonObject.fromJson(payload).get();
-            return Pair.of(payloadJson.getString(SCHEMA_ID), payloadJson.getString(SUBTYPE));
+            return Triple.of(payloadJson.getString(SCHEMA_ID),
+                    payloadJson.getInteger(SCHEMA_VERSION),
+                    payloadJson.getString(SUBTYPE));
         })
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
-                .flatMap((baseSchemaIdAndSubTypeName) -> ElasticsearchUtils
+                .flatMap((baseSchemaIdSchemaVerAndSubTypeName) -> ElasticsearchUtils
                         .getElasticsearchCustomizationCacheEntry(
-                                application, baseSchemaIdAndSubTypeName.getLeft(),
-                                baseSchemaIdAndSubTypeName.getRight(), getSolutionId(),
-                                contextLogger, this.redisClient.init(), indexType, restHighLevelClient)
+                                application, baseSchemaIdSchemaVerAndSubTypeName.getLeft(),
+                                baseSchemaIdSchemaVerAndSubTypeName.getMiddle(),
+                                baseSchemaIdSchemaVerAndSubTypeName.getRight(), getSolutionId(),
+                                contextLogger, this.redisClient.init(), indexType, restHighLevelClient,
+                                dnpContextRx)
                         .toSingle())
                 .map(cacheEntry -> {
                     Set<String> storedFields;
@@ -1212,7 +1219,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                               String subtypeName,
                                                               Boolean isProviderNameSetForSubtype) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
-        Map<String, Object> subTypeFieldModifications = new HashMap<>();
+        Map<String, Object> customAttrToAddToPayloadWithESMappingPrefix = new HashMap<>();
         Set<String> fieldsToStripOffFromPayload = new HashSet<>();
 
         while (fieldIterator.hasNext()) {
@@ -1225,10 +1232,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         basetypeName,
                         subtypeName,
                         isProviderNameSetForSubtype);
+                if (jsonObject.getJsonObject(field) != null
+                        && jsonObject.getJsonObject(field).isEmpty()) {
+                    fieldsToStripOffFromPayload.add(field);
+                }
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 // If the field is an array, validate each item in the array
                 JsonArray jsonArray = jsonObject.getJsonArray(field);
                 Boolean doesJsonArrayNotContainJsonObject = false;
+                Integer numberOfEmptyJsonArrayElements = 0;
                 for (int i = 0; i < jsonArray.size(); i++) {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
                         stripOffAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
@@ -1236,10 +1248,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                 basetypeName,
                                 subtypeName,
                                 isProviderNameSetForSubtype);
+                        if (jsonArray.getJsonObject(i) != null
+                                && jsonArray.getJsonObject(i).isEmpty()) {
+                            //if all elements of jsonArray are empty, only then we remove the jsonArray parent field.
+                            numberOfEmptyJsonArrayElements++;
+                        }
                     } else {
                         doesJsonArrayNotContainJsonObject = true;
                         break;
                     }
+                }
+                if (numberOfEmptyJsonArrayElements == jsonArray.size()) {
+                    //remove json array parent if all its children are empty
+                    fieldsToStripOffFromPayload.add(field);
                 }
 
                 if (doesJsonArrayNotContainJsonObject) {
@@ -1288,7 +1309,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                         pair.getRight(), pair.getLeft(),
                                                         isProviderNameSetForSubtype))
                                         .findFirst()
-                                        .ifPresent(foundSubtype -> subTypeFieldModifications
+                                        .ifPresent(foundSubtype ->
+                                                customAttrToAddToPayloadWithESMappingPrefix
                                                 .put(foundSubtype.getRight(),
                                                                 currentValueOfField));
                             } catch (Exception ex) {
@@ -1346,7 +1368,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                     pair.getRight(), pair.getLeft(),
                                                     isProviderNameSetForSubtype))
                                     .findFirst()
-                                    .ifPresent(foundSubtype -> subTypeFieldModifications
+                                    .ifPresent(foundSubtype -> customAttrToAddToPayloadWithESMappingPrefix
                                             .put(foundSubtype.getRight(),
                                                     currentValueOfField));
                         } catch (Exception ex) {
@@ -1364,9 +1386,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         fieldsToStripOffFromPayload
                 .stream()
                 .forEach(field -> jsonObject.remove(field));
-        subTypeFieldModifications.entrySet()
-                .stream().forEach(entry -> jsonObject
-                        .put(entry.getKey(),
+        customAttrToAddToPayloadWithESMappingPrefix.entrySet()
+                .stream().forEach(entry ->
+                        jsonObject.put(entry.getKey(),
                                 entry.getValue()));
         return jsonObject;
     }

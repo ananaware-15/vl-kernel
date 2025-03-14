@@ -2,9 +2,9 @@ package com.tracelink.dnp.kernel.awskafkalistcluster;
 
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import org.junit.Before;
-import org.junit.Test;
-import org.powermock.api.mockito.PowerMockito;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -17,14 +17,14 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.NoSuchElementException;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.assertThat;
 
 public class TLKafkaRetryConditionTest {
 
     private TLKafkaRetryCondition retryCondition;
 
-    @Before
+    @BeforeEach
     public void beforeEach() {
         retryCondition = new TLKafkaRetryCondition(UnitTestUtils.createUnitTestLogger(getClass()));
     }
@@ -81,9 +81,9 @@ public class TLKafkaRetryConditionTest {
         URI uri = Try.of(() -> new URI("https://localhost:9000")).orElseThrow(RuntimeException::new);
         String encodedPath = "/foo/bar";
 
-        SdkHttpFullRequest request = PowerMockito.mock(SdkHttpFullRequest.class);
-        PowerMockito.when(request.getUri()).thenReturn(uri);
-        PowerMockito.when(request.encodedPath()).thenReturn(encodedPath);
+        SdkHttpFullRequest request = Mockito.mock(SdkHttpFullRequest.class);
+        Mockito.when(request.getUri()).thenReturn(uri);
+        Mockito.when(request.encodedPath()).thenReturn(encodedPath);
 
         return RetryPolicyContext.builder()
                 .request(request)

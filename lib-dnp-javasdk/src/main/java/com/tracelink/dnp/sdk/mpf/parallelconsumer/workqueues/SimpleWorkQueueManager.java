@@ -16,6 +16,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -49,15 +50,16 @@ public class SimpleWorkQueueManager extends BaseWorkQueueManager  {
     public SimpleWorkQueueManager(PartitionQueueManager partitionQueueManager, int numberOfProcessors,
                                   long workQueuePollingDelayMs, DefaultMetricRegistry metricRegistry,
                                   long waitCycleIntervalMs, Vertx vertx, ContextLogger logger) {
-        super(partitionQueueManager, Set.of(new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
+        super(partitionQueueManager, Map.of(SIMPLE_CLASS_NAME,
+                        new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors)),
                 workQueuePollingDelayMs, waitCycleIntervalMs, vertx, metricRegistry, logger);
         simpleWorkClassification = new WorkClassification(SIMPLE_CLASS_NAME, numberOfProcessors);
     }
 
     @Override
     protected void initWorkerQueueSizeMetric(DefaultMetricRegistry metricRegistry,
-                                             Set<WorkClassification> workClassifications) {
-        vertx.setPeriodic(5000, id -> workClassifications.forEach(workClassification ->
+                                             Map<String, WorkClassification> workClassifications) {
+        vertx.setPeriodic(5000, id -> workClassifications.values().forEach(workClassification ->
                 metricRegistry.summary(this.getClass(), PC_WORKER_QUEUE_SIZE, List.of(
                                 Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
                                 Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString())))

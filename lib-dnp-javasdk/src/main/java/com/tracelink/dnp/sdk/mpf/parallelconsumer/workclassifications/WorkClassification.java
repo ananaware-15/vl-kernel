@@ -12,7 +12,9 @@ import java.util.List;
 public class WorkClassification {
     private final String workClassification;
     private final int numberOfProcessors;
-    private List<WorkClassification> whiteListedClasses;
+    private List<String> whiteListedClasses;
+    private int lowerBoundInKb;
+    private final boolean isDefaultProcessorClass;
 
     /**
      * Classification for a specific work classification and number of processors.
@@ -24,6 +26,16 @@ public class WorkClassification {
         this.workClassification = className;
         this.numberOfProcessors = numberOfProcessors;
         this.whiteListedClasses = new ArrayList<>();
+        this.isDefaultProcessorClass = false;
+    }
+
+    public WorkClassification(String className, int numberOfProcessors, List<String> whiteListedClasses,
+                              int lowerBoundInKb, boolean isDefaultProcessorClass) {
+        this.workClassification = className;
+        this.numberOfProcessors = numberOfProcessors;
+        this.whiteListedClasses = whiteListedClasses;
+        this.lowerBoundInKb = lowerBoundInKb;
+        this.isDefaultProcessorClass = isDefaultProcessorClass;
     }
 
     public String getWorkClassification() {
@@ -34,12 +46,24 @@ public class WorkClassification {
         return numberOfProcessors;
     }
 
-    public List<WorkClassification> getWhiteListedClasses() {
+    public List<String> getWhiteListedClasses() {
         return whiteListedClasses;
     }
 
-    public void setWhiteListedClasses(List<WorkClassification> whiteListedClasses) {
+    public void setWhiteListedClasses(List<String> whiteListedClasses) {
         this.whiteListedClasses = whiteListedClasses;
+    }
+
+    public int getLowerBoundInKb() {
+        return lowerBoundInKb;
+    }
+
+    public void setLowerBoundInKb(int lowerBoundInKb) {
+        this.lowerBoundInKb = lowerBoundInKb;
+    }
+
+    public boolean isDefaultProcessorClass() {
+        return isDefaultProcessorClass;
     }
 
     @Override

@@ -18,6 +18,7 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -37,7 +38,7 @@ public abstract class BaseWorkQueueManager {
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
     protected final Map<TopicPartition, Long> partitionToWaitCycleTimerId = new ConcurrentHashMap<>();
     protected final ContextLogger logger;
-    private final Set<WorkClassification> workClassifications;
+    protected final Map<String, WorkClassification> workClassifications;
     private final long workQueuePollingDelayMs;
     private final long waitCycleIntervalMs;
     private Disposable partitionsNotProcessingDisposable;
@@ -45,7 +46,7 @@ public abstract class BaseWorkQueueManager {
     protected final Vertx vertx;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
-                                   Set<WorkClassification> workClassifications,
+                                   Map<String, WorkClassification> workClassifications,
                                    long workQueuePollingDelayMs,
                                    long waitCycleIntervalMs,
                                    Vertx vertx,
@@ -68,7 +69,7 @@ public abstract class BaseWorkQueueManager {
      * @param workClassifications   set of work classification
      */
     abstract void initWorkerQueueSizeMetric(DefaultMetricRegistry metricRegistry,
-                                            Set<WorkClassification> workClassifications);
+                                            Map<String, WorkClassification> workClassifications);
 
     /**
      * Take the next record from the work queue for the given work classification if one is available.
@@ -194,7 +195,7 @@ public abstract class BaseWorkQueueManager {
      * @return Set of WorkClassification subclasses
      */
     public Set<WorkClassification> getProcessorClassifications() {
-        return workClassifications;
+        return new HashSet<>(workClassifications.values());
     }
 
     /**
@@ -209,7 +210,7 @@ public abstract class BaseWorkQueueManager {
                 .map(this::peekPartition)
                 .filter(Optional::isPresent)
                 .doOnEach(recordOptional -> {
-                    if (Objects.nonNull(recordOptional) && Objects.nonNull(recordOptional.getValue())) {
+                    if (Objects.nonNull(recordOptional) && Objects.nonNull(recordOptional.getValue()) && recordOptional.getValue().isPresent()) {
                         queuePartitionForProcessing(recordOptional.getValue().get());
                     }
                 })

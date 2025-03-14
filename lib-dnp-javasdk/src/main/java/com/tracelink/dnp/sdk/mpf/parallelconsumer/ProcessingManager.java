@@ -120,13 +120,7 @@ public class ProcessingManager {
                     Flowable.fromCallable(() -> workQueueManager.takeRecord(workClassification))
                             .flatMap(recordOptional -> {
                                 if (recordOptional.isPresent()) {
-                                    var sample = processorIdleRef.getAndSet(null);
-                                    if (Objects.nonNull(sample)) {
-                                        sample.stop(metricRegistry.timer(this.getClass(), PC_PROCESSOR_IDLE_TIMER,
-                                                List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName),
-                                                        Pair.of(PC_WORK_CLASSIFICATION_TAG,
-                                                                workClassification.toString()))));
-                                    }
+                                    recordProcessorIdleTimer(workClassification);
                                     return processRecord(recordOptional.get())
                                             .toFlowable()
                                             .onErrorResumeNext(error -> {
@@ -148,6 +142,21 @@ public class ProcessingManager {
         }
 
         processors.put(workClassification, processorFlowables);
+    }
+
+    /**
+     * Stop the processor idle timer and record the time
+     *
+     * @param workClassification    work classification for metric tag
+     */
+    private void recordProcessorIdleTimer(WorkClassification workClassification) {
+        var sample = processorIdleRef.getAndSet(null);
+        if (Objects.nonNull(sample)) {
+            sample.stop(metricRegistry.timer(this.getClass(), PC_PROCESSOR_IDLE_TIMER,
+                    List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName),
+                            Pair.of(PC_WORK_CLASSIFICATION_TAG,
+                                    workClassification.toString()))));
+        }
     }
 
     /**

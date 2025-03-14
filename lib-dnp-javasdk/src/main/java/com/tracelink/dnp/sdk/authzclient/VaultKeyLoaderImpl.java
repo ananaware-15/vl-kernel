@@ -161,6 +161,7 @@ public class VaultKeyLoaderImpl implements VaultKeyLoader {
      * @return The JwtParser that already uses the loaded vault public key
      */
     public Single<JwtParser> getTokenParser() {
+        logger.info("In GetTokenParser. Currently using VaultKeyLoader: " + this);
         return Try.ofNullable(publicKey)
                 .onFailure(ex -> logger.error("The public key for VaultKeyLoader is null. "
                         + "Usually this happens when the Vault is not available "))

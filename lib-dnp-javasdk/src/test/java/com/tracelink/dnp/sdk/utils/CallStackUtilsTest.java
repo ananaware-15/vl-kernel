@@ -10,13 +10,10 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Rule;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
+import org.junit.contrib.java.lang.system.EnvironmentVariables;
 import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
 import java.util.Map;
@@ -32,14 +29,14 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({EnvironmentUtils.class})
 public class CallStackUtilsTest {
 
     private static final String APP_NAME = "my-app";
     private static final String MODULE_NAME = "my-module";
     private CallStackUtils callStackUtils;
+
+    @Rule
+    public final EnvironmentVariables environmentVariables = new EnvironmentVariables();
 
     @BeforeClass
     public static void beforeAll() {
@@ -58,8 +55,8 @@ public class CallStackUtilsTest {
 
     @Before
     public void beforeEach() {
-        PowerMockito.mockStatic(EnvironmentUtils.class);
-        PowerMockito.when(EnvironmentUtils.getNamespace()).thenReturn("local");
+        Map<String, String> env = Map.of("NAMESPACE", "local");
+        env.forEach(environmentVariables::set);
 
         ModuleContext context = buildContext();
         var logger = UnitTestUtils.createUnitTestLogger(this.getClass());

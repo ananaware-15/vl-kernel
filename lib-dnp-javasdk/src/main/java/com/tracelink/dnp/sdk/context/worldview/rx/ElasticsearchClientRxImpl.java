@@ -1399,6 +1399,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         contextLogger.info("Feature flag for bactch processing: {}",
                 FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx));
         if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
+            contextLogger.info("sendBulkRequests: inside if");
             OpensearchManagerOpensearchBulkRequestV2 opensearchBulkRequest =
                     new OpensearchManagerOpensearchBulkRequestV2();
             opensearchBulkRequest.setId(Guid.type1());
@@ -1406,6 +1407,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var data = new Data();
             data.setOpensearchPayload(opensearchPayloads);
             opensearchBulkRequest.setData(data);
+            contextLogger.info("sendBulkRequests: opensearch Payloads: {}", opensearchPayloads);
 
             var bulkItemResponses = new BulkItemResponse[opensearchPayloads.size()];
             if (opType == DocWriteRequest.OpType.DELETE) {
@@ -1418,6 +1420,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             } else {
                 IntStream.range(0, opensearchPayloads.size())
                         .forEach(idx -> {
+                            contextLogger.info("sendBulkRequests: idx: {}", idx);
                             boolean isCreatedOp = (opType == DocWriteRequest.OpType.CREATE
                                     || opType == DocWriteRequest.OpType.INDEX);
                             var docWriteResponse = new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),

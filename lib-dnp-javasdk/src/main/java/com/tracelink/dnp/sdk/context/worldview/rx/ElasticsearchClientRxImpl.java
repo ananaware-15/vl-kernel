@@ -1396,6 +1396,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     protected Single<BulkResponse> sendBulkRequests(BulkRequest bulkRequest,
                                                     List<OpensearchPayload> opensearchPayloads,
                                                     DocWriteRequest.OpType opType) {
+        contextLogger.info("Feature flag for bactch processing: {}",
+                FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx));
         if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
             OpensearchManagerOpensearchBulkRequestV2 opensearchBulkRequest =
                     new OpensearchManagerOpensearchBulkRequestV2();

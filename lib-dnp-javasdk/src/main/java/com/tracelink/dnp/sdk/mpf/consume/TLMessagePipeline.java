@@ -312,12 +312,12 @@ public class TLMessagePipeline {
     private BaseWorkQueueManager createSizeBasedWorkQueueManager(ParallelConsumer parallelConsumerConfig,
                                                                  DefaultMetricRegistry metricRegistry) {
         List<?> decodedList = Json.decodeValue(parallelConsumerConfig.getProcessorClassJson(), ArrayList.class)
-                .orElseThrow(err -> new RuntimeException("Failed to decode processorClassJson to list for" +
-                        " messagePipeline: " + parallelConsumerConfig.getMessagePipelineId(), err));
+                .orElseThrow(err -> new RuntimeException("Failed to decode processorClassJson to list for"
+                        + " messagePipeline: " + parallelConsumerConfig.getMessagePipelineId(), err));
         List<SizeBasedProcessorClass> processorClassList = new ArrayList<>(Json.convertElements(decodedList,
                         SizeBasedProcessorClass.class)
-                .orElseThrow(err -> new RuntimeException("Failed to convert processorClassJson " +
-                        "to SizeBasedProcessorClass", err)));
+                .orElseThrow(err -> new RuntimeException("Failed to convert processorClassJson "
+                        + "to SizeBasedProcessorClass", err)));
 
         Map<String, WorkClassification> workClassMap = new HashMap<>();
 

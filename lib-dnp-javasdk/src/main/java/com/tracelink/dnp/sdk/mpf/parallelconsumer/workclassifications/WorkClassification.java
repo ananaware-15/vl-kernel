@@ -26,9 +26,19 @@ public class WorkClassification {
         this.workClassification = className;
         this.numberOfProcessors = numberOfProcessors;
         this.whiteListedClasses = new ArrayList<>();
+        this.lowerBoundInKb = 0;
         this.isDefaultProcessorClass = false;
     }
 
+    /**
+     * Classification for a work based classification
+     *
+     * @param className                 classification name
+     * @param numberOfProcessors        number of processors to create
+     * @param whiteListedClasses        white listed classes to poll work from if this class is empty
+     * @param lowerBoundInKb            lower bound in kb of records to assign to this classification
+     * @param isDefaultProcessorClass   if the classification is default
+     */
     public WorkClassification(String className, int numberOfProcessors, List<String> whiteListedClasses,
                               int lowerBoundInKb, boolean isDefaultProcessorClass) {
         this.workClassification = className;

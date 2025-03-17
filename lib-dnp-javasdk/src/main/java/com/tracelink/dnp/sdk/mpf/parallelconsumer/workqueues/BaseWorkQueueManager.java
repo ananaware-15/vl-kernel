@@ -210,7 +210,8 @@ public abstract class BaseWorkQueueManager {
                 .map(this::peekPartition)
                 .filter(Optional::isPresent)
                 .doOnEach(recordOptional -> {
-                    if (Objects.nonNull(recordOptional) && Objects.nonNull(recordOptional.getValue()) && recordOptional.getValue().isPresent()) {
+                    if (Objects.nonNull(recordOptional) && Objects.nonNull(recordOptional.getValue())
+                            && recordOptional.getValue().isPresent()) {
                         queuePartitionForProcessing(recordOptional.getValue().get());
                     }
                 })

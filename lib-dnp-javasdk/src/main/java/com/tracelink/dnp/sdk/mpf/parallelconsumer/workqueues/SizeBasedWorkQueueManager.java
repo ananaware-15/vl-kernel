@@ -42,12 +42,23 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
     private final TreeMap<Long, WorkClassification> sizeToClassification = new TreeMap<>();
     private WorkClassification defaultWorkClassification;
 
+    /**
+     * Constructor
+     *
+     * @param partitionQueueManager     PartitionQueueManager
+     * @param workClassifications       map of work classifications by their name
+     * @param workQueuePollingDelayMs   Polling delay when queue is empty
+     * @param metricRegistry            Default metric registry
+     * @param waitCycleIntervalMs       Polling delay after record is memory throttled and being retried with wait cycle
+     * @param vertx                     Vertx instance
+     * @param logger                    Context logger
+     */
     public SizeBasedWorkQueueManager(PartitionQueueManager partitionQueueManager,
                                      Map<String, WorkClassification> workClassifications,
                                      long workQueuePollingDelayMs, DefaultMetricRegistry metricRegistry,
                                      long waitCycleIntervalMs, Vertx vertx, ContextLogger logger) {
-        super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, waitCycleIntervalMs, vertx, metricRegistry,
-                logger);
+        super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, waitCycleIntervalMs, vertx,
+                metricRegistry, logger);
         workClassifications.values().forEach(workClassification -> {
             workQueueMap.computeIfAbsent(workClassification, key -> new ConcurrentLinkedQueue<>());
             sizeToClassification.put(workClassification.getLowerBoundInKb() * BYTES_IN_KB, workClassification);
@@ -70,6 +81,10 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
 
     @Override
     public Optional<KafkaConsumerRecord<String, String>> takeRecord(WorkClassification workClassification) {
+        if (isPaused.get()) {
+            logger.debug("Work queue is currently paused. No record will be queued for processing");
+            return Optional.empty();
+        }
         Optional<KafkaConsumerRecord<String, String>> recordOptional = takeRecordForClass(workClassification);
         if (recordOptional.isPresent()) {
             return recordOptional;
@@ -96,7 +111,7 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
      * @param workClassification work classification
      * @return Kafka record if one exists
      */
-    private Optional<KafkaConsumerRecord<String, String>> takeRecordForClass(WorkClassification workClassification) {
+    protected Optional<KafkaConsumerRecord<String, String>> takeRecordForClass(WorkClassification workClassification) {
         TopicPartition topicPartition = workQueueMap.get(workClassification).poll();
         if (Objects.isNull(topicPartition)) {
             return Optional.empty();

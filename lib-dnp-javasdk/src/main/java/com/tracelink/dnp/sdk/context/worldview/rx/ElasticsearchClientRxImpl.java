@@ -210,7 +210,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      *     the index request.
      */
     public Single<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion) {
-        contextLogger.info("Received index request for indexType: {}, payload: {}", indexType, payload);
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
@@ -254,7 +253,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
-     * {@inheritDoc}22O6MC
+     * {@inheritDoc}
      */
     public Single<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
@@ -1221,7 +1220,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                DocWriteRequest.OpType opType,
                                                ESApiVersionEnum apiVersion) {
 
-        contextLogger.info("received index request for {} with payload  {}", indexType, payload);
+        contextLogger.debug("received index request for {} with payload  {}", indexType, payload);
 
         return Observable.fromIterable(payload)
                 .flatMapSingle(jsonObj -> {
@@ -1396,10 +1395,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     protected Single<BulkResponse> sendBulkRequests(BulkRequest bulkRequest,
                                                     List<OpensearchPayload> opensearchPayloads,
                                                     DocWriteRequest.OpType opType) {
-        contextLogger.info("Feature flag for bactch processing: {}",
-                FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx));
         if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
-            contextLogger.info("sendBulkRequests: inside if");
             OpensearchManagerOpensearchBulkRequestV2 opensearchBulkRequest =
                     new OpensearchManagerOpensearchBulkRequestV2();
             opensearchBulkRequest.setId(Guid.type1());
@@ -1407,7 +1403,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var data = new Data();
             data.setOpensearchPayload(opensearchPayloads);
             opensearchBulkRequest.setData(data);
-            contextLogger.info("sendBulkRequests: opensearch Payloads: {}", opensearchPayloads);
 
             var bulkItemResponses = new BulkItemResponse[opensearchPayloads.size()];
             if (opType == DocWriteRequest.OpType.DELETE) {
@@ -1420,7 +1415,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             } else {
                 IntStream.range(0, opensearchPayloads.size())
                         .forEach(idx -> {
-                            contextLogger.info("sendBulkRequests: idx: {}", idx);
                             boolean isCreatedOp = (opType == DocWriteRequest.OpType.CREATE
                                     || opType == DocWriteRequest.OpType.INDEX);
                             var docWriteResponse = new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),

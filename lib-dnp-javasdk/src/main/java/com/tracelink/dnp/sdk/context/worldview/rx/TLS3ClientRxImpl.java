@@ -55,12 +55,10 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                     String schemaId = jsonObject.getString("schemaId");
                     jsonObject.put(schemaId, jsonObject.getValue("data"));
                     jsonObject.remove("data");
-                    contextLogger.info("Upsert request paylaod after inserting into s3: {}", jsonObject.toString());
-                    elasticsearchClientRx.index(esIndexTypeEnum, List.of(jsonObject.toString()), ESApiVersionEnum.V1)
-                            .doOnError(err -> contextLogger.error("Indexing failed for upsert request payload: {}",
-                                    jsonObject.toString()))
-                            .subscribe();
-                    return Single.just(res);
+                    contextLogger.info("Upsert request payload after inserting into s3: {}", jsonObject.toString());
+                    return elasticsearchClientRx.index(esIndexTypeEnum, List.of(jsonObject.toString()), ESApiVersionEnum.V1)
+                            .flatMap(indexResponse -> Single.just(res));
                 });
+
     }
 }

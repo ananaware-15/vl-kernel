@@ -33,6 +33,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
 import org.apache.kafka.common.KafkaException;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -51,6 +52,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -166,6 +168,13 @@ public class ParallelKafkaConsumerTest {
                 messagePipeline, mpfKafkaClient, contextLogger, vertx);
         initConsumer();
         spiedParallelKafkaConsumer = spy(parallelKafkaConsumer);
+    }
+
+    @After
+    public void afterEach() {
+        if (Objects.nonNull(parallelKafkaConsumer)) {
+            parallelKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
+        }
     }
 
     @Test

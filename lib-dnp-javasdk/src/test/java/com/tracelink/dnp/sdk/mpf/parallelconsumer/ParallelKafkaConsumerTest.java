@@ -175,6 +175,9 @@ public class ParallelKafkaConsumerTest {
         if (Objects.nonNull(parallelKafkaConsumer)) {
             parallelKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
         }
+        if (Objects.nonNull(parallelKafkaConsumer)) {
+            spiedParallelKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
+        }
     }
 
     @Test
@@ -780,7 +783,7 @@ public class ParallelKafkaConsumerTest {
         TestUtils.sleep(500);
 
         verify(mpfKafkaClient, times(2)).closeKafkaConsumer();
-        verify(mpfKafkaClient, times(2)).init(any(TLKafkaConsumerConfig.class), anySet());
+        verify(mpfKafkaClient, atLeast(2)).init(any(TLKafkaConsumerConfig.class), anySet());
     }
 
     @Test

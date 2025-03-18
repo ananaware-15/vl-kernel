@@ -214,7 +214,45 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<BulkResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion))
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion, false))
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+
+        return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
+    }
+
+    /**
+     * This method validates (phase 1) and then indexes(phase 2) each document in the supplied payload.
+     * <p/>
+     * <b>Validation</b>
+     * <p/>
+     * Validation is an "all or nothing" process. If 1 or more document(s) fail validation, an onError event will
+     * be triggered and none of the documents will move to the indexing phase. The thrown Exception will contain a
+     * list of the documents that failed validation as well as the reason for failure.
+     * Validation consists of the following parts:
+     * Part 1: Ensure all document(s) in the payload can be converted to JsonObject(s).
+     * Part 2: Ensure each document in the payload has a schemaId and that the schema is loaded.
+     * Part 3: Ensure that each document passes schema validation.
+     * <p/>
+     * Assuming all documents pass validation, the entire payload is sent to elasticsearch in a BulkRequest.
+     * If this BulkRequest is successfully transmitted, the returned Single is an elasticsearch BulkResponse.
+     * Any exception that occurs while converting this payload to a BulkRequest or while sending the BulkRequest
+     * will trigger an OnError.
+     *
+     * @param indexType  type of ES index to write to
+     * @param payload    list of json documents (each as String), to be indexed
+     * @param apiVersion The version of WV ES API
+     * @param isTLS3Request checks if the request is from tls3
+     * @return A Single {@link BulkResponse} object containing the information returned by Amazon elasticsearch for
+     *     the index request.
+     */
+    public Single<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion,
+                                      Boolean isTLS3Request) {
+        // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
+        AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
+
+        Single<BulkResponse> action = initialize(isRetryWithNewESClient)
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion,
+                        isTLS3Request))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
@@ -229,7 +267,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<BulkResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion))
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion, false))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.UPDATE);
@@ -246,7 +284,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<BulkResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion))
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion, false))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.CREATE);
@@ -1218,7 +1256,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
                                                List<String> payload,
                                                DocWriteRequest.OpType opType,
-                                               ESApiVersionEnum apiVersion) {
+                                               ESApiVersionEnum apiVersion,
+                                               Boolean isTLS3Request) {
 
         contextLogger.debug("received index request for {} with payload  {}", indexType, payload);
 
@@ -1318,13 +1357,22 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         // and write it back to the original location
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
                             targetIndex = validationLists.idToIndexMap.get(s.getDocId());
-                            docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                            docMap.put(LAST_UPDATED_BY_USER_ID, getUserId());
+
                             var oldDoc = validationLists.idToContentMap.get(s.getDocId());
-                            // if the existing document already contains CREATION_DATE_TIME, use the same
-                            if (oldDoc.containsKey(CREATION_DATE_TIME)) {
-                                docMap.put(CREATION_DATE_TIME, oldDoc.get(CREATION_DATE_TIME));
+                            if (isTLS3Request) {
+                                String schemaId = payloadJson.getString("schemaId");
+                                docMap.put(LAST_UPDATED_DATE_TIME, payloadJson.getJsonObject(schemaId)
+                                        .getValue("lastUpdatedDateTime"));
+                                docMap.put(CREATION_DATE_TIME, payloadJson.getJsonObject(schemaId)
+                                        .getValue("lastUpdatedDateTime"));
+                            } else {
+                                docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+                                // if the existing document already contains CREATION_DATE_TIME, use the same
+                                if (oldDoc.containsKey(CREATION_DATE_TIME)) {
+                                    docMap.put(CREATION_DATE_TIME, oldDoc.get(CREATION_DATE_TIME));
+                                }
                             }
+                            docMap.put(LAST_UPDATED_BY_USER_ID, getUserId());
                             // if the existing document already contains CREATED_BY_USER_ID, use the same
                             if (oldDoc.containsKey(CREATED_BY_USER_ID)) {
                                 docMap.put(CREATED_BY_USER_ID, oldDoc.get(CREATED_BY_USER_ID));

@@ -1,0 +1,24 @@
+{
+  "data": {
+    "b2bTransaction": {
+      "b2bTransactionIdentifier": "6d142d17-ef83-4f61-8148-6f71f798422b",
+      "b2bTransactionTypeName": "Invoice",
+      "inbound": {
+        "b2bConnectionName": "B2B_Connection",
+        "inboundDeliveryOption": "FTP",
+        "fileName": "invoice_6d142d17-ef83-4f61-8148-6f71f798422b.pdf"
+      },
+      "outbound": {
+        "deliveryOption": "EMAIL",
+        "fileName": "payment_6d142d17-ef83-4f61-8148-6f71f798422b.pdf"
+      },
+      "processNetworkId": "38123456-7890-1234-5678-90abcdef12345",
+      "b2bTransactionResponse": {
+        "b2bResultCode": "SUCCESS",
+        "errorResponse": {
+          "errorCode": "200"
+        }
+      }
+    }
+  }
+}

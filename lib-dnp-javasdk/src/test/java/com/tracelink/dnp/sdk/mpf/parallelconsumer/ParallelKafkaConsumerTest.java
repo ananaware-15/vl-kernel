@@ -175,7 +175,7 @@ public class ParallelKafkaConsumerTest {
         if (Objects.nonNull(parallelKafkaConsumer)) {
             parallelKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
         }
-        if (Objects.nonNull(parallelKafkaConsumer)) {
+        if (Objects.nonNull(spiedParallelKafkaConsumer)) {
             spiedParallelKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
         }
     }

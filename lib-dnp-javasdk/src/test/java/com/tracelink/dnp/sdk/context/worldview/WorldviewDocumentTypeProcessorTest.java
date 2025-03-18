@@ -22,9 +22,9 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import static org.mockito.Mockito.*;
 
 /**
- * Unit tests for {@link WorldviewDocumentManager}.
+ * Unit tests for {@link WorldviewDocumentTypeProcessor}.
  */
-public class WorldviewDocumentManagerTest {
+public class WorldviewDocumentTypeProcessorTest {
 
     @Mock
     private DnpContextRx dnpContextRx;
@@ -37,10 +37,10 @@ public class WorldviewDocumentManagerTest {
     @Mock
     private ElasticsearchClientRx elasticsearch;
 
-    private WorldviewDocumentManager manager;
+    private WorldviewDocumentTypeProcessor processor;
 
     /**
-     * Initializes mocks and sets up the {@link WorldviewDocumentManager} instance before each test.
+     * Initializes mocks and sets up the {@link WorldviewDocumentTypeProcessor} instance before each test.
      */
     @Before
     public void setUp() {
@@ -49,14 +49,14 @@ public class WorldviewDocumentManagerTest {
         when(dnpContextRx.log()).thenReturn(contextLogger);
         when(worldview.s3()).thenReturn(s3);
         when(worldview.elasticsearch()).thenReturn(elasticsearch);
-        manager = new WorldviewDocumentManager(dnpContextRx);
+        processor = new WorldviewDocumentTypeProcessor(dnpContextRx);
     }
 
     /**
      * Tests successful execution of {@code processDocument}, ensuring all dependencies return expected results.
      */
     @Test
-    public void testProcessDocument_Success() {
+    public void testProcess_Success() {
         S3TypeEnum s3Type = S3TypeEnum.DYNAMIC;
         String docKey = "/folder1/folder2/doc1";
         String objKey = "/folder1/folder2/obj1";
@@ -76,7 +76,7 @@ public class WorldviewDocumentManagerTest {
         when(s3.putModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
         when(elasticsearch.index(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
 
-        TestObserver<Void> testObserver = manager.processDocument(s3Type, docKey, objKey).test();
+        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey).test();
         testObserver.awaitTerminalEvent();
         testObserver.assertComplete();
 
@@ -93,7 +93,7 @@ public class WorldviewDocumentManagerTest {
      * Ensures that the process continues gracefully without attempting unnecessary operations.
      */
     @Test
-    public void testProcessDocument_DocumentNotFound() {
+    public void testProcess_DocumentNotFound() {
         S3TypeEnum s3Type = S3TypeEnum.DYNAMIC;
         String docKey = "/folder1/folder2/doc1";
         String objKey = "/folder1/folder2/obj1";
@@ -112,7 +112,7 @@ public class WorldviewDocumentManagerTest {
         when(s3.putModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
         when(elasticsearch.update(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
 
-        TestObserver<Void> testObserver = manager.processDocument(s3Type, docKey, objKey).test();
+        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey).test();
         testObserver.awaitTerminalEvent();
         testObserver.assertComplete(); // Process should continue gracefully
 
@@ -132,7 +132,7 @@ public class WorldviewDocumentManagerTest {
      * Verifies that the process continues without indexing in OpenSearch.
      */
     @Test
-    public void testProcessDocument_SearchTermStorageFails() {
+    public void testProcess_SearchTermStorageFails() {
         S3TypeEnum s3Type = S3TypeEnum.DYNAMIC;
         String docKey = "/folder1/folder2/doc1";
         String objKey = "/folder1/folder2/obj1";
@@ -153,7 +153,7 @@ public class WorldviewDocumentManagerTest {
         when(s3.putModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
         when(elasticsearch.update(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
 
-        TestObserver<Void> testObserver = manager.processDocument(s3Type, docKey, objKey).test();
+        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey).test();
         testObserver.awaitTerminalEvent();
         testObserver.assertComplete(); // Process should continue despite failure
 
@@ -173,7 +173,7 @@ public class WorldviewDocumentManagerTest {
      * Ensures that the process continues despite the failure.
      */
     @Test
-    public void testProcessDocument_IndexingFails() {
+    public void testProcess_IndexingFails() {
         S3TypeEnum s3Type = S3TypeEnum.DYNAMIC;
         String docKey = "/folder1/folder2/doc1";
         String objKey = "/folder1/folder2/obj1";
@@ -182,6 +182,7 @@ public class WorldviewDocumentManagerTest {
 
         String dnpCityDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCityDocType.data.json");
         JsonObject dnpCityData = JsonObject.fromJson(dnpCityDataStr).get();
+        JsonObject dnpCityDataOriginal = dnpCityData.copy();
 
         BulkResponse bulkResponse = mock(BulkResponse.class);
         PutObjectResponse putObjectResponse = PutObjectResponse.builder().build();
@@ -190,11 +191,11 @@ public class WorldviewDocumentManagerTest {
         when(s3.putUnmodeledObjectAsBase64Encoded(eq(s3Type), any(), eq(searchTerms))).thenReturn(Single.just(putObjectResponse));
         when(elasticsearch.index(eq(ESIndexTypeEnum.MUTABLE), anyList()))
                 .thenReturn(Single.error(new RuntimeException("Indexing failed"))); // indexing failure
-        when(s3.getModeledObject(s3Type, objKey)).thenReturn(Maybe.just(dnpCityData));
+        when(s3.getModeledObject(s3Type, objKey)).thenReturn(Maybe.just(dnpCityData), Maybe.just(dnpCityDataOriginal));
         when(s3.putModeledObject(any(), any(), any())).thenReturn(Single.just(putObjectResponse));
         when(elasticsearch.update(eq(ESIndexTypeEnum.MUTABLE), anyList())).thenReturn(Single.just(bulkResponse));
 
-        TestObserver<Void> testObserver = manager.processDocument(s3Type, docKey, objKey).test();
+        TestObserver<Void> testObserver = processor.process(s3Type, docKey, objKey).test();
         testObserver.awaitTerminalEvent();
         testObserver.assertComplete(); // Process should continue even if indexing fails
 

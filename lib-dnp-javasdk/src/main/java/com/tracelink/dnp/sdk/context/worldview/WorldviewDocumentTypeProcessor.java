@@ -20,7 +20,7 @@ import java.util.List;
  * extraction of search terms, updating business objects with status and indexing status & search-terms into
  * AWS OpenSearch.
  */
-public class WorldviewDocumentManager {
+public class WorldviewDocumentTypeProcessor {
 
     private final DnpContextRx dnpContextRx;
     private final ContextLogger contextLogger;
@@ -30,7 +30,7 @@ public class WorldviewDocumentManager {
      *
      * @param dnpContextRx The reactive context for Worldview operations.
      */
-    public WorldviewDocumentManager(DnpContextRx dnpContextRx) {
+    public WorldviewDocumentTypeProcessor(DnpContextRx dnpContextRx) {
         this.dnpContextRx = dnpContextRx;
         this.contextLogger = dnpContextRx.log();
     }
@@ -44,8 +44,8 @@ public class WorldviewDocumentManager {
      * @param s3ObjectKeyRelative  The S3 object key.
      * @return Completable indicating success or failure.
      */
-    public Completable processDocument(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative,
-                                       String s3ObjectKeyRelative) {
+    public Completable process(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative,
+                               String s3ObjectKeyRelative) {
         contextLogger.debug("Processing document: " + s3DocumentKeyRelative);
 
         return getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative) // step 10, 11
@@ -151,12 +151,23 @@ public class WorldviewDocumentManager {
      * @return Single containing the indexing response.
      */
     private Single<BulkResponse> indexIntoOpenSearch(JsonObject businessJsonObject, String searchTerms) {
-        // Need to change the data to schema-name as it's index to OS. Sheetal & Yogi
-        businessJsonObject.getJsonObject("data")
-                .getJsonObject("documentDetails")
-                .put("searchTerms", searchTerms); // Step 18
+        String schemaId = businessJsonObject.getString("schemaId");
 
-        contextLogger.debug("Updated business object on Open-search for: " + businessJsonObject);
+        if (schemaId != null && businessJsonObject.containsKey("data")) {
+            JsonObject dataObject = businessJsonObject.getJsonObject("data");
+
+            if (dataObject != null) {
+                JsonObject documentDetails = dataObject.getJsonObject("documentDetails");
+                if (documentDetails != null) {
+                    documentDetails.put("searchTerms", searchTerms); // Step 18
+                }
+
+                businessJsonObject.put(schemaId, dataObject);
+                businessJsonObject.remove("data");
+            }
+        }
+
+        contextLogger.debug("Updated business object for OpenSearch: " + businessJsonObject);
 
         List<String> indexDocuments = Collections.singletonList(businessJsonObject.toString());
 
@@ -202,10 +213,23 @@ public class WorldviewDocumentManager {
      * @return Completable indicating completion.
      */
     private Completable updateOpenSearch(JsonObject jsonObject) {
+        String schemaId = jsonObject.getString("schemaId");
+
+        if (schemaId != null && jsonObject.containsKey("data")) {
+            JsonObject dataObject = jsonObject.getJsonObject("data");
+
+            if (dataObject != null) {
+                jsonObject.put(schemaId, dataObject);
+                jsonObject.remove("data");
+            }
+        }
+
+        contextLogger.debug("Updated business object for OpenSearch error handling: " + jsonObject);
+
         // Need to change the data to schema-name in jsonObject as it's index to OS. Sheetal & Yogi
         List<String> payload = Collections.singletonList(String.valueOf(jsonObject.encode()));
         return dnpContextRx.worldview().elasticsearch()
-                .update(ESIndexTypeEnum.MUTABLE, payload)// Step 23
+                .update(ESIndexTypeEnum.MUTABLE, payload) // Step 23
                 .ignoreElement();
     }
 

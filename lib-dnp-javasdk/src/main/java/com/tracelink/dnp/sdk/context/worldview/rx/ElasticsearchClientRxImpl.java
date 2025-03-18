@@ -1362,12 +1362,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                             var oldDoc = validationLists.idToContentMap.get(s.getDocId());
                             if (isTLS3Request) {
-                                docMap.put(LAST_UPDATED_DATE_TIME, payloadJson.getJsonObject(schemaId)
+                                docMap.put(LAST_UPDATED_DATE_TIME, payloadJson
                                         .getValue(LAST_UPDATED_DATE_TIME));
-                                contextLogger.info("CREATION_DATE_TIMEinside if:{}", payloadJson.getJsonObject(schemaId)
-                                        .getValue(CREATION_DATE_TIME));
-                                docMap.put(CREATION_DATE_TIME, payloadJson.getJsonObject(schemaId)
-                                        .getValue(CREATION_DATE_TIME));
+                                docMap.put(CREATION_DATE_TIME, payloadJson.
+                                        getValue(CREATION_DATE_TIME));
                             } else {
                                 docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                                 // if the existing document already contains CREATION_DATE_TIME, use the same
@@ -1390,10 +1388,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             }
                         } else {
                             if (isTLS3Request) {
-                                contextLogger.info("CREATION_DATE_TIMEinside"
-                                        + " else:{}", payloadJson.getJsonObject(schemaId)
-                                        .getValue(CREATION_DATE_TIME));
-                                docMap.put(CREATION_DATE_TIME, payloadJson.getJsonObject(schemaId)
+                                docMap.put(CREATION_DATE_TIME, payloadJson
                                         .getValue(CREATION_DATE_TIME));
                             } else {
                                 docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));

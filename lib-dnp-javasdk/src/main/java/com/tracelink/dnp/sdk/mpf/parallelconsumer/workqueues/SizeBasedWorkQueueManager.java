@@ -126,9 +126,11 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
     @Override
     protected void queuePartitionForProcessing(KafkaConsumerRecord<String, String> record,
                                                TopicPartition topicPartition) {
+        logger.debug(() -> "Queueing partition " + topicPartition + " for processing.");
         Header recordHeader = record.getDelegate().record().headers().lastHeader(MPF_TOTAL_MESSAGE_SIZE_HEADER);
         if (Objects.isNull(recordHeader) || Objects.isNull(recordHeader.value())) {
-            logger.debug(() -> String.format("No message size present on Kafka record: %s", record));
+            logger.debug(() -> String.format("No message size present from Kafka record headers: %s",
+                    record.getDelegate().headers()));
             workQueueMap.get(defaultWorkClassification).add(topicPartition);
         } else {
             long messageSize = Long.parseLong(new String(recordHeader.value()));

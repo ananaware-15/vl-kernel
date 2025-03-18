@@ -8,6 +8,12 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications;
 
 import java.util.List;
 
+/**
+ * Size based work classification class for size based work queue manager that process records based
+ * on total message size
+ * <p>
+ * Created by Bill Pham on 18MAR2025
+ */
 public class SizeBasedWorkClassification extends WorkClassification {
 
     private int lowerBoundInKb;

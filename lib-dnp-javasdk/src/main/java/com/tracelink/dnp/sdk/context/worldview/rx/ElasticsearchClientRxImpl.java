@@ -1353,6 +1353,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         JsonObject payloadJson = JsonObject.fromJson(s.getInputToValidate()).get();
                         String requestedSubType = payloadJson.getString("subType");
 
+                        String schemaId = payloadJson.getString("schemaId");
                         // For an existing data, instead of the write alias we need to know which index the they're from
                         // and write it back to the original location
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
@@ -1360,11 +1361,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                             var oldDoc = validationLists.idToContentMap.get(s.getDocId());
                             if (isTLS3Request) {
-                                String schemaId = payloadJson.getString("schemaId");
                                 docMap.put(LAST_UPDATED_DATE_TIME, payloadJson.getJsonObject(schemaId)
-                                        .getValue("lastUpdatedDateTime"));
+                                        .getValue(LAST_UPDATED_DATE_TIME));
                                 docMap.put(CREATION_DATE_TIME, payloadJson.getJsonObject(schemaId)
-                                        .getValue("lastUpdatedDateTime"));
+                                        .getValue(CREATION_DATE_TIME));
                             } else {
                                 docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                                 // if the existing document already contains CREATION_DATE_TIME, use the same
@@ -1386,7 +1386,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         + payloadJson.getString("id"));
                             }
                         } else {
-                            docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+                            if (isTLS3Request) {
+                                docMap.put(CREATION_DATE_TIME, payloadJson.getJsonObject(schemaId)
+                                        .getValue(CREATION_DATE_TIME));
+                            } else {
+                                docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+                            }
                             docMap.put(CREATED_BY_USER_ID, getUserId());
                         }
                         var docId = new StringBuilder();

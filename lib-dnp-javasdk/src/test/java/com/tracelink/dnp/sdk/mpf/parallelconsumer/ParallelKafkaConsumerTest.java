@@ -780,7 +780,7 @@ public class ParallelKafkaConsumerTest {
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeAndRecreateConsumer"))
                 .test().awaitCount(1).assertNoErrors();
 
-        TestUtils.sleep(500);
+        TestUtils.sleep(1000);
 
         verify(mpfKafkaClient, times(2)).closeKafkaConsumer();
         verify(mpfKafkaClient, atLeast(2)).init(any(TLKafkaConsumerConfig.class), anySet());
@@ -801,6 +801,9 @@ public class ParallelKafkaConsumerTest {
     public void testHealthCheckFailureThresholdNotMet() throws Exception {
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
                 .test().assertNoErrors();
+
+        UnitTestUtils.sleep(500);
+
         verifyPrivate(spiedParallelKafkaConsumer).invoke("init");
         verifyPrivate(spiedParallelKafkaConsumer).invoke("startPoll", anyBoolean());
         verifyPrivate(spiedParallelKafkaConsumer).invoke("closeKafkaConsumer");

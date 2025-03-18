@@ -1363,6 +1363,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             if (isTLS3Request) {
                                 docMap.put(LAST_UPDATED_DATE_TIME, payloadJson.getJsonObject(schemaId)
                                         .getValue(LAST_UPDATED_DATE_TIME));
+                                contextLogger.info("CREATION_DATE_TIMEinside if:{}", payloadJson.getJsonObject(schemaId)
+                                        .getValue(CREATION_DATE_TIME));
                                 docMap.put(CREATION_DATE_TIME, payloadJson.getJsonObject(schemaId)
                                         .getValue(CREATION_DATE_TIME));
                             } else {
@@ -1387,6 +1389,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             }
                         } else {
                             if (isTLS3Request) {
+                                contextLogger.info("CREATION_DATE_TIMEinside"
+                                        + " else:{}", payloadJson.getJsonObject(schemaId)
+                                        .getValue(CREATION_DATE_TIME));
                                 docMap.put(CREATION_DATE_TIME, payloadJson.getJsonObject(schemaId)
                                         .getValue(CREATION_DATE_TIME));
                             } else {

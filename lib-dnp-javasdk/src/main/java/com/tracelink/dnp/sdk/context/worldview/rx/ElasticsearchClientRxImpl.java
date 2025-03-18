@@ -1354,6 +1354,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         String requestedSubType = payloadJson.getString("subType");
 
                         String schemaId = payloadJson.getString("schemaId");
+                        contextLogger.info("schemaId for {} CREATION_DATE_TIME", schemaId);
                         // For an existing data, instead of the write alias we need to know which index the they're from
                         // and write it back to the original location
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {

@@ -55,6 +55,7 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                     String schemaId = jsonObject.getString("schemaId");
                     jsonObject.put(schemaId, jsonObject.getValue("data"));
                     jsonObject.remove("data");
+                    contextLogger.debug("Upsert request paylaod for opensearch: {}", jsonObject.toString());
                     return elasticsearchClientRx.index(esIndexTypeEnum, List.of(jsonObject.toString()),
                                     ESApiVersionEnum.V1, true)
                             .flatMap(indexResponse -> Single.just(res));

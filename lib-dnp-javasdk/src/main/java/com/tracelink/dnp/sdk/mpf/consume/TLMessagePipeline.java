@@ -28,7 +28,7 @@ import com.tracelink.dnp.sdk.mpf.parallelconsumer.ParallelKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.ProcessingManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.RebalanceNotifier;
-import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.BaseWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SimpleWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager;
@@ -319,12 +319,12 @@ public class TLMessagePipeline {
                 .orElseThrow(err -> new RuntimeException("Failed to convert processorClassJson "
                         + "to SizeBasedProcessorClass", err)));
 
-        Map<String, WorkClassification> workClassMap = new HashMap<>();
+        Map<String, SizeBasedWorkClassification> workClassMap = new HashMap<>();
 
         processorClassList.forEach(processorClass -> workClassMap.computeIfAbsent(processorClass.getClassName(),
-                key -> new WorkClassification(processorClass.getClassName(), processorClass.getNumberOfProcessors(),
-                        processorClass.getWhiteListedClasses(), processorClass.getLowerBoundInKb(),
-                        processorClass.getIsDefaultClassification())));
+                key -> new SizeBasedWorkClassification(processorClass.getClassName(),
+                        processorClass.getNumberOfProcessors(), processorClass.getWhiteListedClasses(),
+                        processorClass.getLowerBoundInKb(), processorClass.getIsDefaultClassification())));
 
         return new SizeBasedWorkQueueManager(partitionQueueManager, workClassMap,
                 parallelConsumerConfig.getWorkQueuePollingDelayMs(), metricRegistry,

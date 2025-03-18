@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.reactivex.core.Vertx;
@@ -17,6 +18,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.common.header.Header;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,6 +42,7 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
     public static final Long BYTES_IN_KB = 1000L;
     private final Map<WorkClassification, ConcurrentLinkedQueue<TopicPartition>> workQueueMap = new HashMap<>();
     private final TreeMap<Long, WorkClassification> sizeToClassification = new TreeMap<>();
+    private final Map<String, SizeBasedWorkClassification> workClassificationMap;
     private WorkClassification defaultWorkClassification;
 
     /**
@@ -54,11 +57,12 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
      * @param logger                    Context logger
      */
     public SizeBasedWorkQueueManager(PartitionQueueManager partitionQueueManager,
-                                     Map<String, WorkClassification> workClassifications,
+                                     Map<String, SizeBasedWorkClassification> workClassifications,
                                      long workQueuePollingDelayMs, DefaultMetricRegistry metricRegistry,
                                      long waitCycleIntervalMs, Vertx vertx, ContextLogger logger) {
-        super(partitionQueueManager, workClassifications, workQueuePollingDelayMs, waitCycleIntervalMs, vertx,
-                metricRegistry, logger);
+        super(partitionQueueManager, new HashSet<>(workClassifications.values()), workQueuePollingDelayMs,
+                waitCycleIntervalMs, vertx, metricRegistry, logger);
+        this.workClassificationMap = workClassifications;
         workClassifications.values().forEach(workClassification -> {
             workQueueMap.computeIfAbsent(workClassification, key -> new ConcurrentLinkedQueue<>());
             sizeToClassification.put(workClassification.getLowerBoundInKb() * BYTES_IN_KB, workClassification);
@@ -70,8 +74,8 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
 
     @Override
     protected void initWorkerQueueSizeMetric(DefaultMetricRegistry metricRegistry,
-                                             Map<String, WorkClassification> workClassifications) {
-        vertx.setPeriodic(5000, id -> workClassifications.values().forEach(workClassification ->
+                                             Set<WorkClassification> workClassifications) {
+        vertx.setPeriodic(5000, id -> workClassifications.forEach(workClassification ->
                 metricRegistry.summary(this.getClass(), PC_WORKER_QUEUE_SIZE, List.of(
                                 Pair.of(CONSUMER_GROUP_NAME_TAG, partitionQueueManager.getConsumerGroupName()),
                                 Pair.of(PC_WORK_CLASSIFICATION_TAG, workClassification.toString())))
@@ -96,7 +100,7 @@ public class SizeBasedWorkQueueManager extends BaseWorkQueueManager {
             logger.debug(() -> String.format("No records present for %s, looking at white listed classes: %s",
                     workClassification, whiteListedClasses));
             for (String whiteListedClass : whiteListedClasses) {
-                recordOptional = takeRecordForClass(workClassifications.get(whiteListedClass));
+                recordOptional = takeRecordForClass(workClassificationMap.get(whiteListedClass));
                 if (recordOptional.isPresent()) {
                     return recordOptional;
                 }

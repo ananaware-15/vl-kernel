@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.SizeBasedWorkClassification;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -69,11 +70,11 @@ public class SizeBasedWorkQueueManagerTest {
     private static final String SMALL_WORK_CLASS = "SMALL";
     private static final String MEDIUM_WORK_CLASS = "MEDIUM";
     private static final String LARGE_WORK_CLASS = "LARGE";
-    private final WorkClassification small = new WorkClassification(SMALL_WORK_CLASS, 5,
+    private final SizeBasedWorkClassification small = new SizeBasedWorkClassification(SMALL_WORK_CLASS, 5,
             List.of(), 0, true);
-    private final WorkClassification medium = new WorkClassification(MEDIUM_WORK_CLASS, 3,
+    private final SizeBasedWorkClassification medium = new SizeBasedWorkClassification(MEDIUM_WORK_CLASS, 3,
             List.of(SMALL_WORK_CLASS), 100, false);
-    private final WorkClassification large = new WorkClassification(LARGE_WORK_CLASS, 2,
+    private final SizeBasedWorkClassification large = new SizeBasedWorkClassification(LARGE_WORK_CLASS, 2,
             List.of(MEDIUM_WORK_CLASS, SMALL_WORK_CLASS), 1000, false);
 
     @BeforeClass

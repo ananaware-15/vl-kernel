@@ -30,7 +30,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -115,7 +114,7 @@ public class BaseWorkQueueManagerTest {
                 new TopicPartition("topic2", 1)
         );
         spiedWorkQueueManager = spy(new PollingPartitionsNotProcessingError(partitionQueueManager,
-                Map.of("testWorkClass", new WorkClassification("testWorkClass", 2)), 10, 1000, vertx, metricRegistry, logger));
+                Set.of(new WorkClassification("testWorkClass", 2)), 10, 1000, vertx, metricRegistry, logger));
         spiedWorkQueueManager.assignPartitions(topicPartitions);
 
         UnitTestUtils.sleep(1000);
@@ -359,10 +358,10 @@ public class BaseWorkQueueManagerTest {
         });
     }
 
-    class PollingPartitionsNotProcessingError extends BaseWorkQueueManager {
+    static class PollingPartitionsNotProcessingError extends BaseWorkQueueManager {
 
         protected PollingPartitionsNotProcessingError(PartitionQueueManager partitionQueueManager,
-                                                      Map<String, WorkClassification> workClassifications,
+                                                      Set<WorkClassification> workClassifications,
                                                       long workQueuePollingDelayMs,
                                                       long waitCycleIntervalMs,
                                                       Vertx vertx,
@@ -373,7 +372,7 @@ public class BaseWorkQueueManagerTest {
 
         @Override
         protected void initWorkerQueueSizeMetric(DefaultMetricRegistry metricRegistry,
-                                                 Map<String, WorkClassification> workClassifications) {
+                                                 Set<WorkClassification> workClassifications) {
             // do nothing
         }
 

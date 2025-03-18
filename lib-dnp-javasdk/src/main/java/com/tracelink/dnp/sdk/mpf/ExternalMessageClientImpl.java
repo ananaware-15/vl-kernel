@@ -92,7 +92,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         return PrefixLookupRegistry.getProvider().getManager(defaultLogger, moduleContext.getConfigMap())
                 .flatMap(manager -> {
                     MPFContextReqsCarrier contextReqsCarrier = new MPFContextReqsCarrier(
-                            VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
+                            VaultKeyLoaderFactory.getVaultKeyLoader().blockingGet(),
                             manager,
                             new PolicyVerifier(vertx),
                             null);

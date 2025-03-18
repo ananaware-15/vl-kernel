@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.redisclient.utils.RedisEnvironment;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -79,7 +80,7 @@ public class MessageClientProviderImplTest extends ContextTestHelper {
                 .build();
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
-        PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Optional.of(loader));
+        PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Maybe.just(loader));
 
         PowerMockito.when(RedisClientHolder.getInstance(anyString(), anyInt(), any())).thenCallRealMethod();
         PowerMockito.when(RedisClientHolder.setInstance(anyString(), anyInt(), any(), any())).thenCallRealMethod();

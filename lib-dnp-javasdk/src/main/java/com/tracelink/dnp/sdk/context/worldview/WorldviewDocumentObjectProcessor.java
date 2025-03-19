@@ -104,12 +104,14 @@ public class WorldviewDocumentObjectProcessor {
     private Completable storeSearchTermsInS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative, String searchTerms) {
         String searchTermsKey = s3DocumentKeyRelative + ".terms";
         return dnpContextRx.worldview().s3()
-                .putUnmodeledObjectAsBase64Encoded(s3TypeEnum, searchTermsKey, searchTerms)
+                .putUnmodeledObjectAsBytes(s3TypeEnum, searchTermsKey, searchTerms.getBytes())
                 .ignoreElement()
                 .subscribeOn(Schedulers.io())
                 .doOnComplete(() -> contextLogger.debug("Stored search terms at: " + searchTermsKey))
-                .onErrorResumeNext(error -> Completable.error(new RuntimeException("Failed to store search terms",
-                        error)));
+                .onErrorResumeNext(error -> {
+                    contextLogger.error("Failed to store search terms", error);
+                    return Completable.error(new RuntimeException("Failed to store search terms", error));
+                });
     }
 
     /**
@@ -197,9 +199,11 @@ public class WorldviewDocumentObjectProcessor {
                     JsonObject documentDetails = data.getJsonObject("documentDetails");
                     documentDetails.put("contentIndexStatus", "FAILED"); // Step 22
                     documentDetails.put("contentIndexErrorDetails", error.getMessage());
-
+                    contextLogger.debug("handleFailure jsonObject: " + jsonObject);
+                    contextLogger.debug("handleFailure s3TypeEnum: " + s3TypeEnum + ", s3ObjectKeyRelative : "
+                            + s3ObjectKeyRelative);
                     return dnpContextRx.worldview().s3()
-                            .putModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
+                            .updateModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
                             .ignoreElement()
                             .andThen(updateOpenSearch(jsonObject));
                 })

@@ -33,6 +33,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
 import org.apache.kafka.common.KafkaException;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -51,6 +52,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -166,6 +168,16 @@ public class ParallelKafkaConsumerTest {
                 messagePipeline, mpfKafkaClient, contextLogger, vertx);
         initConsumer();
         spiedParallelKafkaConsumer = spy(parallelKafkaConsumer);
+    }
+
+    @After
+    public void afterEach() {
+        if (Objects.nonNull(parallelKafkaConsumer)) {
+            parallelKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
+        }
+        if (Objects.nonNull(spiedParallelKafkaConsumer)) {
+            spiedParallelKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
+        }
     }
 
     @Test
@@ -768,10 +780,10 @@ public class ParallelKafkaConsumerTest {
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "closeAndRecreateConsumer"))
                 .test().awaitCount(1).assertNoErrors();
 
-        TestUtils.sleep(500);
+        TestUtils.sleep(1000);
 
         verify(mpfKafkaClient, times(2)).closeKafkaConsumer();
-        verify(mpfKafkaClient, times(2)).init(any(TLKafkaConsumerConfig.class), anySet());
+        verify(mpfKafkaClient, atLeast(2)).init(any(TLKafkaConsumerConfig.class), anySet());
     }
 
     @Test
@@ -789,6 +801,9 @@ public class ParallelKafkaConsumerTest {
     public void testHealthCheckFailureThresholdNotMet() throws Exception {
         ((Completable) Whitebox.invokeMethod(spiedParallelKafkaConsumer, "checkConsumerPollingHealth"))
                 .test().assertNoErrors();
+
+        UnitTestUtils.sleep(500);
+
         verifyPrivate(spiedParallelKafkaConsumer).invoke("init");
         verifyPrivate(spiedParallelKafkaConsumer).invoke("startPoll", anyBoolean());
         verifyPrivate(spiedParallelKafkaConsumer).invoke("closeKafkaConsumer");

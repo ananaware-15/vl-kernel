@@ -1122,7 +1122,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testBatchConsumerRepollOnCommitFailedException() {
+    public void testBatchConsumerRecreateOnCommitFailedException() {
         when(controller.processConsumerRecordWithBatchProcessing(any(KafkaConsumerRecord.class), any(OffsetTracker.class)))
                 .thenReturn(Completable.complete());
         AtomicInteger subscribeCount = new AtomicInteger(0);

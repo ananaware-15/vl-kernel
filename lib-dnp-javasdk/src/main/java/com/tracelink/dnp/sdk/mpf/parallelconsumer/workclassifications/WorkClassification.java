@@ -9,10 +9,15 @@ package com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Base work classification class for simple work queue manager
+ * <p>
+ * Created by Alex Stucki on 16DEC2024
+ */
 public class WorkClassification {
     private final String workClassification;
     private final int numberOfProcessors;
-    private List<WorkClassification> whiteListedClasses;
+    private List<String> whiteListedClasses;
 
     /**
      * Classification for a specific work classification and number of processors.
@@ -34,11 +39,11 @@ public class WorkClassification {
         return numberOfProcessors;
     }
 
-    public List<WorkClassification> getWhiteListedClasses() {
+    public List<String> getWhiteListedClasses() {
         return whiteListedClasses;
     }
 
-    public void setWhiteListedClasses(List<WorkClassification> whiteListedClasses) {
+    public void setWhiteListedClasses(List<String> whiteListedClasses) {
         this.whiteListedClasses = whiteListedClasses;
     }
 

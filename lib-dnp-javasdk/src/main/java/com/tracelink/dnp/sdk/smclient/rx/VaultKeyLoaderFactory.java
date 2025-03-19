@@ -8,42 +8,42 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class VaultKeyLoaderFactory {
 
-    private static VaultKeyLoader vaultKeyLoader = null;
-    private static final Object LOCK = new Object();
+    private static final Map<String, Single<VaultKeyLoader>> VAULT_KEY_LOADERS_PER_APP = new ConcurrentHashMap<>();
 
     /**
-     * Get the VaultKeyLoader instance.
+     * Get a VaultKeyLoader instance.
      *
      * @return VaultKeyLoader
      */
-    public static Optional<VaultKeyLoader> getVaultKeyLoader() {
-        return Optional.ofNullable(vaultKeyLoader);
+    public static Maybe<VaultKeyLoader> getVaultKeyLoader() {
+        return VAULT_KEY_LOADERS_PER_APP
+                .values()
+                .stream()
+                .findFirst()
+                .map(Maybe::fromSingle)
+                .orElseGet(Maybe::empty);
     }
 
     /**
-     * Get the VaultKeyLoader instance, creating it if needed.
+     * Get the VaultKeyLoader instance corresponding to the desired application, creating it if needed.
      *
      * @param context - DNP context
      * @return VaultKeyLoader
      */
     public static Single<VaultKeyLoader> getOrCreateInstance(DnpContextRx context) {
-        if (vaultKeyLoader == null) {
-            synchronized (LOCK) {
-                if (vaultKeyLoader == null) {
-                    return createInstance(context)
-                            .doOnSuccess(loader -> vaultKeyLoader = loader);
-                }
-            }
-        }
-
-        return Single.just(vaultKeyLoader);
+        var headers = context.headers();
+        String appName = headers.event() == null ? headers.message().appName() : headers.event().appName();
+        return VAULT_KEY_LOADERS_PER_APP.computeIfAbsent(appName, name -> createInstance(context).cache());
     }
 
     private static Single<VaultKeyLoader> createInstance(DnpContextRx context) {
@@ -64,7 +64,8 @@ public class VaultKeyLoaderFactory {
                             .doOnSuccess(loader -> logger.info("Vault Key Loader created"))
                             .flatMap(loader -> loader.initialize().map(ign -> loader)))
                     .map(VaultKeyLoader.class::cast)
-                    .doOnSuccess(ign -> logger.info("Vault Key Loader initialized"));
+                    .doOnSuccess(ign -> logger.info("Vault Key Loader initialized"))
+                    .doOnError(ex -> logger.error("Failed to initialize Vault Key Loader", ex));
         } else {
             return Single.just(context)
                     .map(ctx -> new VaultKeyLoaderImpl(vertx, ctx))

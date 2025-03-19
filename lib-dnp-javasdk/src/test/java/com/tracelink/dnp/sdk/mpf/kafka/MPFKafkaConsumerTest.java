@@ -1122,7 +1122,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testBatchConsumerRepollOnCommitFailedException() {
+    public void testBatchConsumerRecreateOnCommitFailedException() {
         when(controller.processConsumerRecordWithBatchProcessing(any(KafkaConsumerRecord.class), any(OffsetTracker.class)))
                 .thenReturn(Completable.complete());
         AtomicInteger subscribeCount = new AtomicInteger(0);
@@ -1143,10 +1143,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
-        verify(kafkaConsumer, times(0)).rxClose();
-        verify(offsetTracker, times(0)).disableTimeBasedBatching();
-        verify(spiedBatchMpfKafkaConsumer, times(1)).startPoll(true);
-        verify(consumerRestartCounter, times(0)).increment();
+        verify(kafkaConsumer, times(1)).rxClose();
+        verify(offsetTracker, times(1)).disableTimeBasedBatching();
+        verify(spiedBatchMpfKafkaConsumer, times(2)).startPoll(true);
+        verify(consumerRestartCounter, times(1)).increment();
         assertEquals(2, subscribeCount.get());
         verify(controller, times(2)).processConsumerRecordWithBatchProcessing(any(), any(OffsetTracker.class));
     }

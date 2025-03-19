@@ -26,6 +26,7 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewDocumentObjectProcessor;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
@@ -323,7 +324,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = getVersionId(s3TypeEnum, s3Options);
+        WorldviewDocumentObjectProcessor worldviewDocumentObjectProcessor =
+                new WorldviewDocumentObjectProcessor(dnpContextRx);
+        worldviewDocumentObjectProcessor.process(s3TypeEnum, s3Options.getVersionId(), keyRelative)
+                .doOnComplete(() -> contextLogger.info("Process executed successfully"))
+                .subscribe();
+
+//        String versionId = getVersionId(s3TypeEnum, s3Options);
+        String versionId = null;
 
         Maybe<HeadObjectResponse> action = headObjectInternal(s3TypeEnum, keyRelative, versionId)
                 .map(headObjectResponse -> {

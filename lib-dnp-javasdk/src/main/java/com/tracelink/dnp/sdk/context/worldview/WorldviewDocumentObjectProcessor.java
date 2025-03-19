@@ -20,7 +20,7 @@ import java.util.List;
  * extraction of search terms, updating business objects with status and indexing status & search-terms into
  * AWS OpenSearch.
  */
-public class WorldviewDocumentTypeProcessor {
+public class WorldviewDocumentObjectProcessor {
 
     private final DnpContextRx dnpContextRx;
     private final ContextLogger contextLogger;
@@ -30,7 +30,7 @@ public class WorldviewDocumentTypeProcessor {
      *
      * @param dnpContextRx The reactive context for Worldview operations.
      */
-    public WorldviewDocumentTypeProcessor(DnpContextRx dnpContextRx) {
+    public WorldviewDocumentObjectProcessor(DnpContextRx dnpContextRx) {
         this.dnpContextRx = dnpContextRx;
         this.contextLogger = dnpContextRx.log();
     }

@@ -22,9 +22,9 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import static org.mockito.Mockito.*;
 
 /**
- * Unit tests for {@link WorldviewDocumentTypeProcessor}.
+ * Unit tests for {@link WorldviewDocumentObjectProcessor}.
  */
-public class WorldviewDocumentTypeProcessorTest {
+public class WorldviewDocumentObjectProcessorTest {
 
     @Mock
     private DnpContextRx dnpContextRx;
@@ -37,10 +37,10 @@ public class WorldviewDocumentTypeProcessorTest {
     @Mock
     private ElasticsearchClientRx elasticsearch;
 
-    private WorldviewDocumentTypeProcessor processor;
+    private WorldviewDocumentObjectProcessor processor;
 
     /**
-     * Initializes mocks and sets up the {@link WorldviewDocumentTypeProcessor} instance before each test.
+     * Initializes mocks and sets up the {@link WorldviewDocumentObjectProcessor} instance before each test.
      */
     @Before
     public void setUp() {
@@ -49,7 +49,7 @@ public class WorldviewDocumentTypeProcessorTest {
         when(dnpContextRx.log()).thenReturn(contextLogger);
         when(worldview.s3()).thenReturn(s3);
         when(worldview.elasticsearch()).thenReturn(elasticsearch);
-        processor = new WorldviewDocumentTypeProcessor(dnpContextRx);
+        processor = new WorldviewDocumentObjectProcessor(dnpContextRx);
     }
 
     /**

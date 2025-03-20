@@ -215,8 +215,7 @@ public class WorldviewDocumentObjectProcessor {
                                             + "- Fail case"))
                             .doOnError(throwable -> contextLogger.error("handleFailure: Error while "
                                     + "storing object in S3 - Fail case", throwable))
-                            .ignoreElement();
-//                            .andThen(updateOpenSearch(jsonObject));
+                            .flatMapCompletable(ignore -> updateOpenSearch(jsonObject));
                 })
                 .onErrorComplete(); // Ensures failure handling does not crash the flow
     }

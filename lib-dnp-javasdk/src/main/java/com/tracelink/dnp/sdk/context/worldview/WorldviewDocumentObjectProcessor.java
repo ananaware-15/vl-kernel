@@ -196,6 +196,7 @@ public class WorldviewDocumentObjectProcessor {
      */
     private Completable handleFailure(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative, Throwable error) {
         contextLogger.debug("Handling failure for: " + s3ObjectKeyRelative + " due to: " + error.getMessage());
+        contextLogger.error("Handling failure for: " + s3ObjectKeyRelative + " due to: " + error.getMessage(), error);
         return dnpContextRx.worldview().s3()
                 .getModeledObject(s3TypeEnum, s3ObjectKeyRelative)
                 .subscribeOn(Schedulers.io())

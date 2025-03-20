@@ -136,7 +136,12 @@ public class WorldviewDocumentObjectProcessor {
                     // Below operation could fail, Should we retry it 3 times than handling Failure directly?
                     // Sheetal & Yogi
                     return dnpContextRx.worldview().s3()// Step 17.2
-                            .putModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
+                            .updateModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
+                            .doOnSuccess(putObjectResponse ->
+                                    contextLogger.debug("updateBusinessObjectInS3 : "
+                                            + "Successfully stored object in S3 - Fail case"))
+                            .doOnError(throwable -> contextLogger.error("updateBusinessObjectInS3: Error "
+                                    + "while storing object in S3 - Fail case", throwable))
                             .ignoreElement()
                             .andThen(Single.just(jsonObject));
                 })
@@ -204,6 +209,11 @@ public class WorldviewDocumentObjectProcessor {
                             + s3ObjectKeyRelative);
                     return dnpContextRx.worldview().s3()
                             .updateModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
+                            .doOnSuccess(putObjectResponse ->
+                                    contextLogger.debug("handleFailure: Successfully stored object in S3 "
+                                            + "- Fail case"))
+                            .doOnError(throwable -> contextLogger.error("handleFailure: Error while "
+                                    + "storing object in S3 - Fail case", throwable))
                             .ignoreElement()
                             .andThen(updateOpenSearch(jsonObject));
                 })

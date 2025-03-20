@@ -48,20 +48,35 @@ public class WorldviewDocumentObjectProcessor {
                                String s3ObjectKeyRelative) {
         contextLogger.debug("Processing document: " + s3DocumentKeyRelative);
 
-        return getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative) // step 10, 11
-                .doOnSuccess(doc -> contextLogger.debug("Retrieved document from S3: " + s3DocumentKeyRelative))
-                .toSingle()
-                .flatMap(this::extractSearchTerms) // Step 12, 13
-                .doOnSuccess(terms -> contextLogger.debug("Extracted search terms: " + terms))
-                .flatMap(searchTerms -> storeSearchTermsInS3(s3TypeEnum, s3DocumentKeyRelative, searchTerms) // Step 14
-                        .doOnComplete(() -> contextLogger.debug("Stored search terms for: " + s3DocumentKeyRelative))
-                        .andThen(Single.just(searchTerms)))
-                .flatMap(searchTerms -> updateBusinessObjectInS3(s3TypeEnum, s3ObjectKeyRelative) // Step 15, 16, 17
-                        .doOnSuccess(json -> contextLogger.debug("Updated business object in S3 for: "
-                                + s3ObjectKeyRelative))
-                        .flatMap(businessJson -> indexIntoOpenSearch(businessJson, searchTerms)))// Step 18, 19
-                .ignoreElement() // Convert Single to Completable
-                .onErrorResumeNext(error -> handleFailure(s3TypeEnum, s3ObjectKeyRelative, error)); // Step 22, 23
+        String searchTermsKey = s3DocumentKeyRelative + ".terms";
+
+//        return getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative) // step 10, 11
+//                .doOnSuccess(doc -> contextLogger.debug("Retrieved document from S3: " + s3DocumentKeyRelative))
+//                .toSingle()
+//                .flatMap(this::extractSearchTerms) // Step 12, 13
+//                .doOnSuccess(terms -> contextLogger.debug("Extracted search terms: " + terms))
+//                .flatMap(searchTerms -> storeSearchTermsInS3(s3TypeEnum, s3DocumentKeyRelative, searchTerms) // Step 14
+//                        .doOnComplete(() -> contextLogger.debug("Stored search terms for: " + s3DocumentKeyRelative))
+//                        .andThen(Single.just(searchTerms)))
+//                .flatMap(searchTerms -> updateBusinessObjectInS3(s3TypeEnum, s3ObjectKeyRelative) // Step 15, 16, 17
+//                        .doOnSuccess(json -> contextLogger.debug("Updated business object in S3 for: "
+//                                + s3ObjectKeyRelative))
+//                        .flatMap(businessJson -> indexIntoOpenSearch(businessJson, searchTerms)))// Step 18, 19
+//                .ignoreElement() // Convert Single to Completable
+//                .onErrorResumeNext(error -> handleFailure(s3TypeEnum, s3ObjectKeyRelative, error)); // Step 22, 23
+
+        return getDocumentFromS3(s3TypeEnum, searchTermsKey)
+                .switchIfEmpty(getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative)
+                        .switchIfEmpty(Maybe.error(new RuntimeException("Document not found in S3: "
+                                + s3DocumentKeyRelative)))
+                        .toSingle()
+                        .flatMap(this::extractSearchTerms)
+                        .flatMap(searchTerms -> storeSearchTermsInS3(s3TypeEnum, s3DocumentKeyRelative, searchTerms)
+                                .andThen(Single.just(searchTerms))))
+                .flatMap(searchTerms -> updateBusinessObjectInS3(s3TypeEnum, s3ObjectKeyRelative)
+                        .flatMap(businessJson -> indexIntoOpenSearch(businessJson, searchTerms)))
+                .ignoreElement()
+                .onErrorResumeNext(error -> handleFailure(s3TypeEnum, s3ObjectKeyRelative, error));
     }
 
     /**
@@ -75,8 +90,7 @@ public class WorldviewDocumentObjectProcessor {
         return dnpContextRx.worldview().s3()
                 .getUnmodeledObjectAsBase64Encoded(s3TypeEnum, s3DocumentKeyRelative)
                 .subscribeOn(Schedulers.io())
-                .doOnSuccess(doc -> contextLogger.debug("Fetched document from S3: " + s3DocumentKeyRelative))
-                .switchIfEmpty(Maybe.error(new RuntimeException("Document not found in S3: " + s3DocumentKeyRelative)));
+                .doOnSuccess(doc -> contextLogger.debug("Fetched document from S3: " + s3DocumentKeyRelative));
     }
 
     /**
@@ -88,9 +102,7 @@ public class WorldviewDocumentObjectProcessor {
     private Single<String> extractSearchTerms(String rawData) {
         return Single.fromCallable(() -> getSearchTerms(rawData))
                 .subscribeOn(Schedulers.computation())
-                .doOnSuccess(terms -> contextLogger.debug("Extracted search terms: " + terms))
-                .onErrorResumeNext(error -> Single.error(new RuntimeException("Failed to extract search terms",
-                        error)));
+                .doOnSuccess(terms -> contextLogger.debug("Extracted search terms: " + terms));
     }
 
     /**
@@ -107,11 +119,7 @@ public class WorldviewDocumentObjectProcessor {
                 .putUnmodeledObjectAsBytes(s3TypeEnum, searchTermsKey, searchTerms.getBytes())
                 .ignoreElement()
                 .subscribeOn(Schedulers.io())
-                .doOnComplete(() -> contextLogger.debug("Stored search terms at: " + searchTermsKey))
-                .onErrorResumeNext(error -> {
-                    contextLogger.error("Failed to store search terms", error);
-                    return Completable.error(new RuntimeException("Failed to store search terms", error));
-                });
+                .doOnComplete(() -> contextLogger.debug("Stored search terms at: " + searchTermsKey));
     }
 
     /**
@@ -122,32 +130,19 @@ public class WorldviewDocumentObjectProcessor {
      * @return Single containing updated business object JSON.
      */
     private Single<JsonObject> updateBusinessObjectInS3(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative) {
-        // getModeledObject is not expected to be failed since this doc processing will be done post successfully
-        // storage to S3
         return dnpContextRx.worldview().s3()
-                .getModeledObject(s3TypeEnum, s3ObjectKeyRelative)// Step 15
+                .getModeledObject(s3TypeEnum, s3ObjectKeyRelative)
                 .toSingle()
                 .subscribeOn(Schedulers.io())
                 .flatMap(jsonObject -> {
                     JsonObject data = jsonObject.getJsonObject("data");
                     JsonObject documentDetails = data.getJsonObject("documentDetails");
-                    documentDetails.put("contentIndexStatus", "COMPLETED"); // Step 17.1
-
-                    // Below operation could fail, Should we retry it 3 times than handling Failure directly?
-                    // Sheetal & Yogi
-                    return dnpContextRx.worldview().s3()// Step 17.2
+                    documentDetails.put("contentIndexStatus", "COMPLETED");
+                    return dnpContextRx.worldview().s3()
                             .updateModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
-                            .doOnSuccess(putObjectResponse ->
-                                    contextLogger.debug("updateBusinessObjectInS3 : "
-                                            + "Successfully stored object in S3 - Fail case"))
-                            .doOnError(throwable -> contextLogger.error("updateBusinessObjectInS3: Error "
-                                    + "while storing object in S3 - Fail case", throwable))
                             .ignoreElement()
                             .andThen(Single.just(jsonObject));
-                })
-                .doOnSuccess(json -> contextLogger.debug("Updated business object for: " + s3ObjectKeyRelative))
-                .onErrorResumeNext(error -> handleFailure(s3TypeEnum, s3ObjectKeyRelative, error)
-                        .andThen(Single.error(new RuntimeException("Failed to update business object", error))));
+                });
     }
 
     /**
@@ -159,16 +154,13 @@ public class WorldviewDocumentObjectProcessor {
      */
     private Single<BulkResponse> indexIntoOpenSearch(JsonObject businessJsonObject, String searchTerms) {
         String schemaId = businessJsonObject.getString("schemaId");
-
         if (schemaId != null && businessJsonObject.containsKey("data")) {
             JsonObject dataObject = businessJsonObject.getJsonObject("data");
-
             if (dataObject != null) {
                 JsonObject documentDetails = dataObject.getJsonObject("documentDetails");
                 if (documentDetails != null) {
-                    documentDetails.put("searchTerms", searchTerms); // Step 18
+                    documentDetails.put("searchTerms", searchTerms);
                 }
-
                 businessJsonObject.put(schemaId, dataObject);
                 businessJsonObject.remove("data");
             }
@@ -177,13 +169,9 @@ public class WorldviewDocumentObjectProcessor {
         contextLogger.debug("Updated business object for OpenSearch: " + businessJsonObject);
 
         List<String> indexDocuments = Collections.singletonList(businessJsonObject.toString());
-
         return dnpContextRx.worldview().elasticsearch()
-                .index(ESIndexTypeEnum.MUTABLE, indexDocuments) // Step 19
-                .subscribeOn(Schedulers.io())
-                .doOnSuccess(response -> contextLogger.debug("Indexed document into OpenSearch"))
-                .onErrorResumeNext(error -> Single.error(new RuntimeException("Failed to index into OpenSearch",
-                        error)));
+                .index(ESIndexTypeEnum.MUTABLE, indexDocuments)
+                .subscribeOn(Schedulers.io());
     }
 
     /**

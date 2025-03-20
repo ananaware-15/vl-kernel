@@ -326,12 +326,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         WorldviewDocumentObjectProcessor worldviewDocumentObjectProcessor =
                 new WorldviewDocumentObjectProcessor(dnpContextRx);
-        worldviewDocumentObjectProcessor.process(s3TypeEnum, s3Options.getVersionId(), keyRelative)
+        worldviewDocumentObjectProcessor.process(s3TypeEnum, "smenge/test/125", keyRelative)
                 .doOnComplete(() -> contextLogger.info("Process executed successfully"))
                 .subscribe();
 
-//        String versionId = getVersionId(s3TypeEnum, s3Options);
-        String versionId = null;
+        String versionId = getVersionId(s3TypeEnum, s3Options);
 
         Maybe<HeadObjectResponse> action = headObjectInternal(s3TypeEnum, keyRelative, versionId)
                 .map(headObjectResponse -> {

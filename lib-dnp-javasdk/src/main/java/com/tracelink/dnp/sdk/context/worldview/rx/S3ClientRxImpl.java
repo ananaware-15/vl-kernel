@@ -2316,7 +2316,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         TLRedisClientRegistry.getProvider().getClient().blockingGet(),
                         contextLogger, subType, tlrotSchemaInfoCache, schemaId);
 
-        AtomicReference<List<Pair<String, RftFileAttachment>>> attachmentsFieldsList = new AtomicReference<>(new ArrayList<>());
+        AtomicReference<List<Pair<String, RftFileAttachment>>> attachmentsFieldsList =
+                new AtomicReference<>(new ArrayList<>());
         if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
             attachmentsFieldsList.set(collectFileAttachmentFields(jsonObject, contextLogger));
         }

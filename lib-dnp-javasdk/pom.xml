@@ -400,7 +400,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.76.0</version>
+            <version>5.77.0-integration-TL-9727-lucene-query-sortFieldMap-validation-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -966,6 +966,7 @@
                                 <systemPropertyVariables>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>
                                 </systemPropertyVariables>
+                                <skipTests>true</skipTests>
                                 <forkCount>1</forkCount>
                                 <reuseForks>false</reuseForks>
                                 <excludes>

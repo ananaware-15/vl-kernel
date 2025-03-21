@@ -2311,41 +2311,43 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String schemaId,
             String subType,
             JsonObject jsonObject) throws Exception {
-        ROTProperties rotProperties = SchemaUtils
-                .getDefaultValuesAndRftAttachments(getSolutionId(),
-                        TLRedisClientRegistry.getProvider().getClient().blockingGet(),
-                        contextLogger, subType, tlrotSchemaInfoCache, schemaId);
 
-        AtomicReference<List<Pair<String, RftFileAttachment>>> attachmentsFieldsList =
-                new AtomicReference<>(new ArrayList<>());
-        if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
-            attachmentsFieldsList.set(collectFileAttachmentFields(jsonObject, contextLogger));
-        }
-        contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList.get()
-                .stream()
-                .map(Pair::getLeft)
-                .collect(Collectors.joining(", ")));
+        return TLRedisClientRegistry.getProvider().getClient()
+                .flatMap(tlRedisClient -> {
+                    ROTProperties rotProperties = SchemaUtils
+                            .getDefaultValuesAndRftAttachments(getSolutionId(),
+                                    tlRedisClient,
+                                    contextLogger, subType, tlrotSchemaInfoCache, schemaId);
 
-        return Gen2WVFileOperationsUtils
-                .updateTags(jsonObject, ((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
-                        attachmentsFieldsList.get(),
-                        contextLogger)
-                .flatMap(taggingResult ->
-                        putObjectInternal(s3TypeEnum, keyRelative,
-                                jsonObject.toBytes().get(), contentEncoding, metadata, update)
-                                .doOnError(err ->
-                                        dnpContextRx
-                                                .log()
-                                                .error("Something went wrong while persisting object to S3",
-                                                        err)))
-                .onErrorResumeNext(err -> {
-                    if (!(err instanceof IllegalStateException
-                            && err.getMessage().contains("The file attachment does not exist in S3:"))) {
-                        return rollBackTags(((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
-                                attachmentsFieldsList.get(), contextLogger)
-                                .flatMap(rollbackResponse -> Single.error(err));
+                    AtomicReference<List<Pair<String, RftFileAttachment>>> attachmentsFieldsList =
+                            new AtomicReference<>(new ArrayList<>());
+
+                    if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
+                        attachmentsFieldsList.set(collectFileAttachmentFields(jsonObject, contextLogger));
                     }
-                    return Single.error(err);
+
+                    contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList.get()
+                            .stream()
+                            .map(Pair::getLeft)
+                            .collect(Collectors.joining(", ")));
+
+                    return Gen2WVFileOperationsUtils
+                            .updateTags(jsonObject, ((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
+                                    attachmentsFieldsList.get(), contextLogger)
+                            .flatMap(taggingResult ->
+                                    putObjectInternal(s3TypeEnum, keyRelative,
+                                            jsonObject.toBytes().get(), contentEncoding, metadata, update)
+                                            .doOnError(err -> dnpContextRx.log().error("Something went "
+                                                            + "wrong while persisting object to S3", err)))
+                            .onErrorResumeNext(err -> {
+                                if (!(err instanceof IllegalStateException
+                                        && err.getMessage().contains("The file attachment does not exist in S3:"))) {
+                                    return rollBackTags(((WorldviewClientRxImpl) dnpContextRx.worldview())
+                                                    .getRawS3Client(), attachmentsFieldsList.get(), contextLogger)
+                                            .flatMap(rollbackResponse -> Single.error(err));
+                                }
+                                return Single.error(err);
+                            });
                 });
     }
 

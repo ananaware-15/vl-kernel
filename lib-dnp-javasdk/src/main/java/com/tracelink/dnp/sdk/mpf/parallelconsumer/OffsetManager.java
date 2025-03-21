@@ -225,11 +225,10 @@ public class OffsetManager {
      */
     private synchronized void setCommitTimer(long intervalMs) {
         if (timerIsSet.compareAndSet(false, true)) {
-            vertx.setTimer(intervalMs, id -> {
-                isConsumerRestarting.set(false);
-                kafkaPollingTimerId = id;
-                commitToKafkaIfNeeded();
+            kafkaPollingTimerId = vertx.setTimer(intervalMs, id -> {
                 timerIsSet.set(false);
+                isConsumerRestarting.set(false);
+                commitToKafkaIfNeeded();
             });
         }
     }

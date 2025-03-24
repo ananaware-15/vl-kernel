@@ -1244,11 +1244,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param jsonObject jsonObject
      * @param s3Options s3Options
      * @param objectFromStore objectFromStore
+     * @param isUpdate isUpdate
      * @return PutObjectResponse
      */
     public Single<PutObjectResponse> putModeledObjectForTLS3(S3TypeEnum s3TypeEnum, String keyRelative,
                                                              JsonObject jsonObject, S3Options s3Options,
-                                                             JsonObject objectFromStore) {
+                                                             JsonObject objectFromStore,
+                                                             Boolean isUpdate) {
         contextLogger.info("Inside putModeledObjectForTLS3 with paylaod: {}", jsonObject.toString());
         return Single.just(objectFromStore)
                 .flatMap(obj -> authorizeByS3ClientOwner(jsonObject, obj,
@@ -1256,7 +1258,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .flatMap(authorizedJsonObject -> {
                             //#5 save data into s3
                             return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
-                                    true, obj);
+                                    isUpdate, obj);
                         }))
                 .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject,
@@ -3104,10 +3106,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
                                 .flatMap(objectFromStore -> upsertModeledObjectInternal(s3TypeEnum, keyRelative,
                                         jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum,
-                                        objectFromStore));
+                                        objectFromStore, true));
                     } else {
                         return upsertModeledObjectInternal(s3TypeEnum, keyRelative,
-                               jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum, null);
+                               jsonObject, s3Options, elasticsearchClientRx, esIndexTypeEnum, null, false);
                     }
                 });
     }
@@ -3116,7 +3118,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                   JsonObject jsonObject, S3Options s3Options,
                                                                   ElasticsearchClientRx elasticsearchClientRx,
                                                                   ESIndexTypeEnum esIndexTypeEnum,
-                                                                  JsonObject objectFromStore) {
+                                                                  JsonObject objectFromStore,
+                                                                  Boolean isUpdate) {
         return Single.just(jsonObject)
                 .flatMap(jsonObject1 -> {
                     Boolean isDocument = false; //schema lookup for isDocument
@@ -3169,7 +3172,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     .put("contentIndexStatus", "IN_PROGRESS");
                             //Point 5 save into s3
                             return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
-                                    objectFromStore)
+                                    objectFromStore, isUpdate)
                                     .flatMap(res -> {
                                         jsonObject.put(schemaId.get(), jsonObject.getValue("data"));
                                         jsonObject.remove("data");
@@ -3186,7 +3189,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                             //Point 25 save modeled object
                             return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
-                                    objectFromStore)
+                                    objectFromStore, isUpdate)
                                     .flatMap(res -> {
                                         jsonObject.put(schemaId.get(), jsonObject.getValue("data"));
                                         jsonObject.remove("data");
@@ -3210,7 +3213,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         } else {
                             //Point 30
                             return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options,
-                                    objectFromStore)
+                                    objectFromStore, isUpdate)
                                     .flatMap(res -> {
                                         schemaId.set(jsonObject.getString("schemaId"));
                                         jsonObject.put(schemaId.get(), jsonObject.getValue("data"));
@@ -3224,7 +3227,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     });
                         }
                     } else {
-                        return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options, objectFromStore)
+                        return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options, objectFromStore,
+                                isUpdate)
                                 .flatMap(res -> {
                                     schemaId.set(jsonObject.getString("schemaId"));
                                     jsonObject.put(schemaId.get(), jsonObject.getValue("data"));

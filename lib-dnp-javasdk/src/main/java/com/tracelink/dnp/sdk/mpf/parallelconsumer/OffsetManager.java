@@ -225,6 +225,7 @@ public class OffsetManager {
      */
     private synchronized void setCommitTimer(long intervalMs) {
         if (timerIsSet.compareAndSet(false, true)) {
+            logger.debug(() -> "Setting commit timer for " + intervalMs + " ms");
             kafkaPollingTimerId = vertx.setTimer(intervalMs, id -> {
                 timerIsSet.set(false);
                 isConsumerRestarting.set(false);

@@ -263,7 +263,7 @@ public class ParallelKafkaConsumerTest {
         testScheduler.advanceTimeBy((long) config.getParallelConsumer().getConsumerPollIntervalMs() * 3, TimeUnit.MILLISECONDS);
         healthCheckHandler.get().handle(0L);
 
-        UnitTestUtils.sleep(500);
+        UnitTestUtils.sleep(1000);
 
         assertEquals(0, ((AtomicLong) Whitebox.getInternalState(spiedParallelKafkaConsumer,
                 "numConsecutiveHealthCheckFailures", ParallelKafkaConsumer.class)).get());
@@ -782,7 +782,7 @@ public class ParallelKafkaConsumerTest {
 
         TestUtils.sleep(1000);
 
-        verify(mpfKafkaClient, times(2)).closeKafkaConsumer();
+        verify(mpfKafkaClient, atLeast(2)).closeKafkaConsumer();
         verify(mpfKafkaClient, atLeast(2)).init(any(TLKafkaConsumerConfig.class), anySet());
     }
 

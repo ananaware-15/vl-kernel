@@ -2209,12 +2209,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      */
     protected <T> T fallbackWithExceptionHandling(Throwable ex, String keyRelative, Supplier<T> fallbackExec,
                                                   Supplier<T> errorExec, Class<T> resType) {
+        contextLogger.info("Inside fallbackWithExceptionHandling: {}", keyRelative);
         Boolean isS3FileToBeCheckedOnOldPath = (ex instanceof NoSuchKeyException
                 || ex.getCause() instanceof NoSuchKeyException
                 || ex instanceof S3ClientInternalException
                 || ex.getMessage().contains("The specified version does not exist"))
                 && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative) ? Boolean.TRUE : Boolean.FALSE;
+        contextLogger.info("fallbackWithExceptionHandling checking isS3FileToBeCheckedOnOldPath: {}",
+                isS3FileToBeCheckedOnOldPath);
         if (enableS3BackwardCompatibility && isS3FileToBeCheckedOnOldPath) {
+            contextLogger.info("fallbackWithExceptionHandling  inside if");
             s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
             return resType.cast(fallbackExec.get());
         }

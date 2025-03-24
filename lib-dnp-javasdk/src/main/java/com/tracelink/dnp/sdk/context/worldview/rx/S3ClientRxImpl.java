@@ -887,7 +887,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String keyRelative,
             JsonObject jsonObject,
             S3Options s3Options) {
-        contextLogger.debug("Invoked updateObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.info("Invoked updateObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
         // handle empty relativeKey
@@ -1249,6 +1249,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<PutObjectResponse> putModeledObjectForTLS3(S3TypeEnum s3TypeEnum, String keyRelative,
                                                              JsonObject jsonObject, S3Options s3Options,
                                                              JsonObject objectFromStore) {
+        contextLogger.info("Inside putModeledObjectForTLS3 with paylaod: {}", jsonObject.toString());
         return Single.just(objectFromStore)
                 .flatMap(obj -> authorizeByS3ClientOwner(jsonObject, obj,
                         WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
@@ -1877,6 +1878,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             JsonObject originalJsonObject,
             boolean update,
             JsonObject objectFromStore) {
+        contextLogger.info("Inside putModeledObjectInternal: {}", originalJsonObject.toString());
         WorkflowS3Adapter workflowS3Adapter = createWorkflowWorldviewAdapter(s3TypeEnum);
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);

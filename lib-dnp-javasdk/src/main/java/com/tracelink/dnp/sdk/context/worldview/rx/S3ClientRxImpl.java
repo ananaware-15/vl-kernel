@@ -3100,7 +3100,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 metadata);
                     }
                     return metadata;
-                }).flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
+                }).flatMap(metadata -> doesObjectExistInternal(s3TypeEnum, keyRelative))
+                .flatMap(exists -> {
+                    if (exists) {
+                        return getModeledObjectInternal(s3TypeEnum, keyRelative);
+                    } else {
+                        return Single.just(JsonObject.fromJson("{}").get());
+                    }
+                })
                 .flatMap(objectFromStore -> {
                     Boolean isDocument = false; //schema lookup for isDocument
 
@@ -3137,7 +3144,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 && s3ObjectReferenceAlreadySaved != null;
 
                         //Point 4 existing object for update and none for create
-                        if (Objects.isNull(objectFromStore)
+                        if (objectFromStore.getMap().isEmpty()
                                 || (isS3ObjectReferenceNotNull && isSameS3ObjectReference && isFailedStatus)
                                 || (isS3ObjectReferenceNotNull && !isSameS3ObjectReference && (isFailedStatus
                                 || isCompletedStatus))) {

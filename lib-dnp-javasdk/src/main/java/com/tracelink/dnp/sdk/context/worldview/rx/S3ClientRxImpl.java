@@ -3101,14 +3101,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 }).flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
                 .flatMap(objectFromStore -> {
                     Boolean isDocument = false; //schema lookup for isDocument
-                    String status = objectFromStore.getJsonObject("data").getJsonObject("documentDetails")
-                            .getString("contentIndexStatus");
-                    String s3ObjectReferenceInRequest = jsonObject.getJsonObject("data")
-                            .getJsonObject("documentDetails").getJsonObject("document")
-                            .getString("s3ObjectReference");
-                    String s3ObjectReferenceAlreadySaved = objectFromStore.getJsonObject("data")
-                            .getJsonObject("documentDetails").getJsonObject("document")
-                            .getString("s3ObjectReference");
+
                     //#3 check for the document details present
                     AtomicReference<String> schemaId = new AtomicReference<>(getSchemaIdFromJsonObject(jsonObject));
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
@@ -3124,6 +3117,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                     //Point 2 check doucment details presence in schema
                     if (isDocument) {
+                        String status = objectFromStore.getJsonObject("data").getJsonObject("documentDetails")
+                                .getString("contentIndexStatus");
+                        String s3ObjectReferenceInRequest = jsonObject.getJsonObject("data")
+                                .getJsonObject("documentDetails").getJsonObject("document")
+                                .getString("s3ObjectReference");
+                        String s3ObjectReferenceAlreadySaved = objectFromStore.getJsonObject("data")
+                                .getJsonObject("documentDetails").getJsonObject("document")
+                                .getString("s3ObjectReference");
                         boolean isFailedStatus = status.equals("FAILED");
                         boolean isCompletedStatus = status.equals("COMPLETED");
                         boolean isSameS3ObjectReference = s3ObjectReferenceInRequest

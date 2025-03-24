@@ -37,7 +37,7 @@ public abstract class BaseWorkQueueManager {
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
     protected final Map<TopicPartition, Long> partitionToWaitCycleTimerId = new ConcurrentHashMap<>();
     protected final ContextLogger logger;
-    private final Set<WorkClassification> workClassifications;
+    protected final Set<WorkClassification> workClassifications;
     private final long workQueuePollingDelayMs;
     private final long waitCycleIntervalMs;
     private Disposable partitionsNotProcessingDisposable;
@@ -209,7 +209,8 @@ public abstract class BaseWorkQueueManager {
                 .map(this::peekPartition)
                 .filter(Optional::isPresent)
                 .doOnEach(recordOptional -> {
-                    if (Objects.nonNull(recordOptional) && Objects.nonNull(recordOptional.getValue())) {
+                    if (Objects.nonNull(recordOptional) && Objects.nonNull(recordOptional.getValue())
+                            && recordOptional.getValue().isPresent()) {
                         queuePartitionForProcessing(recordOptional.getValue().get());
                     }
                 })

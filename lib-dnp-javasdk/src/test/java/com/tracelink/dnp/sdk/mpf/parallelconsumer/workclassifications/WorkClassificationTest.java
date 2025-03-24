@@ -13,7 +13,7 @@ import org.junit.Test;
 import java.util.List;
 
 import static junit.framework.TestCase.assertEquals;
-import static junit.framework.TestCase.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 
 public class WorkClassificationTest {
 
@@ -38,7 +38,7 @@ public class WorkClassificationTest {
         String workClassTwo = "testWorkClassification2";
         WorkClassification workClassificationOne = new WorkClassification(workClassOne, 10);
         WorkClassification workClassificationTwo = new WorkClassification(workClassTwo, 20);
-        workClassificationOne.setWhiteListedClasses(List.of(workClassificationTwo));
+        workClassificationOne.setWhiteListedClasses(List.of(workClassTwo));
 
         assertEquals(workClassOne, workClassificationOne.getWorkClassification());
         assertEquals(workClassTwo, workClassificationTwo.getWorkClassification());
@@ -46,7 +46,7 @@ public class WorkClassificationTest {
         assertEquals(20, workClassificationTwo.getNumberOfProcessors());
         assertEquals(1, workClassificationOne.getWhiteListedClasses().size());
         assertEquals(0, workClassificationTwo.getWhiteListedClasses().size());
-        assertEquals(workClassificationTwo, workClassificationOne.getWhiteListedClasses().get(0));
-        assertFalse(workClassificationOne.equals(workClassificationTwo));
+        assertEquals(workClassificationTwo.getWorkClassification(), workClassificationOne.getWhiteListedClasses().get(0));
+        assertNotEquals(workClassificationOne, workClassificationTwo);
     }
 }

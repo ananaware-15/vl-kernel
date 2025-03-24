@@ -994,6 +994,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Boolean
      */
     protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+        contextLogger.info("Inside doesObjectExistInternal");
 
         if (isEmpty(keyRelative)) {
             return Single.just(false);
@@ -1347,6 +1348,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      */
     protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                          String versionId) {
+        contextLogger.info("Inside getObjectInternal");
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()

@@ -3102,6 +3102,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return metadata;
                 }).flatMap(metadata -> doesObjectExistInternal(s3TypeEnum, keyRelative))
                 .flatMap(exists -> {
+                    contextLogger.info("updateModeledObjectHelperForTLS3 isExist {}", exists);
                     if (exists) {
                         return getModeledObjectInternal(s3TypeEnum, keyRelative);
                     } else {

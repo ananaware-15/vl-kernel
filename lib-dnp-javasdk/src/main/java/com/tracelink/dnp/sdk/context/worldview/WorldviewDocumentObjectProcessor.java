@@ -12,6 +12,7 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.elasticsearch.action.bulk.BulkResponse;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 
@@ -46,51 +47,47 @@ public class WorldviewDocumentObjectProcessor {
      */
     public Completable process(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative,
                                String s3ObjectKeyRelative) {
-        contextLogger.debug("Processing document: " + s3DocumentKeyRelative);
+        contextLogger.info("Processing document: " + s3DocumentKeyRelative);
 
         String searchTermsKey = s3DocumentKeyRelative + ".terms";
-
-//        return getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative) // step 10, 11
-//                .doOnSuccess(doc -> contextLogger.debug("Retrieved document from S3: " + s3DocumentKeyRelative))
-//                .toSingle()
-//                .flatMap(this::extractSearchTerms) // Step 12, 13
-//                .doOnSuccess(terms -> contextLogger.debug("Extracted search terms: " + terms))
-//                .flatMap(searchTerms -> storeSearchTermsInS3(s3TypeEnum, s3DocumentKeyRelative, searchTerms)
-//                        .doOnComplete(() -> contextLogger.debug("Stored search terms for: " + s3DocumentKeyRelative))
-//                        .andThen(Single.just(searchTerms)))
-//                .flatMap(searchTerms -> updateBusinessObjectInS3(s3TypeEnum, s3ObjectKeyRelative) // Step 15, 16, 17
-//                        .doOnSuccess(json -> contextLogger.debug("Updated business object in S3 for: "
-//                                + s3ObjectKeyRelative))
-//                        .flatMap(businessJson -> indexIntoOpenSearch(businessJson, searchTerms)))// Step 18, 19
-//                .ignoreElement() // Convert Single to Completable
-//                .onErrorResumeNext(error -> handleFailure(s3TypeEnum, s3ObjectKeyRelative, error)); // Step 22, 23
-
+        // Check & get extracted terms file
         return getDocumentFromS3(s3TypeEnum, searchTermsKey)
-                .switchIfEmpty(getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative)
-                        .switchIfEmpty(Maybe.error(new RuntimeException("Document not found in S3: "
-                                + s3DocumentKeyRelative)))
-                        .toSingle()
-                        .flatMap(this::extractSearchTerms)
-                        .flatMap(searchTerms -> storeSearchTermsInS3(s3TypeEnum, s3DocumentKeyRelative, searchTerms)
-                                .andThen(Single.just(searchTerms))))
-                .flatMap(searchTerms -> updateBusinessObjectInS3(s3TypeEnum, s3ObjectKeyRelative)
-                        .flatMap(businessJson -> indexIntoOpenSearch(businessJson, searchTerms)))
+                .switchIfEmpty(
+                        // 1. get the file from S3
+                        // 2. extract the search terms
+                        // 3. stored it into S3 with .terms extension
+                        getDocumentFromS3(s3TypeEnum, s3DocumentKeyRelative)
+                                .switchIfEmpty(Maybe.error(new RuntimeException("Document not found in S3: "
+                                        + s3DocumentKeyRelative)))
+                                .toSingle()
+                                .flatMap(this::extractSearchTerms)
+                                .flatMap(searchTerms -> storeSearchTermsInS3(s3TypeEnum, s3DocumentKeyRelative,
+                                        searchTerms)
+                                        .andThen(Single.just(searchTerms)))
+                )
+                .flatMap(searchTerms ->
+                        updateBusinessObjectInS3(s3TypeEnum, s3ObjectKeyRelative)
+                                .flatMap(businessJson -> indexIntoOpenSearch(businessJson, searchTerms)))
                 .ignoreElement()
+                // in case error in flow
+                // Update S3 object with fail status and error message
+                // Update OpenSearch object with fail status and error message
                 .onErrorResumeNext(error -> handleFailure(s3TypeEnum, s3ObjectKeyRelative, error));
     }
 
     /**
-     * Retrieves a document from S3
+     * Retrieves a document from S3 as bytes and converts it to a String.
      *
      * @param s3TypeEnum          The S3 type.
      * @param s3DocumentKeyRelative The S3 document key.
-     * @return Maybe containing the document content.
+     * @return Maybe containing the document content as a String.
      */
     private Maybe<String> getDocumentFromS3(S3TypeEnum s3TypeEnum, String s3DocumentKeyRelative) {
         return dnpContextRx.worldview().s3()
-                .getUnmodeledObjectAsBase64Encoded(s3TypeEnum, s3DocumentKeyRelative)
+                .getUnmodeledObjectAsBytes(s3TypeEnum, s3DocumentKeyRelative)
+                .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                 .subscribeOn(Schedulers.io())
-                .doOnSuccess(doc -> contextLogger.debug("Fetched document from S3: " + s3DocumentKeyRelative));
+                .doOnSuccess(doc -> contextLogger.info("Fetched document from S3: " + s3DocumentKeyRelative));
     }
 
     /**
@@ -102,7 +99,7 @@ public class WorldviewDocumentObjectProcessor {
     private Single<String> extractSearchTerms(String rawData) {
         return Single.fromCallable(() -> getSearchTerms(rawData))
                 .subscribeOn(Schedulers.computation())
-                .doOnSuccess(terms -> contextLogger.debug("Extracted search terms: " + terms));
+                .doOnSuccess(terms -> contextLogger.info("Extracted search terms: " + terms));
     }
 
     /**
@@ -119,7 +116,7 @@ public class WorldviewDocumentObjectProcessor {
                 .putUnmodeledObjectAsBytes(s3TypeEnum, searchTermsKey, searchTerms.getBytes())
                 .ignoreElement()
                 .subscribeOn(Schedulers.io())
-                .doOnComplete(() -> contextLogger.debug("Stored search terms at: " + searchTermsKey));
+                .doOnComplete(() -> contextLogger.info("Stored search terms at: " + searchTermsKey));
     }
 
     /**
@@ -138,14 +135,15 @@ public class WorldviewDocumentObjectProcessor {
                     JsonObject data = jsonObject.getJsonObject("data");
                     JsonObject documentDetails = data.getJsonObject("documentDetails");
                     documentDetails.put("contentIndexStatus", "COMPLETED");
-                    contextLogger.debug("updateBusinessObjectInS3 s3TypeEnum : {}, s3ObjectKeyRelative:{} ",
+                    documentDetails.remove("contentIndexErrorDetails");
+                    contextLogger.info("updateBusinessObjectInS3 s3TypeEnum : {}, s3ObjectKeyRelative:{} ",
                             s3TypeEnum, s3ObjectKeyRelative);
-                    contextLogger.debug("updateBusinessObjectInS3 jsonObject : {},  ", jsonObject);
+                    contextLogger.info("updateBusinessObjectInS3 jsonObject : {},  ", jsonObject);
 
                     return dnpContextRx.worldview().s3()
                             .updateModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
                             .doOnSuccess(putObjectResponse ->
-                                    contextLogger.debug("updateBusinessObjectInS3 successful"))
+                                    contextLogger.info("updateBusinessObjectInS3 successful"))
                             .ignoreElement()
                             .andThen(Single.just(jsonObject));
                 });
@@ -172,13 +170,13 @@ public class WorldviewDocumentObjectProcessor {
             }
         }
 
-        contextLogger.debug("indexIntoOpenSearch businessJsonObject: " + businessJsonObject);
+        contextLogger.info("indexIntoOpenSearch businessJsonObject: " + businessJsonObject);
 
         List<String> indexDocuments = Collections.singletonList(businessJsonObject.toString());
         return dnpContextRx.worldview().elasticsearch()
                 .index(ESIndexTypeEnum.MUTABLE, indexDocuments)
                 .doOnSuccess(bulkItemResponses ->
-                        contextLogger.debug("indexIntoOpenSearch successful"))
+                        contextLogger.info("indexIntoOpenSearch successful"))
                 .subscribeOn(Schedulers.io());
     }
 
@@ -206,7 +204,7 @@ public class WorldviewDocumentObjectProcessor {
      */
     private void logFailure(String s3ObjectKeyRelative, Throwable error) {
         String errorMsg = "Handling failure for: " + s3ObjectKeyRelative + " due to: " + error.getMessage();
-        contextLogger.debug(errorMsg);
+        contextLogger.info(errorMsg);
         contextLogger.error(errorMsg, error);
     }
 
@@ -219,7 +217,7 @@ public class WorldviewDocumentObjectProcessor {
         documentDetails.put("contentIndexStatus", "FAILED");
         documentDetails.put("contentIndexErrorDetails", error.getMessage());
 
-        contextLogger.debug("Updated JSON for failure: " + jsonObject);
+        contextLogger.info("Updated JSON for failure: " + jsonObject);
         return jsonObject;
     }
 
@@ -229,7 +227,7 @@ public class WorldviewDocumentObjectProcessor {
     private Completable persistFailure(S3TypeEnum s3TypeEnum, String s3ObjectKeyRelative, JsonObject jsonObject) {
         return dnpContextRx.worldview().s3()
                 .updateModeledObject(s3TypeEnum, s3ObjectKeyRelative, jsonObject)
-                .doOnSuccess(response -> contextLogger.debug("Successfully stored failure object in S3"))
+                .doOnSuccess(response -> contextLogger.info("Successfully stored failure object in S3"))
                 .doOnError(throwable -> contextLogger.error("Error storing failure object in S3", throwable))
                 .flatMapCompletable(ignore -> updateOpenSearch(jsonObject));
     }
@@ -252,13 +250,13 @@ public class WorldviewDocumentObjectProcessor {
             }
         }
 
-        contextLogger.debug("updateOpenSearch jsonObject:" + jsonObject);
+        contextLogger.info("updateOpenSearch jsonObject:" + jsonObject);
 
         // Need to change the data to schema-name in jsonObject as it's index to OS. Sheetal & Yogi
         List<String> payload = Collections.singletonList(String.valueOf(jsonObject.encode()));
         return dnpContextRx.worldview().elasticsearch()
                 .update(ESIndexTypeEnum.MUTABLE, payload) // Step 23
-                .doOnSuccess(bulkItemResponses -> contextLogger.debug("updateOpenSearch successful"))
+                .doOnSuccess(bulkItemResponses -> contextLogger.info("updateOpenSearch successful"))
                 .ignoreElement();
     }
 

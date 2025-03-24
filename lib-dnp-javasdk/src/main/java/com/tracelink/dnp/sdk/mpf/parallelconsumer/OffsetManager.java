@@ -153,6 +153,8 @@ public class OffsetManager {
                                 List.of(Pair.of(CONSUMER_GROUP_NAME_TAG, consumerGroupName)))
                                 .record(commitSize);
                     });
+        } else {
+            logger.debug(() -> "No offsets to commit");
         }
         return Completable.complete();
     }

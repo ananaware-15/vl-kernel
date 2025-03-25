@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
@@ -43,6 +45,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
@@ -3183,7 +3186,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 jsonObject, res)
                                                 //point 7 decider request
                                                 .flatMap(result -> sendRequestToDeciderHandler(res));
-                                    });
+                                    }).doOnError(err -> contextLogger.error("Error while inserting data"
+                                                    + " into s3 for tls3upsert: {}",
+                                            err));
                         } else if (isS3ObjectReferenceNotNull && isSameS3ObjectReference && isCompletedStatus) {
                             String searchTermsKey = keyRelative + ".terms";
 
@@ -3224,7 +3229,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject,
                                                 res);
 
-                                    });
+                                    }).doOnError(err -> contextLogger.error("Error while inserting data"
+                                                    + " into s3 for tls3upsert: {}",
+                                            err));
                         }
                     } else {
                         return putModeledObjectForTLS3(s3TypeEnum, keyRelative, jsonObject, s3Options, objectFromStore,
@@ -3236,9 +3243,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     contextLogger.debug("Upsert request paylaod for opensearch: {}",
                                             jsonObject.toString());
                                     return indexIntoOpensearch(elasticsearchClientRx, esIndexTypeEnum, jsonObject, res);
-                                });
+                                }).doOnError(err -> contextLogger.error("Error while inserting data into s3 for "
+                                                + "tls3upsert: {}",
+                                        err));
                     }
-                });
+                }).doOnError(err -> contextLogger.error("Error while inserting data into s3 for tls3upsert: {}",
+                        err));
     }
 
     /**

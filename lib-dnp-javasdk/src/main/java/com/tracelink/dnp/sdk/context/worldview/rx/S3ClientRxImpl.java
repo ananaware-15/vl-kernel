@@ -3046,18 +3046,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 cacheKeyForOptimisticLocking)
                 .andThen(upsertModeledObjectHelper(s3TypeEnum, keyRelative, jsonObject, s3Options,
                         elasticsearchClientRx, esIndexTypeEnum))
-                .onErrorResumeNext(ex ->  {
-                    if (ex instanceof NotFoundException) {
-                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                        initializeDataVersionForCreate(jsonObject, s3Options);
-                        return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
-                                WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
-                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
-                                        keyRelative, jsonObject, false, null));
-                    }
-                    contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
-                    return Single.error(ex);
-                })
                 .delay(OPTIMISTIC_LOCK_INVALIDATION_DELAY_MS, TimeUnit.MILLISECONDS)
                 .doFinally(() -> {
                     if (s3Options != null
@@ -3206,7 +3194,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         contextLogger.debug("Upsert request payload for OpenSearch: {}",
                                                 jsonObject.toString());
                                         //Point 26 read s3 search terms file
-                                        return getSearchTermsFromS3(s3TypeEnum, keyRelative)
+                                        return getSearchTermsFromS3(s3TypeEnum, searchTermsKey)
                                                 .map(searchTerms -> {
                                                     //Point 27 merge paylaod with searchTerms
                                                     jsonObject.getJsonObject(schemaId.get())

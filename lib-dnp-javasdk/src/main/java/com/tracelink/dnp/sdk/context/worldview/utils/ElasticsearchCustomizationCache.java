@@ -6,11 +6,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
@@ -19,6 +22,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.elasticsearch.client.RestHighLevelClient;
 
 import java.util.HashSet;
@@ -28,6 +32,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CUSTOM_ATTRIBUTE_PREFIX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_23634_STRIP_OFF_NON_INDEXED_FIELDS;
 import static com.tracelink.wv.utils.util.json.JsonAttributes.DATA;
 import static com.tracelink.wv.utils.util.json.JsonAttributes.PROVIDER_NAME;
 import static com.tracelink.wv.utils.util.schema.SubTypeUtils.EMPTY_STRING;
@@ -140,24 +145,28 @@ public class ElasticsearchCustomizationCache {
      *
      * @param appName       The Name of the application
      * @param baseSchemaId  schemaId sent in the request
+     * @param schemaVersion schemaVersion sent in the request
      * @param solutionId    solutionId from the application running on this kernel
      * @param subTypeName   Subtype sent in the request
      * @param contextLogger Instance to log messages
      * @param redisClient   Redis Client to query subtype mappings from SMDM Customization Table
      * @param indexType     The index type for which this ES request is being processed.
      * @param esRestCl      ES client to later push the mapping to opensearch.
+     * @param dnpContextRx  dnpContextRx
      * @return Single that emits a set of stored fields for the given schemaId and appName
      */
     public static Maybe<ElasticSearchCacheEntry> getElasticsearchMappingCacheEntry(String appName,
                                                                                    String baseSchemaId,
+                                                                                   Integer schemaVersion,
                                                                                    String subTypeName,
                                                                                    String solutionId,
                                                                                    ContextLogger contextLogger,
                                                                                    Single<TLRedisClient> redisClient,
                                                                                    ESIndexTypeEnum indexType,
-                                                                                   RestHighLevelClient esRestCl) {
-        return INSTANCE.getBaseOrSubTypeCacheEntryAndPushMappingToOS(appName, baseSchemaId,
-                subTypeName, solutionId, contextLogger, redisClient, indexType, esRestCl);
+                                                                                   RestHighLevelClient esRestCl,
+                                                                                   DnpContextRx dnpContextRx) {
+        return INSTANCE.getBaseOrSubTypeCacheEntryAndPushMappingToOS(appName, baseSchemaId, schemaVersion,
+                subTypeName, solutionId, contextLogger, redisClient, indexType, esRestCl, dnpContextRx);
     }
 
     /**
@@ -169,24 +178,28 @@ public class ElasticsearchCustomizationCache {
      *
      * @param appName       The Name of the application
      * @param baseSchemaId  schemaId sent in the request
+     * @param schemaVersion schemaVersion of the base schema
      * @param solutionId    solutionId from the application running on this kernel
      * @param subTypeName   Subtype sent in the request
      * @param contextLogger Instance to log messages
      * @param redisClient   Redis Client to query subtype mappings from SMDM Customization Table
      * @param indexType     The index type for which this ES request is being processed.
      * @param esRestCl      ES client to later push the mapping to opensearch.
+     * @param dnpContextRx  dnpContextRx
      * @return Single that emits a set of stored fields for the given schemaId and appName
      */
     public static Maybe<ElasticsearchCustomizationCacheBundledEntry> getElasticsearchCustomizationEntry(String appName,
                                                                                    String baseSchemaId,
+                                                                                   Integer schemaVersion,
                                                                                    String subTypeName,
                                                                                    String solutionId,
                                                                                    ContextLogger contextLogger,
                                                                                    Single<TLRedisClient> redisClient,
                                                                                    ESIndexTypeEnum indexType,
-                                                                                   RestHighLevelClient esRestCl) {
-        return INSTANCE.getCacheEntryAndPushMappingToOS(appName, baseSchemaId,
-                subTypeName, solutionId, contextLogger, redisClient, indexType, esRestCl);
+                                                                                   RestHighLevelClient esRestCl,
+                                                                                   DnpContextRx dnpContextRx) {
+        return INSTANCE.getCacheEntryAndPushMappingToOS(appName, baseSchemaId, schemaVersion,
+                subTypeName, solutionId, contextLogger, redisClient, indexType, esRestCl, dnpContextRx);
     }
 
     /**
@@ -203,6 +216,7 @@ public class ElasticsearchCustomizationCache {
      * @param redisClient   redisClient
      * @param indexType     indexType
      * @param esClient      esClient
+     * @param dnpContextRx dnpContextRx
      * @return emits boolean of provider presence for subtype
      */
     public static Boolean getOrPutProviderDetailsInLocalCache(String appName,
@@ -212,7 +226,8 @@ public class ElasticsearchCustomizationCache {
                                                               ContextLogger contextLogger,
                                                               Single<TLRedisClient> redisClient,
                                                               ESIndexTypeEnum indexType,
-                                                              RestHighLevelClient esClient) {
+                                                              RestHighLevelClient esClient,
+                                                              DnpContextRx dnpContextRx) {
         if (!isABaseTypeRequest(subTypeName)) {
             return Maybe.just(INSTANCE.getSubTypeCacheKey(indexType, baseSchemaId, subTypeName))
                     .flatMap(cacheKey -> {
@@ -223,11 +238,19 @@ public class ElasticsearchCustomizationCache {
                                     .mapOfSubTypePrimaryKeyBasedOnProviderName
                                     .get(cacheKey));
                         }
+                        boolean enableStripOffNonIndexedFields = FeatureToggleClient
+                                .check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS,
+                                        false, dnpContextRx)
+                                && FeatureToggleClient
+                                .check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS
+                                                + "_"
+                                                + appName,
+                                        true, dnpContextRx);
                         return INSTANCE
-                                .getElasticsearchMappingCacheEntry(appName, baseSchemaId,
+                                .getSubTypeCacheEntryPushMappingToOSOnDelta(appName, baseSchemaId,
                                         subTypeName, solutionId,
                                         contextLogger, redisClient,
-                                        indexType, esClient)
+                                        indexType, esClient, enableStripOffNonIndexedFields)
                                 .map(entry -> {
                                     if (INSTANCE
                                             .mapOfSubTypePrimaryKeyBasedOnProviderName
@@ -257,32 +280,40 @@ public class ElasticsearchCustomizationCache {
      *
      * @param appName             The Name of the application
      * @param baseSchemaId        schemaId sent in the request
+     * @param schemaVersion       version number of base schema
      * @param solutionId          solutionId from the application running on this kernel
      * @param subTypeName         Subtype sent in the request
      * @param contextLogger       Instance to log messages
      * @param rcl                 Redis Client to query subtype mappings from SMDM Customization Table.
      * @param indexType           The index type for which this ES request is being processed.
      * @param esClient ES client to later push the mapping to opensearch.
+     * @param dnpContextRx dnpContextRx
      * @return Returns cached base and subtype mappings
      */
     public Maybe<ElasticSearchCacheEntry> getBaseOrSubTypeCacheEntryAndPushMappingToOS(String appName,
                                                                                        String baseSchemaId,
+                                                                                       Integer schemaVersion,
                                                                                        String subTypeName,
                                                                                        String solutionId,
                                                                                        ContextLogger contextLogger,
                                                                                        Single<TLRedisClient> rcl,
                                                                                        ESIndexTypeEnum indexType,
-                                                                                       RestHighLevelClient esClient) {
-        return getBaseTypeCacheEntry(appName, baseSchemaId, indexType, contextLogger)
-                .flatMap(baseTypeCacheEntry -> {
-                    if (isABaseTypeRequest(subTypeName)) {
-                        return Maybe.just(baseTypeCacheEntry);
-                    } else {
-                        return getSubTypeCacheEntryPushMappingToOSOnDelta(appName, baseSchemaId,
-                                subTypeName, solutionId, contextLogger,
-                                rcl, indexType, baseTypeCacheEntry, esClient);
-                    }
-                });
+                                                                                       RestHighLevelClient esClient,
+                                                                                       DnpContextRx dnpContextRx) {
+        boolean enableStripOffNonIndexedFields = FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS, false,
+                dnpContextRx) && FeatureToggleClient.check(TL_23634_STRIP_OFF_NON_INDEXED_FIELDS + "_" + appName,
+                true, dnpContextRx);
+        contextLogger.debug("TL-64582 push mapping on request enableStripOffNonIndexedFields: {}",
+                enableStripOffNonIndexedFields);
+        if (isABaseTypeRequest(subTypeName)) {
+            return getBaseTypeCacheEntry(appName, baseSchemaId,
+                    schemaVersion, indexType, contextLogger, enableStripOffNonIndexedFields);
+        } else {
+            return getSubTypeCacheEntryPushMappingToOSOnDelta(appName, baseSchemaId,
+                    subTypeName, solutionId, contextLogger,
+                    rcl, indexType, esClient, enableStripOffNonIndexedFields);
+
+        }
     }
 
     /***
@@ -292,24 +323,28 @@ public class ElasticsearchCustomizationCache {
      *
      * @param appName             The Name of the application
      * @param baseSchemaId        schemaId sent in the request
+     * @param schemaVersion       version number of base schema
      * @param solutionId          solutionId from the application running on this kernel
      * @param subTypeName         Subtype sent in the request
      * @param cl       Instance to log messages
      * @param rcl                 Redis Client to query subtype mappings from SMDM Customization Table.
      * @param indexType           The index type for which this ES request is being processed.
      * @param es ES client to later push the mapping to opensearch.
+     * @param ctx dnpContextRx
      * @return Returns cached base and subtype mappings
      */
     public Maybe<ElasticsearchCustomizationCacheBundledEntry> getCacheEntryAndPushMappingToOS(String appName,
                                                                                               String baseSchemaId,
+                                                                                              Integer schemaVersion,
                                                                                               String subTypeName,
                                                                                               String solutionId,
                                                                                               ContextLogger cl,
                                                                                               Single<TLRedisClient> rcl,
                                                                                               ESIndexTypeEnum indexType,
-                                                                                              RestHighLevelClient es) {
+                                                                                              RestHighLevelClient es,
+                                                                                              DnpContextRx ctx) {
         return getBaseOrSubTypeCacheEntryAndPushMappingToOS(appName, baseSchemaId,
-                        subTypeName, solutionId, cl, rcl, indexType, es)
+                schemaVersion, subTypeName, solutionId, cl, rcl, indexType, es, ctx)
                 .map(entry -> {
                     if (isABaseTypeRequest(subTypeName)) {
                         return new ElasticsearchCustomizationCacheBundledEntry(entry,
@@ -342,8 +377,8 @@ public class ElasticsearchCustomizationCache {
                                                                                       ContextLogger contextLogger,
                                                                                       Single<TLRedisClient> rcl,
                                                                                       ESIndexTypeEnum indexType,
-                                                                                      ElasticSearchCacheEntry baseEntry,
-                                                                                      RestHighLevelClient esClient) {
+                                                                                      RestHighLevelClient esClient,
+                                                                                      Boolean isStrpOffNonIndxdFlds) {
         if (StringUtils.isEmpty(solutionId)) {
             return Maybe.error(new BadRequestException("SolutionId is required to process subType requests"));
         }
@@ -397,8 +432,8 @@ public class ElasticsearchCustomizationCache {
                             getEsSubtypeMappingWithBaseTypeAtRoot(esMappingFromRedisWithoutTopLevel,
                                     baseSchemaId, appName, subTypeName);
                     ElasticSearchCacheEntry redisCacheEntry =
-                            this.parseESMappingForSubtypeReturnOnlyCustAttr(esMappingFromRedisWithBaseTypeAsRoot,
-                                    subTypeName, baseSchemaId).getRight();
+                            this.parseESMapping(esMappingFromRedisWithBaseTypeAsRoot,
+                                    contextLogger, isStrpOffNonIndxdFlds);
 
                     contextLogger.debug("OS_SUBTYPE: Redis Cache Entry ES Mapping after parsing"
                             + ": {}", redisCacheEntry.getEsMapping());
@@ -410,8 +445,6 @@ public class ElasticsearchCustomizationCache {
                                 subTypeName,
                                 localCacheEntry.getEsMapping(),
                                 redisCacheEntry.getEsMapping());
-                        redisCacheEntry.mappingFieldsSet
-                                .addAll(baseEntry.getMappingFieldsSet());
 
                         esMappingAndMappingFieldsMap.put(subTypeCacheKey, redisCacheEntry);
                         String esMapping = redisCacheEntry.getEsMapping();
@@ -476,10 +509,13 @@ public class ElasticsearchCustomizationCache {
     }
 
 
-    private Maybe<ElasticSearchCacheEntry> getBaseTypeCacheEntry(String appName, String baseSchemaId,
+    private Maybe<ElasticSearchCacheEntry> getBaseTypeCacheEntry(String appName,
+                                                                 String baseSchemaId,
+                                                                 Integer schemaVersion,
                                                                  ESIndexTypeEnum indexType,
-                                                                 ContextLogger contextLogger) {
-        String baseTypeCacheKey = getBaseTypeCacheKey(indexType, baseSchemaId);
+                                                                 ContextLogger contextLogger,
+                                                                 Boolean enableStripOffNonIndexedFields) {
+        String baseTypeCacheKey = getBaseTypeCacheKey(indexType, baseSchemaId, schemaVersion);
         contextLogger.debug("OS_SUBTYPE: Querying local cache for key: {} where cache keyset is: {} ",
                 baseTypeCacheKey, this.esMappingAndMappingFieldsMap.keySet());
 
@@ -494,8 +530,16 @@ public class ElasticsearchCustomizationCache {
         contextLogger.debug("OS_SUBTYPE: Key {} not found in local cache, "
                 + "preparing to load elasticsearchmappingcache by querying schema cache", baseSchemaId);
         return Observable.fromIterable(SchemasRepo.getInstance(null, contextLogger)
-                        .getESMappingsForApp(appName))
-                .map(this::parseESMapping)
+                        .getESMappingsWithSchemaInfo(appName))
+                .map(esMappingEntry -> {
+                    String cacheKeyForTheEntry
+                            = getBaseTypeCacheKey(indexType,
+                            esMappingEntry.getLeft(),
+                            esMappingEntry.getMiddle());
+                    return Pair.of(cacheKeyForTheEntry,
+                            this.parseESMapping(esMappingEntry.getRight(),
+                                    contextLogger, enableStripOffNonIndexedFields));
+                })
                 .filter(pair -> StringUtils.isNotBlank(pair.getLeft())
                         && !esMappingAndMappingFieldsMap.containsKey(pair.getLeft()))
                 .doOnNext(pair -> {
@@ -503,8 +547,7 @@ public class ElasticsearchCustomizationCache {
                     contextLogger.debug("OS_SUBTYPE: Adding base type {} to ElasticSearchMappingCache"
                                     + " with stored field set: {} and mapping: {}",
                             pair.getLeft(), baseEntry.getMappingFieldsSet(), baseEntry.getEsMapping());
-                    esMappingAndMappingFieldsMap
-                            .put(getBaseTypeCacheKey(indexType, pair.getLeft()), baseEntry);
+                    esMappingAndMappingFieldsMap.put(pair.getLeft(), baseEntry);
                 })
                 .ignoreElements()
                 .andThen(Maybe.fromCallable(() -> {
@@ -516,8 +559,10 @@ public class ElasticsearchCustomizationCache {
     }
 
 
-    private String getBaseTypeCacheKey(ESIndexTypeEnum indexType, String baseSchemaId) {
-        return indexType.toString() + ":" + baseSchemaId;
+    private String getBaseTypeCacheKey(ESIndexTypeEnum indexType,
+                                       String baseSchemaId,
+                                       Integer schemaVersion) {
+        return indexType.toString() + ":" + baseSchemaId + ":v" + schemaVersion;
     }
 
     private String getSubTypeCacheKey(ESIndexTypeEnum indexType, String baseSchemaId, String subTypeName) {
@@ -590,176 +635,17 @@ public class ElasticsearchCustomizationCache {
      * Returns a Pair of schemaName and Set of indexed fields for a given Elasticsearch mapping.
      *
      * @param esMapping Elasticsearch mapping for which to parse and retrieve stored fields
+     * @param contextLogger logger
      * @return Pair of schemaName and Set of stored fields for the given Elasticsearch mapping
      */
-    private Pair<String, ElasticSearchCacheEntry> parseESMapping(String esMapping) {
-        try {
-            ObjectMapper mapper = Json.IMPL.getMapper();
-            JsonNode root = mapper.readTree(esMapping);
-            JsonNode properties = root.get("properties");
-
-            String schemaName = null;
-            Set<Pair<String, Boolean>> mappingFields = new HashSet<>();
-
-            Iterator<String> fieldNames = properties.fieldNames();
-            while (fieldNames.hasNext()) {
-                String fieldName = fieldNames.next();
-                JsonNode fieldProps = properties.get(fieldName);
-                if (fieldProps.has("store")) {
-                    mappingFields.add(Pair.of(fieldName, fieldProps.get("store").asBoolean()));
-                } else if (fieldProps.has("properties")) {
-                    schemaName = fieldName;
-                    processNestedField(fieldName, fieldProps, mappingFields);
-                }
-            }
-            return Pair.of(schemaName, new ElasticSearchCacheEntry(esMapping, mappingFields));
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Error while parsing the ES Mapping", e);
-        }
-    }
-
-    /**
-     * Processes a nested field and adds the nested fields that are stored to the storedFields set.
-     *
-     * @param parentFieldName  The name of the parent field of the nested field being processed
-     * @param parentFieldProps The JSON properties of the parent field of the nested field being processed
-     * @param mappingFields    mappingFields the set to which all the fields from the mapping will be added
-     */
-    private void processNestedField(String parentFieldName, JsonNode parentFieldProps,
-                                    Set<Pair<String, Boolean>> mappingFields) {
-        JsonNode nestedProps = parentFieldProps.get("properties");
-        Iterator<String> nestedFieldNames = nestedProps.fieldNames();
-        while (nestedFieldNames.hasNext()) {
-            String nestedFieldName = nestedFieldNames.next();
-            JsonNode nestedFieldProps = nestedProps.get(nestedFieldName);
-            if (nestedFieldProps.has("store")) {
-                mappingFields.add(Pair.of(parentFieldName + "." + nestedFieldName,
-                        nestedFieldProps.get("store").asBoolean()));
-            } else if (nestedFieldProps.has("type")
-                    && nestedFieldProps.get("type").asText().equals("nested")) {
-                processNestedField(parentFieldName + "." + nestedFieldName,
-                        nestedFieldProps, mappingFields);
-            } else if (nestedFieldProps.has("properties")) {
-                processNestedField(parentFieldName + "." + nestedFieldName,
-                        nestedFieldProps, mappingFields);
-            }
-        }
-    }
-
-    /**
-     * Returns a Pair of schemaName and a cache entry containing the ES mapping and
-     * the fields from the es mapping along with true/false indicating whether the store=true or
-     * store=false in the Elasticsearch mapping.
-     * The ES Mapping/Field Set this function outputs, it contains only custom attributes, and no base type attributes
-     * This is because we do not trust Redis for the base type attributes.*
-     *
-     * @param esMapping Elasticsearch mapping for which to parse and retrieve stored fields
-     * @return Pair of schemaName and Set of stored fields for the given Elasticsearch mapping
-     */
-    private Pair<String, ElasticSearchCacheEntry> parseESMappingForSubtypeReturnOnlyCustAttr(String esMapping,
-                                                                                             String subtypeName,
-                                                                                             String baseSchemaId) {
-        try {
-            ObjectMapper mapper = Json.IMPL.getMapper();
-            JsonNode root = mapper.readTree(esMapping);
-            JsonNode properties = root.get("properties");
-
-            String outputESMapping = new String(esMapping);
-            JsonNode outputRoot = mapper.readTree(outputESMapping);
-            JsonNode outputProperties = outputRoot.get("properties");
-
-            String schemaName = null;
-            Set<Pair<String, Boolean>> mappingFields = new HashSet<>();
-
-
-            var fields = properties.fields();
-            while (fields.hasNext()) {
-                Map.Entry<String, JsonNode> currentNode = fields.next();
-                if (currentNode.getValue().has("store")) {
-                    if (!currentNode.getKey().contains("_" + subtypeName + "_")) {
-                        ObjectNode objectNode = (ObjectNode) outputProperties;
-                        objectNode.remove(currentNode.getKey());
-                    } else {
-                        mappingFields.add(Pair.of(currentNode.getKey(),
-                                currentNode.getValue().get("store").asBoolean()));
-                    }
-                } else if (currentNode.getValue().has("properties")) {
-                    schemaName = currentNode.getKey();
-                    processNestedFieldForSubtype(currentNode.getKey(), currentNode.getValue(),
-                            mappingFields, outputProperties.get(currentNode.getKey()), subtypeName, false);
-                }
-            }
-            String finalMapping = outputRoot.toString();
-            return Pair.of(schemaName, new ElasticSearchCacheEntry(finalMapping, mappingFields));
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Error while parsing the ES Mapping", e);
-        }
-    }
-
-    /**
-     * Processes a nested field and adds the nested fields that are stored to the storedFields set.
-     * This method drops the base or standard attributes(attributes which don't contain subtype name).
-     * With the exception of CustomTypeDefs: CustomTypeDefs start with ext_, don't include subtypename
-     * and we expect even standard (non custom) attributes in that type def to be retained(and not dropped).
-     *
-     * @param parentFieldName  The name of the parent field of the nested field being processed
-     * @param parentFieldProps The JSON properties of the parent field of the nested field being processed
-     *  @param mappingFields    mappingFields the set to which all the fields from the mapping will be added
-     */
-    private void processNestedFieldForSubtype(String parentFieldName, JsonNode parentFieldProps,
-                                              Set<Pair<String, Boolean>> mappingFields,
-                                              JsonNode outputParentFieldProps,
-                                              String subtypeName,
-                                              Boolean isParsingACustomTypeDef) throws JsonProcessingException {
-        JsonNode nestedProps = parentFieldProps.get("properties");
-        JsonNode outputNestedProps = outputParentFieldProps.get("properties");
-        var fields = nestedProps.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> currentNode = fields.next();
-
-            JsonNode nestedFieldProps = currentNode.getValue();
-            String fieldName = currentNode.getKey();
-            String currentNestedFieldName = parentFieldName + "." + fieldName;
-            if (nestedFieldProps.has("store")) {
-                if (!(currentNode.getKey().contains("_" + subtypeName + "_")
-                        || currentNode.getKey().contains(subtypeName + "#"))
-                        && !isParsingACustomTypeDef) {
-                    ObjectNode outputNestedPropsON = (ObjectNode) outputNestedProps;
-                    outputNestedPropsON.remove(currentNode.getKey());
-                } else {
-                    mappingFields.add(Pair.of(currentNestedFieldName,
-                            nestedFieldProps.get("store").asBoolean()));
-                }
-            } else if (nestedFieldProps.has("type")
-                    && nestedFieldProps.get("type").asText().equals("nested")) {
-                processNestedFieldForSubtype(parentFieldName + "." + fieldName,
-                        nestedFieldProps, mappingFields, outputNestedProps.get(fieldName),
-                        subtypeName, isParsingACustomTypeDef
-                                || fieldName.startsWith(CUSTOM_ATTRIBUTE_PREFIX));
-                if (outputNestedProps.has(fieldName) && (!outputNestedProps.get(fieldName).has("properties")
-                        || (outputNestedProps.get(fieldName).has("properties")
-                        && outputNestedProps.get(fieldName).get("properties").isEmpty()))) {
-                    ObjectNode outputNestedPropsON = (ObjectNode) outputNestedProps;
-                    outputNestedPropsON.remove(fieldName);
-                }
-            } else if (nestedFieldProps.has("properties")) {
-                processNestedFieldForSubtype(parentFieldName + "." + fieldName, nestedFieldProps,
-                        mappingFields, outputNestedProps.get(fieldName),
-                        subtypeName, isParsingACustomTypeDef
-                                || fieldName.startsWith(CUSTOM_ATTRIBUTE_PREFIX));
-                if (outputNestedProps.has(fieldName) && (!outputNestedProps.get(fieldName).has("properties")
-                        || (outputNestedProps.get(fieldName).has("properties")
-                        && outputNestedProps.get(fieldName).get("properties").isEmpty()))) {
-                    ObjectNode outputNestedPropsON = (ObjectNode) outputNestedProps;
-                    outputNestedPropsON.remove(fieldName);
-                }
-            }
-        }
-        if (outputParentFieldProps.has("properties")
-                && outputParentFieldProps.get("properties").isEmpty()) {
-            ObjectNode outputParentFieldPropsON = (ObjectNode) outputParentFieldProps;
-            outputParentFieldPropsON.remove("properties");
-        }
+    private ElasticSearchCacheEntry parseESMapping(String esMapping,
+                                                   ContextLogger contextLogger,
+                                                   Boolean enableStripOffNonIndexedFields) {
+        Triple<String, String, Set<Pair<String, Boolean>>> parsedESMapping = ElasticsearchUtils
+                .parseESMapping(esMapping, contextLogger, enableStripOffNonIndexedFields);
+        contextLogger.debug("Schema Name: {}, Modified ES Mapping: {}, Field Mapping: {}", parsedESMapping.getLeft(),
+                parsedESMapping.getMiddle(), parsedESMapping.getRight());
+        return new ElasticSearchCacheEntry(parsedESMapping.getMiddle(), parsedESMapping.getRight());
     }
 }
 

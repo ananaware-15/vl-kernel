@@ -34,6 +34,7 @@ import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.ContainerMetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.ApplicationStartupPriority;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -100,6 +101,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager.getCompartmentPrefix;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static software.amazon.awssdk.core.client.config.SdkAdvancedAsyncClientOption.FUTURE_COMPLETION_EXECUTOR;
 
@@ -234,6 +236,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
         router.get("/alive").handler(DISABLE_KUBERNETES_PROBES ? this::probeDisabled : this::getAlive);
 
         router.get("/reset-cache").handler(this::resetWVcache);
+
+        router.post("/reload-cache").handler(this::reloadWVcache);
+
+        router.get("/get-cache-prefix").handler(this::getWvCachePrefix);
 
         router.get("/shutdown").handler(this::performShutdown);
 
@@ -427,6 +433,93 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
+    private void reloadWVcache(RoutingContext routingContext) {
+        // /reload-cache?appname=?&envname=?&dataspace=?
+        final String appName = routingContext.request().getParam("appname");
+        final String env = routingContext.request().getParam("envname");
+        final String dataspace = routingContext.request().getParam("dataspace");
+        String licensePlate = routingContext.request().getParam("licensePlate"); //optional param
+
+        if (licensePlate == null) {
+            licensePlate = "reload-cache-" + appName;
+        }
+        ContextLogger logger = DnpLoggerFactory.builder()
+                .withLicensePlate(licensePlate).createLogger(TLKernelVerticle.class);
+
+        if (StringUtils.isAnyEmpty(appName, env, dataspace)) {
+            routingContext.response().setStatusCode(400)
+                    .putHeader("Content-Type", "application/json; charset=utf-8")
+                    .end("appname/envname/dataspace/ is required, please check all params");
+        } else {
+            WVCacheCompartment compartment = new WVCacheCompartmentImpl(appName, env, dataspace,
+                    WVCacheCompartment.WVDataStoreType.MEMCACHED);
+            Observable.fromIterable(moduleKeyToVerticle.values())
+                    .flatMapIterable(vcl -> vcl.getMemcachedClientDelegateMap().values())
+                    .toList()
+                    .flatMap(delegates -> WVCacheManager.getCompartmentPrefix(logger, compartment, delegates, true))
+                    .doOnSuccess(cpts -> {
+                        logger.info("flagged {} memcacheDelegates for compartment reload,"
+                                + "new prefixes are :{}", cpts.size(), cpts);
+                        String response = StringUtils.join(cpts.stream().distinct().iterator(), ";");
+                        if (StringUtils.isEmpty(response)) {
+                            routingContext.response().end("No compartments to reload");
+                        } else {
+                            routingContext.response().end(response);
+                        }
+                    })
+                    .doOnError(throwable -> {
+                        logger.error("error during reload", throwable);
+                        routingContext.response().setStatusCode(500)
+                                .putHeader("Content-Type", "application/json; charset=utf-8")
+                                .end("error during reload" + throwable.getMessage());
+                    }).subscribe();
+        }
+    }
+
+    private void getWvCachePrefix(RoutingContext routingContext) {
+        // /get-cache-prefix?appname=?&envname=?&dataspace=?
+        final String appName = routingContext.request().getParam("appname");
+        final String env = routingContext.request().getParam("envname");
+        final String dataspace = routingContext.request().getParam("dataspace");
+        String licensePlate = routingContext.request().getParam("licensePlate"); //optional param
+
+        if (licensePlate == null) {
+            licensePlate = "get-cache-prefix" + appName;
+        }
+        ContextLogger logger = DnpLoggerFactory.builder()
+                .withLicensePlate(licensePlate).createLogger(TLKernelVerticle.class);
+
+        if (StringUtils.isAnyEmpty(appName, env, dataspace)) {
+            routingContext.response().setStatusCode(400)
+                    .putHeader("Content-Type", "application/json; charset=utf-8")
+                    .end("appname/envname/dataspace/ is required, please check all params");
+        } else {
+            WVCacheCompartment compartment = new WVCacheCompartmentImpl(appName, env, dataspace,
+                    WVCacheCompartment.WVDataStoreType.MEMCACHED);
+
+            Observable.fromIterable(moduleKeyToVerticle.values())
+                    .flatMapIterable(vcl -> vcl.getMemcachedClientDelegateMap().values())
+                    .toList()
+                    .flatMap(delegates -> getCompartmentPrefix(logger, compartment, delegates, false))
+                    .doOnSuccess(cpts -> {
+                        logger.info("getCachePrefix for {} memcacheDelegates for compartment", cpts.size());
+                        String response = StringUtils.join(cpts.stream().distinct().iterator(), ";");
+                        if (StringUtils.isEmpty(response)) {
+                            routingContext.response().end("No compartments found!");
+                        } else {
+                            routingContext.response().end(response);
+                        }
+                    })
+                    .doOnError(throwable -> {
+                        logger.error("error during getCachePrefix", throwable);
+                        routingContext.response().setStatusCode(500)
+                                .putHeader("Content-Type", "application/json; charset=utf-8")
+                                .end("error during getCachePrefix" + throwable.getMessage());
+                    }).subscribe();
+        }
+    }
+
     @Override
     public Completable registerConsumers() {
         return Completable.complete();
@@ -443,7 +536,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
-    private void setupConfigChange() {
+    void setupConfigChange() {
         ExecutorService configChangeExecutor = Executors.newSingleThreadExecutor();
         configChangeExecutor.submit(() -> {
             while (!this.isShutdown.get()) {
@@ -474,7 +567,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         });
     }
 
-    private void onConfigChange(ConfigChange configChange) {
+    void onConfigChange(ConfigChange configChange) {
         if (!configChange.getNewConfiguration().isEmpty() && !this.isShutdown.get()) {
             try {
                 configChangeQueue.put(configChange);
@@ -487,7 +580,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
     }
 
-    private Completable handleConfigChange(ConfigChange configChange) {
+    Completable handleConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());

@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -29,7 +30,6 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -89,21 +89,20 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     Single<ExternalMessageClient> initialize() {
-        PrefixLookupManagerVertex prefixLookupManagerVertex =
-                PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap());
-        MPFContextReqsCarrier contextReqsCarrier = new MPFContextReqsCarrier(
-                VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
-                prefixLookupManagerVertex,
-                new PolicyVerifier(vertx),
-                null);
-        return initialize(prefixLookupManagerVertex, contextReqsCarrier);
+        return PrefixLookupRegistry.getProvider().getManager(defaultLogger, moduleContext.getConfigMap())
+                .flatMap(manager -> {
+                    MPFContextReqsCarrier contextReqsCarrier = new MPFContextReqsCarrier(
+                            VaultKeyLoaderFactory.getVaultKeyLoader().blockingGet(),
+                            manager,
+                            new PolicyVerifier(vertx),
+                            null);
+                    return initialize(contextReqsCarrier);
+                });
     }
 
-    Single<ExternalMessageClient> initialize(PrefixLookupManagerVertex prefixLookupManagerVertex,
-                                             MPFContextReqsCarrier contextReqsCarrier) {
+    Single<ExternalMessageClient> initialize(MPFContextReqsCarrier contextReqsCarrier) {
         mpfContextReqsCarrier = contextReqsCarrier;
-        return prefixLookupManagerVertex.initializeRedisClient()
-                .flatMapMaybe(ign -> createContext())
+        return createContext()
                 .doOnSuccess(ctx -> context = ctx)
                 .doOnError(ex -> defaultLogger.error("Failed to create DNP context", ex))
                 .flatMapSingle(ctx -> Single.just(this));

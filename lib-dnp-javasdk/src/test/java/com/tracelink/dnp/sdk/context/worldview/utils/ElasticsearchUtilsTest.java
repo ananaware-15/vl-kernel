@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest;
@@ -10,8 +11,8 @@ import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
-import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingParsingException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -21,6 +22,7 @@ import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
@@ -46,9 +48,12 @@ import org.elasticsearch.client.indices.PutMappingRequest;
 import org.elasticsearch.common.settings.Settings;
 import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.rest.RestStatus;
+import org.hamcrest.core.IsInstanceOf;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.ExpectedException;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.BDDMockito;
@@ -65,12 +70,17 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -116,7 +126,7 @@ public class ElasticsearchUtilsTest {
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
-        contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+        contextLogger = Utils.createStartUpLogger(ElasticsearchUtils.class, moduleContext);
         io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
                 .create(vertx, RestClient.builder(
                         HttpHost.create(container.getHttpHostAddress())));
@@ -137,7 +147,7 @@ public class ElasticsearchUtilsTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
                 .willReturn(testMapping);
         List<AcknowledgedResponse> response =
-                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
         assertTrue(response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
@@ -175,7 +185,7 @@ public class ElasticsearchUtilsTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
                 .willReturn(testMapping);
         List<AcknowledgedResponse> response =
-                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
         assertTrue(response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
@@ -215,7 +225,7 @@ public class ElasticsearchUtilsTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(any(), anyString(), any())).willReturn(mappings);
 
         try {
-            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, mappings);
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, mappings, false);
         } catch (ElasticsearchInitializationException exception) {
             assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;
@@ -248,7 +258,7 @@ public class ElasticsearchUtilsTest {
                 .thenThrow(new ElasticsearchStatusException("Unable to parse response body",
                         RestStatus.fromCode(403), new Exception("The security token included in the request is expired")));
         try {
-            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient1, contextLogger, mappings);
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient1, contextLogger, mappings, false);
         } catch (ElasticsearchStatusException exception) {
             assert(exception.getMessage().contains("The security token included in the request is expired"));
             throw exception;
@@ -522,5 +532,90 @@ public class ElasticsearchUtilsTest {
             assertEquals(exceptionType, e1.getCause().getClass());
             assertTrue(e1.getCause().getMessage().contains(errorMessage));
         }
+    }
+
+    /**
+     * Tests parsing a valid ES mapping and ensures expected fields are present.
+     */
+    @Test
+    public void testParseESMapping_ValidMapping() throws InternalServerErrorException {
+        String esMapping = "{ \"properties\": { \"title\": { \"type\": \"text\", \"index\": true }, " +
+                "\"description\": { \"type\": \"text\", \"index\": false, \"store\": false } } }";
+
+        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
+
+        assertNull("Schema name should be null", result.getLeft());
+        assertTrue("Mapping fields should contain 'title'", result.getRight().contains(Pair.of("title", true)));
+        assertFalse("Mapping fields should not contain 'description'", result.getRight().contains(Pair.of("description", true)));
+    }
+
+    /**
+     * Tests that passing a null ES mapping throws a InternalServerErrorException.
+     */
+    @Test
+    public void testParseESMapping_NullInput() {
+        try {
+            ElasticsearchUtils.parseESMapping(null, contextLogger, false);
+            fail("Expected ElasticsearchMappingParsingException was not thrown");
+        } catch (ElasticsearchMappingParsingException e) {
+            assertNotNull("Exception cause should not be null", e.getCause());
+            assertTrue("Cause should be InternalServerErrorException", e.getCause() instanceof ElasticsearchMappingParsingException);
+            assertEquals("Exception message should match", "ES Mapping input is null or empty", e.getCause().getMessage());
+        }
+    }
+
+    /**
+     * Tests that passing an empty ES mapping string throws a InternalServerErrorException.
+     */
+    @Test
+    public void testParseESMapping_EmptyInput() {
+        try {
+            ElasticsearchUtils.parseESMapping("", contextLogger, false);
+            fail("Expected ElasticsearchMappingParsingException was not thrown");
+        } catch (ElasticsearchMappingParsingException e) {
+            assertNotNull("Exception cause should not be null", e.getCause());
+            assertTrue("Cause should be InternalServerErrorException", e.getCause() instanceof ElasticsearchMappingParsingException);
+            assertEquals("Exception message should match", "ES Mapping input is null or empty", e.getCause().getMessage());
+        }
+    }
+
+    /**
+     * Tests that a missing "properties" field in the ES mapping throws a InternalServerErrorException.
+     */
+    @Test
+    public void testParseESMapping_MissingPropertiesField() {
+        try {
+            String esMapping = "{ \"mappings\": {} }"; // No "properties" field
+            ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
+            fail("Expected ElasticsearchMappingParsingException was not thrown");
+        } catch (ElasticsearchMappingParsingException e) {
+            assertNotNull("Exception cause should not be null", e.getCause());
+            assertTrue("Cause should be InternalServerErrorException", e.getCause() instanceof ElasticsearchMappingParsingException);
+            assertEquals("Exception message should match", "Invalid ES Mapping: Missing 'properties' field", e.getCause().getMessage());
+        }
+    }
+
+    /**
+     * Tests parsing an ES mapping containing nested fields and verifies positive field hierarchy.
+     */
+    @Test
+    public void testParseESMapping_NestedFields_Positive() throws InternalServerErrorException {
+        String esMapping = "{ \"properties\": { \"parent\": { \"properties\": { \"child\": { \"type\": \"keyword\", \"store\": true } } } } }";
+
+        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
+
+        assertTrue("Mapping fields should contain 'parent.child'", result.getRight().contains(Pair.of("parent.child", true)));
+    }
+
+    /**
+     * Tests parsing an ES mapping containing nested fields and verifies negative field hierarchy.
+     */
+    @Test
+    public void testParseESMapping_NestedFields_Negative() throws InternalServerErrorException {
+        String esMapping = "{ \"properties\": { \"parent\": { \"properties\": { \"child\": { \"type\": \"keyword\", \"index\": false, \"store\": false } } } } }";
+
+        Triple<String, String, Set<Pair<String, Boolean>>> result = ElasticsearchUtils.parseESMapping(esMapping, contextLogger, false);
+
+        assertTrue("Mapping fields should contain 'parent.child'", result.getRight().contains(Pair.of("parent.child", false)));
     }
 }

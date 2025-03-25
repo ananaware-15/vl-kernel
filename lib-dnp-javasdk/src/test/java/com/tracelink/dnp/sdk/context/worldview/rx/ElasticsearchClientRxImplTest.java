@@ -143,6 +143,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.esMappings;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -156,6 +157,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyObject;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -194,8 +196,14 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     private static DnpContextRx dnpContextRx;
     private static ElasticsearchClientRxFactory elasticsearchClientRxFactory = mock(ElasticsearchClientRxFactory.class);
     private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
+            "/elasticsearch/data/dnpPlayer1_withMultiplePartners.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
+
+    public static List<String> defaultDataEsMappings = List.of(
+            ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer.mapping.json"),
+            ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer_withMultiplePartners.mapping.json"));
+
     private final List<String> defaultSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json");
     private final List<String> defaultMultiSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_1.data.json");
 
@@ -213,6 +221,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     private static final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
     private static final String defaultContextualOwnerId = "contextualOwnerId";
     private static final String defaultPartnerNetworkNodeId = "partnerNetworkNodeId1";
+    private static final String partnerNetworkNodeId3 = "partnerNetworkNodeId3";
+    private static final String partnerNetworkNodeId6 = "partnerNetworkNodeId6";
     private static final String defaultProcessNetworkId = "processNetworkId1";
     private static final String defaultSolutionId = "defaultSolutionId";
 
@@ -224,7 +234,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/tlqe:dnpUser.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpNoMapping.schema.json"),
-            ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser1.schema.json"));
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser1.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike_withMultiplePartners.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer_withMultiplePartners.schema.json"));
 
     @BeforeClass
     public static void before() throws Exception {
@@ -254,14 +266,17 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
         assertTrue(restHighLevelClient.indices().exists(mutableIndexGetRequest, RequestOptions.DEFAULT));
 
+        //TODO: Comment this when running locally, this fails otherwise.
         String mutableIndexAltName = "alt_" + mutableIndexName;
         GetIndexRequest mutableIndexAltGetRequest = new GetIndexRequest(mutableIndexAltName);
         assertTrue(restHighLevelClient.indices().exists(mutableIndexAltGetRequest, RequestOptions.DEFAULT));
 
+        //TODO: Comment this when running locally, this fails otherwise.
         String writeOnceIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "-000001";
         GetIndexRequest writeOnceIndexGetRequest = new GetIndexRequest(writeOnceIndexName);
         assertTrue(restHighLevelClient.indices().exists(writeOnceIndexGetRequest, RequestOptions.DEFAULT));
 
+        //TODO: Comment this when running locally, this fails otherwise.
         String writeOnceIndexAltName = "alt_" + writeOnceIndexName;
         GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
         assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
@@ -353,11 +368,18 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
+        PowerMockito.mockStatic(SchemasRepo.class);
+        var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
+        Mockito.when(SchemasRepo.getInstance(any(),any()))
+                .thenReturn(mockedSchemaRepo);
+        Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(defaultDataEsMappings);
+
+        //TODO: Comment this when running locally, this fails otherwise.
         var testMapping = BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger);
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, defaultAppName, contextLogger))
                 .willReturn(testMapping);
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
     }
 
     @Before
@@ -591,6 +613,300 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         // verify metrics
         verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
+    @Test
+    public void testSearchAccessControl_IndexedDocumentIsReturned_BasedOnFkPartnerNodeIds() throws Exception {
+        //A partner indexes 2 documents, one matches "Carlos OR Moya", other doesn't match "Carlos OR Moya".
+        //Then searches on these documents, and successfully is able to fetch the Carlos or Moya document.
+        //This UT tests the Access Control related to fkPartnerNodeIds
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+
+        WvAccessControls wvAccessControls = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
+                        partnerNetworkNodeId3, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRxImpl elasticsearchClientRx = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControls, defaultProcessNetworkId);
+
+        List<String> multiplePartnerData = List.of("/elasticsearch/data/dnpPlayer1_withMultiplePartners.data.json",
+                "/elasticsearch/data/dnpPlayer1_withMultiplePartners2.data.json");
+        loadData(elasticsearchClientRx, multiplePartnerData);
+        QueryObject queryObject = QueryObject.builder(
+                        "dnpPlayer_withMultiplePartners",
+                        "Carlos OR Moya")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        List<String> keysToDelete = List.of(compartmentPrefix + "dnpPlayer_withMultiplePartners_00001",
+                compartmentPrefix + "dnpPlayer_withMultiplePartners_00002");
+        deleteData(elasticsearchClientRx, keysToDelete);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
+    @Test
+    public void testSearchAccessControl_IndexedDocumentIsReturned_BasedOnFkPartnerNodeId() throws Exception {
+        //A partner indexes 2 documents, one matches "Carlos OR Moya", other doesn't match "Carlos OR Moya".
+        //Then searches on these documents, and successfully is able to fetch the Carlos or Moya document.
+        //This UT tests the Access Control related to fkPartnerNodeId
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+
+        WvAccessControls wvAccessControls = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
+                        defaultPartnerNetworkNodeId, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRxImpl elasticsearchClientRx = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControls, defaultProcessNetworkId);
+
+        List<String> multiplePartnerData = List.of("/elasticsearch/data/dnpPlayer1_withMultiplePartners.data.json",
+                "/elasticsearch/data/dnpPlayer1_withMultiplePartners2.data.json");
+        loadData(elasticsearchClientRx, multiplePartnerData);
+        QueryObject queryObject = QueryObject.builder(
+                        "dnpPlayer_withMultiplePartners",
+                        "Carlos OR Moya")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        List<String> partner1Keys = List.of(compartmentPrefix + "dnpPlayer_withMultiplePartners_00001",
+                compartmentPrefix + "dnpPlayer_withMultiplePartners_00002");
+        deleteData(elasticsearchClientRx, partner1Keys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
+    @Test
+    public void testSearchAccessControl_DocumentIndexedByOnePartnerNotReturnedForSecondPartner() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+
+        WvAccessControls wvAccessControlsPartner1 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
+                        partnerNetworkNodeId3, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRxImpl elasticsearchClientRxPartner1 = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControlsPartner1, defaultProcessNetworkId);
+
+        List<String> partner1Data = List.of("/elasticsearch/data/dnpPlayer1_withMultiplePartners.data.json",
+                "/elasticsearch/data/dnpPlayer1_withMultiplePartners2.data.json");
+        loadData(elasticsearchClientRxPartner1, partner1Data);
+
+        WvAccessControls wvAccessControlsPartner2 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
+                        partnerNetworkNodeId6, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRxImpl elasticsearchClientRxPartner2 = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControlsPartner2, defaultProcessNetworkId);
+
+        List<String> partner2Data = List.of("/elasticsearch/data/dnpPlayer1_withMultiplePartners3.data.json",
+                "/elasticsearch/data/dnpPlayer1_withMultiplePartners4.data.json");
+        loadData(elasticsearchClientRxPartner2, partner2Data);
+
+        //Carlos OR Moya are contained in one doc indexed by partner1 AND
+        //its contained in one doc indexed by partner2, but access control should only return 1 doc for partner2.
+        QueryObject queryObject = QueryObject.builder(
+                        "dnpPlayer_withMultiplePartners",
+                        "Carlos OR Moya")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRxPartner2.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        //verify the correct doc is returned.
+        assertEquals("00003", searchResponse.getHits().getHits()[0].getSourceAsMap().get("id"));
+
+        List<String> partner1Keys = List.of(compartmentPrefix + "dnpPlayer_withMultiplePartners_00001",
+                compartmentPrefix + "dnpPlayer_withMultiplePartners_00002");
+        List<String> partner2Keys = List.of(compartmentPrefix + "dnpPlayer_withMultiplePartners_00003",
+                compartmentPrefix + "dnpPlayer_withMultiplePartners_00004");
+        deleteData(elasticsearchClientRxPartner1, partner1Keys);
+        deleteData(elasticsearchClientRxPartner2, partner2Keys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
+    @Test
+    public void testSearchAccessControl_DocumentIndexedByOnePartnerCannotBeDeletedBySecondPartner() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        WvAccessControls wvAccessControlsPartner1 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
+                        partnerNetworkNodeId3, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRxImpl elasticsearchClientRxPartner1 = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControlsPartner1, defaultProcessNetworkId);
+
+        List<String> partner1Data = List.of("/elasticsearch/data/dnpPlayer1_withMultiplePartners.data.json",
+                "/elasticsearch/data/dnpPlayer1_withMultiplePartners2.data.json");
+        loadData(elasticsearchClientRxPartner1, partner1Data);
+
+        WvAccessControls wvAccessControlsPartner2 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
+                        partnerNetworkNodeId6, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRxImpl elasticsearchClientRxPartner2 = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControlsPartner2, defaultProcessNetworkId);
+
+        List<String> partner2Data = List.of("/elasticsearch/data/dnpPlayer1_withMultiplePartners3.data.json",
+                "/elasticsearch/data/dnpPlayer1_withMultiplePartners4.data.json");
+        loadData(elasticsearchClientRxPartner2, partner2Data);
+
+        //Carlos OR Moya are contained in one doc indexed by partner1 AND
+        //its contained in one doc indexed by partner2, but access control should only return 1 doc for partner2.
+        QueryObject queryObject = QueryObject.builder(
+                        "dnpPlayer_withMultiplePartners",
+                        "Carlos OR Moya")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRxPartner2.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        //verify the correct doc is returned.
+        assertEquals("00003", searchResponse.getHits().getHits()[0].getSourceAsMap().get("id"));
+        List<String> partner1Keys = List.of(compartmentPrefix + "dnpPlayer_withMultiplePartners_00001",
+                compartmentPrefix + "dnpPlayer_withMultiplePartners_00002");
+        List<String> partner2Keys = List.of(compartmentPrefix + "dnpPlayer_withMultiplePartners_00003",
+                compartmentPrefix + "dnpPlayer_withMultiplePartners_00004");
+
+        deleteData(elasticsearchClientRxPartner2, partner2Keys);
+        //Sleep after delete.
+        Thread.sleep(3000);
+        SearchResponse searchResponseAfterDelete = elasticsearchClientRxPartner2.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        assertEquals(0, searchResponseAfterDelete.getHits().getTotalHits().value);
+
+
+
+        try {
+            //Now try deleting partner1 keys from partner2 instance.
+            deleteData(elasticsearchClientRxPartner2, partner1Keys);
+            fail("Partner2 shouldn't be able to delete partner1 documents");
+        } catch (Exception ex) {
+            System.out.println("We correctly failed to delete data");
+        }
+        //Sleep after delete.
+        Thread.sleep(3000);
+
+
+        //after partner2 tries deleting partner1's data, we're now searching from partner1's instance for their own partner1 data.
+        SearchResponse searchResponsePartner1SearchAfterPartner2Delete = elasticsearchClientRxPartner1
+                .search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponsePartner1SearchAfterPartner2Delete.getHits().getTotalHits().value);
+        //verify the original doc is not deleted but actually returned.
+        assertEquals("00001", searchResponsePartner1SearchAfterPartner2Delete
+                .getHits().getHits()[0].getSourceAsMap().get("id"));
+
+    }
+
+    @Test
+    public void testSearchAccessControl_DocumentIndexedByOneOwner_CanOnlyBeAccessedByRespectivePartner() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        WvAccessControls wvAccessControlsOwner = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName
+                        ,defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRxImpl elasticsearchClientRxOwner = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControlsOwner, defaultProcessNetworkId);
+
+        //Owner indexes data that's shared between partner1 and partner2.
+        List<String> partner1Data = List.of("/elasticsearch/data/dnpPlayer1_withMultiplePartners.data.json",
+                "/elasticsearch/data/dnpPlayer1_withMultiplePartners2.data.json");
+        loadData(elasticsearchClientRxOwner, partner1Data);
+        List<String> partner2Data = List.of("/elasticsearch/data/dnpPlayer1_withMultiplePartners3.data.json",
+                "/elasticsearch/data/dnpPlayer1_withMultiplePartners4.data.json");
+        loadData(elasticsearchClientRxOwner, partner2Data);
+
+        WvAccessControls wvAccessControlsPartner1 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
+                        partnerNetworkNodeId3, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRxImpl elasticsearchClientRxPartner1 = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControlsPartner1, defaultProcessNetworkId);
+
+        WvAccessControls wvAccessControlsPartner2 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
+                        partnerNetworkNodeId6, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRxImpl elasticsearchClientRxPartner2 = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControlsPartner2, defaultProcessNetworkId);
+
+
+        //Carlos OR Moya are contained in one doc indexed by partner1 AND
+        //its contained in one doc indexed by partner2, but access control should only return 1 doc for partner2.
+        QueryObject queryObject = QueryObject.builder(
+                        "dnpPlayer_withMultiplePartners",
+                        "Carlos OR Moya")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+
+        //Owner can access 2/4 documents - that matches the criteria.
+        SearchResponse searchResponse = elasticsearchClientRxOwner.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+
+        //Partner1 can access 1/4 document that matches the above criteria and is shared specifically with them.
+        SearchResponse searchResponsePartner1 = elasticsearchClientRxPartner1
+                .search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponsePartner1.getHits().getTotalHits().value);
+        //verify the correct doc is returned.
+        assertEquals("00001", searchResponsePartner1.getHits().getHits()[0].getSourceAsMap().get("id"));
+
+
+        //Partner2 can access 1/4 document that matches the above criteria and is shared specifically with them.
+        SearchResponse searchResponsePartner2 = elasticsearchClientRxPartner2
+                .search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponsePartner2.getHits().getTotalHits().value);
+        //verify the correct doc is returned.
+        assertEquals("00003", searchResponsePartner2
+                .getHits().getHits()[0].getSourceAsMap().get("id"));
+
     }
 
     /**
@@ -2793,9 +3109,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         docMap.put(SCHEMA_ID, "someSchemaId");
         docMap.put("someSchemaId", dataSection);
 
-        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
-                null, null, 0, null, false,
-                currentStateExists, null);
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(
+                null, null, null,
+                0, null, Collections.emptySet(),
+                false, currentStateExists, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("BaseState1", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -2813,9 +3130,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         docMap.put(SCHEMA_ID, "someSchemaId");
         docMap.put("someSchemaId", dataSection);
 
-        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
-                null, null, 0, null, false,
-                currentStateExists, null);
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(
+                null, null, null,
+                0, null, Collections.emptySet(),
+                false, currentStateExists, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("SubStateA", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -2834,9 +3152,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         docMap.put(SCHEMA_ID, "someSchemaId");
         docMap.put("someSchemaId", dataSection);
 
-        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
-                null, null, 0, null, false,
-                currentStateExists, null);
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(
+                null, null, null,
+                0, null, Collections.emptySet(),
+                false, currentStateExists, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertEquals("NonWorkflowState", ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));
@@ -2854,9 +3173,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         docMap.put(SCHEMA_ID, "someSchemaId");
         docMap.put("someSchemaId", dataSection);
 
-        var elasticsearchValidationResult = new ElasticsearchValidationResult(null,
-                null, null, 0, null, false,
-                currentStateExists, null);
+        var elasticsearchValidationResult = new ElasticsearchValidationResult(
+                null, null, null,
+                0, null, Collections.emptySet(),
+                false, currentStateExists, null);
 
         defaultElasticsearchClientRx.populateCurrentState(elasticsearchValidationResult, docMap);
         Assert.assertNull(((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID))).get("currentState"));

@@ -37,6 +37,7 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv5.Messa
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues.SizeBasedWorkQueueManager;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedArrayField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedNoUrlField;
@@ -74,6 +75,7 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.context.MPFTestBaseHelper.MOCK_TRANSACTION_SERVICE_FQN;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
@@ -403,6 +405,18 @@ public class MPFBaseUtil {
                 .withMessageServiceType("decider");
     }
 
+    public static ActionFetchMessageServiceMessageServiceTypeDef getTransactionWorkflowMessageService() {
+        return getMockMessageService()
+                .withMessageServiceFqn(TRANSACTION_WORKFLOW_MESSAGE_SERVICE)
+                .withMessageServiceType("decider");
+    }
+
+    public static ActionFetchMessageServiceMessageServiceTypeDef getMockTransactionWorkflowMessageService() {
+        return getMockMessageService()
+                .withMessageServiceFqn(MOCK_TRANSACTION_SERVICE_FQN)
+                .withMessageServiceType("decider");
+    }
+
     public static ActionFetchMessageServiceMessageServiceTypeDef getMockMessageService() {
         return new ActionFetchMessageServiceMessageServiceTypeDef()
                 .withMessagePipeLineFqn(MESSAGE_PIPELINE_NAME)
@@ -458,7 +472,7 @@ public class MPFBaseUtil {
                 .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
                         .withMpfSqsPollIntervalInMs(1000L)
                         .withMpfSqsResumeAfterEmptyPolls(3))
-                .withParallelConsumerEnabled(false);
+                .withIsParallelConsumerEnabled(false);
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
@@ -968,7 +982,20 @@ public class MPFBaseUtil {
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID)
-                .withServiceId(SERVICE_ID);
+                .withServiceId(SERVICE_ID)
+                .withStack(Map.ofEntries(Map.entry("0","header|Stack|Entry|0"),
+                        Map.entry("1", "header|Stack|Entry|1"),
+                        Map.entry("2", "header|Stack|Entry|2"),
+                        Map.entry("3", "header|Stack|Entry|3"),
+                        Map.entry("4", "header|Stack|Entry|4"),
+                        Map.entry("5", "header|Stack|Entry|5"),
+                        Map.entry("6", "header|Stack|Entry|6"),
+                        Map.entry("7", "header|Stack|Entry|7"),
+                        Map.entry("8", "header|Stack|Entry|8"),
+                        Map.entry("9", "header|Stack|Entry|9"),
+                        Map.entry("10", "header|Stack|Entry|10"),
+                        Map.entry("11", "header|Stack|Entry|11"),
+                        Map.entry("12", "header|Stack|Entry|12")));
     }
 
     public static MPFIntermediateMessageV2 updateIntermediateMessageHeadersForDecoupled(MPFIntermediateMessageV2 message) {
@@ -1179,15 +1206,23 @@ public class MPFBaseUtil {
     }
 
     public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition) {
-        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, 0L, "{}", "{}");
-        KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
-        return new KafkaConsumerRecord<>(kc);
+        return getConsumerRecord(topic, partition, 0L);
     }
 
     public static KafkaConsumerRecord<String, String> getConsumerRecord(String topic, int partition, long offset) {
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, offset, "{}", "{}");
         KafkaConsumerRecordImpl<String, String> kc = new KafkaConsumerRecordImpl<>(consumerRecord);
         return new KafkaConsumerRecord<>(kc);
+    }
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecordWithMessageSize(String topic, int partition, long messageSize) {
+        return getConsumerRecordWithMessageSize(topic, partition, 0L, messageSize);
+    }
+
+    public static KafkaConsumerRecord<String, String> getConsumerRecordWithMessageSize(String topic, int partition, long offset, long messageSize) {
+        KafkaConsumerRecord<String, String> record = getConsumerRecord(topic, partition, offset);
+        record.getDelegate().record().headers().add(SizeBasedWorkQueueManager.MPF_TOTAL_MESSAGE_SIZE_HEADER, String.valueOf(messageSize).getBytes(StandardCharsets.UTF_8));
+        return record;
     }
 
     public static Try<JsonObject> getTransactionWorkflowObject() {

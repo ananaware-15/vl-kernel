@@ -2,12 +2,12 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CallStackEntryImpl;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
@@ -26,6 +26,7 @@ public class CallStackUtils {
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private static final String STACK_DELIMITER = "|";
     private static final String STACK_DELIMITER_REGEX = "\\|";
+    static final int MAX_STACK_ENTRIES = 10;
     private final ModuleContext context;
     private final ContextLogger logger;
 
@@ -61,10 +62,7 @@ public class CallStackUtils {
 
         // Event entry:  env|appName|moduleName|event
         String entry = buildEventEntry(headers);
-        int idx = headers.getStack().size();
-        headers.getStack().put(String.valueOf(idx), entry);
-        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
-                idx, entry, Json.encode(headers.getStack())));
+        pushToCallStack(headers.getStack(), entry);
         return headers;
     }
 
@@ -96,8 +94,30 @@ public class CallStackUtils {
                 context.getModuleName(),
                 message.getMessageType(),
                 message.getMessageService());
-        int idx = message.getContext().getHeaders().getStack().size();
-        message.getContext().getHeaders().getStack().put(String.valueOf(idx), entry);
+        pushToCallStack(message.getContext().getHeaders().getStack(), entry);
+    }
+
+    private void pushToCallStack(Map<String, Object> callStack, String stackEntry) {
+        int stackIdx = callStack.size();
+        while (stackIdx >= MAX_STACK_ENTRIES) {
+            // Overwrite each entry with the next available index
+            for (int i = 1; i < stackIdx; i++) {
+                String idx = String.valueOf(i);
+                if (callStack.containsKey(idx)) {
+                    Object value = callStack.get(idx);
+                    callStack.put(String.valueOf(i - 1), value);
+                }
+            }
+
+            // Remove the last entry
+            stackIdx--;
+            callStack.remove(String.valueOf(stackIdx));
+        }
+
+        int putIdx = stackIdx;
+        callStack.put(String.valueOf(putIdx), stackEntry);
+        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
+                putIdx, stackEntry, Json.encode(callStack)));
     }
 
     /**
@@ -119,7 +139,7 @@ public class CallStackUtils {
      * @param headers - Internal header
      */
     public void popEventFromCallStack(HeadersInternalRequestHeaderV2 headers) {
-        if (Objects.nonNull(headers.getStack()) && (headers.getStack().size() > 0)) {
+        if (MapUtils.isNotEmpty(headers.getStack())) {
             String idx = String.valueOf(headers.getStack().size() - 1);
             String entry = buildEventEntry(headers);
             if (StringUtils.equals((String) headers.getStack().get(idx), entry)) {
@@ -145,7 +165,7 @@ public class CallStackUtils {
         Map<String, Object> stack = Maps.newHashMap();
         // Event entry:  env|appName|moduleName|event
         String entry = buildStartupEventEntry();
-        int idx = stack.size();
+        int idx = 0;
         stack.put(String.valueOf(idx), entry);
         logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
                 idx, entry, Json.encode(stack)));

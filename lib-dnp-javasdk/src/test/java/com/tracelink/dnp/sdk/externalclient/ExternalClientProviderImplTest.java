@@ -9,6 +9,9 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupProvider;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
@@ -16,7 +19,6 @@ import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -68,7 +70,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({PrefixLookupManagerVertex.class, Schedulers.class})
+@PrepareForTest({PrefixLookupRegistry.class, Schedulers.class})
 public class ExternalClientProviderImplTest {
 
     private static final String REQ_MSG = "DEMO";
@@ -81,7 +83,7 @@ public class ExternalClientProviderImplTest {
     private EventBus eventBus;
 
     @Mock
-    private PrefixLookupManagerVertex prefixLookupManager;
+    private PrefixLookupManager prefixLookupManager;
 
     @Mock
     private DnpContextRxImpl startupContext;
@@ -190,7 +192,7 @@ public class ExternalClientProviderImplTest {
 
         VertxUtils.getInstance().init(vertx);
 
-        prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
                 .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
         when(prefixLookupManager.resolvePrefix(any(), any()))
@@ -199,10 +201,12 @@ public class ExternalClientProviderImplTest {
                     String appName = hdr.getContext().getAppName();
                     return Single.just(Pair.of(hdr, appName + ":"));
                 });
-        when(prefixLookupManager.initializeRedisClient()).thenReturn(Single.just(prefixLookupManager));
 
-        PowerMockito.mockStatic(PrefixLookupManagerVertex.class);
-        when(PrefixLookupManagerVertex.build(any(), any(), any())).thenReturn(prefixLookupManager);
+        PrefixLookupProvider prefixLookupProvider = PowerMockito.mock(PrefixLookupProvider.class);
+        when(prefixLookupProvider.getManager(any(ContextLogger.class), any())).thenReturn(Single.just(prefixLookupManager));
+
+        PowerMockito.mockStatic(PrefixLookupRegistry.class);
+        when(PrefixLookupRegistry.getProvider()).thenReturn(prefixLookupProvider);
 
         moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
         ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));

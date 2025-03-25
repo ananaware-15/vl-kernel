@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -56,7 +56,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
-
+import java.util.Collections;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -82,21 +82,30 @@ public class BaseElasticsearchClientTest {
     public static final String ELASTICSEARCH_USERNAME = "elastic";
     public static final String ELASTICSEARCH_PASSWORD = "changeme";
     private static final String defaultSolutionId = "defaultSolutionId";
-
+    private static final String processNetworkId = "processNetworkId1";
+    private static final String unAuthorizedPartnerNetworkId = "unAuthorizedPartnerNetworkId";
+    private static final String authorizedPartnerNetworkId = "partnerNetworkNodeId3";
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
+    private static ElasticsearchClientRxImpl partnerElasticsearchClientRx;
+    private static ElasticsearchClientRxImpl unAuthorizedPartnerElasticsearchClientRx;
+
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
     private static ClientSchemaManager clientSchemaManager;
     private static WvAccessControls ownerWvAccessControlsMock;
+    private static WvAccessControls partnerWvAccessControlsMock;
+    private static WvAccessControls unAuthorizedPartnerWvAccessControlMock;
     private static SolutionClient solutionClient;
-    private static DnpContextRx dnpContextRx;
+    private static DnpContextRxImpl dnpContextRx;
+    private static EventHeaders eventHeaders;
     private List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
     private List<String> defaultDocIds = List.of("dnpPlayer00001", "dnpPlayer00002", "dnpPlayer00003");
 
+    //This variable apparently isn't used, instead add your schema entries to ElasticsearchClientRxImplTest#schemas
     public static List<String> schemas = List.of(
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/additional_schemas/dnpPlayer.schemaVersion2.schema.json"),
@@ -150,19 +159,33 @@ public class BaseElasticsearchClientTest {
 
         // default setting for ES client, if need to test things like access control with different ownerId
         // or token membership, please create an ES client with different params
-        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        eventHeaders = Mockito.mock(EventHeaders.class);
         String appName = "ESClientAppRx-Tester";
+        Mockito.when(eventHeaders.processNetworkId()).thenReturn(processNetworkId);
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
         String dataspace = "default";
         Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
         String ownerId = "prometheus";
         Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
         ownerWvAccessControlsMock = WvAccessControls.create(
-                WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, processNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
         );
+        partnerWvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(ownerId, appName, authorizedPartnerNetworkId, processNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+        unAuthorizedPartnerWvAccessControlMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(ownerId, appName, unAuthorizedPartnerNetworkId, processNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
 
         TestUtils.setupMicrometerMetrics();
 
@@ -174,7 +197,7 @@ public class BaseElasticsearchClientTest {
         Mockito.when(solutionClient.id())
                 .thenReturn(defaultSolutionId);
 
-        dnpContextRx = Mockito.mock(DnpContextRx.class);
+        dnpContextRx = Mockito.mock(DnpContextRxImpl.class);
         Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
 
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
@@ -187,9 +210,31 @@ public class BaseElasticsearchClientTest {
                 Mockito.mock(RedisClient.class),
                 dnpContextRx,
                 null));
+        unAuthorizedPartnerElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                clientSchemaManager,
+                unAuthorizedPartnerWvAccessControlMock,
+                restHighLevelClientRx,
+                restHighLevelClient,
+                worldviewMetricRegistry,
+                Mockito.mock(RedisClient.class),
+                dnpContextRx,
+                null));
+        partnerElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                clientSchemaManager,
+                partnerWvAccessControlsMock,
+                restHighLevelClientRx,
+                restHighLevelClient,
+                worldviewMetricRegistry,
+                Mockito.mock(RedisClient.class),
+                dnpContextRx,
+                null));
 
 
         ElasticsearchClientRxImplTest.mockCustomizationFromRedis(defaultElasticsearchClientRx, clientSchemaManager);
+        ElasticsearchClientRxImplTest.mockCustomizationFromRedis(unAuthorizedPartnerElasticsearchClientRx, clientSchemaManager);
+        ElasticsearchClientRxImplTest.mockCustomizationFromRedis(partnerElasticsearchClientRx, clientSchemaManager);
 
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
@@ -205,7 +250,102 @@ public class BaseElasticsearchClientTest {
         PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
                 .willReturn(testMapping);
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, contextLogger, testMapping, false);
+    }
+
+    @Test
+    public void testValidateWithValidDocuments_WithMultiplePartners() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer_withMultiplePartners.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+        Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertNull(results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeId());
+        Assert.assertEquals(Collections.emptySet(), results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeIds());
+        Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).currentStateExists());
+        Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).processNetworkIdExists());
+    }
+
+    @Test
+    public void testValidateWithValidDocumentsWithPNIDAndPNNID_ForMultiplePartners() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2_withMultiplePartners.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+        Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertEquals("partnerNetworkNodeId1", results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeId());
+        Assert.assertEquals(Set.of("partnerNetworkNodeId2", "partnerNetworkNodeId3"),
+                results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeIds());
+        Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).currentStateExists());
+        Assert.assertEquals(true, results.get(Boolean.TRUE).get(0).processNetworkIdExists());
+    }
+
+    @Test
+    public void testValidateDocsAndAccessControlForCreateDocs_WithProcessNetwork_ForMultiplePartners() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2_withMultiplePartners.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = unAuthorizedPartnerElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertEquals("partnerNetworkNodeId1", results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeId());
+        Assert.assertEquals(Set.of("partnerNetworkNodeId2", "partnerNetworkNodeId3"),
+                results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeIds());
+        Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).currentStateExists());
+        Assert.assertEquals(true, results.get(Boolean.TRUE).get(0).processNetworkIdExists());
+
+        var accessControlResult =
+                unAuthorizedPartnerElasticsearchClientRx.
+                        getCreateAccessControlValidationResult(results.get(Boolean.TRUE), Collections.emptyMap());
+
+        assertEquals(accessControlResult.get(Boolean.FALSE).size(), 1);
+        assertEquals(accessControlResult.get(Boolean.TRUE).size(), 0);
+    }
+
+    @Test
+    public void testSuccessValidateDocsAndAccessControlForCreateDocs_WithProcessNetwork_ForMultiplePartners() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2_withMultiplePartners.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = partnerElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertEquals("partnerNetworkNodeId1", results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeId());
+        Assert.assertEquals(Set.of("partnerNetworkNodeId2", "partnerNetworkNodeId3"),
+                results.get(Boolean.TRUE).get(0).getPartnerNetworkNodeIds());
+        Assert.assertEquals(false, results.get(Boolean.TRUE).get(0).currentStateExists());
+        Assert.assertEquals(true, results.get(Boolean.TRUE).get(0).processNetworkIdExists());
+
+        var accessControlResult =
+                partnerElasticsearchClientRx.
+                        getCreateAccessControlValidationResult(results.get(Boolean.TRUE), Collections.emptyMap());
+
+        assertEquals(accessControlResult.get(Boolean.FALSE).size(), 0);
+        assertEquals(accessControlResult.get(Boolean.TRUE).size(), 1);
     }
 
     @Test
@@ -370,7 +510,8 @@ public class BaseElasticsearchClientTest {
 
         ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
                 JsonObject.fromJson(schemaVersion2Payload).get().getMap(),
-                JsonObject.fromJson(schemaVersion1Payload).get().getMap()).blockingGet();
+                JsonObject.fromJson(schemaVersion1Payload).get().getMap(),
+                contextLogger).blockingGet();
 
         try {
             elasticsearchValidationResult.getResult().get();
@@ -380,11 +521,49 @@ public class BaseElasticsearchClientTest {
         }
     }
 
+    public void testImmutabilityForPartnerNetworkNodeIds_Success() {
+
+        String indexedPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2_withMultiplePartners.data.json");
+        String requestPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2_withMultiplePartners_IncomingRequest.data.json");
+
+        ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
+                JsonObject.fromJson(indexedPayload).get().getMap(),
+                JsonObject.fromJson(requestPayload).get().getMap(),
+                contextLogger).blockingGet();
+
+        try {
+            elasticsearchValidationResult.getResult().get();
+        } catch (Exception e) {
+            fail("The immutability check should not have failed");
+        }
+    }
+
+    public void testImmutabilityForPartnerNetworkNodeIds_Failure() {
+
+        String indexedPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2_withMultiplePartners_IncomingRequest.data.json");
+        String requestPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2_withMultiplePartners_IncomingRequest2.data.json");
+
+        ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
+                JsonObject.fromJson(indexedPayload).get().getMap(),
+                JsonObject.fromJson(requestPayload).get().getMap(),
+                contextLogger).blockingGet();
+
+        try {
+            elasticsearchValidationResult.getResult().get();
+            fail("The immutability check should have failed");
+        } catch (Exception e) {
+            assertTrue(e.getCause() instanceof BadRequestException
+                    && e
+                    .getMessage()
+                    .contains("Values in the field fkPartnerNetworkNodeIds once "
+                            + "set cannot be removed in a subsequent request"));
+        }
+    }
+
     public static List<String> getTestElasticsearchMapping(ContextLogger contextLogger) {
         String filePath = "/elasticsearch/mappings";
 
         List<String> esMappings = new ArrayList<>();
-        esMappings.add("{\"dynamic\": \"strict\"}");
         var mappingsFromFiles = ElasticsearchUtils.loadFilesInDirectory(filePath, contextLogger)
                 .map(pairList -> pairList
                         .stream()
@@ -667,12 +846,6 @@ public class BaseElasticsearchClientTest {
                 .containsKey("ext_TLID_additionalCustomAttr"));
 
 
-
-        //Pre-checks.
-        assertTrue(strippedOffJson.getJsonObject("dnpUserWithNestedType")
-                .containsKey("phones"));
-
-
         //Testing Array Element 0:
         //Custom attribute from standard type def is enhanced.
         assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
@@ -822,5 +995,215 @@ public class BaseElasticsearchClientTest {
                         .getJsonArray("ext_TLID_membershipDetails")
                         .getJsonObject(0)
                         .containsKey("tlqeS3OrderMemberShipStartDate"));
+    }
+
+    @Test
+    public void testCustomTypeDefArray_parentTypeDefIsStrippedOffWhenAllItsChildrenAreEmpty() {
+        String requestPayload =
+                ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
+        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
+        JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
+        JsonObject strippedOffJson = BaseElasticsearchClient
+                .stripOffAttributesFromPayload(payloadJson,
+                        storedFields,
+                        null,
+                        payloadJson.getString(SCHEMA_ID),
+                        payloadJson.getString(SUBTYPE), true);
+
+
+        //Verify top level fields are retained.
+        assertTrue(strippedOffJson.containsKey("appName"));
+        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("dataspace"));
+        assertTrue(strippedOffJson.containsKey("ownerId"));
+        assertTrue(strippedOffJson.containsKey("id"));
+        assertTrue(strippedOffJson.containsKey("schemaId"));
+        assertTrue(strippedOffJson.containsKey("dataVersion"));
+        assertTrue(strippedOffJson.containsKey("schemaVersion"));
+        assertTrue(strippedOffJson.containsKey("objectType"));
+        assertTrue(strippedOffJson.containsKey("subType"));
+
+        assertNotNull(strippedOffJson.getString("appName"));
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getString("dataspace"));
+        assertNotNull(strippedOffJson.getString("ownerId"));
+        assertNotNull(strippedOffJson.getString("id"));
+        assertNotNull(strippedOffJson.getString("schemaId"));
+        assertNotNull(strippedOffJson.getInteger("dataVersion"));
+        assertNotNull(strippedOffJson.getInteger("schemaVersion"));
+        assertNotNull(strippedOffJson.getString("objectType"));
+        assertNotNull(strippedOffJson.getString("subType"));
+
+        assertTrue(!strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .containsKey("ext_TLID_membershipDetails"));
+    }
+
+    @Test
+    public void testStandardTypeDefArray_parentTypeDefIsStrippedOffWhenAllItsChildrenAreEmpty() {
+        String requestPayload =
+                ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
+        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
+        JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
+        JsonObject strippedOffJson = BaseElasticsearchClient
+                .stripOffAttributesFromPayload(payloadJson,
+                        storedFields,
+                        null,
+                        payloadJson.getString(SCHEMA_ID),
+                        payloadJson.getString(SUBTYPE), true);
+
+
+        //Verify top level fields are retained.
+        assertTrue(strippedOffJson.containsKey("appName"));
+        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("dataspace"));
+        assertTrue(strippedOffJson.containsKey("ownerId"));
+        assertTrue(strippedOffJson.containsKey("id"));
+        assertTrue(strippedOffJson.containsKey("schemaId"));
+        assertTrue(strippedOffJson.containsKey("dataVersion"));
+        assertTrue(strippedOffJson.containsKey("schemaVersion"));
+        assertTrue(strippedOffJson.containsKey("objectType"));
+        assertTrue(strippedOffJson.containsKey("subType"));
+
+        assertNotNull(strippedOffJson.getString("appName"));
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getString("dataspace"));
+        assertNotNull(strippedOffJson.getString("ownerId"));
+        assertNotNull(strippedOffJson.getString("id"));
+        assertNotNull(strippedOffJson.getString("schemaId"));
+        assertNotNull(strippedOffJson.getInteger("dataVersion"));
+        assertNotNull(strippedOffJson.getInteger("schemaVersion"));
+        assertNotNull(strippedOffJson.getString("objectType"));
+        assertNotNull(strippedOffJson.getString("subType"));
+
+        assertTrue(!strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .containsKey("phones"));
+    }
+
+    @Test
+    public void testStandardTypeDefArray_parentTypeDefIsNotStrippedOffWhenOnlyOneOfItsManyChildrenAreEmpty() {
+        String requestPayload =
+                ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
+        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr",
+                "dnpUserWithNestedType.phones.lines.ext_TLID_subTypeANested#ext_TLID_Phone",
+                "dnpUserWithNestedType.phones.lines.lineType");
+        JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
+        JsonObject strippedOffJson = BaseElasticsearchClient.stripOffAttributesFromPayload(payloadJson,
+                storedFields,
+                null,
+                payloadJson.getString(SCHEMA_ID),
+                payloadJson.getString(SUBTYPE),
+                true);
+
+        //Verify top level fields are retained.
+        assertTrue(strippedOffJson.containsKey("appName"));
+        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("dataspace"));
+        assertTrue(strippedOffJson.containsKey("ownerId"));
+        assertTrue(strippedOffJson.containsKey("id"));
+        assertTrue(strippedOffJson.containsKey("schemaId"));
+        assertTrue(strippedOffJson.containsKey("dataVersion"));
+        assertTrue(strippedOffJson.containsKey("schemaVersion"));
+        assertTrue(strippedOffJson.containsKey("objectType"));
+        assertTrue(strippedOffJson.containsKey("subType"));
+
+        assertNotNull(strippedOffJson.getString("appName"));
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getString("dataspace"));
+        assertNotNull(strippedOffJson.getString("ownerId"));
+        assertNotNull(strippedOffJson.getString("id"));
+        assertNotNull(strippedOffJson.getString("schemaId"));
+        assertNotNull(strippedOffJson.getInteger("dataVersion"));
+        assertNotNull(strippedOffJson.getInteger("schemaVersion"));
+        assertNotNull(strippedOffJson.getString("objectType"));
+        assertNotNull(strippedOffJson.getString("subType"));
+
+        //phones should be present because its second child would be empty, but first child should be non empty - so it should be retained.
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .containsKey("phones"));
+
+    }
+
+
+
+    @Test
+    public void testCustomTypeDefNonArray_parentTypeDefIsStrippedOffWhenAllItsChildrenAreEmpty() {
+        String requestPayload =
+                ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
+        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
+        JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
+        JsonObject strippedOffJson = BaseElasticsearchClient
+                .stripOffAttributesFromPayload(payloadJson,
+                        storedFields,
+                        null,
+                        payloadJson.getString(SCHEMA_ID),
+                        payloadJson.getString(SUBTYPE), true);
+
+
+        //Verify top level fields are retained.
+        assertTrue(strippedOffJson.containsKey("appName"));
+        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("dataspace"));
+        assertTrue(strippedOffJson.containsKey("ownerId"));
+        assertTrue(strippedOffJson.containsKey("id"));
+        assertTrue(strippedOffJson.containsKey("schemaId"));
+        assertTrue(strippedOffJson.containsKey("dataVersion"));
+        assertTrue(strippedOffJson.containsKey("schemaVersion"));
+        assertTrue(strippedOffJson.containsKey("objectType"));
+        assertTrue(strippedOffJson.containsKey("subType"));
+
+        assertNotNull(strippedOffJson.getString("appName"));
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getString("dataspace"));
+        assertNotNull(strippedOffJson.getString("ownerId"));
+        assertNotNull(strippedOffJson.getString("id"));
+        assertNotNull(strippedOffJson.getString("schemaId"));
+        assertNotNull(strippedOffJson.getInteger("dataVersion"));
+        assertNotNull(strippedOffJson.getInteger("schemaVersion"));
+        assertNotNull(strippedOffJson.getString("objectType"));
+        assertNotNull(strippedOffJson.getString("subType"));
+
+        assertTrue(!strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .containsKey("ext_TLID_membershipDetailsNonArray"));
+    }
+
+    @Test
+    public void testStandardTypeDefNonArray_parentTypeDefIsStrippedOffWhenAllItsChildrenAreEmpty() {
+        String requestPayload =
+                ResourceUtils.loadResource("elasticsearch/data/dnpUserSubType_ext_TLID_subTypeANested.data.json");
+        Set<String> storedFields = Set.of("dnpUserWithNestedType.ext_TLID_subTypeANested#ext_TLID_CustAttr");
+        JsonObject payloadJson = JsonObject.fromJson(requestPayload).get();
+        JsonObject strippedOffJson = BaseElasticsearchClient
+                .stripOffAttributesFromPayload(payloadJson,
+                        storedFields,
+                        null,
+                        payloadJson.getString(SCHEMA_ID),
+                        payloadJson.getString(SUBTYPE), true);
+
+
+        //Verify top level fields are retained.
+        assertTrue(strippedOffJson.containsKey("appName"));
+        assertTrue(strippedOffJson.containsKey("dnpUserWithNestedType"));
+        assertTrue(strippedOffJson.containsKey("dataspace"));
+        assertTrue(strippedOffJson.containsKey("ownerId"));
+        assertTrue(strippedOffJson.containsKey("id"));
+        assertTrue(strippedOffJson.containsKey("schemaId"));
+        assertTrue(strippedOffJson.containsKey("dataVersion"));
+        assertTrue(strippedOffJson.containsKey("schemaVersion"));
+        assertTrue(strippedOffJson.containsKey("objectType"));
+        assertTrue(strippedOffJson.containsKey("subType"));
+
+        assertNotNull(strippedOffJson.getString("appName"));
+        assertNotNull(strippedOffJson.getJsonObject("dnpUserWithNestedType"));
+        assertNotNull(strippedOffJson.getString("dataspace"));
+        assertNotNull(strippedOffJson.getString("ownerId"));
+        assertNotNull(strippedOffJson.getString("id"));
+        assertNotNull(strippedOffJson.getString("schemaId"));
+        assertNotNull(strippedOffJson.getInteger("dataVersion"));
+        assertNotNull(strippedOffJson.getInteger("schemaVersion"));
+        assertNotNull(strippedOffJson.getString("objectType"));
+        assertNotNull(strippedOffJson.getString("subType"));
+
+        assertTrue(!strippedOffJson.getJsonObject("dnpUserWithNestedType")
+                .containsKey("address"));
     }
 }

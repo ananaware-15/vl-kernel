@@ -75,6 +75,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT_FOR_QUERY;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT_FOR_QUERY_COLLECTION;
@@ -1015,12 +1016,38 @@ public class TLDBDelegatorTest {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> writeResult =
-                delegator.deleteMany(keysToSave, contextPack, primaryKeyContextualOwnerIdMap);
+                delegator.deleteMany(keysToSave, contextPack, primaryKeyContextualOwnerIdMap,
+                        DEFAULT_DELETE_MANY_LIMIT);
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                                                                   any(com.tracelink.wv.utils.common.model.context.WriteContext.class));
 
+    }
+
+    @Test
+    public void deleteManyLimitTest() throws Exception {
+        TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
+        // create context pack
+        WriteContext writeContext = WriteContext.builder().setSkipVerChk(true).build();
+        contextPack.setOwnerId(Guid.type1());
+        contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
+        contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
+        contextPack.setWriteContext(writeContext);
+
+        //prepare some data
+        List<String> keysToDelete = new ArrayList<>();
+        int NUM_RECORDS = TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT + 1;
+        for (int i = 1; i <= NUM_RECORDS; i++) {
+            keysToDelete.add("wv:dnp-user-schema#" + i);
+        }
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        //invoke the test
+        Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> writeResult =
+                delegator.deleteMany(keysToDelete, contextPack, primaryKeyContextualOwnerIdMap,
+                        DEFAULT_DELETE_MANY_LIMIT);
+        writeResult.test().assertError(error -> error.getMessage()
+                .contains("invalid deleteMany request as number of unique pk's to delete exceeds set limit"));
     }
 
     @Test
@@ -1092,13 +1119,47 @@ public class TLDBDelegatorTest {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult> writeResult =
-                delegator.batchWrite(writeBatch, contextPack, primaryKeyContextualOwnerIdMap);
+                delegator.batchWrite(writeBatch, contextPack, primaryKeyContextualOwnerIdMap,
+                        DEFAULT_DELETE_MANY_LIMIT);
        // writeResult.test().assertNoErrors();
 
         //verify calls that were made
 //        verify(cacheAdapter, times(2)).invalidateByKeys(keysToSave);
 //        verify(internalTLDB, times(1))
 //               .saveMany(eq(tldbWriteBatch), any(com.tracelink.wv.utils.common.model.context.WriteContext.class));
+    }
+
+
+    @Test
+    public void batchWriteDeleteOptionLimitTest() throws Exception {
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap())).thenReturn(Single.just(List.of()));
+
+        TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
+        // create context pack
+        WriteContext writeContext = WriteContext.builder().setSkipVerChk(true).build();
+        contextPack.setOwnerId(Guid.type1());
+        contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
+        contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
+        contextPack.setWriteContext(writeContext);
+
+        DataWrapper dataWrapperMock = Mockito.mock(DataWrapper.class);
+        Map<String, DataWrapper> dataWrapperMap = new TreeMap<>();
+        PowerMockito.when(dataWrapperMock.isDeleted()).thenReturn(true);
+        int NUM_RECORDS = TLDBDelegator.DEFAULT_DELETE_MANY_LIMIT + 1;
+        for (int i = 1; i <= NUM_RECORDS; i++) {
+            dataWrapperMap.put("wv:dnp-user-schema#" + i, dataWrapperMock);
+        }
+        WriteBatchImpl writeBatch = Mockito.mock(WriteBatchImpl.class);
+        TLDBWriteBatchImpl tldbWriteBatch = Mockito.mock(TLDBWriteBatchImpl.class);
+        Mockito.when(tldbWriteBatch.getBatch()).thenReturn(dataWrapperMap);
+        Mockito.when(writeBatch.toTLDBWriteBatch()).thenReturn(tldbWriteBatch);
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        //invoke the test
+        Single<com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult> writeResult =
+                delegator.batchWrite(writeBatch, contextPack, primaryKeyContextualOwnerIdMap,
+                        DEFAULT_DELETE_MANY_LIMIT);
+        writeResult.test().assertError(error -> error.getMessage()
+                .contains("invalid batchWrite request as number of unique pk's to delete exceeds set limit"));
     }
 
     @Test

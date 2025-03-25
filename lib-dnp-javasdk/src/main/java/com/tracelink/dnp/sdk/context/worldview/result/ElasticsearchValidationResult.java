@@ -3,11 +3,14 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
+import java.util.Set;
+
 public class ElasticsearchValidationResult {
     private String inputToValidate;
     private String schemaId;
     private int schemaVersion;
     private String partnerNetworkNodeId;
+    private Set<String> partnerNetworkNodeIds;
     private Boolean processNetworkIdExists;
     private Boolean currentStateExists;
     private Try<JsonObject> result;
@@ -21,6 +24,7 @@ public class ElasticsearchValidationResult {
      * @param schemaId      Schema Id
      * @param schemaVersion Schema Version
      * @param partnerNetworkNodeId   partnerNetworkNodeId
+     * @param partnerNetworkNodeIds   partnerNetworkNodeIds from the fkPartnerNetworkNodeIds field.
      * @param processNetworkIdExists flag to show if processNetworkId field exists or not
      * @param currentStateExists flag to show if currentState field exists or not
      * @param docId         Elasticsearch docId extracted from the input
@@ -30,6 +34,7 @@ public class ElasticsearchValidationResult {
                                          String schemaId,
                                          int schemaVersion,
                                          String partnerNetworkNodeId,
+                                         Set<String> partnerNetworkNodeIds,
                                          Boolean processNetworkIdExists,
                                          Boolean currentStateExists,
                                          String docId) {
@@ -38,6 +43,7 @@ public class ElasticsearchValidationResult {
         this.schemaId = schemaId;
         this.schemaVersion = schemaVersion;
         this.partnerNetworkNodeId = partnerNetworkNodeId;
+        this.partnerNetworkNodeIds = partnerNetworkNodeIds;
         this.currentStateExists = currentStateExists;
         this.processNetworkIdExists = processNetworkIdExists;
         this.docId = docId;
@@ -100,5 +106,13 @@ public class ElasticsearchValidationResult {
     
     public String getDocId() {
         return docId;
+    }
+
+    public Set<String> getPartnerNetworkNodeIds() {
+        return partnerNetworkNodeIds;
+    }
+
+    public void setPartnerNetworkNodeIds(Set<String> partnerNetworkNodeIds) {
+        this.partnerNetworkNodeIds = partnerNetworkNodeIds;
     }
 }

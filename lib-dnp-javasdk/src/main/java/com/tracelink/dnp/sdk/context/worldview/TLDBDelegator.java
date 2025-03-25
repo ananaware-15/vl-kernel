@@ -45,7 +45,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
@@ -155,6 +154,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
     private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
     private static ServerSchemaManager serverSchemaManager = GlobalSchemaManager.getInstance();
+    public static final Integer DEFAULT_DELETE_MANY_LIMIT = 10000;
+    public static final Integer WARN_DELETE_MANY_LIMIT = 1000;
 
     // when cache is enabled and memcached client fails with any of these errors, fallback to TLDB for read operations
     private static final List<CacheException.Code> CACHE_FALLBACK_ERRORS = List.of(CacheException.Code.SERVER_BUSY,
@@ -1154,7 +1155,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         WvReadException.Code code = ex.getCode() != null ? ex.getCode() : WvReadException.Code.UNKNOWN;
         switch (code) {
             case VALIDATION_ERROR:
-                dnpException = new ValidationException(code.name(), ex);
+                dnpException = new ValidationException(ex.getMessage(), ex);
                 break;
             case NOT_FOUND_ERROR:
                 try {
@@ -1519,13 +1520,24 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @param keys A list of primary keys of which records will be deleted.
      * @param contextPack write request context pack
      * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
+     * @param maxDeleteLimit maxDeleteSize defined by config map or default
      * @return An observable that displays result of deleting multiple records.
      */
     public Single<DeleteResult> deleteMany(List<String> keys, WriteContextPack contextPack,
-                                           Map<String, String> primaryKeyContextualOwnerIdMap) {
+                                           Map<String, String> primaryKeyContextualOwnerIdMap, int maxDeleteLimit) {
         com.tracelink.wv.utils.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
         Triple<List<String>, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Triple.of(keys, primaryKeyContextualOwnerIdMap, writeContext);
+        long numberOfkeysToDelete = keys.stream().distinct().count();
+        if (numberOfkeysToDelete > WARN_DELETE_MANY_LIMIT) {
+            writeContext.getLogger().warn("DeleteMany request has > 1000 records, recommended to use lower batchSize,"
+                    + " current deleteMany has :{} records in it:{}", numberOfkeysToDelete);
+        }
+        if (numberOfkeysToDelete > maxDeleteLimit) {
+            return toSingleDnpException(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
+                    "invalid deleteMany request as number of unique "
+                            + "pk's to delete exceeds set limit " + maxDeleteLimit));
+        }
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::deleteManyWithDb));
     }
@@ -1536,11 +1548,23 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @param batch A list of jsons, each json represents one record to insert.
      * @param contextPack write request context pack
      * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
+     * @param maxDeleteLimit maxDeleteSize defined by config map or default
      * @return An observable that displays result of saving multiple records.
      */
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContextPack contextPack,
-                                               Map<String, String> primaryKeyContextualOwnerIdMap) {
+                                               Map<String, String> primaryKeyContextualOwnerIdMap, int maxDeleteLimit) {
         com.tracelink.wv.utils.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
+        long numberOfkeysToDelete = WriteDataWrapper.getNumberOfDeletes(batch);
+        if (numberOfkeysToDelete > WARN_DELETE_MANY_LIMIT) {
+            writeContext.getLogger().warn("batchWrite request has > 1000 records to delete, use lower batchSize,"
+                    + " current DeleteBatch has :{} records in it:{}", numberOfkeysToDelete);
+        }
+        if (numberOfkeysToDelete > maxDeleteLimit) {
+            return toSingleDnpException(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
+                    "invalid batchWrite request as number of "
+                            + "unique pk's to delete exceeds set limit "
+                            + maxDeleteLimit));
+        }
         Triple<WriteBatch, Map<String, String>, com.tracelink.wv.utils.common.model.context.WriteContext> params =
                 Triple.of(batch, primaryKeyContextualOwnerIdMap, writeContext);
         return getDbInstance(writeContext.getLogger())
@@ -2112,6 +2136,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
         writeContext.setSubTypeMap(contextPack.getSubTypeMap());
         writeContext.setSolutionId(contextPack.getSolutionId());
+        writeContext.setTlId(contextPack.getTlId());
         return writeContext;
     }
 
@@ -2231,6 +2256,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         private WriteContext writeContext;
         private String solutionId;
+        private String tlId;
         private Map<Pair<String, String>, Triple<String, Integer, Long>> subTypeMap = new HashMap<>();
 
         public WriteContext getWriteContext() {
@@ -2256,6 +2282,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         public WriteContextPack setSolutionId(String solutionId) {
             this.solutionId = solutionId;
+            return this;
+        }
+
+        public String getTlId() {
+            return tlId;
+        }
+
+        public WriteContextPack setTlId(String tlId) {
+            this.tlId = tlId;
             return this;
         }
 
@@ -2509,6 +2544,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return wdw.setBatchForUpdate(writeBatch);
         }
 
+        private static long getNumberOfDeletes(WriteBatch writeBatch) {
+            TLDBWriteBatch tldbWriteBatch = ((WriteBatchImpl) writeBatch).toTLDBWriteBatch();
+            return ((TLDBWriteBatchImpl) tldbWriteBatch).getBatch().values()
+                    .stream().filter(DataWrapper::isDeleted).count();
+        }
 
         /**
          * The WriteResult returned from TLDB following a CU operation.

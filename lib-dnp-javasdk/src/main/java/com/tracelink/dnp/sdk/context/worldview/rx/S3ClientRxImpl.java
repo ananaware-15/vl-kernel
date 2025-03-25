@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
@@ -40,13 +41,15 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.common.schema.BaseSchemaManager;
 import com.tracelink.wv.utils.common.schema.ClientSchemaManager;
 import com.tracelink.wv.utils.common.schema.Schema;
 import com.tracelink.wv.utils.common.schema.ServerSchemaManager;
 import com.tracelink.wv.utils.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.common.util.schema.ROTProperties;
 import com.tracelink.wv.utils.common.util.schema.RftFileAttachment;
+import com.tracelink.wv.utils.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.cache.TLROTSchemaInfoCache;
@@ -123,6 +126,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.rollBackTags;
 import static com.tracelink.dnp.sdk.context.worldview.utils.Gen2WVFileOperationsUtils.collectFileAttachmentFields;
+import static com.tracelink.dnp.sdk.context.worldview.utils.S3Utils.filterPartnerNetworkFieldsFromMetadata;
 import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -2022,8 +2026,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     contextLogger.debug("modified json payload {}",modifiedJsonObject);
                     jsonObject.clear().mergeIn(modifiedJsonObject, true);
                     return S3Utils.extractMetadataFromJsonObject(jsonObject);
-                })
-                        .map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
+                }).map(metadata -> {
+                    String owningAppName = getOwningAppName(schemaId);
+                    //We've faced an issue here by passing subType where base schema changes werent reflected in schema.
+                    //hence setting the subtype as null as we're interested only in base schema for access control.
+                    String keyToGetSchema = getKeyToFetchSchema(owningAppName, schemaId, null, getSolutionId());
+                    Schema schema = fetchSchema(keyToGetSchema, schemaVersion);
+                    return filterPartnerNetworkFieldsFromMetadata(metadata, schema);
+                }).map(metadata -> S3Utils.transformMetadata(contextLogger, metadata,
                                 processNetworkIdExistsInSchema, currentStateExistsInSchema,
                                 jsonObject, objectFromStore, update, keyRelative,
                                 ownerId, contextualOwner, processNetworkId, getUserId()))
@@ -2041,25 +2051,51 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     if (update) {
                         action = FactGenerator.Action.UPDATE;
                         // throw an exception if the request has a different PARTNER_NODE_ID
-                        String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
+                        //fkPartnerNetworkNodeId can't be modified.
+                        String partnerNodeIdInRequest = jsonObject.getJsonObject(DATA_NODE)
                                 .getString(PARTNER_NETWORK_NODE_ID);
                         String partnerNodeIdInObject = objectFromStore
+                                .getJsonObject(DATA_NODE)
                                 .getString(PARTNER_NETWORK_NODE_ID);
-                        if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
+                        if ((partnerNodeIdInRequest == null
+                                && partnerNodeIdInObject != null)
+                                || (StringUtils.isNotEmpty(partnerNodeIdInRequest)
                                 && StringUtils.isNotEmpty(partnerNodeIdInObject)
-                                && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
+                                && !partnerNodeIdInRequest.equals(partnerNodeIdInObject))) {
                             return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
                                     + " is immutable field and the value of this field has been set"
                                     + " and cannot be updated"));
+                        }
+
+                        //fkPartnerNetworkNodeIds once set cannot be removed.
+                        JsonArray partnerNodeIdsInRequest = (JsonArray) jsonObject
+                                .getJsonObject(DATA_NODE)
+                                .getValue(PARTNER_NETWORK_NODE_IDS);
+                        JsonArray partnerNodeIdsInObject = (JsonArray) objectFromStore
+                                .getJsonObject(DATA_NODE)
+                                .getValue(PARTNER_NETWORK_NODE_IDS);
+                        if ((partnerNodeIdsInRequest == null
+                                && partnerNodeIdsInObject != null)
+                                || (partnerNodeIdsInRequest != null
+                                && partnerNodeIdsInObject != null
+                                && !partnerNodeIdsInRequest
+                                .getList()
+                                .containsAll(partnerNodeIdsInObject.getList()))) {
+                            return Single.error(new BadRequestException(
+                                    "Values in the field "
+                                            + PARTNER_NETWORK_NODE_IDS
+                                            + " once set cannot be removed in a subsequent request"));
                         }
                         // throw an exception if the request has a different PROCESS_NETWORK_ID
                         String processNetworkIdInRequest = jsonObject
                                 .getString(PROCESS_NETWORK_ID);
                         String processNetworkIdInObject = objectFromStore
                                 .getString(PROCESS_NETWORK_ID);
-                        if (StringUtils.isNotEmpty(processNetworkIdInRequest)
+                        if ((processNetworkIdInRequest == null
+                                && processNetworkIdInObject != null)
+                                || (StringUtils.isNotEmpty(processNetworkIdInRequest)
                                 && StringUtils.isNotEmpty(processNetworkIdInObject)
-                                && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
+                                && !processNetworkIdInRequest.equals(processNetworkIdInObject))) {
                             return Single.error(new BadRequestException(PROCESS_NETWORK_ID
                                     + " is immutable field and the value of this field has been set"
                                     + " and cannot be updated"));
@@ -2087,7 +2123,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             bytes,
                                             "application/octet-stream",
                                             metadataToS3,
-                                            update, schemaId, jsonObject).flatMap(response -> {
+                                            update, schemaId, subType, jsonObject).flatMap(response -> {
                                                 String versionId = response.versionId();
                                                 contextLogger.debug("Version: {}", versionId);
                                                 String prevObjUrl;
@@ -2145,7 +2181,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return putModeledObjectWithAttachments(dnpContextRx.worldview().s3(),
                                 s3TypeEnum, keyRelative, bytes,
                                 "application/octet-stream",
-                                metadataToS3, update, schemaId, jsonObject)
+                                metadataToS3, update, schemaId, subType, jsonObject)
                                 .doOnSuccess(response ->
                                         contextLogger.debug("VersionId: {}", response.versionId()));
                     }
@@ -2273,52 +2309,45 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Map<String, String> metadata,
             Boolean update,
             String schemaId,
+            String subType,
             JsonObject jsonObject) throws Exception {
 
-        for (Map.Entry<String, List<String>> entry : BaseSchemaManager.attachmentFieldsMap.asMap().entrySet()) {
-            String key = entry.getKey();
-            Object value = entry.getValue();
-            contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap: Key: "
-                    + key + ", Value: " + (value != null ? value : "null"));
-        }
+        return TLRedisClientRegistry.getProvider().getClient()
+                .flatMap(tlRedisClient -> {
+                    ROTProperties rotProperties = SchemaUtils
+                            .getDefaultValuesAndRftAttachments(getSolutionId(),
+                                    tlRedisClient,
+                                    contextLogger, subType, tlrotSchemaInfoCache, schemaId);
 
-        String cacheKey = getAttachmentsCacheKey(jsonObject);
-        contextLogger.debug("attachmentFields from BaseSchemaManager.attachmentFieldsMap cacheKey: {}",
-                cacheKey);
-        List<String> attachmentFields = BaseSchemaManager.attachmentFieldsMap.getIfPresent(cacheKey);
-        contextLogger.debug("attachmentFields from attachmentFieldsMap: {}", attachmentFields);
-        List<Pair<String, RftFileAttachment>> attachmentsFieldsList;
+                    AtomicReference<List<Pair<String, RftFileAttachment>>> attachmentsFieldsList =
+                            new AtomicReference<>(new ArrayList<>());
 
-        if (attachmentFields != null && !attachmentFields.isEmpty()) {
-            attachmentsFieldsList = collectFileAttachmentFields(jsonObject, contextLogger);
-            contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList
-                    .stream()
-                    .map(Pair::getLeft)
-                    .collect(Collectors.joining(", ")));
-        } else {
-            attachmentsFieldsList = new ArrayList<>();
-        }
-
-        return Gen2WVFileOperationsUtils
-                .updateTags(jsonObject, ((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
-                        attachmentsFieldsList,
-                        contextLogger)
-                .flatMap(taggingResult ->
-                        putObjectInternal(s3TypeEnum, keyRelative,
-                                jsonObject.toBytes().get(), contentEncoding, metadata, update)
-                                .doOnError(err ->
-                                        dnpContextRx
-                                                .log()
-                                                .error("Something went wrong while persisting object to S3",
-                                                        err)))
-                .onErrorResumeNext(err -> {
-                    if (!(err instanceof IllegalStateException
-                            && err.getMessage().contains("The file attachment does not exist in S3:"))) {
-                        return rollBackTags(((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
-                                attachmentsFieldsList, contextLogger)
-                                .flatMap(rollbackResponse -> Single.error(err));
+                    if (rotProperties != null && !rotProperties.getAttachmentFields().isEmpty()) {
+                        attachmentsFieldsList.set(collectFileAttachmentFields(jsonObject, contextLogger));
                     }
-                    return Single.error(err);
+
+                    contextLogger.debug("attachmentsFieldsList: {}", attachmentsFieldsList.get()
+                            .stream()
+                            .map(Pair::getLeft)
+                            .collect(Collectors.joining(", ")));
+
+                    return Gen2WVFileOperationsUtils
+                            .updateTags(jsonObject, ((WorldviewClientRxImpl) dnpContextRx.worldview()).getRawS3Client(),
+                                    attachmentsFieldsList.get(), contextLogger)
+                            .flatMap(taggingResult ->
+                                    putObjectInternal(s3TypeEnum, keyRelative,
+                                            jsonObject.toBytes().get(), contentEncoding, metadata, update)
+                                            .doOnError(err -> dnpContextRx.log().error("Something went "
+                                                            + "wrong while persisting object to S3", err)))
+                            .onErrorResumeNext(err -> {
+                                if (!(err instanceof IllegalStateException
+                                        && err.getMessage().contains("The file attachment does not exist in S3:"))) {
+                                    return rollBackTags(((WorldviewClientRxImpl) dnpContextRx.worldview())
+                                                    .getRawS3Client(), attachmentsFieldsList.get(), contextLogger)
+                                            .flatMap(rollbackResponse -> Single.error(err));
+                                }
+                                return Single.error(err);
+                            });
                 });
     }
 

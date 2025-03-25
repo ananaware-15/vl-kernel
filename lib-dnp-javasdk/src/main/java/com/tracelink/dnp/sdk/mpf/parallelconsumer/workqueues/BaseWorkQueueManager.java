@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2024. TraceLink Inc.
+ * Copyright (C) 2025. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.parallelconsumer.workqueues;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.PartitionQueueManager;
 import com.tracelink.dnp.sdk.mpf.parallelconsumer.workclassifications.WorkClassification;
 import io.reactivex.Observable;
@@ -14,38 +15,60 @@ import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.impl.ConcurrentHashSet;
 import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Base class for work queue managers.
- *
+ * <p>
  * Created by Alex Stucki on 16DEC2024
  */
 public abstract class BaseWorkQueueManager {
 
     protected final PartitionQueueManager partitionQueueManager;
     protected final Set<TopicPartition> partitionsNotProcessing = new ConcurrentHashSet<>();
+    protected final Map<TopicPartition, Long> partitionToWaitCycleTimerId = new ConcurrentHashMap<>();
     protected final ContextLogger logger;
-    private final Set<WorkClassification> workClassifications;
+    protected final Set<WorkClassification> workClassifications;
     private final long workQueuePollingDelayMs;
+    private final long waitCycleIntervalMs;
     private Disposable partitionsNotProcessingDisposable;
     protected final AtomicBoolean isPaused = new AtomicBoolean(false);
+    protected final Vertx vertx;
 
     protected BaseWorkQueueManager(PartitionQueueManager partitionQueueManager,
                                    Set<WorkClassification> workClassifications,
                                    long workQueuePollingDelayMs,
+                                   long waitCycleIntervalMs,
+                                   Vertx vertx,
+                                   DefaultMetricRegistry metricRegistry,
                                    ContextLogger logger) {
         this.partitionQueueManager = partitionQueueManager;
         this.workClassifications = workClassifications;
         this.workQueuePollingDelayMs = workQueuePollingDelayMs;
+        this.waitCycleIntervalMs = waitCycleIntervalMs;
+        this.vertx = vertx;
         this.logger = logger;
+        initWorkerQueueSizeMetric(metricRegistry, workClassifications);
     }
+
+    /**
+     * Create distribution summary metrics based on worker queue size with consumer group name
+     * and work classification tags
+     *
+     * @param metricRegistry        Metric Registry
+     * @param workClassifications   set of work classification
+     */
+    abstract void initWorkerQueueSizeMetric(DefaultMetricRegistry metricRegistry,
+                                            Set<WorkClassification> workClassifications);
 
     /**
      * Take the next record from the work queue for the given work classification if one is available.
@@ -111,7 +134,9 @@ public abstract class BaseWorkQueueManager {
      */
     public void assignPartitions(Set<TopicPartition> topicPartitions) {
         partitionsNotProcessing.addAll(topicPartitions);
-        pollPartitionsNotProcessing();
+        if (isPartitionPollingPaused()) {
+            pollPartitionsNotProcessing();
+        }
     }
 
     /**
@@ -140,6 +165,30 @@ public abstract class BaseWorkQueueManager {
     }
 
     /**
+     * Report that processing was memory throttled for a record. Queue the record back at the front of its partition
+     * queue. Delay polling the partition for more work based on the pipeline's waitCycleIntervalMs.
+     *
+     * @param record Record that was memory throttled.
+     */
+    public void onThrottledProcessing(KafkaConsumerRecord<String, String> record) {
+        Optional<TopicPartition> partitionOptional = partitionQueueManager.reprocessRecord(record);
+        if (partitionOptional.isPresent()) {
+            logger.info("Topic {} partition {} encountered wait cycle for offset {}. Will re-poll the record after "
+                    + "{} ms", record.topic(), record.partition(), record.offset(), waitCycleIntervalMs);
+            TopicPartition partition = partitionOptional.get();
+            partitionToWaitCycleTimerId.put(partition,
+                    vertx.setTimer(waitCycleIntervalMs, ign -> {
+                        partitionToWaitCycleTimerId.remove(partition);
+                        onCompletedProcessing(record);
+                    }));
+        } else {
+            logger.info("Topic {} partition {} encountered wait cycle for offset {}. Partition is no longer assigned "
+                    + "and so record will be re-processed by another consumer",
+                    record.topic(), record.partition(), record.offset(), waitCycleIntervalMs);
+        }
+    }
+
+    /**
      * Returns the set of classes of work associated with this WorkQueueManager.
      *
      * @return Set of WorkClassification subclasses
@@ -160,13 +209,19 @@ public abstract class BaseWorkQueueManager {
                 .map(this::peekPartition)
                 .filter(Optional::isPresent)
                 .doOnEach(recordOptional -> {
-                    if (Objects.nonNull(recordOptional) && Objects.nonNull(recordOptional.getValue())) {
+                    if (Objects.nonNull(recordOptional) && Objects.nonNull(recordOptional.getValue())
+                            && recordOptional.getValue().isPresent()) {
                         queuePartitionForProcessing(recordOptional.getValue().get());
                     }
                 })
                 .subscribeOn(Schedulers.io())
                 .doOnComplete(() -> logger.debug(() -> "Polling of paused partitions completed"))
-                .doOnError(error -> logger.error("Error polling partitions", error))
+                .doOnError(error -> {
+                    long delayMs = workQueuePollingDelayMs * 5;
+                    logger.error("Error polling partitions not processing. "
+                            + "Polling will be attempted after a delay of " + delayMs + " ms", error);
+                    vertx.setTimer(delayMs, timerId -> pollPartitionsNotProcessing());
+                })
                 .subscribe();
     }
 

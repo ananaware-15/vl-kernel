@@ -6,12 +6,14 @@
 
 package com.tracelink.dnp.sdk.exceptions;
 
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
+
 /**
  * Exception thrown when a message is too large for the current memory allocation
  *
  * Created on 28AUG2023
  */
-public class MPFMessageTooLargeException extends RuntimeException {
+public class MPFMessageTooLargeException extends NonRetryableException {
 
     /**
      * Constructor

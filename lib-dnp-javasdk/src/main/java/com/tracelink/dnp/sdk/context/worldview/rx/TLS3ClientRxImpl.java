@@ -48,7 +48,7 @@ public class TLS3ClientRxImpl implements TLS3ClientRx {
                                       S3Options s3Options) {
         S3Utils.generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         String id = jsonObject.getString(ID);
-        contextLogger.debug("Upsert request paylaod: {}", jsonObject.toString());
+        contextLogger.info("Upsert request paylaod: {}", jsonObject.toString());
         return s3ClientRx.upsertModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options, elasticsearchClientRx,
                         esIndexTypeEnum)
                 //Point 8, 29, 32 return combined result

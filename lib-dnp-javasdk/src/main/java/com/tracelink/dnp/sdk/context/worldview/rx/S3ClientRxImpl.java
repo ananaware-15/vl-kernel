@@ -1936,7 +1936,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     .map(transitionedJsonObject -> JsonObject.fromJson(transitionedJsonObject).get());
                         }
                     } else {
-                        contextLogger.debug("S3 WORKFLOW: After ownerCheck, with: " + condition);
+                        contextLogger.info("S3 WORKFLOW: After ownerCheck, with: " + condition);
                         return Single.just(modifiedJsonObject);
                     }
                 })
@@ -1944,7 +1944,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             objectFromStore, jsonObject))
                 .flatMap(result -> {
                     if (isWorkflowObject.get()) {
-                        contextLogger.debug("S3 WORKFLOW: post-transition processing with: " + condition);
+                        contextLogger.info("S3 WORKFLOW: post-transition processing with: " + condition);
                         return getModeledObjectInternal(s3TypeEnum, keyRelative)
                                 .flatMap(writtenJsonObject -> {
                                     workflowS3Adapter.setData(writtenJsonObject);
@@ -2427,6 +2427,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
+        contextLogger.info("Inside putObjectInternal: response: {}", response.toString());
         return ScheduledRxUtils.singleFromFuture(response);
     }
 
@@ -3027,7 +3028,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                          ElasticsearchClientRx elasticsearchClientRx,
                                                          ESIndexTypeEnum esIndexTypeEnum) {
 
-        contextLogger.debug("Invoked upsertModeledObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.info("Invoked upsertModeledObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
@@ -3087,6 +3088,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                        JsonObject jsonObject, S3Options s3Options,
                                                                        ElasticsearchClientRx elasticsearchClientRx,
                                                                        ESIndexTypeEnum esIndexTypeEnum) {
+        contextLogger.info("Inside upsertModeledObjectHelper with payload: {}", jsonObject.toString());
         return doesObjectExistInternal(s3TypeEnum, keyRelative)
                 .flatMap(exists -> {
                     if (exists) {
@@ -3123,6 +3125,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                   ESIndexTypeEnum esIndexTypeEnum,
                                                                   JsonObject objectFromStore,
                                                                   Boolean isUpdate) {
+        contextLogger.info("Inside upsertModeledObjectInternal : {}", jsonObject.toString());
         return Single.just(jsonObject)
                 .flatMap(jsonObject1 -> {
                     Boolean isDocument = false; //schema lookup for isDocument
@@ -3133,15 +3136,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                     Schema schema = clientSchemaManager.getSchema(schemaId.get(), schemaVersion).isEmpty()
                             ? null : clientSchemaManager.getSchema(schemaId.get(), schemaVersion).get();
-                    contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
+                    contextLogger.info("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
                             schemaVersion);
                     if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
                             && schema.getDataNode().get(PROPERTIES_NODE) != null
                             && schema.getDataNode().get(PROPERTIES_NODE).get("isDocument") != null) {
                         isDocument = schema.getDataNode().get(PROPERTIES_NODE).get("isDocument").asBoolean();
                     }
+                    contextLogger.info("Inside upsertModeledObjectInternal isDocument: {}", isDocument);
                     //Point 2 check doucment details presence in schema
                     if (isDocument) {
+                        contextLogger.info("Inside upsertModeledObjectInternal inside isDocument: {}", isDocument);
                         String status = null;
                         String s3ObjectReferenceAlreadySaved = null;
                         if (!Objects.isNull(objectFromStore)) {

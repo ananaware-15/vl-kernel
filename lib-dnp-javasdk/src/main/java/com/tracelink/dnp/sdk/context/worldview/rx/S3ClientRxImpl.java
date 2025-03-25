@@ -1263,19 +1263,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
                                     isUpdate, obj);
                         }))
-                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
-                        () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject,
-                                s3Options),
-                        () -> {
-                            if (ex instanceof NoSuchKeyException || ex.getMessage()
-                                    .contains("NoSuchKeyException")) {
-                                return Single.error(keyRelativeNotFoundException(keyRelative));
-                            }
-                            contextLogger.error("Error in putModeledObject: {}",
-                                    ex.getMessage(), ex);
-                            return Single.error(ex);
-                        },
-                        Single.class));
+                .onErrorResumeNext(ex ->  {
+                    if (ex instanceof NotFoundException) {
+                        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+                        initializeDataVersionForCreate(jsonObject, s3Options);
+                        return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
+                                WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
+                                .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum,
+                                        keyRelative, jsonObject, false, null));
+                    }
+                    contextLogger.error("Error in upsertModeledObject: {}", ex.getMessage(), ex);
+                    return Single.error(ex);
+                });
     }
 
     /**

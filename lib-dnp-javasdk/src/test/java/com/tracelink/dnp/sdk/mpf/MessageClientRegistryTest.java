@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import io.reactivex.Maybe;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -52,7 +53,7 @@ public class MessageClientRegistryTest {
     public void beforeEach() {
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
-        PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Optional.of(loader));
+        PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Maybe.just(loader));
     }
 
     @Test

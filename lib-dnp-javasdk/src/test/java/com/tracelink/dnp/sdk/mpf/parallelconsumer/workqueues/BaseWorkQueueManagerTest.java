@@ -358,7 +358,7 @@ public class BaseWorkQueueManagerTest {
         });
     }
 
-    class PollingPartitionsNotProcessingError extends BaseWorkQueueManager {
+    static class PollingPartitionsNotProcessingError extends BaseWorkQueueManager {
 
         protected PollingPartitionsNotProcessingError(PartitionQueueManager partitionQueueManager,
                                                       Set<WorkClassification> workClassifications,
